@@ -164,8 +164,9 @@ When a feature folder grows past one file, split into
   the ticket says; its acceptance criteria are the ceiling.
 - The one licence to refactor is an audit's code-health fix ticket, with
   proof of unchanged behaviour in its PR: Goldens bit-exact, counters
-  equal, timings within noise. One that changes an image is a defect
-  ticket instead.
+  equal, timings within noise between builds of both sides with the
+  `praxis` crate in one codegen unit (`cargo build --release --config 'profile.release.package.praxis.codegen-units=1'`), the default release build's figures reported beside them.
+  One that changes an image is a defect ticket instead.
 - Don't add comments, docstrings, or type annotations to code you
   didn't change.
 - Reviews flag correctness, safety, and budget regressions.
