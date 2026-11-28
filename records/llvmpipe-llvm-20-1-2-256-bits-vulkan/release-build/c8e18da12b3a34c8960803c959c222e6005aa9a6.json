@@ -1,0 +1,13 @@
+{
+  "adapter": "llvmpipe (LLVM 20.1.2, 256 bits)",
+  "backend": "vulkan",
+  "binary_bytes": 24865808,
+  "build_seconds": 42,
+  "checkout": {
+    "branch": "main",
+    "commit": "a6a5a23c99fa5bb572f50e6509a0698817bbdea7",
+    "dirty": false,
+    "source_hash": "c8e18da12b3a34c8960803c959c222e6005aa9a6"
+  },
+  "committed_unix_seconds": 1795897486
+}
