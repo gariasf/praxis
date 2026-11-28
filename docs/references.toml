@@ -2021,6 +2021,28 @@ quote = '''pub async fn run<T>(&self, future: impl Future<Output = T>) -> T {
         let mut runner = Runner::new(self);'''
 checked = 2026-11-20
 
+["async-executor-1.14.0-runner-registers-its-queue"]
+url = "https://github.com/smol-rs/async-executor/blob/v1.14.0/src/lib.rs#L986-L990"
+section = "async-executor 1.14.0, lib.rs, Runner::new: every Runner pushes its local queue onto the executor's shared Vec (State::local_queues, L661), which grows on the thread whose push first finds it full"
+quote = '''state
+            .local_queues
+            .write()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(runner.local.clone());'''
+checked = 2026-11-28
+
+["async-executor-1.14.0-sleepers-push-a-waker"]
+url = "https://github.com/smol-rs/async-executor/blob/v1.14.0/src/lib.rs#L776-L782"
+section = "async-executor 1.14.0, lib.rs, Sleepers::insert, which Ticker::sleep calls (L867): a ticker going to sleep pushes its waker onto the executor's shared Vec (Sleepers::wakers, L768), as Sleepers::update (L797) does for one that was notified and sleeps again"
+quote = '''fn insert(&mut self, waker: &Waker) -> usize {
+        let id = match self.free_ids.pop() {
+            Some(id) => id,
+            None => self.count + 1,
+        };
+        self.count += 1;
+        self.wakers.push((id, waker.clone()));'''
+checked = 2026-11-28
+
 ["futures-lite-2.6.1-block-on-caches-a-parker"]
 url = "https://github.com/smol-rs/futures-lite/blob/v2.6.1/src/future.rs#L70-L73"
 section = "futures-lite 2.6.1, future.rs, block_on, which bevy_tasks 0.20.1 re-exports as its block_on (lib.rs L107) from bevy_platform's (future.rs L7-L9) without the async-io feature: one parker per thread, kept for the thread's lifetime"
