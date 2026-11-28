@@ -2033,7 +2033,7 @@ checked = 2026-11-28
 
 ["async-executor-1.14.0-sleepers-push-a-waker"]
 url = "https://github.com/smol-rs/async-executor/blob/v1.14.0/src/lib.rs#L776-L782"
-section = "async-executor 1.14.0, lib.rs, Sleepers::insert, which Ticker::sleep calls (L867): every ticker that goes to sleep pushes its waker onto the executor's shared Vec (Sleepers::wakers, L768)"
+section = "async-executor 1.14.0, lib.rs, Sleepers::insert, which Ticker::sleep calls (L867): a ticker going to sleep pushes its waker onto the executor's shared Vec (Sleepers::wakers, L768), as Sleepers::update (L797) does for one that was notified and sleeps again"
 quote = '''fn insert(&mut self, waker: &Waker) -> usize {
         let id = match self.free_ids.pop() {
             Some(id) => id,
