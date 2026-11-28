@@ -2363,19 +2363,37 @@ mod tests {
         }
     }
 
-    /// Three compute pool tasks a frame. The pool's queue takes a block once
-    /// every 31 tasks spawned, and its threads may still be starting in the
-    /// first frame, so each preparer's highest count after its first frame is
-    /// compared: it is the same for a preparer made after others' frames ran.
+    /// Three compute pool tasks a frame, on the pool each preparer makes. Its
+    /// executor grows its lists of runners' queues and of sleeping threads on
+    /// whichever thread first needs the room
+    /// [ref:async-executor-1.14.0-runner-registers-its-queue]
+    /// [ref:async-executor-1.14.0-sleepers-push-a-waker], which on a loaded
+    /// machine, where the pool's threads start late, could be the main
+    /// thread in any early frame. So the main thread first joins every
+    /// worker in one scope, the most runners there are at once, and then
+    /// waits while the workers fall asleep, the most sleepers. After that,
+    /// each frame but the first allocates the same for a preparer made after
+    /// others' frames ran, the frame whose task takes the pool's queue its
+    /// next block, once every 31 tasks spawned, included.
     #[test]
     fn a_frames_allocations_do_not_depend_on_the_preparers_before_it() {
-        let highest_after_the_first_frame = || {
+        let counts_after_the_first_frame = || {
             let mut frames = Frames::new();
             let renderables: Vec<Entity> = (0..3 * INSTANCES_PER_TASK)
                 .map(|index| frames.spawn(index as f64))
                 .collect();
+            let compute_pool = &frames.preparer.compute_pool;
+            let every_thread = std::sync::Barrier::new(compute_pool.thread_num() + 1);
+            compute_pool.scope(|scope| {
+                for _ in 0..=compute_pool.thread_num() {
+                    scope.spawn(async {
+                        every_thread.wait();
+                    });
+                }
+            });
+            std::thread::sleep(std::time::Duration::from_millis(50));
             let mut recorder = crate::stats::FrameRecorder::new();
-            let mut highest = 0;
+            let mut counts = [0; 6];
             for frame in 0..7 {
                 for &entity in &renderables {
                     let mut transform = frames.world.get_mut::<Transform>(entity).unwrap();
@@ -2391,13 +2409,13 @@ mod tests {
                 );
                 recorder.end();
                 if frame > 0 {
-                    highest = highest.max(recorder.counters.heap_allocations);
+                    counts[frame - 1] = recorder.counters.heap_allocations;
                 }
             }
-            highest
+            counts
         };
-        let highest: [u64; 3] = std::array::from_fn(|_| highest_after_the_first_frame());
-        assert_eq!(highest, [highest[0]; 3]);
+        let counts: [[u64; 6]; 3] = std::array::from_fn(|_| counts_after_the_first_frame());
+        assert_eq!(counts, [counts[0]; 3]);
     }
 
     /// The main thread's own queue takes a block once every 31 runs, so the
