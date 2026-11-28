@@ -170,5 +170,6 @@
 {"commit":"1070f2f8118f4ffb2ea2913186bb83453a785f1a","source_hash":"37887653a5bc48ab9323a33edf20696f57b6ebb3","committed_unix_seconds":1795880799,"binary_bytes":24711768,"build_seconds":44},
 {"commit":"fd7f422b20f1ea4f0c2c2d0fa1f30bcc4f09edc1","source_hash":"779870e016b07f5d77ea32848a90003338b350d4","committed_unix_seconds":1795882963,"binary_bytes":24817608,"build_seconds":40},
 {"commit":"cb0f62656a73122b37eddfeddba07dbbb42a8b02","source_hash":"c88658dd55d81837fb8d75f53fdca6d44a527ed8","committed_unix_seconds":1795892336,"binary_bytes":24865808,"build_seconds":41},
-{"commit":"a6a5a23c99fa5bb572f50e6509a0698817bbdea7","source_hash":"c8e18da12b3a34c8960803c959c222e6005aa9a6","committed_unix_seconds":1795897486,"binary_bytes":24865808,"build_seconds":42}
+{"commit":"a6a5a23c99fa5bb572f50e6509a0698817bbdea7","source_hash":"c8e18da12b3a34c8960803c959c222e6005aa9a6","committed_unix_seconds":1795897486,"binary_bytes":24865808,"build_seconds":42},
+{"commit":"8bd25ff1071c09c5ce39d461cc34108a9b950b43","source_hash":"e453bea1d85d7dd5dcf96e5ee07e1e8a1fb0bdbf","committed_unix_seconds":1795903329,"binary_bytes":24865424,"build_seconds":42}
 ]
