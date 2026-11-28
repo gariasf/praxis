@@ -102,7 +102,7 @@ Prose names no ticket or PR number except in a Finding's `placement`.
 - Axes: over-engineering (an abstraction with one use, flexibility nothing exercises); vestigial code (unreferenced items, Render switches no scene sets); cognitive complexity (clippy's `cognitive_complexity` lint run as a probe, findings above its default threshold only); naming against the full-word rule; module depth (interface width against what it hides); comment accuracy.
 - Coverage: `src/render` and the shaders in full; the rest every fifth file in path order, a wrong sample opening its module.
 - Evidence: `path:line` and the claim; for a comment, the comment quoted beside the line it misdescribes.
-- Severity: `health`; `drift` for a wrong comment. Fix tickets carry the refactor licence (`CLAUDE.md`, How agents work here): a refactor with proof of unchanged behaviour, Goldens bit-exact, counters equal, timings within noise; one that changes an image is a defect ticket instead.
+- Severity: `health`; `drift` for a wrong comment. Fix tickets carry the refactor licence (`CLAUDE.md`, How agents work here): a refactor with proof of unchanged behaviour, Goldens bit-exact, counters equal, timings within noise between builds of both sides with the `praxis` crate in one codegen unit (`cargo build --release --config 'profile.release.package.praxis.codegen-units=1'`), the default release build's figures reported beside them; one that changes an image is a defect ticket instead.
 - Split: as lane 1's.
 
 ### Lane 6, tests and flakes
