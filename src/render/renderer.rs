@@ -4103,6 +4103,84 @@ pub(crate) mod tests {
         }
     }
 
+    /// An 8 m cube room about the Cascade's centre, closed and under no light,
+    /// whose six walls reflect a quarter of what reaches them and whose ceiling
+    /// also emits 1,200 cd/m². By the cube's symmetry the ceiling fills a sixth
+    /// of what all its Probes see, so with black walls they hold π × 1,200 / 6 lx
+    /// on average; each bounce brings a quarter of the one before, and the series
+    /// sums to that over 1 - 1/4. Both within 1%, and every value finite.
+    #[test]
+    fn the_probes_of_a_closed_room_hold_its_first_bounce_over_one_minus_its_albedo() {
+        let Some(context) = gpu_context() else {
+            return;
+        };
+        let mean_irradiance_lux = |albedo: f32, frames: u32| {
+            let mut renderer = renderer_with_probes(&context);
+            let wall = load_quad(&mut renderer);
+            let [unlit, emissive] = [0.0, 1_200.0]
+                .map(|emissive| flat_material(&mut renderer, [albedo; 3], [emissive; 3]).index());
+            let turns = [
+                (
+                    glam::Mat3::from_rotation_x(std::f32::consts::FRAC_PI_2),
+                    emissive,
+                ),
+                (
+                    glam::Mat3::from_rotation_x(-std::f32::consts::FRAC_PI_2),
+                    unlit,
+                ),
+                (
+                    glam::Mat3::from_rotation_y(std::f32::consts::FRAC_PI_2),
+                    unlit,
+                ),
+                (
+                    glam::Mat3::from_rotation_y(-std::f32::consts::FRAC_PI_2),
+                    unlit,
+                ),
+                (glam::Mat3::from_rotation_y(std::f32::consts::PI), unlit),
+                (glam::Mat3::IDENTITY, unlit),
+            ];
+            let walls = turns.map(|(turn, material_id)| InstanceData {
+                rotation_scale: padded_columns(turn * 8.0),
+                normal_matrix: padded_columns(turn),
+                offset: (turn * glam::vec3(0.0, 0.0, -4.0)).to_array(),
+                ..instance(wall, material_id, [0.0; 2])
+            });
+            let mut frame = frame_of(walls.to_vec());
+            render_frame(&context, &mut renderer, &frame, 8, 8);
+            frame.instance_writes.clear();
+            for _ in 1..frames {
+                render_frame(&context, &mut renderer, &frame, 8, 8);
+            }
+            let [irradiance, _] = probe_textures(&context, &renderer);
+            let probes = irradiance_by_probe(&irradiance, CascadePlace::default());
+            let [across, levels, deep] = PROBE_COUNTS.map(|count| count as usize);
+            let inside =
+                |index: usize, count: usize| (count / 2 - 4..count / 2 + 4).contains(&index);
+            let room: Vec<f32> = (probes.iter().enumerate())
+                .filter(|&(probe, _)| {
+                    inside(probe % across, across)
+                        && inside(probe / across % deep, deep)
+                        && inside(probe / (across * deep), levels)
+                })
+                .flat_map(|(_, texels)| texels.iter().flatten().copied())
+                .collect();
+            assert_eq!(room.len(), 8 * 8 * 8 * 64 * 3);
+            assert!(room.iter().all(|lux| lux.is_finite()));
+            room.iter().sum::<f32>() / room.len() as f32
+        };
+        let first_bounce = std::f32::consts::PI * 1_200.0 / 6.0;
+        for (albedo, frames, expected) in [
+            (0.0, 16, first_bounce),
+            (0.25, 72, first_bounce / (1.0 - 0.25)),
+        ] {
+            let held = mean_irradiance_lux(albedo, frames);
+            assert!(
+                (held / expected - 1.0).abs() < 0.01,
+                "walls of albedo {albedo}: {held} lx of {expected}"
+            );
+        }
+    }
+
     fn renderer_with_probes(context: &GpuContext) -> Renderer {
         let switches = RenderSwitches {
             probes: true,

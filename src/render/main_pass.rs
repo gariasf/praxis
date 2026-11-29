@@ -254,12 +254,7 @@ impl MainPass {
                     uniform_buffer: probe_update.uniform_buffer().clone(),
                     irradiance: view(probe_update.cascade().irradiance()),
                     depth_moments: view(probe_update.cascade().depth_moments()),
-                    sampler: device.create_sampler(&wgpu::SamplerDescriptor {
-                        label: Some("Probe Sampler"),
-                        mag_filter: wgpu::FilterMode::Linear,
-                        min_filter: wgpu::FilterMode::Linear,
-                        ..Default::default()
-                    }),
+                    sampler: probe_update.cascade().sampler().clone(),
                 }
             }),
         }
@@ -509,8 +504,8 @@ mod tests {
     /// patch, and the yard's grass in the ball's shadow, open to the sky but
     /// for the ball. With the Probes off both take the constant ambient: on
     /// the M4 Pro the floor reads 282, the grass 197. With them on, the floor
-    /// takes what comes through the window alone, 21, and the grass its sky
-    /// with the sunlit ground's bounce, 199.
+    /// takes what comes through the window and what bounces of it, 41, and the
+    /// grass its sky with the sunlit ground's bounce, 201.
     #[test]
     fn with_the_probes_on_the_ground_under_the_roof_darkens_and_the_open_ground_does_not() {
         let Some(context) = gpu_context() else {

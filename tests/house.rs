@@ -117,14 +117,18 @@ const HOUSE_CENTRE: DVec3 = DVec3::new(32.0, 0.0, 32.0);
 
 /// A Probe 1.5 m above the open yard holds the sky's 10,000 lx, within 2%,
 /// in the texels that face up, and in those that face down what the sunlit
-/// yard sends back: in each channel its grass's base colour times the sun's
-/// 100,000 lx times the cosine of its angle from the zenith, 0.6/√1.01,
-/// within 2%. One 0.65 m above the roof, a Placement that draws the box Mesh,
-/// which names no Material, with plaster, holds from below the plaster's,
-/// within 6%, as the roof covers all but a twentieth. One as high as the open one in room
-/// B, under the roof, holds under a tenth of the open one's from above, and
-/// one in room A, under the roof with its door shut, none from below, all
-/// the sky gives a floor no ray from outside reaches. The open Probe's depth
+/// yard sends back: in each channel its grass's base colour times the sky's
+/// light and the sun's 100,000 lx times the cosine of its angle from the
+/// zenith, 0.6/√1.01, within 2%. One 0.65 m above the roof, a Placement that
+/// draws the box Mesh, which names no Material, with plaster, holds from
+/// below the plaster's, within 6%, as the roof covers all but a twentieth.
+/// One as high as the open one in room B, under the roof, holds under a
+/// fifth of the open one's from above. One half a metre from room B's end
+/// wall, which neither the sun nor the sky reaches from its side, holds from
+/// that wall light that has bounced off the room before. One in room A,
+/// under the roof with its door shut, which no ray from outside reaches, holds
+/// from below under a hundredth of the sky's, what its walls, thinner than a
+/// spacing, let through of the Probes beyond them. The open Probe's depth
 /// moments put the yard 1.5 m below it, within 10%: a cos¹⁶ lobe reads a
 /// plane at about 17/16 of its distance. The Probes disabled are those under
 /// the yard, in room B's crate and in the yard's; either just under the house,
@@ -144,21 +148,23 @@ fn a_probe_holds_the_sky_from_above_in_the_open_and_less_under_the_roof() {
             .expect("capture failed")
             .pop()
             .expect("one frame");
-    // The texels either side of the middle of a map's bottom edge face +Y, of its top edge -Y.
+    // The texels either side of the middle of a map's bottom edge face +Y, of its top edge -Y, and of its
+    // right edge +X.
     let colour_of = |texels: [usize; 2], probe: usize| {
         let [first, second] = texels.map(|texel| probes.irradiance[probe][texel]);
         [0, 1, 2].map(|channel| (first[channel] + second[channel]) / 2.0)
     };
     let mean_of = |texels, probe| colour_of(texels, probe)[1];
-    let (up, down) = ([8 * 7 + 3, 8 * 7 + 4], [3, 4]);
+    let (up, down, east) = ([8 * 7 + 3, 8 * 7 + 4], [3, 4], [8 * 3 + 7, 8 * 4 + 7]);
     let sky_lux = 10_000.0;
-    let sunlit_ground_lux = 100_000.0 * 0.6 / 1.01f32.sqrt();
+    let sunlit_ground_lux = sky_lux + 100_000.0 * 0.6 / 1.01f32.sqrt();
     let (grass, plaster) = ([0.10, 0.26, 0.06], [0.65, 0.62, 0.56]);
     let probe_at = |point| (probes.probe_at(HOUSE_CENTRE + point)).expect("a Probe stands there");
     let open = probe_at(dvec3(-15.5, 1.5, 13.5));
     let under_roof = probe_at(dvec3(1.5, 1.5, -0.5));
     let shut_in = probe_at(dvec3(-2.5, 1.5, -0.5));
     let over_roof = probe_at(dvec3(-0.5, 3.5, 0.5));
+    let by_end_wall = probe_at(dvec3(3.5, 1.5, -0.5));
 
     let open_up = mean_of(up, open);
     assert!(
@@ -176,12 +182,17 @@ fn a_probe_holds_the_sky_from_above_in_the_open_and_less_under_the_roof() {
     }
     let roofed_up = mean_of(up, under_roof);
     assert!(
-        roofed_up < 0.1 * open_up,
+        roofed_up < 0.2 * open_up,
         "under the roof a Probe holds {roofed_up} lx from above"
+    );
+    let from_end_wall = mean_of(east, by_end_wall);
+    assert!(
+        from_end_wall > 100.0,
+        "from room B's end wall a Probe holds {from_end_wall} lx"
     );
     let shut_in_down = mean_of(down, shut_in);
     assert!(
-        shut_in_down < 1.0,
+        shut_in_down < 0.01 * sky_lux,
         "in room A a Probe holds {shut_in_down} lx from below"
     );
 

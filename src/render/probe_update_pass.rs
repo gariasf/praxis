@@ -205,6 +205,10 @@ impl ProbeUpdatePass {
             ],
         );
 
+        let view = |texture: &wgpu::Texture| texture.create_view(&Default::default());
+        let irradiance_view = view(cascade.irradiance());
+        let depth_moments_view = view(cascade.depth_moments());
+        let sampled = wgpu::BindingResource::TextureView;
         let trace_layout = PROBE_TRACE_INPUTS.layout(device);
         let trace_shader = device.create_shader_module(shaders::PROBE_TRACE.descriptor());
         let trace_pipeline = compute_pipeline(
@@ -238,6 +242,12 @@ impl ProbeUpdatePass {
                 ("probe_slots", slots.clone()),
                 ("probe_rays", rays.as_entire_binding()),
                 ("probe_update_counts", counts.as_entire_binding()),
+                ("probe_irradiance", sampled(&irradiance_view)),
+                ("probe_depth_moments", sampled(&depth_moments_view)),
+                (
+                    "probe_sampler",
+                    wgpu::BindingResource::Sampler(cascade.sampler()),
+                ),
             ],
         );
 
@@ -288,10 +298,9 @@ impl ProbeUpdatePass {
                 ("probe_states", cascade.states().as_entire_binding()),
             ],
         );
-        let view = |texture: &wgpu::Texture| texture.create_view(&Default::default());
         ProbeUpdatePass {
-            irradiance_view: view(cascade.irradiance()),
-            depth_moments_view: view(cascade.depth_moments()),
+            irradiance_view,
+            depth_moments_view,
             cascade,
             schedule_pipeline: schedule_pipeline("schedule_probes"),
             trace_pipeline,
@@ -555,37 +564,41 @@ mod tests {
     /// through its roof.
     const WALK_END: DVec3 = dvec3(34.4, 2.65, 26.7);
 
-    /// Still in room A up to frame 16, then to `WALK_END` over 16 frames, the
-    /// last of the Cascade's steps in frame 30.
+    /// Still in room A up to frame 64, as light bounces ever less, then to
+    /// `WALK_END` over 16 frames, the last of the Cascade's steps in frame 78.
     fn walk(frame: u32) -> DVec3 {
         let start = ReferenceScene::House.camera_at(0, DVec3::ZERO).position;
-        start.lerp(WALK_END, f64::from(frame.clamp(16, 32) - 16) / 16.0)
+        start.lerp(WALK_END, f64::from(frame.clamp(64, 80) - 64) / 16.0)
     }
 
     /// As the camera walks, stepping the Cascade every 4 frames, each Probe it
     /// still holds keeps the light it held before the walk, and after the 8
     /// updates from the last step's on each Probe holds what it does in a
-    /// Cascade that stood there from the start: within 1 lx, of the sky's
-    /// 10,000 lx, and on the M4 Pro to the bit.
+    /// Cascade that stood there from the start: within 200 lx, of the sky's
+    /// 10,000 lx, and in all but 2 in 100 of the texels' channels within 10 lx,
+    /// as a hit past the Cascade takes the sky's light until a step brings the
+    /// Probes to it. On the M4 Pro the most is 93 lx.
     #[test]
     fn a_probe_keeps_its_light_as_the_cascade_steps_and_one_that_enters_takes_its_own_in_8_frames()
     {
         let Some(context) = gpu_context() else {
             return;
         };
-        let frames = [15, 18, 22, 26, 30, 37];
+        let frames = [63, 66, 70, 74, 78, 85];
         let (walked, _) = still_house(&context, DVec3::ZERO, &walk, &frames);
-        let (stood, _) = still_house(&context, DVec3::ZERO, &|_| WALK_END, &[15]);
+        let (stood, _) = still_house(&context, DVec3::ZERO, &|_| WALK_END, &[85]);
 
         let kept = [15_376, 14_400, 13_456, 11_760, 11_760];
         for ((frame, capture), kept) in frames.iter().zip(&walked).skip(1).zip(kept) {
             let (shared, largest, changed) = difference(&walked[0], capture, DVec3::ZERO);
-            assert_eq!((shared, changed), (kept, 0.0), "frame {frame}");
-            assert!(largest <= 1.0, "frame {frame}: {largest} lx");
+            assert_eq!(shared, kept, "frame {frame}");
+            assert!(largest <= 200.0, "frame {frame}: {largest} lx");
+            assert!(changed < 0.02, "frame {frame}: {changed} of the channels");
         }
         let (shared, largest, changed) = difference(&walked[5], &stood[0], DVec3::ZERO);
-        assert_eq!((shared, changed), (32 * 16 * 32, 0.0));
-        assert!(largest <= 1.0, "filled: {largest} lx");
+        assert_eq!(shared, 32 * 16 * 32);
+        assert!(largest <= 200.0, "filled: {largest} lx");
+        assert!(changed < 0.02, "filled: {changed} of the channels");
     }
 
     /// The walk 100 km away leaves each Probe the light it leaves it at the
@@ -596,7 +609,7 @@ mod tests {
         let Some(context) = gpu_context() else {
             return;
         };
-        let frames = [37];
+        let frames = [85];
         let (near, _) = still_house(&context, DVec3::ZERO, &walk, &frames);
         let (far, _) = still_house(&context, FAR_SHIFT, &walk, &frames);
         let (shared, largest, changed) = difference(&near[0], &far[0], FAR_SHIFT);
@@ -605,7 +618,7 @@ mod tests {
     }
 
     /// The camera starts five Anchor cells below the house's, moves up four,
-    /// a Chunk's edge, which re-anchors nothing, and in frame 24 the fifth,
+    /// a Chunk's edge, which re-anchors nothing, and in frame 64 the fifth,
     /// whose static TLAS, 320 m nearer its frame's origin, rays trace from
     /// the next frame on. Each Probe the Cascade still holds keeps the light
     /// it held before, over the frames that update each twice, but for the
@@ -613,7 +626,7 @@ mod tests {
     /// by metres' on the other: none changes a texel by over a twentieth of
     /// the 38,800 lx sunlit plaster sends back, and fewer than 1 in 100 of
     /// the texels' channels change by over 10 lx, those of a Probe one
-    /// disables among them. On the M4 Pro the most is 576 lx, and 21 in 10,000
+    /// disables among them. On the M4 Pro the most is 560 lx, and 54 in 10,000
     /// change so.
     #[test]
     fn the_probes_hold_their_light_across_the_frame_that_binds_a_re_anchored_static_tlas() {
@@ -623,16 +636,16 @@ mod tests {
         let room = ReferenceScene::House.camera_at(0, DVec3::ZERO).position;
         let height_at = |frame| match frame {
             0 => -300.0,
-            1..24 => -0.4,
+            1..64 => -0.4,
             _ => 0.6,
         };
         let position_at = |frame| room.with_y(height_at(frame));
-        let frames: Vec<u32> = (23..41).collect();
+        let frames: Vec<u32> = (63..81).collect();
         let (captures, stats) = still_house(&context, DVec3::ZERO, &position_at, &frames);
         let builds: Vec<usize> = (0..stats.len())
             .filter(|&frame| stats[frame].static_tlas_build_time > Duration::ZERO)
             .collect();
-        assert_eq!(builds, [0, 24]);
+        assert_eq!(builds, [0, 64]);
         for (frame, capture) in frames.iter().zip(&captures).skip(1) {
             let (shared, largest, changed) = difference(&captures[0], capture, DVec3::ZERO);
             assert_eq!(shared, 32 * 15 * 32, "frame {frame}");
