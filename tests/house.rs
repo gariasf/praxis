@@ -139,7 +139,10 @@ fn probe_at(point: DVec3) -> usize {
 /// one in room A, under the roof with its door shut, none from below, all
 /// the sky gives a floor no ray from outside reaches. The open Probe's depth
 /// moments put the yard 1.15 m below it, within 10%: a cos¹⁶ lobe reads a
-/// plane at about 17/16 of its distance.
+/// plane at about 17/16 of its distance. The Probes disabled are those under
+/// the yard, in room A's end wall and in the yard's crate; either on the south
+/// wall's face and just under the house, whose blocks' undersides lie in the
+/// yard's plane.
 #[test]
 fn a_probe_holds_the_sky_from_above_in_the_open_and_less_under_the_roof() {
     let context = match pollster::block_on(GpuContext::headless()) {
@@ -199,6 +202,23 @@ fn a_probe_holds_the_sky_from_above_in_the_open_and_less_under_the_roof() {
         (distance / 1.15 - 1.0).abs() < 0.1,
         "the yard reads {distance} m below the open Probe"
     );
+
+    let first = CASCADE_CENTRE - (dvec3(32.0, 16.0, 32.0) - 1.0) / 2.0;
+    for (probe, moments) in probes.depth_moments.iter().enumerate() {
+        let place = [probe % 32, probe / 1_024, probe / 32 % 32].map(|index| index as f64);
+        let point = first + DVec3::from_array(place);
+        let within = |least: DVec3, most: DVec3| least.max(point) == most.min(point);
+        let either = within(dvec3(-4.25, 0.0, 2.19), dvec3(4.25, 2.85, 2.21))
+            || within(dvec3(-4.25, -2.0, -2.21), dvec3(4.25, 0.0, 2.21));
+        let inside = point.y < 0.0
+            || within(dvec3(-4.25, 0.0, -2.0), dvec3(-4.05, 2.65, 2.0))
+            || within(dvec3(-3.6, 0.0, 6.1), dvec3(-2.8, 0.8, 6.9));
+        let disabled = moments[0][0] < 0.0;
+        assert!(
+            disabled == inside || either,
+            "the Probe at {point}: {disabled}"
+        );
+    }
 }
 
 /// Each step shows in the first frame drawn after its Tick, and not in the

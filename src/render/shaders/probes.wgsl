@@ -1,13 +1,54 @@
 struct ProbeUpdateUniform {
     cascade_anchor: vec3<i32>,
-    first_level: u32,
     cascade_offset: vec3<f32>,
     cycle: u32,
 }
 
-// Where `probe`'s word lies in its Cascade's states, and its rays, by its place in the frame's levels.
-fn index_of_probe(probe: vec3<u32>) -> u32 {
-    return (probe.y * PROBE_COUNTS.z + probe.z) * PROBE_COUNTS.x + probe.x;
+// The Probe each slot of a frame's update traces, and the Probe the next frame's slots start at.
+struct ProbeSchedule {
+    slots: array<u32, PROBES_PER_FRAME>,
+    next_probe: u32,
+}
+
+struct ProbeUpdateCounts {
+    hits_off_their_triangle: atomic<u32>,
+    probes_disabled: u32,
+}
+
+const PROBE_EMPTY: u32 = 0u;
+// The first update that sampled its every ray.
+const PROBE_FILLING: u32 = 1u;
+const PROBE_FILLED: u32 = 2u;
+const PROBE_DISABLED: u32 = 3u;
+
+// Past a Cascade cell's diagonal, the farthest a point a Probe lights lies from it.
+const PROBE_DEPTH_LIMIT_METRES: f32 = 2.0 * PROBE_SPACING_METRES;
+
+// The distance a ray's result holds when its hit gives no sample; off a back face, it is negative.
+const NO_SAMPLE: f32 = 2.0 * PROBE_DEPTH_LIMIT_METRES;
+
+// A disabled Probe's mean depth toward every direction.
+const DISABLED_PROBE_DEPTH: f32 = -1.0;
+
+// Over a quarter of its sampled rays on back faces put a Probe inside geometry
+// [ref:majercik-2021-ddgi-back-face-share] [ref:majercik-2021-ddgi-probe-off-state].
+fn probe_state_after(state: u32, sampled: u32, back_faces: u32) -> u32 {
+    if 4u * back_faces > sampled {
+        return PROBE_DISABLED;
+    }
+    if state == PROBE_FILLING || state == PROBE_FILLED {
+        return PROBE_FILLED;
+    }
+    return select(state, PROBE_FILLING, sampled == PROBE_RAYS);
+}
+
+// Where the Probe of `index` stands along X, up the levels and along Z.
+fn probe_at(index: u32) -> vec3<u32> {
+    return vec3<u32>(
+        index % PROBE_COUNTS.x,
+        index / (PROBE_COUNTS.x * PROBE_COUNTS.z),
+        index / PROBE_COUNTS.x % PROBE_COUNTS.z
+    );
 }
 
 // The direction at the centre of `texel`: +Z at the map's centre, -Z at its corners.
@@ -73,7 +114,7 @@ fn probe_visibility(distance: f32, moments: vec2<f32>) -> f32 {
 // [ref:leblanc-conte-2025-acs-probe-weights]
 const PROBE_CRUSH_THRESHOLD: f32 = 0.2;
 
-// Snowdrop's weight [ref:kuenlin-2024-snowdrop-probe-sampling].
+// Snowdrop's weight [ref:kuenlin-2024-snowdrop-probe-sampling], and none from a disabled Probe.
 fn probe_weight(corner: u32, from_first: vec3<f32>, normal: vec3<f32>, moments: vec2<f32>) -> f32 {
     let to_probe = vec3<f32>(probe_cage_corner(corner)) - from_first;
     let axis_weights = 1.0 - abs(to_probe);
@@ -86,7 +127,7 @@ fn probe_weight(corner: u32, from_first: vec3<f32>, normal: vec3<f32>, moments: 
         seen * seen * seen / (PROBE_CRUSH_THRESHOLD * PROBE_CRUSH_THRESHOLD),
         seen < PROBE_CRUSH_THRESHOLD
     );
-    return crushed * trilinear;
+    return select(crushed * trilinear, 0.0, moments.x < 0.0);
 }
 
 fn probe_blend(
@@ -110,5 +151,6 @@ fn probe_blend(
         + weights[6] * irradiance[6] + weights[7] * irradiance[7];
     let weight_sum = weights[0] + weights[1] + weights[2] + weights[3] + weights[4] + weights[5]
         + weights[6] + weights[7];
-    return weighted / weight_sum;
+    // The smallest weight is 2.5e-22, so only a cage of disabled Probes, which lights nothing, meets the bound.
+    return weighted / max(weight_sum, 1e-30);
 }

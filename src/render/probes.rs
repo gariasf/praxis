@@ -3,6 +3,8 @@ use crate::stats::{Counted, GpuMemory, GpuMemoryKind};
 /// Probes along X, Y and Z of a Cascade.
 pub(crate) const PROBE_COUNTS: [u32; 3] = [32, 16, 32];
 
+pub(crate) const PROBE_COUNT: u32 = PROBE_COUNTS[0] * PROBE_COUNTS[1] * PROBE_COUNTS[2];
+
 pub(crate) const PROBE_SPACING_METRES: f32 = 1.0;
 
 /// Texels along a side of a Probe's octahedral map of irradiance, and of its
@@ -29,9 +31,7 @@ pub(crate) const IRRADIANCE_BYTES: usize = (PROBE_COUNTS[0]
 /// One Cascade's Probes (ADR 0020). Each texture is one layer: a Probe's map
 /// lies at its Z down the texture and its X across it, the levels along Y
 /// side by side. A Probe's word of state, at its index by X within Z within
-/// Y, counts the cycles of updates in a row, from the first, that left one of
-/// its rays without a sample: an update replaces what the Probe holds whole
-/// until that run ends.
+/// Y, is one of `probes.wgsl`'s `PROBE_EMPTY` to `PROBE_DISABLED`.
 pub(crate) struct Cascade {
     irradiance: Counted<wgpu::Texture>,
     depth_moments: Counted<wgpu::Texture>,

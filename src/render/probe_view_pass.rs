@@ -1,6 +1,6 @@
 use crate::render::bind_groups::{PROBE_VIEW_INPUTS, pipeline_layout};
 use crate::render::probe_update_pass::ProbeUpdatePass;
-use crate::render::probes::{PROBE_COUNTS, PROBE_SPACING_METRES};
+use crate::render::probes::{PROBE_COUNT, PROBE_SPACING_METRES};
 use crate::render::renderer::SharedBuffers;
 use crate::render::{shaders, targets};
 
@@ -11,8 +11,6 @@ pub(crate) const PROBE_SPHERE_RINGS: u32 = 6;
 pub(crate) const PROBE_SPHERE_RADIUS_METRES: f32 = PROBE_SPACING_METRES / 8.0;
 
 const PROBE_SPHERE_VERTICES: u32 = 6 * PROBE_SPHERE_SEGMENTS * PROBE_SPHERE_RINGS;
-
-const PROBE_COUNT: u32 = PROBE_COUNTS[0] * PROBE_COUNTS[1] * PROBE_COUNTS[2];
 
 /// A sphere at each Probe of the Cascade, which the lit pass draws.
 pub struct ProbeViewPass {
@@ -77,6 +75,10 @@ impl ProbeViewPass {
                 (
                     "probe_irradiance",
                     wgpu::BindingResource::TextureView(&irradiance),
+                ),
+                (
+                    "probe_states",
+                    probe_update.cascade().states().as_entire_binding(),
                 ),
             ],
         );
