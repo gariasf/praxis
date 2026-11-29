@@ -59,9 +59,13 @@ const LIGHT_COUNTS_OFFSET: u64 = size_of::<FrameDraw>() as u64;
 /// bit for, after its lights' counts.
 const SHADOW_MASK_OVERFLOW_OFFSET: u64 = LIGHT_COUNTS_OFFSET + size_of::<LightCounts>() as u64;
 
+/// Where a slot holds the count of the frame's probe hits whose fetched
+/// triangle misses their point, after the shadow mask's.
+const PROBE_HITS_OFF_TRIANGLE_OFFSET: u64 = SHADOW_MASK_OVERFLOW_OFFSET + size_of::<u32>() as u64;
+
 /// Where a slot holds the frame's timestamps, after its counts.
 const TIMESTAMP_OFFSET: u64 =
-    (SHADOW_MASK_OVERFLOW_OFFSET + size_of::<u32>() as u64).next_multiple_of(8);
+    (PROBE_HITS_OFF_TRIANGLE_OFFSET + size_of::<u32>() as u64).next_multiple_of(8);
 
 /// How far a slot's copy and map have come, as wgpu's callbacks report it.
 const COPY_PENDING: u8 = 0;
@@ -280,15 +284,18 @@ impl GpuStatsReadback {
     }
 
     /// Ends the frame `begin_frame` started: copies its draw's counts,
-    /// `frame_draw`, what its lights counted, `light_counts`, and the lights
-    /// its shadow mask had no bit for, `shadow_mask_lights_overflowed`, into
-    /// its slot, and marks it completed once the GPU has run it.
+    /// `frame_draw`, what its lights counted, `light_counts`, the lights its
+    /// shadow mask had no bit for, `shadow_mask_lights_overflowed`, and,
+    /// where it updated Probes, their hits whose fetched triangle misses
+    /// their point, `probe_hits_off_their_triangle`, into its slot, and
+    /// marks it completed once the GPU has run it.
     pub fn end_frame(
         &mut self,
         encoder: &mut wgpu::CommandEncoder,
         frame_draw: &wgpu::Buffer,
         light_counts: &wgpu::Buffer,
         shadow_mask_lights_overflowed: &wgpu::Buffer,
+        probe_hits_off_their_triangle: Option<&wgpu::Buffer>,
     ) {
         let slot = &self.slots[slot_index(self.frame)];
         if matches!(slot.state, SlotState::Recorded { frame } if frame == self.frame) {
@@ -301,7 +308,12 @@ impl GpuStatsReadback {
                     SHADOW_MASK_OVERFLOW_OFFSET,
                     size_of::<u32>(),
                 ),
-            ] {
+            ]
+            .into_iter()
+            .chain(
+                probe_hits_off_their_triangle
+                    .map(|counts| (counts, PROBE_HITS_OFF_TRIANGLE_OFFSET, size_of::<u32>())),
+            ) {
                 encoder.copy_buffer_to_buffer(counts, 0, &slot.buffer, offset, size as u64);
             }
         }
@@ -458,6 +470,9 @@ impl GpuStatsReadback {
                             );
                         }
                         self.warned_of_shadow_mask_overflow = shadow_mask_overflowed;
+                        let probe_hits_off_their_triangle = bytemuck::pod_read_unaligned(
+                            &view[PROBE_HITS_OFF_TRIANGLE_OFFSET as usize..][..size_of::<u32>()],
+                        );
                         let ticks: [u64; QUERIES_PER_FRAME] = bytemuck::pod_read_unaligned(
                             &view[TIMESTAMP_OFFSET as usize..][..TIMESTAMP_BYTES as usize],
                         );
@@ -494,6 +509,7 @@ impl GpuStatsReadback {
                             instances_overflowed: draw.instances_overflowed,
                             froxel_lights_overflowed: light_counts.froxel_lights_overflowed,
                             shadow_mask_lights_overflowed,
+                            probe_hits_off_their_triangle,
                             lit_pixels: light_counts.lit_pixels,
                             listed_point_lights: light_counts.listed_point_lights,
                             reaching_point_lights: light_counts.reaching_point_lights,
@@ -1353,6 +1369,7 @@ pub(crate) mod tests {
                 &frame_draw,
                 &light_counts,
                 &shadow_mask_lights_overflowed,
+                None,
             );
             if completes {
                 context.queue.submit([encoder.finish()]);

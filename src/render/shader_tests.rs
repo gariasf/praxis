@@ -384,6 +384,8 @@ fn structs_shared_with_the_cpu_match_their_rust_twins() {
             lod_errors_metres,
             bounds_min,
             bounds_max,
+            first_vertex,
+            first_index,
         }),
         twin!(MeshletData {
             first_vertex,

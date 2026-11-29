@@ -291,15 +291,32 @@ pub const SHADOW_MASK_BUILD: BindGroupDefinition = BindGroupDefinition {
     ],
 };
 
-/// Group 3 of the Probe update's trace: the camera and the light uniform,
-/// which `FRAME` holds, the Cascade's place and the frame's first level, its
-/// rays' directions, and what each ray found, which the blends read.
+/// Group 3 of the Probe update's trace: the camera, the light uniform and
+/// the lights, which `FRAME` holds, the Instances, the Mesh table and the
+/// vertex Arena, which `SCENE_GEOMETRY` holds, and the index Arena, which a
+/// hit's triangle is fetched from, the Cascade's place and the frame's first
+/// level, its rays' directions, and what each ray found, which the blends
+/// read, with the count of hits whose fetched triangle misses their point,
+/// which the CPU reads back.
 pub const PROBE_TRACE_INPUTS: BindGroupDefinition = BindGroupDefinition {
     index: 3,
     label: "Probe Trace Bind Group",
     bindings: &[
         uniform("camera", "CameraUniform", wgpu::ShaderStages::COMPUTE),
         uniform("light", "LightUniform", wgpu::ShaderStages::COMPUTE),
+        read_only_storage("lights", "array<LightData>", wgpu::ShaderStages::COMPUTE),
+        read_only_storage(
+            "instances",
+            "array<InstanceData>",
+            wgpu::ShaderStages::COMPUTE,
+        ),
+        read_only_storage("meshes", "array<MeshData>", wgpu::ShaderStages::COMPUTE),
+        read_only_storage(
+            "vertices",
+            "array<CookedVertex>",
+            wgpu::ShaderStages::COMPUTE,
+        ),
+        read_only_storage("indices", "array<u32>", wgpu::ShaderStages::COMPUTE),
         uniform(
             "probe_update",
             "ProbeUpdateUniform",
@@ -311,6 +328,7 @@ pub const PROBE_TRACE_INPUTS: BindGroupDefinition = BindGroupDefinition {
             wgpu::ShaderStages::COMPUTE,
         ),
         storage("probe_rays", "array<vec4<f32>>"),
+        storage("probe_hits_off_their_triangle", "atomic<u32>"),
     ],
 };
 

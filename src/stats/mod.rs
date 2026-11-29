@@ -173,6 +173,10 @@ pub struct GpuFrameStats {
     /// Lights that reach a pixel past the shadow mask's bits there, summed
     /// over pixels: each casts no shadow at those pixels.
     pub shadow_mask_lights_overflowed: u32,
+    /// With the `probes` Render switch on, the Probe update's hits whose
+    /// triangle, fetched through their Instance, misses their point by more
+    /// than their shadow rays' offset; 0 with it off.
+    pub probe_hits_off_their_triangle: u32,
     /// With the `count_point_lights` Render switch on, the pixels where the
     /// frame drew a surface at the first sample, and the point lights their
     /// Froxels list and whose range reaches that surface, summed over those

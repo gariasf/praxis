@@ -350,8 +350,11 @@ fn capture_reports_the_pbr_sweep_frame_stats() {
 /// One Cascade of 32 × 16 × 32 Probes, under its own kind: a Probe's
 /// irradiance, 8 × 8 texels of RGBA16F, its depth moments, 16 × 16 of RG16F,
 /// and its u32 of state; and its update's 32-byte uniform, its 128 rays'
-/// directions and what the frame's 262,144 rays found, 16 bytes each. Every
-/// frame updates 2,048 Probes with those rays, timed; with the switch off,
+/// directions, what the frame's 262,144 rays found, 16 bytes each, and its
+/// u32 count of hits whose fetched triangle misses their point. Every frame
+/// updates 2,048 Probes with those rays, timed, and on house, whose walls are
+/// boxes scaled apart along each axis and whose door is a Moving Instance,
+/// no hit fetches a triangle that misses its point; with the switch off,
 /// none.
 #[test]
 fn the_probes_switch_counts_a_cascade_and_each_frame_updates_the_same_probes() {
@@ -368,14 +371,15 @@ fn the_probes_switch_counts_a_cascade_and_each_frame_updates_the_same_probes() {
             probes,
             ..praxis::RenderSwitches::default()
         };
-        let scene = ReferenceScene::PbrSweep;
+        let scene = ReferenceScene::House;
         let (_, frames) = praxis::capture(&context, scene, glam::DVec3::ZERO, 160, 90, switches)
             .expect("capture failed");
         frames
     };
     let (off, on) = (frames(false), frames(true));
     let (last_off, last_on) = (off.last().unwrap(), on.last().unwrap());
-    let probes_bytes = 32 * 16 * 32 * (8 * 8 * 8 + 16 * 16 * 4 + 4) + 32 + 128 * 16 + 262_144 * 16;
+    let probes_bytes =
+        32 * 16 * 32 * (8 * 8 * 8 + 16 * 16 * 4 + 4) + 32 + 128 * 16 + 262_144 * 16 + 4;
     let bytes_of = |stats: &praxis::FrameStats, kind: GpuMemoryKind| {
         stats.gpu_memory_bytes_by_kind[kind as usize]
     };
@@ -403,6 +407,8 @@ fn the_probes_switch_counts_a_cascade_and_each_frame_updates_the_same_probes() {
             (2_048, 262_144)
         );
         assert!(update_time(stats) > Duration::ZERO);
+        let gpu = stats.gpu.expect("every frame read back its GPU stats");
+        assert_eq!(gpu.probe_hits_off_their_triangle, 0, "frame {}", gpu.frame);
     }
     for stats in &off {
         assert_eq!((stats.probes_updated, stats.probe_rays_traced), (0, 0));
