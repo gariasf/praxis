@@ -1227,7 +1227,7 @@ mod tests {
     #[test]
     fn house_exports_its_sun_door_and_lamp_as_each_golden_frame_shows_them() {
         let door_translation = [30.45, 0.05, 34.0];
-        let half_turn_component = std::f64::consts::FRAC_1_SQRT_2;
+        let quarter_turn_component = std::f64::consts::FRAC_1_SQRT_2;
         for (frame, lit_and_open) in [(59, false), (300, true), (750, true), (1320, true)] {
             let directory = scratch(&format!("house-{frame}"));
             export_scene(ReferenceScene::House, Some(frame), &assets(), &directory).unwrap();
@@ -1244,7 +1244,7 @@ mod tests {
             assert_near(
                 &floats(&suns[0]["direction"]),
                 &direction.to_array(),
-                1e-4,
+                1e-5,
                 &what("sun direction"),
             );
 
@@ -1258,14 +1258,14 @@ mod tests {
                 1e-9,
                 &what("door hinge"),
             );
-            let rotation = if lit_and_open {
-                [0.0, -half_turn_component, 0.0, half_turn_component]
+            let expected_rotation = if lit_and_open {
+                [0.0, -quarter_turn_component, 0.0, quarter_turn_component]
             } else {
                 [0.0, 0.0, 0.0, 1.0]
             };
             assert_near(
                 &floats(&doors[0]["rotation"]),
-                &rotation,
+                &expected_rotation,
                 1e-6,
                 &what("door"),
             );

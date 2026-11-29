@@ -29,14 +29,13 @@ Cycles' white world is blocked by whatever lies between a surface and the
 sky. Shows wherever geometry hides the sky: a street's shaded walls and
 pavement (`town`, `world`), and the reflections of metals, which in Cycles
 see the object itself or its neighbours (`helmet`'s and `pbr-sweep`'s
-metals, `normal-tangent`'s domes). Until the probes land.
-
-Shows most inside `house`'s rooms, whose walls and roof hide the sky but for
-the doorway and the window: Cycles lights only what the sun, the lamp or the
-sky through those openings reaches, and praxis lights every surface as in
-the yard. At frame 59 room A is closed, its door shut and its lamp dark, and
-every pixel of Cycles' render is 0 in 8 bits, so the frame's mean difference
-of 122 8-bit steps is praxis's ambient alone.
+metals, `normal-tangent`'s domes). It shows most inside `house`'s rooms,
+whose walls and roof hide the sky but for the doorway and the window: there
+Cycles lights only what the lamp reaches, or the sun and the sky through
+those openings, and praxis lights every surface as in the yard. At frame 59
+room A is closed, its door shut and its lamp dark, and every pixel of
+Cycles' render is 0 in 8 bits, so the frame's mean difference of 122 8-bit
+steps is praxis's ambient alone. Until the probes land.
 
 ![Town's shaded street: praxis brighter where the walls hide the sky](differences/ambient-street.png)
 
