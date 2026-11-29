@@ -12,11 +12,14 @@
 //! depth passes write which samples a fragment keeps (ADR 0027), so no other
 //! geometry pays for a written sample mask.
 
-use crate::render::bind_groups::{BindGroupDefinition, MAIN_PASS_INPUTS, pipeline_layout};
+use crate::render::bind_groups::{
+    BindGroupDefinition, MAIN_PASS_INPUTS, MAIN_PASS_INPUTS_WITHOUT_PROBES, pipeline_layout,
+};
 use crate::render::culling_pass::{
     CullingPass, CullingPhase, PHASE_ONE_THIN_DRAW_OFFSET, PHASE_TWO_DRAW_OFFSET,
     PHASE_TWO_THIN_DRAW_OFFSET,
 };
+use crate::render::probe_update_pass::ProbeUpdatePass;
 use crate::render::probe_view_pass::ProbeViewPass;
 use crate::render::readback::FrameTimestamps;
 use crate::render::renderer::RenderSwitches;
@@ -56,6 +59,17 @@ pub struct MainPass {
     /// count pass (the `count_point_lights` Render switch) or the buffer
     /// view pass (`buffer_view`).
     keeps_depth: bool,
+    /// With the Probes on, what the lit pass reads of them.
+    probes: Option<ProbeInputs>,
+}
+
+/// The Cascade's place, its Probes' irradiance and depth moments, and the
+/// sampler that filters them.
+struct ProbeInputs {
+    uniform_buffer: wgpu::Buffer,
+    irradiance: wgpu::TextureView,
+    depth_moments: wgpu::TextureView,
+    sampler: wgpu::Sampler,
 }
 
 /// The pass's group 3 (`MAIN_PASS_INPUTS`), which reads the render targets
@@ -68,15 +82,23 @@ impl MainPass {
     /// The pass, given the layouts of the shared bind groups its shader
     /// module declares, which draws `culling_pass`'s frame's draw from its
     /// Meshlet records, packed indices and indirect arguments, its lit
-    /// pipeline as `switches` set.
+    /// pipeline as `switches` set, lit by `probe_update`'s Probes if given.
     pub fn new(
         device: &wgpu::Device,
         bind_group_layouts: &[(&BindGroupDefinition, &wgpu::BindGroupLayout)],
         culling_pass: &CullingPass,
+        probe_update: Option<&ProbeUpdatePass>,
         switches: RenderSwitches,
     ) -> MainPass {
-        let inputs_layout = MAIN_PASS_INPUTS.layout(device);
-        let shader = shaders::MAIN.create_with_unbounded_loops(device);
+        let inputs_layout = match probe_update {
+            Some(_) => MAIN_PASS_INPUTS.layout(device),
+            None => MAIN_PASS_INPUTS.layout_of(device, &MAIN_PASS_INPUTS_WITHOUT_PROBES),
+        };
+        let shader = match probe_update {
+            Some(_) => shaders::MAIN_WITH_PROBES,
+            None => shaders::MAIN,
+        }
+        .create_with_unbounded_loops(device);
         let mut layouts = bind_group_layouts.to_vec();
         layouts.push((&MAIN_PASS_INPUTS, &inputs_layout));
         let lit_layout = pipeline_layout(device, "Lit Pass Pipeline Layout", &layouts);
@@ -226,16 +248,43 @@ impl MainPass {
             frame_draw_buffer: culling_pass.frame_draw().clone(),
             shadow_rays: switches.shadow_rays,
             keeps_depth: switches.count_point_lights || switches.buffer_view.is_some(),
+            probes: probe_update.map(|probe_update| {
+                let view = |texture: &wgpu::Texture| texture.create_view(&Default::default());
+                ProbeInputs {
+                    uniform_buffer: probe_update.uniform_buffer().clone(),
+                    irradiance: view(probe_update.cascade().irradiance()),
+                    depth_moments: view(probe_update.cascade().depth_moments()),
+                    sampler: device.create_sampler(&wgpu::SamplerDescriptor {
+                        label: Some("Probe Sampler"),
+                        mag_filter: wgpu::FilterMode::Linear,
+                        min_filter: wgpu::FilterMode::Linear,
+                        ..Default::default()
+                    }),
+                }
+            }),
         }
     }
 
-    /// Its group 3: the Meshlet records, and the shadow mask of
-    /// `render_targets` and which samples show its second surface.
+    /// Its group 3: the Meshlet records, the shadow mask of
+    /// `render_targets` and which samples show its second surface, and with
+    /// the Probes on what the lit pass reads of them.
     pub fn target_groups(
         &self,
         device: &wgpu::Device,
         render_targets: &RenderTargets,
     ) -> MainTargetGroups {
+        let probes = self.probes.iter().flat_map(|probes| {
+            let view = wgpu::BindingResource::TextureView;
+            [
+                ("probe_update", probes.uniform_buffer.as_entire_binding()),
+                ("probe_irradiance", view(&probes.irradiance)),
+                ("probe_depth_moments", view(&probes.depth_moments)),
+                (
+                    "probe_sampler",
+                    wgpu::BindingResource::Sampler(&probes.sampler),
+                ),
+            ]
+        });
         let inputs = MAIN_PASS_INPUTS.bind_group(
             device,
             &self.inputs_layout,
@@ -252,7 +301,9 @@ impl MainPass {
                     "shadow_mask_samples",
                     wgpu::BindingResource::TextureView(render_targets.shadow_mask_samples()),
                 ),
-            ],
+            ]
+            .into_iter()
+            .chain(probes),
         );
         MainTargetGroups { inputs }
     }
@@ -381,6 +432,120 @@ impl MainPass {
         render_pass.set_index_buffer(
             self.packed_indices_buffer.slice(..),
             wgpu::IndexFormat::Uint32,
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use glam::{DVec3, Vec3Swizzles};
+
+    use crate::camera::Camera;
+    use crate::capture::{FrameWait, ReadBack, render_frames};
+    use crate::gpu::GpuContext;
+    use crate::render::RenderSwitches;
+    use crate::render::shader_function_tests::gpu_context;
+    use crate::scenes::ReferenceScene;
+
+    const WIDTH: u32 = 320;
+    const HEIGHT: u32 = 180;
+    /// Two cycles of updates: the first fills every Probe.
+    const FRAMES: u32 = 16;
+
+    /// `house` from the camera `camera` gives, held still over `FRAMES`
+    /// frames while its Ticks run, so the Cascade stands about it, with the
+    /// Probes on or off: the mean of the red, green and blue levels summed
+    /// over the 5 × 5 pixels at the middle of the last frame.
+    fn middle_of_house(context: &GpuContext, camera: &dyn Fn() -> Camera, probes: bool) -> f64 {
+        let house = ReferenceScene::House;
+        let (pixels, _, _) = render_frames(
+            context,
+            house,
+            DVec3::ZERO,
+            &|_| camera(),
+            WIDTH,
+            HEIGHT,
+            0..FRAMES,
+            &[FRAMES - 1],
+            ReadBack::Target,
+            house.frame_delta(),
+            RenderSwitches {
+                probes,
+                wait_for_static_tlas: true,
+                ..RenderSwitches::default()
+            },
+            FrameWait::Block,
+            ..,
+        )
+        .expect("capture failed");
+        let (middle_x, middle_y) = (WIDTH / 2, HEIGHT / 2);
+        let sum: u32 = (middle_y - 2..=middle_y + 2)
+            .flat_map(|row| (middle_x - 2..=middle_x + 2).map(move |column| row * WIDTH + column))
+            .flat_map(|pixel| &pixels[0][pixel as usize * 4..][..3])
+            .map(|&level| u32::from(level))
+            .sum();
+        f64::from(sum) / 25.0
+    }
+
+    /// `camera` turned to look at a point `toward` from it, which the
+    /// middle of the frame then shows.
+    fn looking(camera: Camera, toward: DVec3) -> Camera {
+        Camera {
+            yaw: toward.z.atan2(toward.x) as f32,
+            pitch: toward.y.atan2(toward.xz().length()) as f32,
+            ..camera
+        }
+    }
+
+    /// Before the sun turns, two grounds lit by indirect light alone, both at
+    /// the rooms' exposure: room B's floor, under the roof, 0.6 m past the sun
+    /// patch, and the yard's grass in the ball's shadow, open to the sky but
+    /// for the ball. With the Probes off both take the constant ambient: on
+    /// the M4 Pro the floor reads 282, the grass 197. With them on, the floor
+    /// takes what comes through the window alone, 10, and the grass its sky
+    /// with the sunlit ground's bounce, 218.
+    #[test]
+    fn with_the_probes_on_the_ground_under_the_roof_darkens_and_the_open_ground_does_not() {
+        let Some(context) = gpu_context() else {
+            return;
+        };
+        let house = ReferenceScene::House;
+        // Room B's view stands at (0.7, 1.65, -1.6) from the house's centre, the yard's at (1, 1.65, 14).
+        let room = || {
+            looking(
+                house.camera_at(1320, DVec3::ZERO),
+                DVec3::new(2.2, -1.6, 1.9),
+            )
+        };
+        let yard = || {
+            let view = house.camera_at(750, DVec3::ZERO);
+            let position = view.position + DVec3::new(-4.0, 0.0, -6.0);
+            let ev100 = house.camera_at(1320, DVec3::ZERO).ev100;
+            looking(
+                Camera {
+                    position,
+                    ev100,
+                    ..view
+                },
+                DVec3::new(3.88, -1.65, -0.07),
+            )
+        };
+        let [roofed_off, roofed_on] =
+            [false, true].map(|probes| middle_of_house(&context, &room, probes));
+        let [open_off, open_on] =
+            [false, true].map(|probes| middle_of_house(&context, &yard, probes));
+
+        assert!(
+            roofed_on < 0.25 * roofed_off,
+            "under the roof the floor reads {roofed_on} with the Probes, {roofed_off} without"
+        );
+        assert!(
+            open_on > 0.85 * open_off,
+            "in the open the grass reads {open_on} with the Probes, {open_off} without"
+        );
+        assert!(
+            roofed_on < open_on,
+            "with the Probes the floor reads {roofed_on}, the grass {open_on}"
         );
     }
 }
