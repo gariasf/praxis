@@ -12,12 +12,28 @@ fn triangle_corner(first_vertex: u32, index: u32) -> vec3<f32> {
     return vec3<f32>(position[0], position[1], position[2]);
 }
 
+// The light the Probes held, the frame before
+// [ref:majercik-2019-ddgi-multiple-bounces], at a hit at `position`, in the
+// TLAS's frame, facing `normal`, met along `direction`. Outside the filled
+// Probes it is the sky's, and while no cage is filled none, so the first
+// updates of a room no light reaches leave it none.
+fn hit_indirect_illuminance(position: vec3<f32>, normal: vec3<f32>, direction: vec3<f32>) -> vec3<f32> {
+    let facing = lookup_normal(normal, direction);
+    let cage = probe_cage_about(position, camera.tlas_anchor, vec3<f32>(0.0), facing, -direction);
+    if cage.filled {
+        return probe_illuminance(cage, facing);
+    }
+    let none_filled = any(probe_update.filled_first + 1u >= probe_update.filled_end);
+    return select(light.ambient_illuminance.rgb, vec3<f32>(0.0), none_filled);
+}
+
 // What a Lambertian hit of `colour` at `position`, in the TLAS's frame,
-// facing `normal`, sends back: its emissive, and what it reflects of each
-// directional light whose shadow ray, leaving it by `offset`, meets nothing.
-fn shade_hit(colour: BounceColour, position: vec3<f32>, normal: vec3<f32>, offset: f32) -> vec3<f32> {
+// facing `normal`, met along `direction`, sends back: its emissive, and what
+// it reflects of the Probes' light and of each directional light whose shadow
+// ray, leaving it by `offset`, meets nothing.
+fn shade_hit(colour: BounceColour, position: vec3<f32>, normal: vec3<f32>, direction: vec3<f32>, offset: f32) -> vec3<f32> {
     let origin = position + normal * offset;
-    var radiance = colour.emissive;
+    var radiance = colour.emissive + colour.base_color / PI * hit_indirect_illuminance(position, normal, direction);
     for (var index = 0u; index < light.directional_light_count; index++) {
         let to_light = normalize(-lights[index].offset);
         if dot(normal, to_light) > 0.0 {
@@ -75,7 +91,7 @@ fn trace_probe_rays(@builtin(global_invocation_id) invocation: vec3<u32>) {
     }
     let colour = unpack_bounce_colour(bounce_colours[hit.instance_custom_data]);
     let back_face = dot(normal, direction) > 0.0;
-    let radiance = shade_hit(colour, position, select(normal, -normal, back_face), offset);
+    let radiance = shade_hit(colour, position, select(normal, -normal, back_face), direction, offset);
     let distance = min(hit.t, PROBE_DEPTH_LIMIT_METRES);
     probe_rays[result_index] = vec4<f32>(radiance, select(distance, -distance, back_face));
 }

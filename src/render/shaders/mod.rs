@@ -100,6 +100,10 @@ const RAY_SCENE_TRACING: Part = part!("ray_scene.wgsl");
 /// cage of Probes around a point with their weights.
 const PROBES: Part = part!("probes.wgsl");
 
+/// What the Probes about a point light a surface there with, which the lit
+/// pass and the Probe update's trace read.
+const PROBE_LOOKUP: Part = part!("probe_lookup.wgsl");
+
 /// The light a ray's hit sends back, and the normal it faces.
 const HIT_SHADING: Part = part!("hit_shading.wgsl");
 
@@ -153,7 +157,8 @@ pub const MAIN_WITH_PROBES: ShaderModule = ShaderModule {
         HDR,
         FROXEL_GRID,
         PROBES,
-        part!("probe_lookup.wgsl"),
+        PROBE_LOOKUP,
+        part!("probe_light.wgsl"),
         part!("main.wgsl"),
     ],
     ..MAIN
@@ -192,6 +197,7 @@ pub const PROBE_TRACE: ShaderModule = ShaderModule {
     parts: &[
         COMMON,
         PROBES,
+        PROBE_LOOKUP,
         RAY_SCENE_TRACING,
         HIT_SHADING,
         part!("probe_trace.wgsl"),

@@ -34,3 +34,9 @@ fn hit_normal(rotation_scale: mat3x3<f32>, first_edge: vec3<f32>, second_edge: v
     // A mirrored Instance turns over the winding its Mesh's normal follows.
     return select(unit, -unit, determinant(rotation_scale) < 0.0);
 }
+
+// The normal the Probes are read along at a hit of `normal` met along `direction`: a triangle that
+// spans no area faces its ray, as a zero normal has no octahedral coordinates.
+fn lookup_normal(normal: vec3<f32>, direction: vec3<f32>) -> vec3<f32> {
+    return select(-direction, normal, dot(normal, normal) > 0.5);
+}

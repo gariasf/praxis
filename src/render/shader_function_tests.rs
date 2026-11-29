@@ -2192,6 +2192,34 @@ fn a_hits_normal_is_a_unit_vector_and_finite_where_its_triangle_spans_no_area() 
     }
 }
 
+/// The Probes are read along a hit's normal, and where its triangle spans no
+/// area, so its normal is zero or short, against its ray.
+#[test]
+fn the_probes_are_read_along_a_hits_normal_or_against_its_ray_without_one() {
+    let Some(context) = gpu_context() else {
+        return;
+    };
+    let direction = Vec3::new(0.6, -0.8, 0.0);
+    let slope = Vec3::new(0.0, 0.6, 0.8);
+    let cases = [
+        (slope, slope),
+        (-slope, -slope),
+        (Vec3::ZERO, -direction),
+        (slope * 1e-20, -direction),
+    ];
+    let inputs =
+        cases.map(|(normal, _)| [normal, direction].map(|vector| vector.extend(0.0).into()));
+    let results = evaluate_cases::<2>(
+        &context,
+        "vec4<f32>(lookup_normal(inputs[0].xyz, inputs[1].xyz), 0.0)",
+        &inputs,
+        &[],
+    );
+    for ((normal, expected), [x, y, z, _]) in cases.into_iter().zip(results) {
+        assert_eq!(Vec3::new(x, y, z), expected, "normal {normal}");
+    }
+}
+
 /// A Probe's visibility of a point t from it is Chebyshev's one-tailed bound
 /// on the depth moments it holds toward the point (Lauritzen 2007, Example
 /// 8-1 [ref:lauritzen-2007-vsm-chebyshev]): 1 up to the mean μ, σ² / (σ² +
