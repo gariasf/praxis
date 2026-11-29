@@ -6810,8 +6810,8 @@ checked = 2026-11-27
 ["majercik-2019-ddgi-probe-encoding"]
 url = "https://jcgt.org/published/0008/02/01/paper-lowres.pdf#page=6"
 section = "Majercik, Guertin, Nowrouzezahrai and McGuire, Dynamic Diffuse Global Illumination with Ray-Traced Irradiance Fields, JCGT 8(2), 2019, §3, p. 6 (what a probe stores, and the passes that read it); §5.2, p. 14 (the visibility test); §6, p. 19 and §7, p. 25 (leaks); §4.1, p. 9 (spacing)"
-quote = '''we encode the spherical diffuse irradiance (in GL_R11G11B10F format at 8 × 8 octahedral resolution), spherical distance and squared distances to the nearest geometry (both in GL_RG16F format at 16 × 16 octahedral resolution) [...] In a forward or deferred shading render pass, probes can [...] we apply mean- and variance-biased Chebyshev interpolants, as detailed in the variance shadow-mapping method, to our visibility queries (see Figure 7) in order to appropriately filter radiance queries [...] low probe count/density can lead to subtle light leaking artifacts [...] Our method does not suffer from light- or shadow-leaking artifacts [...] For human-scale scenes, we found a spacing of one to two meters sufficient'''
-checked = 2026-11-27
+quote = '''we encode the spherical diffuse irradiance (in GL_R11G11B10F format at 8 × 8 octahedral resolution), spherical distance and squared distances to the nearest geometry (both in GL_RG16F format at 16 × 16 octahedral resolution). We pack each of these square probe textures into a single 2D texture atlas with duplicated gutter regions to allow bilinear interpolation without any boundary artifacts (see Figure 3). [...] In a forward or deferred shading render pass, probes can [...] we apply mean- and variance-biased Chebyshev interpolants, as detailed in the variance shadow-mapping method, to our visibility queries (see Figure 7) in order to appropriately filter radiance queries [...] low probe count/density can lead to subtle light leaking artifacts [...] Our method does not suffer from light- or shadow-leaking artifacts [...] For human-scale scenes, we found a spacing of one to two meters sufficient'''
+checked = 2026-11-29
 
 ["majercik-2019-ddgi-probe-update"]
 url = "https://jcgt.org/published/0008/02/01/paper-lowres.pdf#page=10"
@@ -13856,6 +13856,12 @@ section = "Lauritzen, Summed-Area Variance Shadow Maps, GPU Gems 3, chapter 8, 2
 quote = '''One known issue of variance shadow maps is the potential for light bleeding (light that occurs in areas that should be fully in shadow). [...] a simple modification to p max can greatly reduce the light bleeding, at the cost of somewhat darkening the penumbra regions. [...] We can remove these regions by modifying p max so that any values below some minimum intensity are mapped to 0, and the remaining values are rescaled so that they map from 0 (at the minimum intensity) to 1. [...] setting it too high will decrease shadow detail.'''
 checked = 2026-11-28
 
+["lauritzen-2007-vsm-chebyshev"]
+url = "https://developer.nvidia.com/gpugems/gpugems3/part-ii-light-and-shadows/chapter-8-summed-area-variance-shadow-maps"
+section = "Lauritzen, Summed-Area Variance Shadow Maps, GPU Gems 3, chapter 8, 2007, §8.4 Variance Shadow Maps, with Example 8-1 (NVIDIA's online edition)"
+quote = '''Using the variance, we can apply Chebyshev's inequality to compute an upper bound on the probability that the currently shaded surface (at depth t) is occluded: [...] p max = 1 and the surface is fully lit. [...] // One-tailed inequality valid if t > Moments.x [...] Variance = max(Variance, g_MinVariance); [...] float p_max = Variance / (Variance + d * d); return max(p, p_max);'''
+checked = 2026-11-29
+
 ["nvidia-rtxgi-f33e496-licence"]
 url = "https://github.com/NVIDIAGameWorks/RTXGI-DDGI/blob/f33e496ca31b3f0eec1c4e2cbaa8bb620e337fa6/License.txt#L1"
 section = "NVIDIA RTXGI-DDGI SDK at commit f33e496 (2024-02-05), License.txt (L1, L27): the SDK is under NVIDIA's RTX SDKs licence; only the licence and the docs folder were read, no shader code"
@@ -13919,8 +13925,8 @@ checked = 2026-11-28
 ["leblanc-conte-2025-acs-probe-weights"]
 url = "https://advances.realtimerendering.com/s2025/content/Advances%202025%20-%20Raytracing%20the%20world%20of%20Assassin's%20Creed%20Shadows.pdf#page=105"
 section = "Leblanc and Conte (Ubisoft), Ray Tracing the World of Assassin's Creed Shadows, SIGGRAPH 2025 Advances, slides Convolution (p. 49), Light leaks: Indirect lighting (p. 103), Probe filtering (pp. 104-105) and Outdoor probe leaks (p. 106), with speaker notes"
-quote = '''we need rescale and clamp values between [0, 1] since we are encoding it in 8 bits. But we do it before computing the average and average^2 value. This help reduce leaks in some cases (interior corner). [...] Outdoor lighting is many factors stronger than indoor [...] Even reducing outdoor probes’ weights does not compensate the difference. [...] The last offset we use, introduced by the DDGI Resampling paper, moves the position backwards along the ray. We limit that final offset to half the traced distance on our side. Our most common issue with inverse ray direction is that many rays tend to run almost parallel to the walls and so doesn’t distance our sampling position enough. [...] Using a pure dot product might rule out all the probes so we use wrap shading. [...] Then we crush weights smaller than 0.2 [...] Sampling offsets can push the [...] position closer to walls or outside.'''
-checked = 2026-11-28
+quote = '''we need rescale and clamp values between [0, 1] since we are encoding it in 8 bits. But we do it before computing the average and average^2 value. This help reduce leaks in some cases (interior corner). [...] Outdoor lighting is many factors stronger than indoor [...] Even reducing outdoor probes’ weights does not compensate the difference. [...] The last offset we use, introduced by the DDGI Resampling paper, moves the position backwards along the ray. We limit that final offset to half the traced distance on our side. Our most common issue with inverse ray direction is that many rays tend to run almost parallel to the walls and so doesn’t distance our sampling position enough. [...] With the offset position, we build the weight of each probe. First, we evaluate the directional weight. Using a pure dot product might rule out all the probes so we use wrap shading. [...] Then we crush weights smaller than 0.2 [...] Sampling offsets can push the [...] position closer to walls or outside.'''
+checked = 2026-11-29
 
 ["leblanc-conte-2025-acs-probe-relocation"]
 url = "https://advances.realtimerendering.com/s2025/content/Advances%202025%20-%20Raytracing%20the%20world%20of%20Assassin's%20Creed%20Shadows.pdf#page=52"

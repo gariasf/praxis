@@ -163,6 +163,10 @@ _Avoid_: Light probe, irradiance volume, GI probe; a patch that measures is not 
 One camera-centred grid of Probes at one spacing. Cascades nest, each coarser and wider than the one inside it.
 _Avoid_: Clipmap level, volume, shadow cascade
 
+**Cage**:
+The eight Probes of a Cascade around a shaded point, whose light the lit pass blends there by weights that sum to one.
+_Avoid_: Cell, neighbourhood
+
 **Probe update**:
 A frame's work that traces rays from a share of the Probes, shades their hits and blends the result into what those Probes hold.
 _Avoid_: GI pass, relight
@@ -267,7 +271,7 @@ A frame rendered only after every load it requested is Resident and placed, so s
 _Avoid_: Blocking load, sync mode
 
 **Render switches**:
-The variants a Renderer is created with and keeps: whether Instances are culled, whether lights are culled into Froxels or all reach every pixel, whether shadow rays are traced, whether a pass counts each lit pixel's point lights, the form the `crowd` scene's deforming meshes take in the TLAS, whether Textures hold back the mips finer than their Resident tails (residency), whether a frame waits for the static TLAS's worker, as captures do, the LOD every Instance draws where one is forced, rather than the one selected for it, whether a Cascade of Probes is created and updated, whether the lit pass draws a sphere at each of its Probes lit by what the Probe holds (the probe view), and which Buffer view, if any, a pass draws over the target. Their defaults are what ships; scene content such as ambient and background is not a switch.
+The variants a Renderer is created with and keeps: whether Instances are culled, whether lights are culled into Froxels or all reach every pixel, whether shadow rays are traced, whether a pass counts each lit pixel's point lights, the form the `crowd` scene's deforming meshes take in the TLAS, whether Textures hold back the mips finer than their Resident tails (residency), whether a frame waits for the static TLAS's worker, as captures do, the LOD every Instance draws where one is forced, rather than the one selected for it, whether a Cascade of Probes is created and updated and lights the lit pass, whether the lit pass draws a sphere at each of its Probes lit by what the Probe holds (the probe view), and which Buffer view, if any, a pass draws over the target. Their defaults are what ships; scene content such as ambient and background is not a switch.
 _Avoid_: Render settings, config, options, debug flags
 
 **Buffer view**:

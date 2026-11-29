@@ -1,0 +1,444 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style>
+<title>Probe Lookup</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: a reference page of the Praxis engine reference. One reading column; code, tables and figures break out wider. The series' lab-notebook look, with the tutorial devices (You'll learn, Check yourself, a running Status) left out: a reference is consulted, not read through. */
+:root {
+  --paper: #f5f6f8;
+  --panel: #ffffff;
+  --ink: #18202b;
+  --ink-soft: #4a5566;
+  --rule: #d7dce4;
+  --accent: #2c56c9;
+  --accent-wash: rgba(44, 86, 201, 0.13);
+  --warm: #c9771a;
+  --warm-wash: rgba(201, 119, 26, 0.14);
+  --figure-bg: #eceff4;
+  --display: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --body: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #12161d; --panel: #1a2029; --ink: #e6e9ee; --ink-soft: #a5afbd;
+    --rule: #2e3643; --accent: #7a9bff; --accent-wash: rgba(122, 155, 255, 0.17); --warm: #e8a34a;
+    --warm-wash: rgba(232, 163, 74, 0.17); --figure-bg: #1f2631; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #12161d; --panel: #1a2029; --ink: #e6e9ee; --ink-soft: #a5afbd;
+  --rule: #2e3643; --accent: #7a9bff; --accent-wash: rgba(122, 155, 255, 0.17); --warm: #e8a34a;
+  --warm-wash: rgba(232, 163, 74, 0.17); --figure-bg: #1f2631; color-scheme: dark;
+}
+body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--body); font-size: 18px; line-height: 1.6; }
+.sheet { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 0 64px; }
+a { color: var(--accent); text-underline-offset: 2px; }
+a:focus-visible, summary:focus-visible { outline: 2px solid var(--warm); outline-offset: 2px; }
+.page { max-width: 1040px; margin: 0 auto; }
+.prose { max-width: 680px; margin: 0 auto; }
+header.intro { padding-block: 56px 8px; }
+.eyebrow { font-family: var(--mono); font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+h1 { font-family: var(--display); font-weight: 800; font-size: clamp(36px, 6vw, 58px); line-height: 1.05; margin: 12px 0 16px; text-wrap: balance; letter-spacing: -0.01em; }
+h2 { font-family: var(--display); font-weight: 700; font-size: clamp(26px, 3.6vw, 34px); line-height: 1.15; margin: 0 0 12px; text-wrap: balance; }
+h3 { font-family: var(--display); font-weight: 700; font-size: 20px; margin: 28px 0 8px; text-wrap: balance; }
+p { margin: 0 0 16px; }
+.definition { font-size: 21px; line-height: 1.5; color: var(--ink); }
+.describes { font-family: var(--mono); font-size: 14px; line-height: 1.55; color: var(--ink-soft); border-left: 3px solid var(--accent); padding: 4px 0 4px 14px; margin: 4px 0 20px; }
+.describes b { color: var(--ink); font-weight: 600; }
+code, .num { font-family: var(--mono); font-size: 0.84em; }
+sup, sub { line-height: 0; }
+section.part { padding-block: 44px 8px; border-top: 1px solid var(--rule); margin-top: 28px; }
+.part-mark { font-family: var(--mono); font-size: 13px; color: var(--ink-soft); margin-bottom: 6px; letter-spacing: 0.04em; }
+nav.toc { display: flex; flex-wrap: wrap; gap: 8px 20px; font-family: var(--mono); font-size: 14px; margin-top: 20px; }
+nav.toc a { text-decoration: none; border-bottom: 1px solid transparent; }
+nav.toc a:hover, nav.toc a:focus-visible { border-bottom-color: var(--accent); outline: none; }
+figure { margin: 24px 0 28px; background: var(--figure-bg); border-radius: 6px; padding: 18px; }
+figure.wide { margin-left: auto; margin-right: auto; max-width: 1040px; }
+figure img { display: block; width: 100%; height: auto; border-radius: 4px; }
+figcaption { font-size: 15px; color: var(--ink-soft); margin-top: 12px; line-height: 1.5; }
+figcaption b { color: var(--ink); }
+.prose code, figcaption code, .keypoints code, table code { overflow-wrap: anywhere; }
+.formula { font-family: var(--mono); font-size: 14.5px; line-height: 1.75; color: var(--ink); background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 10px 14px; margin: 0 0 16px; overflow-x: auto; white-space: pre; }
+.table-wrap { overflow-x: auto; }
+table.facts { border-collapse: collapse; font-size: 15px; width: 100%; }
+table.facts th, table.facts td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+table.facts th { font-family: var(--display); font-weight: 700; font-size: 14px; }
+table.facts td.n, table.facts th.n { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; font-size: 13.5px; }
+table.facts tr.focus td { background: var(--accent-wash); }
+table.compact { font-size: 14px; }
+table.compact th, table.compact td { padding: 5px 8px; }
+.prose.table-wrap { margin-bottom: 16px; }
+pre.code { background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 12px 14px; margin: 0 0 16px; font-family: var(--mono); font-size: 13px; line-height: 1.55; color: var(--ink); overflow-x: auto; tab-size: 4; }
+pre.code code { font-size: inherit; }
+pre.code .comment { color: var(--ink-soft); }
+.code-source { font-family: var(--mono); font-size: 13px; color: var(--ink-soft); margin: -10px 0 18px; }
+.key-idea { background: var(--accent-wash); border-radius: 6px; padding: 10px 14px; margin: 0 0 20px; }
+.interface { background: var(--panel); border: 1px solid var(--rule); border-left: 3px solid var(--accent); border-radius: 6px; padding: 16px 18px; margin: 4px 0 24px; }
+.interface h2 { font-family: var(--mono); font-size: 13px; font-weight: 600; line-height: 1.4; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); margin: 0 0 8px; }
+.interface dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 16px; margin: 0; font-size: 16px; }
+.interface dt { font-family: var(--mono); font-size: 13px; color: var(--ink-soft); padding-top: 3px; }
+.interface dd { margin: 0; min-width: 0; }
+@media (max-width: 560px) { .interface dl { grid-template-columns: minmax(0, 1fr); } .interface dt { padding-top: 8px; } }
+.order-label { font-family: var(--mono); font-size: 13px; color: var(--ink-soft); margin: 0 0 6px; }
+.pass-order { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; padding: 0; margin: 0 0 14px; font-family: var(--mono); font-size: 13px; }
+.pass-order li { border: 1.5px solid var(--rule); border-radius: 999px; padding: 2px 10px; background: var(--panel); }
+.pass-order li.focus { border-color: var(--accent); background: var(--accent-wash); font-weight: 600; }
+.pass-order li.warm { border-color: var(--warm); background: var(--warm-wash); }
+.bits { font-family: var(--mono); font-size: 13.5px; line-height: 1.7; background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 10px 14px; margin: 0 0 16px; overflow-x: auto; white-space: pre; }
+.concept { text-decoration: underline dotted var(--accent); text-decoration-thickness: 1.5px; text-underline-offset: 3px; cursor: help; border-radius: 2px; }
+.concept:hover, .concept:focus-visible, .concept[aria-describedby] { background: var(--accent-wash); outline: none; }
+.concept-tip { position: fixed; z-index: 50; max-width: min(320px, calc(100vw - 32px)); background: var(--panel); color: var(--ink); border: 1px solid var(--rule); border-radius: 6px; padding: 8px 11px; font-family: var(--body); font-size: 15px; line-height: 1.45; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16); pointer-events: none; }
+.concept-tip b { display: block; font-family: var(--display); font-weight: 700; font-size: 14px; margin-bottom: 2px; }
+.series-home { margin-bottom: 20px; font-family: var(--mono); font-size: 14px; }
+nav.series { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--rule); font-family: var(--mono); font-size: 14px; }
+.series-home a, nav.series a { color: var(--accent); text-underline-offset: 2px; }
+.sources { font-size: 15px; color: var(--ink-soft); line-height: 1.55; margin-top: 32px; }
+dl.reading { margin: 0; }
+dl.reading dt { font-weight: 600; margin-top: 10px; }
+dl.reading dd { margin: 0 0 4px; color: var(--ink-soft); font-size: 16px; }
+.note { font-size: 15px; color: var(--ink-soft); }
+.compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+.compare figure { margin: 0; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="sheet">
+<div class="page">
+<header class="intro prose">
+  <div class="series-home"><a href="index.html">&larr; Praxis engine reference</a></div>
+  <div class="eyebrow">Praxis &middot; the frame &middot; <code>src/render/shaders/probes.wgsl</code></div>
+  <h1>The probe lookup</h1>
+  <p class="definition">How the lit pass takes a fragment's indirect light from the <span class="concept" data-term="Probe" data-tip="A point of a Cascade that holds the indirect light arriving there from every direction and how far the surfaces around it lie, refreshed from rays over frames (Temporal class b).">Probes</span> with the <code>probes</code> <span class="concept" data-term="Render switches" data-tip="The variants a Renderer is created with and keeps: whether Instances are culled, whether lights are culled into Froxels or all reach every pixel, whether shadow rays are traced, whether a pass counts each lit pixel's point lights, the form the crowd scene's deforming meshes take in the TLAS, whether Textures hold back the mips finer than their Resident tails (residency), whether a frame waits for the static TLAS's worker, as captures do, the LOD every Instance draws where one is forced, rather than the one selected for it, whether a Cascade of Probes is created and updated and lights the lit pass, whether the lit pass draws a sphere at each of its Probes lit by what the Probe holds (the probe view), and which Buffer view, if any, a pass draws over the target. Their defaults are what ships; scene content such as ambient and background is not a switch.">Render switch</span> on: inside the <span class="concept" data-term="Cascade" data-tip="One camera-centred grid of Probes at one spacing. Cascades nest, each coarser and wider than the one inside it.">Cascade</span>, the irradiance its <span class="concept" data-term="Cage" data-tip="The eight Probes of a Cascade around a shaded point, whose light the lit pass blends there by weights that sum to one.">cage</span> of eight Probes holds along its normal, each weighted by where it stands and whether it can see the point, in place of the constant ambient; outside the Cascade, the ambient alone.</p>
+  <p class="describes"><b>Describes</b> <code>main</code> at a6800eda (2026-11-29), with the lookup's own change: <code>probes</code> on; it ships off. A change to the lookup rewrites this page and moves the commit; nothing is appended. <b>Read first:</b> <a href="probe-update.html">The Probe update</a> for the Cascade, its maps and what fills them, <a href="lit-pass.html">The lit pass</a> for the fragment stage the lookup runs in and the ambient term it replaces, <a href="camera-relative-placement.html">Camera-relative placement</a> for the Anchor and offset the Cascade is placed by.</p>
+  <aside class="interface" aria-labelledby="interface">
+    <h2 id="interface">Interface</h2>
+    <dl>
+      <dt>Runs</dt><dd>Every frame with the <code>probes</code> Render switch on, which <code>praxis capture --probes</code> and <code>praxis bench --probes --no-publish</code> set: in the lit pass's fragment stage, <code>fs_main</code> and <code>fs_thin_main</code> of the <code>MAIN_WITH_PROBES</code> module, once for each pixel a triangle covers. Off, as Praxis ships, the lit pass runs the <code>MAIN</code> module, whose same entry points read no Probe.</dd>
+      <dt>Reads</dt><dd>The camera uniform; the Probe update's uniform, for the Cascade's Anchor and offset; the Cascade's irradiance and depth moments as the frame before's Probe update left them, 16 bilinear samples a fragment through one sampler.</dd>
+      <dt>Writes</dt><dd>Nothing of its own: the irradiance it returns takes the constant ambient's place in the lit pass's sum.</dd>
+      <dt>Bind groups</dt><dd>Group 3, main pass inputs, with four bindings more: the Probe update's uniform, the two textures and their sampler, rebuilt with the group's targets on resize. With the Probes off the group's layout leaves them out.</dd>
+      <dt>Shader</dt><dd><code>src/render/shaders/probe_lookup.wgsl</code> for the reads, a part of the <code>MAIN_WITH_PROBES</code> module alone, and <code>src/render/shaders/probes.wgsl</code> for the cage, the weights and where a map is sampled.</dd>
+      <dt>Counted</dt><dd>Nothing of its own: its time is the lit pass's, and it creates no buffer or texture, so GPU memory holds nothing of it.</dd>
+      <dt>Files</dt><dd><code>src/render/shaders/probe_lookup.wgsl</code>, <code>src/render/shaders/ambient_light.wgsl</code>, <code>src/render/shaders/probes.wgsl</code></dd>
+    </dl>
+  </aside>
+  <nav class="toc" aria-label="Sections">
+    <a href="#seen">1 &middot; What it shows</a>
+    <a href="#entry">2 &middot; A shader module of its own</a>
+    <a href="#cage">3 &middot; The sample point and its cage</a>
+    <a href="#weights">4 &middot; The weights</a>
+    <a href="#reads">5 &middot; Sixteen samples</a>
+    <a href="#sum">6 &middot; Into the lit pass's sum</a>
+    <a href="#tests">7 &middot; How it is tested</a>
+    <a href="#cost">8 &middot; What it costs</a>
+    <a href="#why">9 &middot; Why this way</a>
+    <a href="#limits">10 &middot; Limits</a>
+    <a href="#sources">Sources</a>
+  </nav>
+</header>
+
+<section class="part prose" id="seen">
+  <div class="part-mark">1 &middot; <code>praxis capture house &lt;png&gt; --probes</code></div>
+  <h2>What it shows</h2>
+  <p class="key-idea">Where the sky can reach a surface, the Probes give it about what the constant ambient gave; where a roof or a wall keeps the sky out, they give it only what comes in through the openings.</p>
+  <div class="compare">
+    <figure><img src="img/probe-lookup/house-frame-1320.png" alt="Room B of the house: plaster walls, a wooden floor with a bright patch of sun from the window, a ball and a crate, all evenly lit" width="640" height="360"><figcaption><b>Without.</b> Room B, frame 1320 of <code>house</code>, as it ships: the constant ambient lights every surface alike.</figcaption></figure>
+    <figure><img src="img/probe-lookup/house-frame-1320-probes.png" alt="The same room much darker: the sun patch stays bright, the floor and walls around it fall dark, lighter near the window" width="640" height="360"><figcaption><b>With the Probes.</b> The same frame: the room takes the sky through its window alone.</figcaption></figure>
+    <figure><img src="img/probe-lookup/house-frame-750.png" alt="The house from its yard: grass, a red ball, a crate, the house's wall with its open door" width="640" height="360"><figcaption><b>Without.</b> The yard, frame 750.</figcaption></figure>
+    <figure><img src="img/probe-lookup/house-frame-750-probes.png" alt="The same yard: the grass and the sunlit wall barely change, the doorway and the shadows beside walls read darker" width="640" height="360"><figcaption><b>With the Probes.</b> In the open the grass keeps its light; beside the house and under it, less sky reaches.</figcaption></figure>
+  </div>
+  <p class="note"><code>house</code> captured at 1280&times;720 on the Apple M4 Pro and shown at 640&times;360, with <code>--frame 1320</code> and <code>--frame 750</code>.</p>
+  <p>A Probe's rays read the sky where they escape and, where they hit, what the sun's light there sends back, one bounce and no other light, so room B's sunlit patch lights a little of the room around it and the room stays far darker than the constant ambient left it. A surface the sky and the sun's bounce cannot reach reads as dark as the Probes around it are.</p>
+</section>
+
+<section class="part prose" id="entry">
+  <div class="part-mark">2 &middot; <code>MAIN_WITH_PROBES</code></div>
+  <h2>A shader module of its own</h2>
+  <p class="key-idea">The lit pass's fragment stage calls <code>indirect_illuminance</code> for a point's indirect light, and a shader part defines it: the main module's part returns the constant ambient, and <code>MAIN_WITH_PROBES</code>'s asks the Probes. The switch picks the module when the pipelines are created, so with it off the stage is the code it was before the lookup existed, and its group 3 holds no Probe binding.</p>
+<pre class="code"><code>    let luminance = ambient_luminance(surface, indirect_illuminance(in.camera_relative_position, normal, view_direction)) + outgoing_luminance
+        + surface.emissive;</code></pre>
+  <p class="code-source"><code>lit</code>, <code>main.wgsl</code>, the same in both modules.</p>
+<pre class="code"><code>fn indirect_illuminance(position: vec3&lt;f32&gt;, normal: vec3&lt;f32&gt;, view_direction: vec3&lt;f32&gt;) -&gt; vec3&lt;f32&gt; {
+    return light.ambient_illuminance.rgb;
+}</code></pre>
+  <p class="code-source"><code>ambient_light.wgsl</code>, the main module's part; the other module's defines the same function in <code>probe_lookup.wgsl</code>.</p>
+<pre class="code"><code>/// The main pass with the `probes` Render switch on.
+pub const MAIN_WITH_PROBES: ShaderModule = ShaderModule {
+    name: "main_with_probes",
+    parts: &amp;[
+        COMMON,
+        SHADING,
+        HDR,
+        FROXEL_GRID,
+        PROBES,
+        part!("probe_lookup.wgsl"),
+        part!("main.wgsl"),
+    ],
+    ..MAIN
+}</code></pre>
+  <p class="code-source"><code>src/render/shaders/mod.rs</code>.</p>
+<pre class="code"><code>        let shader = match probe_update {
+            Some(_) =&gt; shaders::MAIN_WITH_PROBES,
+            None =&gt; shaders::MAIN,
+        }
+        .create_with_unbounded_loops(device);</code></pre>
+<pre class="code"><code>        let inputs_layout = match probe_update {
+            Some(_) =&gt; MAIN_PASS_INPUTS.layout(device),
+            None =&gt; MAIN_PASS_INPUTS.layout_of(device, &amp;MAIN_PASS_INPUTS_WITHOUT_PROBES),
+        };</code></pre>
+  <p class="code-source"><code>MainPass::new</code>, <code>src/render/main_pass.rs</code>. <code>MAIN_PASS_INPUTS_WITHOUT_PROBES</code> names the group's three other bindings.</p>
+  <p>The Renderer creates the main pass after the Probe update, so the pass holds the update's uniform buffer and views of the Cascade's two textures, and builds the group from them in <code>target_groups</code>, with the shadow mask, each time the targets are made.</p>
+</section>
+
+<section class="part prose" id="cage">
+  <div class="part-mark">3 &middot; <code>probe_sample_bias</code>, <code>probe_cage</code></div>
+  <h2>The sample point and its cage</h2>
+  <p class="key-idea">The lookup reads the Probes not at the surface but a little off it, toward the camera and along the normal, where a Probe's depth estimate is steadier; the eight Probes around that point are its cage.</p>
+<pre class="code"><code>fn indirect_illuminance(position: vec3&lt;f32&gt;, normal: vec3&lt;f32&gt;, view_direction: vec3&lt;f32&gt;) -&gt; vec3&lt;f32&gt; {
+    let cascade_centre = camera_relative_position(
+        probe_update.cascade_anchor,
+        probe_update.cascade_offset,
+        camera.anchor,
+        camera.offset,
+        vec3&lt;f32&gt;(0.0)
+    );
+    let cage = probe_cage(position + probe_sample_bias(normal, view_direction) - cascade_centre);</code></pre>
+  <p class="code-source"><code>indirect_illuminance</code>, <code>probe_lookup.wgsl</code>.</p>
+<pre class="code"><code>fn probe_sample_bias(normal: vec3&lt;f32&gt;, view_direction: vec3&lt;f32&gt;) -&gt; vec3&lt;f32&gt; {
+    return (normal * 0.2 + view_direction * 0.8) * (0.75 * PROBE_SPACING_METRES * 0.3);
+}</code></pre>
+  <p class="code-source"><code>probes.wgsl</code>.</p>
+  <p>The depth moments a Probe holds toward a surface vary most at the surface itself, so a point on it reads its own depth with the most doubt and can shadow itself. DDGI 2021 moves the point by one bias, a fifth of the normal and four fifths of the direction to the camera, scaled by three quarters of the spacing and by a tunable 0.3: at most 0.225 m at Praxis's 1 m spacing. The Cascade's centre is composed relative to the camera from its Anchor and offset (ADR 0014), so no World position reaches the shader in f32.</p>
+<pre class="code"><code>struct ProbeCage {
+    first: vec3&lt;u32&gt;,
+    from_first: vec3&lt;f32&gt;,
+    inside: bool,
+}
+
+fn probe_cage(from_centre: vec3&lt;f32&gt;) -&gt; ProbeCage {
+    let last = vec3&lt;f32&gt;(PROBE_COUNTS - 1u);
+    let grid = from_centre / PROBE_SPACING_METRES + 0.5 * last;
+    let first = clamp(floor(grid), vec3&lt;f32&gt;(0.0), last - 1.0);
+    return ProbeCage(vec3&lt;u32&gt;(first), grid - first, all(grid &gt;= vec3&lt;f32&gt;(0.0)) &amp;&amp; all(grid &lt;= last));
+}</code></pre>
+  <p class="code-source"><code>probes.wgsl</code>.</p>
+  <p><code>probe_cage</code> undoes <code>probe_offset</code>: the point's place in Probe indices, floored and held one short of the last Probe on each axis, so a point on the last plane still has a cage. <code>from_first</code> is the point's place from the cage's first Probe in spacings, each in [0, 1] inside the Cascade. A point past the outer Probes on any axis is outside, and the caller then ignores the blend.</p>
+</section>
+
+<section class="part prose" id="weights">
+  <div class="part-mark">4 &middot; <code>probe_weight</code>, <code>probe_visibility</code></div>
+  <h2>The weights</h2>
+  <p class="key-idea">Each Probe's weight is the product of three: how near it stands, how far it lies above the surface's plane, and whether, by what it holds, it can see the point. A weight too small to trust is crushed toward nothing, and the eight are divided by their sum.</p>
+<pre class="code"><code>const PROBE_CRUSH_THRESHOLD: f32 = 0.2;
+
+// Snowdrop's weight [ref:kuenlin-2024-snowdrop-probe-sampling].
+fn probe_weight(corner: u32, from_first: vec3&lt;f32&gt;, normal: vec3&lt;f32&gt;, moments: vec2&lt;f32&gt;) -&gt; f32 {
+    let to_probe = vec3&lt;f32&gt;(probe_cage_corner(corner)) - from_first;
+    let axis_weights = 1.0 - abs(to_probe);
+    let trilinear = saturate(axis_weights.x * axis_weights.y * axis_weights.z) + 1e-5;
+    let wrap = saturate((dot(to_probe, normal) + 1.0) * 0.5);
+    let visibility = probe_visibility(length(to_probe) * PROBE_SPACING_METRES, moments);
+    let seen = max(wrap * wrap * visibility, 1e-6);
+    let crushed = select(
+        seen,
+        seen * seen * seen / (PROBE_CRUSH_THRESHOLD * PROBE_CRUSH_THRESHOLD),
+        seen &lt; PROBE_CRUSH_THRESHOLD
+    );
+    return crushed * trilinear;
+}</code></pre>
+  <p class="code-source"><code>probes.wgsl</code>.</p>
+  <p>This is Snowdrop's weight, read from its published listing. <b>Trilinear:</b> one minus the distance along each axis, multiplied, plus 1e-5 so that a cage the point sits on a face of keeps a little of each Probe. <b>A wrap of the height:</b> the Probe's signed distance in spacings from the plane through the sample point parallel to the surface, mapped from &minus;1 to 1 onto 0 to 1 and squared, so a Probe a spacing behind the surface counts for nothing and one in the plane for a quarter; a plain dot product of the normal and the direction to the Probe can rule out all eight. <b>Visibility:</b> Chebyshev's bound on the depth the Probe holds toward the point. The product is held at 1e-6 or more, and one under 0.2, the threshold Snowdrop and Assassin's Creed Shadows use, becomes w&sup3; / 0.2&sup2;, continuous at 0.2 and falling fast below it: faint light the visibility lets through stops counting.</p>
+<pre class="code"><code>fn probe_visibility(distance: f32, moments: vec2&lt;f32&gt;) -&gt; f32 {
+    let variance = max(moments.y - moments.x * moments.x, 0.0);
+    let gap = distance - moments.x;
+    return select(variance / max(variance + gap * gap, 1e-30), 1.0, gap &lt;= 0.0);
+}</code></pre>
+  <p class="code-source"><code>probes.wgsl</code>.</p>
+  <p>The depth moments are the mean &mu; and mean square of the distance the Probe's rays travelled around that direction, so &sigma;&sup2; = E(x&sup2;) &minus; &mu;&sup2;. A point no farther than the mean is seen. Past it, the one-tailed Chebyshev inequality bounds the share of the Probe's view that reaches as far as the point by &sigma;&sup2; / (&sigma;&sup2; + (t &minus; &mu;)&sup2;), as a variance shadow map bounds the light reaching a receiver. Both moments are stored in fp16, whose rounding can leave E(x&sup2;) a hair under &mu;&sup2;, so &sigma;&sup2; is held at 0; a point past the mean with no variance is then unseen, and the bias keeps a surface's own points short of it.</p>
+<pre class="code"><code>    let weighted = weights[0] * irradiance[0] + weights[1] * irradiance[1] + weights[2] * irradiance[2]
+        + weights[3] * irradiance[3] + weights[4] * irradiance[4] + weights[5] * irradiance[5]
+        + weights[6] * irradiance[6] + weights[7] * irradiance[7];
+    let weight_sum = weights[0] + weights[1] + weights[2] + weights[3] + weights[4] + weights[5]
+        + weights[6] + weights[7];
+    return weighted / weight_sum;</code></pre>
+  <p class="code-source"><code>probe_blend</code>, <code>probes.wgsl</code>, after the eight weights, each written out by its corner's number, as Metal does not unroll a loop over a fragment's work.</p>
+</section>
+
+<section class="part prose" id="reads">
+  <div class="part-mark">5 &middot; <code>probe_map_coordinates</code></div>
+  <h2>Sixteen samples</h2>
+  <p class="key-idea">Each Probe is read twice, both bilinear: its depth moments in the direction from it toward the sample point, for the visibility, and its irradiance in the direction of the normal, for the light. Each sample stays half a texel inside the Probe's own map.</p>
+<pre class="code"><code>fn probe_map_coordinates(probe: vec3&lt;u32&gt;, direction: vec3&lt;f32&gt;, side: u32) -&gt; vec2&lt;f32&gt; {
+    let side_texels = f32(side);
+    let in_map = clamp(
+        (octahedral_encode(direction) + 1.0) * 0.5 * side_texels,
+        vec2&lt;f32&gt;(0.5),
+        vec2&lt;f32&gt;(side_texels - 0.5)
+    );
+    let map_origin = vec2&lt;f32&gt;(vec2&lt;u32&gt;((probe.y * PROBE_COUNTS.x + probe.x) * side, probe.z * side));
+    let texture_size = vec2&lt;f32&gt;(vec2&lt;u32&gt;(PROBE_COUNTS.x * PROBE_COUNTS.y, PROBE_COUNTS.z) * side);
+    return (map_origin + in_map) / texture_size;
+}</code></pre>
+  <p class="code-source"><code>probes.wgsl</code>.</p>
+  <p>A direction's octahedral coordinates, each from &minus;1 to 1, scaled to the map's 8 or 16 texels, are a position in texels within the map, a texel's centre at half a texel past its corner as <code>probe_map_direction</code> places it. The maps of a Cascade lie edge to edge in one texture, the levels side by side across it, so a bilinear tap past a map's edge would blend in the next Probe's map, light from a metre away. The position is clamped half a texel inside, where a tap reads its own map alone, then moved to the map's corner in the texture and divided by the texture's size.</p>
+<pre class="code"><code>fn probe_moments_toward(cage: ProbeCage, corner: u32) -&gt; vec2&lt;f32&gt; {
+    let from_probe = cage.from_first - vec3&lt;f32&gt;(probe_cage_corner(corner));
+    let length_squared = dot(from_probe, from_probe);
+    let direction = select(vec3&lt;f32&gt;(0.0, 0.0, 1.0), from_probe * inverseSqrt(length_squared), length_squared &gt; 0.0);
+    let probe = cage.first + probe_cage_corner(corner);
+    let coordinates = probe_map_coordinates(probe, direction, PROBE_DEPTH_MOMENTS_SIDE_TEXELS);
+    return textureSampleLevel(probe_depth_moments, probe_sampler, coordinates, 0.0).rg;
+}</code></pre>
+  <p class="code-source"><code>probe_lookup.wgsl</code>; <code>probe_irradiance_along</code> samples the irradiance the same way, along the normal.</p>
+  <p>Every sample is <code>textureSampleLevel</code> at level 0, which WGSL allows under any control flow, and the lookup holds no branch: the sixteen samples are written out, and the choice between the Probes and the ambient is a <code>select</code>.</p>
+</section>
+
+<section class="part prose" id="sum">
+  <div class="part-mark">6 &middot; <code>ambient_luminance</code></div>
+  <h2>Into the lit pass's sum</h2>
+  <p class="key-idea">The blend is irradiance in lux; the lit pass reflects it exactly as it reflected the constant ambient, so diffuse and rough specular light read the Probes alike, and outside the Cascade nothing changes.</p>
+<pre class="code"><code>    let blended = probe_blend(cage.from_first, normal, moments, irradiance) / PROBE_LIGHT_SCALE;
+    return select(light.ambient_illuminance.rgb, blended, cage.inside);</code></pre>
+  <p class="code-source"><code>indirect_illuminance</code>, <code>probe_lookup.wgsl</code>.</p>
+  <p>A Probe stores irradiance times <code>PROBE_LIGHT_SCALE</code>, so the blend is divided back to lux. <code>lit</code> passes it to <code>ambient_luminance</code>, E/&pi; times the base colour, darkened by the Material's occlusion Channel, which glTF applies to indirect light only (<a href="lit-pass.html">The lit pass</a>): a dielectric's diffuse lobe and a metal's specular one each reflect about that much of light arriving from all around. A fragment whose sample point lies outside the Cascade takes the scene's ambient illuminance, the sky light alone, which is what it took with the Probes off.</p>
+</section>
+
+<section class="part prose" id="tests">
+  <div class="part-mark">7 &middot; <code>cargo test</code></div>
+  <h2>How it is tested</h2>
+  <p class="key-idea">The weights and the blend are held to their published formulas on the GPU, case by case; a capture holds the whole lookup to what a roof does to the sky.</p>
+  <div class="table-wrap">
+  <table class="facts compact">
+    <thead><tr><th>Test</th><th>Where</th><th>What it pins</th></tr></thead>
+    <tbody>
+      <tr><td><code>with_the_probes_on_the_ground_under_the_roof_darkens_and_the_open_ground_does_not</code></td><td><code>src/render/main_pass.rs</code></td><td><code>house</code>, 16 frames at 320&times;180, each view held still with the Cascade about it, both at the rooms' exposure: room B's floor out of the sun reads under a quarter of its level with the Probes off, the yard's grass in the ball's shadow over 85% of its own, and the floor darker than the grass</td></tr>
+      <tr><td><code>a_probes_visibility_is_chebyshevs_one_tailed_bound_on_its_depth_moments</code></td><td><code>src/render/shader_function_tests.rs</code></td><td>the visibility at distances from 0 to 4 m against the bound's closed form, for variances above zero, zero, and below zero as fp16 can leave them</td></tr>
+      <tr><td><code>a_cages_weights_are_snowdrops_over_their_sum_and_sum_to_one</code></td><td><code>src/render/shader_function_tests.rs</code></td><td>each Probe's share of the blend, read as the blend of a field lit at that Probe alone, against an f64 reference of Snowdrop's weight, at points across the cage, five normals, and depth moments that let all, none or half the Probes see the point; the eight sum to one</td></tr>
+      <tr><td><code>a_uniform_field_of_probes_returns_its_irradiance_at_any_point_and_normal</code></td><td><code>src/render/shader_function_tests.rs</code></td><td>the same cases with every Probe holding one irradiance, from 0.001 to fp16's largest: the blend returns it</td></tr>
+      <tr><td><code>a_probes_map_is_sampled_at_the_texel_facing_a_direction_half_a_texel_inside_its_edges</code></td><td><code>src/render/shader_function_tests.rs</code></td><td>for the first and last Probes, on maps of 8 and 16 texels, each texel's direction is sampled at that texel's centre in that Probe's map, and &minus;Z and +X at half a texel inside the edge</td></tr>
+      <tr><td><code>capture_and_an_unpublished_bench_take_the_probes</code></td><td><code>src/bin/praxis.rs</code></td><td><code>--probes</code> parses for <code>capture</code> and for a <code>bench</code> that publishes nothing, and is refused elsewhere</td></tr>
+      <tr><td><code>every_module_parses_and_validates</code>, <code>every_binding_is_visible_to_exactly_the_stages_that_use_it</code></td><td><code>src/render/shader_tests.rs</code></td><td>the main module validates with the Probes part, and the four bindings are read by the fragment stage they are visible to</td></tr>
+      <tr><td>the Goldens</td><td><code>tests/goldens.rs</code></td><td>with the switch off, every Reference scene's frame is its <span class="concept" data-term="Golden" data-tip="A committed image that a Reference scene must reproduce within tolerance.">Golden</span>, bit for bit, as before the lookup existed</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="note">Test names at the commit above; <code>cargo test</code> runs them all, the GPU ones on any adapter that meets the capability floor.</p>
+</section>
+
+<section class="part prose" id="cost">
+  <div class="part-mark">8</div>
+  <h2>What it costs</h2>
+  <p class="key-idea">Nothing as Praxis ships: with the switch off the lit pass runs the shader it ran before, so no <span class="concept" data-term="Baseline" data-tip="The recorded measurements of a Reference scene on one adapter and backend: the reference machine, where Budgets are judged against it; CI's lavapipe, where only its counters are judged; or the RTX 2070 SUPER, the hardware floor benched for comparison, on Vulkan and on DX12.">Baseline</span> measures it and none moved when it landed.</p>
+  <p>With it on, the cost is the lit pass's: every fragment, inside the Cascade or out, takes the sixteen samples, since the choice between the Probes and the ambient is a <code>select</code>.</p>
+  <div class="table-wrap">
+  <table class="facts compact">
+    <thead><tr><th><code>town</code>, Apple M4 Pro, 2560&times;1440, median of three rounds, &micro;s</th><th class="n">Probes off</th><th class="n">Updating, lookup left out</th><th class="n">Updating, lookup on</th><th class="n">The lookup's own</th></tr></thead>
+    <tbody>
+      <tr><td>GPU frame</td><td class="n">18,269.8</td><td class="n">19,452.0</td><td class="n">20,870.3</td><td class="n">+1,418.3</td></tr>
+      <tr><td>Gate, rays off</td><td class="n">6,729.0</td><td class="n">6,845.7</td><td class="n">8,272.6</td><td class="n">+1,426.9</td></tr>
+      <tr><td><code>lit_pass</code>, shadow rays on</td><td class="n">3,395.3</td><td class="n">3,740.2</td><td class="n">5,205.1</td><td class="n">+1,464.9</td></tr>
+      <tr><td><code>lit_pass</code>, shadow rays off</td><td class="n">4,194.4</td><td class="n">4,481.2</td><td class="n">5,887.9</td><td class="n">+1,406.7</td></tr>
+      <tr><td><code>probe_update</code></td><td class="n">—</td><td class="n">4,977.5</td><td class="n">6,406.8</td><td class="n">+1,429.3</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="note">Medians of GPU time over three interleaved rounds of <code>praxis bench --probes</code>, from one build in which a patch, reverted after it, leaves the lookup out; the Probes' update runs in the last two columns, and <code>probe_update</code> is its Timed pass. The last column is the difference between the two before it. On Metal the update may run beside the frame's other passes, so its Timed pass and the lit pass overlap in time.</p>
+</section>
+
+<section class="part prose" id="why">
+  <div class="part-mark">9 &middot; ADRs 0008, 0019, 0020</div>
+  <h2>Why this way</h2>
+  <p><b>The shipped weights, not one of their own.</b> Every shipped lookup read that holds depth moments follows DDGI: a trilinear weight, a weight on the normal, a Chebyshev test, a sample point moved off the surface, and small weights crushed (<code>docs/research/probe-lookup-and-leaks.md</code>). Snowdrop's listing gives each of them as code, so the lookup is that listing's weights, with DDGI 2021's bias for the sample point, whose paper gives it as an equation.</p>
+  <p><b>The whole cage at the moved point.</b> DDGI 2021 adds its bias to the point for the visibility test; Assassin's Creed Shadows builds every Probe's weight at the offset position, and Snowdrop's listing reads one sampling position throughout. The lookup takes the moved point for the cage, its trilinear weights and its wraps too, so the Probes it weights are the ones whose visibility it reads (<code>docs/audit/deviations.md</code>).</p>
+  <p><b>A wrap of the height, not DDGI 2019's soft threshold.</b> DDGI 2019 describes its normal weight as a soft threshold that falls off smoothly toward a zero dot product, without the formula in the paper. Snowdrop's wrap is written out, measures how far behind the surface's plane a Probe stands rather than its angle, and never rules out all eight.</p>
+  <p><b>A shader module per switch, not a branch or a stand-in texture.</b> A uniform branch around the lit pass's shading cost the M4 Pro's main pass 10 to 12%; a branch on a pipeline constant would cost nothing, but the stage would still read the Probe bindings, and with the Probes off the Renderer creates no Cascade to bind. Stand-in textures would show in GPU memory and move every Baseline's counters. Splitting the stage's own function, so that a twin could call the lookup between its halves, moved ten of the gallery's images by one 8-bit step with the switch off, by how the Metal compiler rounds; calling one function that a part defines, the stage stays whole and its off form matches what shipped, bit for bit.</p>
+  <p><b>Samples clamped inside the map, not a border.</b> DDGI packs its maps into an atlas &ldquo;with duplicated gutter regions to allow bilinear interpolation without any boundary artifacts&rdquo;. The Probe update writes the maps edge to edge with no border, and the lookup keeps its samples half a texel inside each, where they cannot reach a neighbour, at the price of the blend across the octahedron's seams.</p>
+  <p><b>No ray in the lit pass.</b> A ray query left in the lit pass's shader cost it 0.9 to 3.9 ms on the M4 Pro even where it never ran (ADR 0019), and 8 rays a pixel at 2560&times;1440 is 29.5 million a frame (ADR 0020); the Probes carry visibility in their depth moments instead.</p>
+</section>
+
+<section class="part prose" id="limits">
+  <div class="part-mark">10</div>
+  <h2>Limits</h2>
+  <p><b>One Cascade, and an edge at its bound.</b> The Probe update holds one Cascade, so a point just outside it takes the ambient and one just inside the Probes', with nothing between.</p>
+  <p><b>No belonging.</b> Every Probe of the cage counts, wherever it stands: past a wall thinner than the spacing the Chebyshev test is the only guard, and it leaks where the depth moments cannot tell the two sides apart. Interior volumes are not read.</p>
+  <p><b>One bounce of the sun alone.</b> A hit is lit by the directional lights and by nothing else: no lamp, no emissive surface, and no light a surface already bounced, so a room lit by its lamp, or by light that has bounced twice, reads darker than it should.</p>
+  <p><b>The normal's direction alone.</b> Rough specular reflection takes the irradiance along the normal, as diffuse does, not the light around the reflected direction.</p>
+  <p><b>No wrap at the seams.</b> Clamped inside its map, a sample near the octahedron's edges reads the edge texel, where a bordered map would blend across the seam.</p>
+  <p><b>Disabled Probes count.</b> The Cascade's state texture is bound by no pass at this commit, so a Probe inside geometry keeps its weight, and only its depth moments, short in every direction, keep it from lighting what it cannot see.</p>
+</section>
+
+<section class="part prose" id="sources">
+  <div class="part-mark">Sources</div>
+  <h2>Sources</h2>
+  <p class="note">Primary sources the lookup rests on, each with what it settles here; the engine's registry, <code>docs/references.toml</code>, holds the section and the verbatim quote under the key the code cites.</p>
+  <dl class="reading">
+    <dt><a href="https://jcgt.org/published/0010/02/01/">Majercik, Marrs, Spjut and McGuire, Scaling Probe-Based Real-Time Dynamic Global Illumination for Production, JCGT 10(2), 2021</a></dt><dd>the self-shadow bias that moves the sample point, eq. (2); <code>majercik-2021-ddgi-self-shadow-bias</code></dd>
+    <dt><a href="https://media.gdcvault.com/gdc2024/Slides/GDC+slide+presentations/Kuenlib_Quentin_Raytracing_In_Snowdrop.pdf">Kuenlin, Raytracing in Snowdrop, GDC 2024</a></dt><dd>the trilinear weight, the wrap of a Probe's height, the floor and the crush, the Volume Sampling listing; <code>kuenlin-2024-snowdrop-probe-sampling</code></dd>
+    <dt><a href="https://advances.realtimerendering.com/s2025/content/Advances%202025%20-%20Raytracing%20the%20world%20of%20Assassin's%20Creed%20Shadows.pdf">Leblanc and Conte, Ray Tracing the World of Assassin's Creed Shadows, SIGGRAPH 2025 Advances</a></dt><dd>the crush below 0.2; <code>leblanc-conte-2025-acs-probe-weights</code></dd>
+    <dt><a href="https://developer.nvidia.com/gpugems/gpugems3/part-ii-light-and-shadows/chapter-8-summed-area-variance-shadow-maps">Lauritzen, Summed-Area Variance Shadow Maps, GPU Gems 3, chapter 8, 2007</a></dt><dd>Chebyshev's one-tailed bound on two moments, as variance shadow maps test a shadow; <code>lauritzen-2007-vsm-chebyshev</code></dd>
+    <dt><a href="https://jcgt.org/published/0008/02/01/">Majercik, Guertin, Nowrouzezahrai and McGuire, Dynamic Diffuse Global Illumination with Ray-Traced Irradiance Fields, JCGT 8(2), 2019</a></dt><dd>the octahedral maps of irradiance and depth moments a Probe holds, which the lookup samples, and their gutters; <code>majercik-2019-ddgi-probe-encoding</code>; its soft threshold on the normal, given in words; <code>majercik-2019-ddgi-lookup-weights</code></dd>
+  </dl>
+  <h3>History</h3>
+  <p class="note">The lookup came in the sixth milestone, once the Probe update filled a Cascade: until then every surface took the scene's constant ambient whatever stood over it, and with the switch off it still does.</p>
+  <footer class="sources">Written from <code>src/render/shaders/probe_lookup.wgsl</code>, <code>src/render/shaders/ambient_light.wgsl</code>, <code>src/render/shaders/probes.wgsl</code>, <code>src/render/shaders/main.wgsl</code>, <code>src/render/shaders/mod.rs</code>, <code>src/render/shaders/shading.wgsl</code>, <code>src/render/main_pass.rs</code>, <code>src/render/bind_groups.rs</code>, <code>src/render/renderer.rs</code>, <code>src/bin/praxis.rs</code>, the tests named above, ADRs 0014, 0019 and 0020, <code>docs/research/probe-lookup-and-leaks.md</code> and the sources above, all at <code>main</code> a6800eda with the lookup's own change.</footer>
+</section>
+
+<nav class="series" aria-label="Praxis field guides"><a href="probe-view-pass.html">Previous: The probe view</a><a href="index.html">All field guides</a><a href="buffer-view-pass.html">Next: The buffer view pass</a></nav>
+</div>
+</div>
+<div class="concept-tip" id="concept-tip" role="tooltip" hidden></div>
+<script>
+(function () {
+  "use strict";
+  const tip = document.getElementById("concept-tip");
+  let current = null;
+  let lastPointer = "mouse";
+  document.addEventListener("pointerdown", (event) => { lastPointer = event.pointerType || "mouse"; }, true);
+  function show(target) {
+    if (current && current !== target) current.removeAttribute("aria-describedby");
+    current = target;
+    tip.replaceChildren();
+    const heading = document.createElement("b");
+    heading.textContent = target.dataset.term || target.textContent.trim();
+    tip.append(heading, document.createTextNode(target.dataset.tip));
+    tip.hidden = false;
+    const box = target.getBoundingClientRect();
+    const width = tip.offsetWidth, height = tip.offsetHeight;
+    const left = Math.min(Math.max(box.left + box.width / 2 - width / 2, 12), window.innerWidth - width - 12);
+    let top = box.bottom + 8;
+    if (top + height > window.innerHeight - 12) top = box.top - height - 8;
+    tip.style.left = left + "px";
+    tip.style.top = Math.max(top, 12) + "px";
+    target.setAttribute("aria-describedby", "concept-tip");
+  }
+  function hide() {
+    if (current) current.removeAttribute("aria-describedby");
+    current = null;
+    tip.hidden = true;
+  }
+  document.querySelectorAll(".concept[data-tip]").forEach((node) => {
+    node.setAttribute("tabindex", "0");
+    node.addEventListener("pointerenter", (event) => { if (event.pointerType === "mouse") show(node); });
+    node.addEventListener("pointerleave", (event) => { if (event.pointerType === "mouse") hide(); });
+    node.addEventListener("focus", () => { if (node.matches(":focus-visible")) show(node); });
+    node.addEventListener("blur", hide);
+    node.addEventListener("click", (event) => {
+      event.stopPropagation();
+      if (current === node && lastPointer !== "mouse") hide(); else show(node);
+    });
+  });
+  document.addEventListener("click", hide);
+  document.addEventListener("keydown", (event) => { if (event.key === "Escape") hide(); });
+  window.addEventListener("scroll", hide, { passive: true });
+})();
+</script>
+</body>
+</html>

@@ -256,12 +256,12 @@ fn point_light_luminance(
     return reflected_luminance(surface, normal, view_direction, light_direction, illuminance);
 }
 
-// The luminance a surface point reflects from a constant ambient
-// illuminance E, a stand-in for ADR 0020's irradiance probes (M6), which
-// light diffuse and rough specular reflection alike: E/π times its base
-// colour, as a white-lit dielectric's diffuse lobe or a metal's specular
-// one about reflects, darkened by occlusion, which glTF applies to
-// indirect light only [ref:gltf-2.0-occlusion].
+// The luminance a surface point reflects from an indirect illuminance E,
+// the Probes' or the constant ambient, which lights diffuse and rough
+// specular reflection alike: E/π times its base colour, as a white-lit
+// dielectric's diffuse lobe or a metal's specular one about reflects,
+// darkened by occlusion, which glTF applies to indirect light only
+// [ref:gltf-2.0-occlusion].
 fn ambient_luminance(surface: Surface, illuminance: vec3<f32>) -> vec3<f32> {
     return illuminance * surface.base_color / PI * surface.occlusion;
 }
