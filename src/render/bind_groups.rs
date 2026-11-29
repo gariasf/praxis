@@ -295,9 +295,10 @@ pub const SHADOW_MASK_BUILD: BindGroupDefinition = BindGroupDefinition {
 /// the lights, which `FRAME` holds, the Instances, the Mesh table and the
 /// vertex Arena, which `SCENE_GEOMETRY` holds, each Instance slot's Bounce
 /// colour, the index Arena, which a hit's triangle is fetched from, the
-/// Cascade's place and the frame's first level, its rays' directions, and
-/// what each ray found, which the blends read, with the count of hits whose
-/// fetched triangle misses their point, which the CPU reads back.
+/// Cascade's place and the frame's first level and cycle, its rays'
+/// directions, what each ray found and the Probes' states, which the blends
+/// read, with the count of hits whose fetched triangle misses their point,
+/// which the CPU reads back.
 pub const PROBE_TRACE_INPUTS: BindGroupDefinition = BindGroupDefinition {
     index: 3,
     label: "Probe Trace Bind Group",
@@ -334,15 +335,22 @@ pub const PROBE_TRACE_INPUTS: BindGroupDefinition = BindGroupDefinition {
         ),
         storage("probe_rays", "array<vec4<f32>>"),
         storage("probe_hits_off_their_triangle", "atomic<u32>"),
+        storage("probe_states", "array<atomic<u32>>"),
     ],
 };
 
-/// Group 3 of the Probe update's blends: the rays' directions and what each
-/// ray found, which the trace writes.
+/// Group 3 of the Probe update's blends: the frame's cycle, which the
+/// update's uniform holds, the rays' directions, and what the trace writes:
+/// what each ray found and the Probes' states.
 pub const PROBE_BLEND_INPUTS: BindGroupDefinition = BindGroupDefinition {
     index: 3,
     label: "Probe Blend Bind Group",
     bindings: &[
+        uniform(
+            "probe_update",
+            "ProbeUpdateUniform",
+            wgpu::ShaderStages::FRAGMENT,
+        ),
         uniform(
             "probe_ray_directions",
             "array<vec4<f32>, PROBE_RAYS>",
@@ -355,6 +363,10 @@ pub const PROBE_BLEND_INPUTS: BindGroupDefinition = BindGroupDefinition {
                 "array<vec4<f32>>",
                 wgpu::ShaderStages::FRAGMENT,
             )
+        },
+        Binding {
+            writer: Writer::Gpu,
+            ..read_only_storage("probe_states", "array<u32>", wgpu::ShaderStages::FRAGMENT)
         },
     ],
 };
