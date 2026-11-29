@@ -171,11 +171,11 @@ dl.reading dd { margin: 0 0 4px; color: var(--ink-soft); font-size: 16px; }
   <p><code>Cascade::new</code> in <code>src/render/probes.rs</code> creates the store: each texture one layer, a Probe's map at its Z down the texture and its X across it, the levels side by side. Irradiance is 8 &times; 8 texels of <code>Rgba16Float</code> a Probe, depth moments 16 &times; 16 of <code>Rg16Float</code>, both now render attachments too, since the blends write them.</p>
 <pre class="code"><code>pub fn frame_uploads(&amp;mut self, camera: &amp;CameraUniform) -&gt; (&amp;wgpu::Buffer, &amp;[u8]) {
     if !self.placed {
-        self.uniform.cascade_anchor = camera.anchor;
-        self.uniform.cascade_offset = camera.offset;
+        self.cascade_uniforms[cascade].anchor = camera.anchor;
+        self.cascade_uniforms[cascade].offset = camera.offset;
         self.placed = true;
     }
-    self.uniform.cycle = (self.updates / FRAMES_PER_CYCLE) as u32;
+    self.uniform.cycle = (self.updates / UPDATES_PER_CYCLE) as u32;
     (&amp;self.uniform_buffer, bytemuck::bytes_of(&amp;self.uniform))
 }</code></pre>
   <p class="code-source"><code>ProbeUpdatePass::frame_uploads</code>, <code>src/render/probe_update_pass.rs</code>, called by <code>Renderer::upload</code>, which writes the 32 bytes through frame staging with the frame's other uploads.</p>
@@ -191,10 +191,10 @@ fn trace_probe_rays(@builtin(global_invocation_id) invocation: vec3&lt;u32&gt;) 
     let ray = invocation.x;
     let slot = invocation.y;
     let probe = probe_at(probe_slots[slot / 4u][slot % 4u]);
-    let centred = (vec3&lt;f32&gt;(probe) - 0.5 * vec3&lt;f32&gt;(PROBE_COUNTS - 1u)) * PROBE_SPACING_METRES;
+    let centred = (vec3&lt;f32&gt;(probe) - 0.5 * vec3&lt;f32&gt;(PROBE_COUNTS - 1u)) * 1.0;
     let origin = camera_relative_position(
-        probe_update.cascade_anchor,
-        probe_update.cascade_offset,
+        probe_cascades[cascade].anchor,
+        probe_cascades[cascade].offset,
         camera.tlas_anchor,
         vec3&lt;f32&gt;(0.0),
         centred
@@ -203,14 +203,14 @@ fn trace_probe_rays(@builtin(global_invocation_id) invocation: vec3&lt;u32&gt;) 
     let hit = first_intersection(0u, 0xffu, origin, direction, 0.0, UNBOUNDED_RAY_DISTANCE);
     let missed = hit.kind == RAY_QUERY_INTERSECTION_NONE;
     let radiance = select(vec3&lt;f32&gt;(0.0), light.ambient_illuminance.rgb / PI, missed);
-    let distance = select(min(hit.t, PROBE_DEPTH_LIMIT_METRES), PROBE_DEPTH_LIMIT_METRES, missed);
+    let distance = select(min(hit.t, PROBE_DEPTH_LIMIT_SPACINGS), PROBE_DEPTH_LIMIT_SPACINGS, missed);
     probe_rays[slot * PROBE_RAYS + ray] = vec4&lt;f32&gt;(radiance, distance);
 }</code></pre>
-  <p class="code-source"><code>trace_probe_rays</code>, <code>src/render/shaders/probe_trace.wgsl</code>. <code>PROBE_COUNTS</code>, <code>PROBE_SPACING_METRES</code>, <code>PROBE_RAYS</code> and the workgroup size are declared into the WGSL from Rust.</p>
+  <p class="code-source"><code>trace_probe_rays</code>, <code>src/render/shaders/probe_trace.wgsl</code>. <code>PROBE_COUNTS</code>, <code>PROBE_RAYS</code> and the workgroup size are declared into the WGSL from Rust.</p>
   <p><b>The origin.</b> <code>camera_relative_position</code> composes the Probe as the shadow mask pass composes a surface point: the Cascade's Anchor less the TLAS's, exact in integers, plus the offsets, in the frame whose origin is the corner of the static TLAS's Anchor. When the static TLAS re-anchors, the next frame composes the same Probe into the new frame.</p>
   <p><b>The directions.</b> <code>probe_ray_directions</code> in Rust lays 128 directions along a Fibonacci spiral about Y, evenly over the sphere, and the update creates them once into a uniform buffer the trace and the blends both read. Every update traces the same 128.</p>
   <p><b>One tracing function.</b> <code>first_intersection</code>, in <code>ray_scene.wgsl</code>, traces the static TLAS, then the dynamic TLAS unless it is empty or the ray misses the box that holds it before the static hit. Flags of 0 ask for the nearest hit, which a probe ray wants for its distance; the shadow mask pass asks the same function for the nearest, then any. Its mask takes every instance bit, so a probe ray sees every triangle, Thin Primitives included, as ADR 0020 has it see what a shadow ray sees.</p>
-  <p><b>What a ray finds.</b> The sky is the scene's ambient illuminance over &pi;, the same radiance from every direction, so a Probe with nothing around it holds the ambient illuminance from every side. A hit is black for now. A distance is capped at <code>PROBE_DEPTH_LIMIT_METRES</code>, twice the spacing, past a cell's diagonal, the farthest a point a Probe lights lies from it; a miss reads the cap.</p>
+  <p><b>What a ray finds.</b> The sky is the scene's ambient illuminance over &pi;, the same radiance from every direction, so a Probe with nothing around it holds the ambient illuminance from every side. A hit is black for now. A distance is capped at <code>PROBE_DEPTH_LIMIT_SPACINGS</code>, twice the spacing, past a cell's diagonal, the farthest a point a Probe lights lies from it; a miss reads the cap.</p>
 </section>
 
 <section class="part prose" id="blend">

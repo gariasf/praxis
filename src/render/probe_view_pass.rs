@@ -1,6 +1,6 @@
 use crate::render::bind_groups::{PROBE_VIEW_INPUTS, pipeline_layout};
 use crate::render::probe_update_pass::ProbeUpdatePass;
-use crate::render::probes::{PROBE_COUNT, PROBE_SPACING_METRES};
+use crate::render::probes::{CASCADE_SPACINGS_METRES, Cascades, PROBE_COUNT};
 use crate::render::renderer::SharedBuffers;
 use crate::render::{shaders, targets};
 
@@ -8,18 +8,18 @@ pub(crate) const PROBE_SPHERE_SEGMENTS: u32 = 12;
 
 pub(crate) const PROBE_SPHERE_RINGS: u32 = 6;
 
-pub(crate) const PROBE_SPHERE_RADIUS_METRES: f32 = PROBE_SPACING_METRES / 8.0;
+pub(crate) const PROBE_SPHERE_RADIUS_METRES: f32 = CASCADE_SPACINGS_METRES[0] / 8.0;
 
 const PROBE_SPHERE_VERTICES: u32 = 6 * PROBE_SPHERE_SEGMENTS * PROBE_SPHERE_RINGS;
 
-/// A sphere at each Probe of the Cascade, which the lit pass draws.
+/// A sphere at each Probe of the finest Cascade, which the lit pass draws.
 pub struct ProbeViewPass {
     pipeline: wgpu::RenderPipeline,
     bind_group: wgpu::BindGroup,
 }
 
 impl ProbeViewPass {
-    /// The spheres of `probe_update`'s Cascade, seen through `shared`'s camera.
+    /// The spheres of `probe_update`'s finest Cascade, seen through `shared`'s camera.
     pub fn new(
         device: &wgpu::Device,
         shared: &SharedBuffers,
@@ -62,15 +62,15 @@ impl ProbeViewPass {
             multiview_mask: None,
             cache: None,
         });
-        let irradiance = (probe_update.cascade().irradiance()).create_view(&Default::default());
+        let irradiance = Cascades::layers(probe_update.cascades().irradiance());
         let bind_group = PROBE_VIEW_INPUTS.bind_group(
             device,
             &layout,
             [
                 ("camera", shared.camera.as_entire_binding()),
                 (
-                    "probe_update",
-                    probe_update.uniform_buffer().as_entire_binding(),
+                    "probe_cascades",
+                    probe_update.cascades_buffer().as_entire_binding(),
                 ),
                 (
                     "probe_irradiance",
@@ -78,7 +78,7 @@ impl ProbeViewPass {
                 ),
                 (
                     "probe_states",
-                    probe_update.cascade().states().as_entire_binding(),
+                    probe_update.cascades().states().as_entire_binding(),
                 ),
             ],
         );

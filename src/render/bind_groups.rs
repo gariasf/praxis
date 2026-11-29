@@ -292,9 +292,9 @@ pub const SHADOW_MASK_BUILD: BindGroupDefinition = BindGroupDefinition {
 };
 
 /// Group 3 of the Probe update's schedule, which gives its slots to Probes,
-/// and of the classification of those Probes after their trace: the
-/// frame's cycle, what each ray found, the Probes' states, the slots, and
-/// the counts the CPU reads back.
+/// and of the classification of those Probes after their trace: the Cascade
+/// the frame updates and its cycle, the Cascades, what each ray found, the
+/// Probes' states, the slots, and the counts the CPU reads back.
 pub const PROBE_SCHEDULE_INPUTS: BindGroupDefinition = BindGroupDefinition {
     index: 3,
     label: "Probe Schedule Bind Group",
@@ -302,6 +302,11 @@ pub const PROBE_SCHEDULE_INPUTS: BindGroupDefinition = BindGroupDefinition {
         uniform(
             "probe_update",
             "ProbeUpdateUniform",
+            wgpu::ShaderStages::COMPUTE,
+        ),
+        uniform(
+            "probe_cascades",
+            "array<ProbeCascade, CASCADE_COUNT>",
             wgpu::ShaderStages::COMPUTE,
         ),
         Binding {
@@ -322,7 +327,7 @@ pub const PROBE_SCHEDULE_INPUTS: BindGroupDefinition = BindGroupDefinition {
 /// the lights, which `FRAME` holds, the Instances, the Mesh table and the
 /// vertex Arena, which `SCENE_GEOMETRY` holds, each Instance slot's Bounce
 /// colour, the index Arena, which a hit's triangle is fetched from, the
-/// Cascade's place, the Probe of each slot, its rays' directions, and
+/// Cascades, the Probe of each slot, its rays' directions, and
 /// what each ray found, which the blends read, with the count of hits whose
 /// fetched triangle misses their point, which the CPU reads back, and the
 /// Probes as the frame before left them, with their sampler.
@@ -351,8 +356,8 @@ pub const PROBE_TRACE_INPUTS: BindGroupDefinition = BindGroupDefinition {
         ),
         read_only_storage("indices", "array<u32>", wgpu::ShaderStages::COMPUTE),
         uniform(
-            "probe_update",
-            "ProbeUpdateUniform",
+            "probe_cascades",
+            "array<ProbeCascade, CASCADE_COUNT>",
             wgpu::ShaderStages::COMPUTE,
         ),
         uniform(
@@ -363,8 +368,8 @@ pub const PROBE_TRACE_INPUTS: BindGroupDefinition = BindGroupDefinition {
         probe_slots(wgpu::ShaderStages::COMPUTE),
         storage("probe_rays", "array<vec4<f32>>"),
         storage("probe_update_counts", "ProbeUpdateCounts"),
-        filtered_texture("probe_irradiance", wgpu::ShaderStages::COMPUTE),
-        filtered_texture("probe_depth_moments", wgpu::ShaderStages::COMPUTE),
+        probe_texture("probe_irradiance", wgpu::ShaderStages::COMPUTE),
+        probe_texture("probe_depth_moments", wgpu::ShaderStages::COMPUTE),
         filtering_sampler("probe_sampler", wgpu::ShaderStages::COMPUTE),
     ],
 };
@@ -395,9 +400,8 @@ pub const PROBE_BLEND_INPUTS: BindGroupDefinition = BindGroupDefinition {
 };
 
 /// Group 3 of the probe view, which the lit pass draws with the `probe_view`
-/// Render switch on: the camera, which `FRAME` holds, the Cascade's place,
-/// which the Probe update's uniform holds, and the Probes' irradiance and
-/// states, which the Probe update writes.
+/// Render switch on: the camera, which `FRAME` holds, the Cascades, and the
+/// Probes' irradiance and states, which the Probe update writes.
 pub const PROBE_VIEW_INPUTS: BindGroupDefinition = BindGroupDefinition {
     index: 3,
     label: "Probe View Bind Group",
@@ -408,17 +412,11 @@ pub const PROBE_VIEW_INPUTS: BindGroupDefinition = BindGroupDefinition {
             wgpu::ShaderStages::VERTEX.union(wgpu::ShaderStages::FRAGMENT),
         ),
         uniform(
-            "probe_update",
-            "ProbeUpdateUniform",
+            "probe_cascades",
+            "array<ProbeCascade, CASCADE_COUNT>",
             wgpu::ShaderStages::VERTEX,
         ),
-        loaded_texture(
-            "probe_irradiance",
-            "texture_2d<f32>",
-            wgpu::TextureSampleType::Float { filterable: false },
-            false,
-            wgpu::ShaderStages::FRAGMENT,
-        ),
+        probe_texture("probe_irradiance", wgpu::ShaderStages::FRAGMENT),
         probe_states(wgpu::ShaderStages::VERTEX),
     ],
 };
@@ -426,7 +424,7 @@ pub const PROBE_VIEW_INPUTS: BindGroupDefinition = BindGroupDefinition {
 /// Group 3 of the main pass: the Meshlet records of the frame's draw, which
 /// the culling pass writes, and the shadow mask and which samples show its
 /// second surface, which the shadow mask pass writes; with the Probes on,
-/// the Probe update's uniform and the Probes it writes, with their sampler.
+/// the Cascades and the Probes the Probe update writes, with their sampler.
 pub const MAIN_PASS_INPUTS: BindGroupDefinition = BindGroupDefinition {
     index: 3,
     label: "Main Pass Inputs Bind Group",
@@ -459,12 +457,12 @@ pub const MAIN_PASS_INPUTS: BindGroupDefinition = BindGroupDefinition {
             wgpu::ShaderStages::FRAGMENT,
         ),
         uniform(
-            "probe_update",
-            "ProbeUpdateUniform",
+            "probe_cascades",
+            "array<ProbeCascade, CASCADE_COUNT>",
             wgpu::ShaderStages::FRAGMENT,
         ),
-        filtered_texture("probe_irradiance", wgpu::ShaderStages::FRAGMENT),
-        filtered_texture("probe_depth_moments", wgpu::ShaderStages::FRAGMENT),
+        probe_texture("probe_irradiance", wgpu::ShaderStages::FRAGMENT),
+        probe_texture("probe_depth_moments", wgpu::ShaderStages::FRAGMENT),
         filtering_sampler("probe_sampler", wgpu::ShaderStages::FRAGMENT),
     ],
 };
@@ -891,14 +889,15 @@ const fn loaded_texture(
     }
 }
 
-/// A texture `stages` sample with filtering, which only the GPU writes.
-const fn filtered_texture(name: &'static str, stages: wgpu::ShaderStages) -> Binding {
+/// A texture of a layer per Cascade, which `stages` sample with filtering and
+/// only the GPU writes.
+const fn probe_texture(name: &'static str, stages: wgpu::ShaderStages) -> Binding {
     Binding {
         name,
-        wgsl_type: "texture_2d<f32>",
+        wgsl_type: "texture_2d_array<f32>",
         binding_type: wgpu::BindingType::Texture {
             sample_type: wgpu::TextureSampleType::Float { filterable: true },
-            view_dimension: wgpu::TextureViewDimension::D2,
+            view_dimension: wgpu::TextureViewDimension::D2Array,
             multisampled: false,
         },
         stages,

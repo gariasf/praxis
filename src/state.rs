@@ -881,7 +881,8 @@ mod tests {
         assert!(loaded_chunks.0.is_empty(), "a Chunk draws its Placements");
         let irradiance = state.probe_irradiance().expect("the Probes are on");
         let texels = crate::capture::read_back(&context, irradiance).expect("read back failed");
-        let probes = crate::render::probes::irradiance_by_probe(&texels, Default::default());
+        let place = crate::render::probes::CascadePlace::about([0; 3], [0.0; 3], 1.0);
+        let probes = crate::render::probes::irradiance_by_probe(&texels, place);
         // The map's middle top texel, which faces down.
         let lit = |probe: &&Vec<[f32; 3]>| probe[3].iter().all(|&channel| channel > 0.0);
         let lit = probes.iter().filter(lit).count();

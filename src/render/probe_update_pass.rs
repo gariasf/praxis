@@ -5,7 +5,9 @@ use crate::render::bind_groups::{
 };
 use crate::render::bounce_colour::packed_bounce_colour;
 use crate::render::instance::anchor_and_offset;
-use crate::render::probes::{Cascade, CascadePlace, PROBE_COUNT};
+use crate::render::probes::{
+    CASCADE_COUNT, CASCADE_SPACINGS_METRES, CascadePlace, Cascades, PROBE_COUNT,
+};
 use crate::render::ray_scene::RayScene;
 use crate::render::readback::FrameTimestamps;
 use crate::render::renderer::SharedBuffers;
@@ -32,36 +34,44 @@ pub(crate) const PROBE_HYSTERESIS_PER_UPDATE: f32 = 0.5;
 
 const PROBE_RAYS_PER_FRAME: u32 = PROBES_PER_FRAME * PROBE_RAYS;
 
-/// Frames that update every Probe that is not disabled, and so fill every one
-/// that enters.
-const FRAMES_PER_CYCLE: u64 = PROBE_COUNT.div_ceil(PROBES_PER_FRAME) as u64;
+/// Updates of a Cascade, one a frame, that update every Probe of it that is
+/// not disabled, and so fill every one that enters.
+const UPDATES_PER_CYCLE: u64 = PROBE_COUNT.div_ceil(PROBES_PER_FRAME) as u64;
 
 const _: () = assert!(PROBES_PER_FRAME.is_multiple_of(PROBE_TRACE_WORKGROUP_SIZE));
 const _: () = assert!(PROBE_RAYS.is_multiple_of(PROBE_TRACE_WORKGROUP_SIZE));
 
 const SLOTS_BYTES: u64 = PROBES_PER_FRAME as u64 * size_of::<u32>() as u64;
 
-/// The Cascade's place, the Anchor and offset of its centre (ADR 0014), and
-/// where its textures store its lowest Probe; the cycles of updates before
-/// the frame's; and the Probes that have been updated where they stand, from
-/// `filled_first` to short of `filled_end` along each axis.
+/// A Cascade's place, the Anchor and offset of its centre (ADR 0014), its
+/// spacing, and where its textures store its lowest Probe; the
+/// Probes that have been updated where they stand, from `filled_first` to
+/// short of `filled_end` along each axis.
 #[repr(C)]
 #[derive(Copy, Clone, Default, bytemuck::Pod, bytemuck::Zeroable)]
-pub struct ProbeUpdateUniform {
-    pub cascade_anchor: [i32; 3],
-    pub _pad_cascade_anchor: u32,
-    pub cascade_offset: [f32; 3],
-    pub cycle: u32,
-    pub cascade_scroll: [u32; 3],
-    pub _pad_cascade_scroll: u32,
+pub struct ProbeCascade {
+    pub anchor: [i32; 3],
+    pub spacing_metres: f32,
+    pub offset: [f32; 3],
+    pub _pad_offset: u32,
+    pub scroll: [u32; 3],
+    pub _pad_scroll: u32,
     pub filled_first: [u32; 3],
     pub _pad_filled_first: u32,
     pub filled_end: [u32; 3],
     pub _pad_filled_end: u32,
 }
 
+/// The Cascade the frame updates, and the cycles of updates it had before.
+#[repr(C)]
+#[derive(Copy, Clone, Default, bytemuck::Pod, bytemuck::Zeroable)]
+pub struct ProbeUpdateUniform {
+    pub updated_cascade: u32,
+    pub cycle: u32,
+}
+
 /// What the update counts on the GPU: its hits whose fetched triangle misses
-/// their point, and the Probes it found disabled as it started.
+/// their point, and the Probes of its Cascade it found disabled as it started.
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 pub(crate) struct ProbeUpdateCounts {
@@ -69,9 +79,19 @@ pub(crate) struct ProbeUpdateCounts {
     pub(crate) probes_disabled: u32,
 }
 
-/// The Cascade it updates, its pipelines and the buffers its groups bind.
+/// A Cascade's place in the frame and its updates so far.
+#[derive(Clone, Copy)]
+struct CascadeUpdates {
+    place: CascadePlace,
+    /// Those of the last cycle's updates, each at its update's count modulo
+    /// the cycle, `None` where it filled no Probe.
+    cycle_places: [Option<CascadePlace>; UPDATES_PER_CYCLE as usize],
+    count: u64,
+}
+
+/// The Cascades it updates, its pipelines and the buffers its groups bind.
 pub struct ProbeUpdatePass {
-    cascade: Cascade,
+    cascades: Cascades,
     schedule_pipeline: wgpu::ComputePipeline,
     trace_pipeline: wgpu::ComputePipeline,
     classify_pipeline: wgpu::ComputePipeline,
@@ -81,6 +101,7 @@ pub struct ProbeUpdatePass {
     trace_bind_group: wgpu::BindGroup,
     blend_bind_group: wgpu::BindGroup,
     uniform_buffer: Counted<wgpu::Buffer>,
+    cascades_buffer: Counted<wgpu::Buffer>,
     /// Each Instance slot's, written with its Instance.
     bounce_colours: Counted<wgpu::Buffer>,
     /// Those of the frame's Instances, in their order, kept for its memory.
@@ -89,19 +110,17 @@ pub struct ProbeUpdatePass {
     counts: Counted<wgpu::Buffer>,
     /// Counted while the groups bind them.
     _buffers: [Counted<wgpu::Buffer>; 3],
-    irradiance_view: wgpu::TextureView,
-    depth_moments_view: wgpu::TextureView,
+    /// Each Cascade's irradiance and depth moments.
+    layer_views: [[wgpu::TextureView; 2]; CASCADE_COUNT],
     uniform: ProbeUpdateUniform,
+    cascade_uniforms: [ProbeCascade; CASCADE_COUNT],
+    cascade_updates: [CascadeUpdates; CASCADE_COUNT],
     /// The frame's.
-    place: CascadePlace,
-    /// Those of the last cycle's updates, each at its update's count modulo
-    /// the cycle, `None` where it filled no Probe.
-    cycle_places: [Option<CascadePlace>; FRAMES_PER_CYCLE as usize],
-    updates: u64,
+    updated_cascade: usize,
 }
 
 impl ProbeUpdatePass {
-    /// A Cascade and its update, tracing the Ray scene, whose group is of
+    /// The Cascades and their update, tracing the Ray scene, whose group is of
     /// `ray_scene_layout`, reading `shared`'s buffers and a Bounce colour per
     /// Instance slot of `capacities`, and fetching each hit's triangle from
     /// `mesh_pool`'s.
@@ -113,7 +132,7 @@ impl ProbeUpdatePass {
         capacities: &RenderCapacities,
         mesh_pool: &MeshPool,
     ) -> ProbeUpdatePass {
-        let cascade = Cascade::new(device, memory);
+        let cascades = Cascades::new(device, memory);
         let buffer = |label, size, usage, mapped_at_creation| {
             memory.create_buffer(
                 device,
@@ -129,6 +148,12 @@ impl ProbeUpdatePass {
         let uniform_buffer = buffer(
             "Probe Update Uniform",
             size_of::<ProbeUpdateUniform>() as u64,
+            wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            false,
+        );
+        let cascades_buffer = buffer(
+            "Probe Cascades",
+            size_of::<[ProbeCascade; CASCADE_COUNT]>() as u64,
             wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             false,
         );
@@ -159,7 +184,7 @@ impl ProbeUpdatePass {
         );
         let schedule = buffer(
             "Probe Schedule",
-            SLOTS_BYTES + size_of::<u32>() as u64,
+            SLOTS_BYTES + size_of::<[u32; CASCADE_COUNT]>() as u64,
             wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::UNIFORM,
             false,
         );
@@ -198,16 +223,16 @@ impl ProbeUpdatePass {
             &schedule_layout,
             [
                 ("probe_update", uniform_buffer.as_entire_binding()),
+                ("probe_cascades", cascades_buffer.as_entire_binding()),
                 ("probe_rays", rays.as_entire_binding()),
-                ("probe_states", cascade.states().as_entire_binding()),
+                ("probe_states", cascades.states().as_entire_binding()),
                 ("probe_schedule", schedule.as_entire_binding()),
                 ("probe_update_counts", counts.as_entire_binding()),
             ],
         );
 
-        let view = |texture: &wgpu::Texture| texture.create_view(&Default::default());
-        let irradiance_view = view(cascade.irradiance());
-        let depth_moments_view = view(cascade.depth_moments());
+        let irradiance_view = Cascades::layers(cascades.irradiance());
+        let depth_moments_view = Cascades::layers(cascades.depth_moments());
         let sampled = wgpu::BindingResource::TextureView;
         let trace_layout = PROBE_TRACE_INPUTS.layout(device);
         let trace_shader = device.create_shader_module(shaders::PROBE_TRACE.descriptor());
@@ -237,7 +262,7 @@ impl ProbeUpdatePass {
                 ("meshes", mesh_pool.mesh_table().as_entire_binding()),
                 ("vertices", mesh_pool.vertex_arena().as_entire_binding()),
                 ("indices", mesh_pool.index_arena().as_entire_binding()),
-                ("probe_update", uniform_buffer.as_entire_binding()),
+                ("probe_cascades", cascades_buffer.as_entire_binding()),
                 ("probe_ray_directions", ray_directions.as_entire_binding()),
                 ("probe_slots", slots.clone()),
                 ("probe_rays", rays.as_entire_binding()),
@@ -246,7 +271,7 @@ impl ProbeUpdatePass {
                 ("probe_depth_moments", sampled(&depth_moments_view)),
                 (
                     "probe_sampler",
-                    wgpu::BindingResource::Sampler(cascade.sampler()),
+                    wgpu::BindingResource::Sampler(cascades.sampler()),
                 ),
             ],
         );
@@ -285,9 +310,10 @@ impl ProbeUpdatePass {
                 cache: None,
             })
         };
-        let irradiance_pipeline = blend_pipeline("blend_irradiance", cascade.irradiance().format());
+        let irradiance_pipeline =
+            blend_pipeline("blend_irradiance", cascades.irradiance().format());
         let depth_moments_pipeline =
-            blend_pipeline("blend_depth_moments", cascade.depth_moments().format());
+            blend_pipeline("blend_depth_moments", cascades.depth_moments().format());
         let blend_bind_group = PROBE_BLEND_INPUTS.bind_group(
             device,
             &blend_layout,
@@ -295,13 +321,22 @@ impl ProbeUpdatePass {
                 ("probe_ray_directions", ray_directions.as_entire_binding()),
                 ("probe_rays", rays.as_entire_binding()),
                 ("probe_slots", slots.clone()),
-                ("probe_states", cascade.states().as_entire_binding()),
+                ("probe_states", cascades.states().as_entire_binding()),
             ],
         );
+        let layer_views = std::array::from_fn(|cascade| {
+            [cascades.irradiance(), cascades.depth_moments()].map(|texture| {
+                texture.create_view(&wgpu::TextureViewDescriptor {
+                    dimension: Some(wgpu::TextureViewDimension::D2),
+                    base_array_layer: cascade as u32,
+                    array_layer_count: Some(1),
+                    ..Default::default()
+                })
+            })
+        });
         ProbeUpdatePass {
-            irradiance_view,
-            depth_moments_view,
-            cascade,
+            layer_views,
+            cascades,
             schedule_pipeline: schedule_pipeline("schedule_probes"),
             trace_pipeline,
             classify_pipeline: schedule_pipeline("classify_probes"),
@@ -311,19 +346,24 @@ impl ProbeUpdatePass {
             trace_bind_group,
             blend_bind_group,
             uniform_buffer,
+            cascades_buffer,
             bounce_colours,
             frame_bounce_colours: Vec::new(),
             counts,
             _buffers: [ray_directions, rays, schedule],
             uniform: ProbeUpdateUniform::default(),
-            place: CascadePlace::default(),
-            cycle_places: [None; FRAMES_PER_CYCLE as usize],
-            updates: 0,
+            cascade_uniforms: Default::default(),
+            cascade_updates: CASCADE_SPACINGS_METRES.map(|spacing_metres| CascadeUpdates {
+                place: CascadePlace::about([0; 3], [0.0; 3], spacing_metres),
+                cycle_places: [None; UPDATES_PER_CYCLE as usize],
+                count: 0,
+            }),
+            updated_cascade: 0,
         }
     }
 
-    pub(crate) fn cascade(&self) -> &Cascade {
-        &self.cascade
+    pub(crate) fn cascades(&self) -> &Cascades {
+        &self.cascades
     }
 
     /// The last update's `ProbeUpdateCounts`.
@@ -331,18 +371,20 @@ impl ProbeUpdatePass {
         &self.counts
     }
 
-    pub fn uniform_buffer(&self) -> &wgpu::Buffer {
-        &self.uniform_buffer
+    /// The Cascades' `ProbeCascade`s.
+    pub fn cascades_buffer(&self) -> &wgpu::Buffer {
+        &self.cascades_buffer
     }
 
     /// The most bytes `frame_uploads` gives with the Instance slots of
     /// `capacities`: every buffer it writes, in full.
     pub fn most_uploaded_bytes(capacities: &RenderCapacities) -> u64 {
-        size_of::<ProbeUpdateUniform>() as u64 + bounce_colours_bytes(capacities.instances)
+        (size_of::<ProbeUpdateUniform>() + size_of::<[ProbeCascade; CASCADE_COUNT]>()) as u64
+            + bounce_colours_bytes(capacities.instances)
     }
 
-    /// What `frame` writes, the buffer, offset and bytes of each: the
-    /// uniform, whose Cascade stands about the frame's camera, and its
+    /// What `frame` writes, the buffer, offset and bytes of each: the Cascade
+    /// it updates, the Cascades, which stand about its camera, and its
     /// Instances' Bounce colours, read from the pools.
     pub fn frame_uploads<'frame>(
         &'frame mut self,
@@ -350,34 +392,52 @@ impl ProbeUpdatePass {
         mesh_pool: &MeshPool,
         material_pool: &MaterialPool,
     ) -> impl Iterator<Item = (&'frame wgpu::Buffer, u64, &'frame [u8])> + Clone {
-        self.place = CascadePlace::about(frame.camera.anchor, frame.camera.offset);
-        let (cascade_anchor, cascade_offset) = anchor_and_offset(self.place.centre());
-        let (filled_first, filled_end) = self.place.probes_also_in(&self.cycle_places);
+        let (camera_anchor, camera_offset) = (frame.camera.anchor, frame.camera.offset);
+        for (cascade, spacing_metres) in CASCADE_SPACINGS_METRES.into_iter().enumerate() {
+            let updates = &mut self.cascade_updates[cascade];
+            let place = CascadePlace::about(camera_anchor, camera_offset, spacing_metres);
+            updates.place = place;
+            let (anchor, offset) = anchor_and_offset(place.centre());
+            let (filled_first, filled_end) = place.probes_also_in(&updates.cycle_places);
+            self.cascade_uniforms[cascade] = ProbeCascade {
+                anchor,
+                spacing_metres,
+                offset,
+                scroll: place.scroll(),
+                filled_first,
+                filled_end,
+                ..ProbeCascade::default()
+            };
+        }
+        let cycle = self.cascade_updates[self.updated_cascade].count / UPDATES_PER_CYCLE;
         self.uniform = ProbeUpdateUniform {
-            cascade_anchor,
-            cascade_offset,
-            cycle: (self.updates / FRAMES_PER_CYCLE) as u32,
-            cascade_scroll: self.place.scroll(),
-            filled_first,
-            filled_end,
-            ..ProbeUpdateUniform::default()
+            updated_cascade: self.updated_cascade as u32,
+            cycle: cycle as u32,
         };
         self.frame_bounce_colours.clear();
         let colours = (frame.instances.iter())
             .map(|instance| packed_bounce_colour(instance, mesh_pool, material_pool));
         self.frame_bounce_colours.extend(colours);
         let colours = &self.frame_bounce_colours;
-        let (uniform, buffer) = (bytemuck::bytes_of(&self.uniform), &*self.bounce_colours);
+        let uniforms = [
+            (&*self.uniform_buffer, 0, bytemuck::bytes_of(&self.uniform)),
+            (
+                &*self.cascades_buffer,
+                0,
+                bytemuck::cast_slice(&self.cascade_uniforms),
+            ),
+        ];
+        let buffer = &*self.bounce_colours;
         let colour_writes = frame.instance_writes.iter().map(move |write| {
             let written = bytemuck::cast_slice(&colours[write.instances.clone()]);
             (buffer, bounce_colours_bytes(write.first_slot), written)
         });
-        std::iter::once((&*self.uniform_buffer, 0, uniform)).chain(colour_writes)
+        uniforms.into_iter().chain(colour_writes)
     }
 
-    /// Records into `encoder` the update of the next Probes that are not
-    /// disabled, and of the disabled ones of the cycle's class, tracing
-    /// `ray_scene`, timed into `timestamps` and counted in `recorder`. A
+    /// Records into `encoder` the update of the next Probes, of one Cascade,
+    /// that are not disabled, and of the disabled ones of its cycle's class,
+    /// tracing `ray_scene`, timed into `timestamps` and counted in `recorder`. A
     /// Probe's updates replace what it holds until one, since it entered the
     /// Cascade, has had a sample from its every ray; each later one keeps the
     /// hysteresis of it. While rays pass through static Instances no build
@@ -410,10 +470,11 @@ impl ProbeUpdatePass {
             pass.set_bind_group(PROBE_SCHEDULE_INPUTS.index, &self.schedule_bind_group, &[]);
             pass.dispatch_workgroups(PROBES_PER_FRAME / PROBE_TRACE_WORKGROUP_SIZE, 1, 1);
         }
+        let [irradiance_view, depth_moments_view] = &self.layer_views[self.updated_cascade];
         let blends = [
-            (&self.irradiance_view, &self.irradiance_pipeline, None),
+            (irradiance_view, &self.irradiance_pipeline, None),
             (
-                &self.depth_moments_view,
+                depth_moments_view,
                 &self.depth_moments_pipeline,
                 blend_writes,
             ),
@@ -439,10 +500,14 @@ impl ProbeUpdatePass {
             pass.set_bind_group(PROBE_BLEND_INPUTS.index, &self.blend_bind_group, &[]);
             pass.draw(0..6, 0..PROBES_PER_FRAME);
         }
-        let filling = !ray_scene.awaits_its_first_static_build();
-        self.cycle_places[(self.updates % FRAMES_PER_CYCLE) as usize] =
-            filling.then_some(self.place);
-        self.updates += 1;
+        let updates = &mut self.cascade_updates[self.updated_cascade];
+        updates.cycle_places[(updates.count % UPDATES_PER_CYCLE) as usize] = Some(updates.place);
+        updates.count += 1;
+        if ray_scene.awaits_its_first_static_build() {
+            for updates in &mut self.cascade_updates {
+                updates.cycle_places.fill(None);
+            }
+        }
         recorder.counters.draw_calls += 2;
         recorder.counters.probes_updated = PROBES_PER_FRAME;
         recorder.counters.probe_rays_traced = PROBE_RAYS_PER_FRAME;
@@ -477,7 +542,7 @@ mod tests {
     use crate::capture::{FrameWait, ProbeCapture, ReadBack, render_frames};
     use crate::gpu::GpuContext;
     use crate::render::RenderSwitches;
-    use crate::render::probes::{PROBE_COUNTS, PROBE_SPACING_METRES};
+    use crate::render::probes::PROBE_COUNTS;
     use crate::render::shader_function_tests::gpu_context;
     use crate::scenes::ReferenceScene;
     use crate::scenes::house::DOOR_OPENS_AT_TICK;
@@ -545,7 +610,7 @@ mod tests {
                 probe / across % deep,
             ];
             let spacings = DVec3::from_array(grid.map(|index| index as f64));
-            let place = first.first_probe + spacings * f64::from(PROBE_SPACING_METRES);
+            let place = first.first_probe + spacings * f64::from(CASCADE_SPACINGS_METRES[0]);
             let Some(of_second) = second.probe_at(place + shift) else {
                 continue;
             };

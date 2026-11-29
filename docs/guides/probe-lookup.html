@@ -203,17 +203,17 @@ pub const MAIN_WITH_PROBES: ShaderModule = ShaderModule {
   <h2>The sample point and its cage</h2>
   <p class="key-idea">The lookup reads the Probes not at the surface but a little off it, toward the camera and along the normal, where a Probe's depth estimate is steadier; the eight Probes around that point are its cage.</p>
 <pre class="code"><code>fn indirect_illuminance(position: vec3&lt;f32&gt;, normal: vec3&lt;f32&gt;, view_direction: vec3&lt;f32&gt;) -&gt; vec3&lt;f32&gt; {
-    let cascade_centre = camera_relative_position(
-        probe_update.cascade_anchor,
-        probe_update.cascade_offset,
+    let centre = camera_relative_position(
+        probe_cascades[cascade].anchor,
+        probe_cascades[cascade].offset,
         camera.anchor,
         camera.offset,
         vec3&lt;f32&gt;(0.0)
     );
-    let cage = probe_cage(position + probe_sample_bias(normal, view_direction) - cascade_centre);</code></pre>
+    let cage = probe_cage(position + probe_sample_bias(normal, view_direction) - centre);</code></pre>
   <p class="code-source"><code>indirect_illuminance</code>, <code>probe_lookup.wgsl</code>.</p>
 <pre class="code"><code>fn probe_sample_bias(normal: vec3&lt;f32&gt;, view_direction: vec3&lt;f32&gt;) -&gt; vec3&lt;f32&gt; {
-    return (normal * 0.2 + view_direction * 0.8) * (0.75 * PROBE_SPACING_METRES * 0.3);
+    return (normal * 0.2 + view_direction * 0.8) * (0.75 * 1.0 * 0.3);
 }</code></pre>
   <p class="code-source"><code>probes.wgsl</code>.</p>
   <p>The depth moments a Probe holds toward a surface vary most at the surface itself, so a point on it reads its own depth with the most doubt and can shadow itself. DDGI 2021 moves the point by one bias, a fifth of the normal and four fifths of the direction to the camera, scaled by three quarters of the spacing and by a tunable 0.3: at most 0.225 m at Praxis's 1 m spacing. The Cascade's centre is composed relative to the camera from its Anchor and offset (ADR 0014), so no World position reaches the shader in f32.</p>
@@ -225,7 +225,7 @@ pub const MAIN_WITH_PROBES: ShaderModule = ShaderModule {
 
 fn probe_cage(from_centre: vec3&lt;f32&gt;) -&gt; ProbeCage {
     let last = vec3&lt;f32&gt;(PROBE_COUNTS - 1u);
-    let grid = from_centre / PROBE_SPACING_METRES + 0.5 * last;
+    let grid = from_centre / 1.0 + 0.5 * last;
     let first = clamp(floor(grid), vec3&lt;f32&gt;(0.0), last - 1.0);
     return ProbeCage(vec3&lt;u32&gt;(first), grid - first, all(grid &gt;= vec3&lt;f32&gt;(0.0)) &amp;&amp; all(grid &lt;= last));
 }</code></pre>
@@ -245,7 +245,7 @@ fn probe_weight(corner: u32, from_first: vec3&lt;f32&gt;, normal: vec3&lt;f32&gt
     let axis_weights = 1.0 - abs(to_probe);
     let trilinear = saturate(axis_weights.x * axis_weights.y * axis_weights.z) + 1e-5;
     let wrap = saturate((dot(to_probe, normal) + 1.0) * 0.5);
-    let visibility = probe_visibility(length(to_probe) * PROBE_SPACING_METRES, moments);
+    let visibility = probe_visibility(length(to_probe) * 1.0, moments);
     let seen = max(wrap * wrap * visibility, 1e-6);
     let crushed = select(
         seen,
