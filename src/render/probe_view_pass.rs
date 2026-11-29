@@ -12,7 +12,7 @@ pub(crate) const PROBE_SPHERE_RADIUS_METRES: f32 = PROBE_SPACING_METRES / 8.0;
 
 const PROBE_SPHERE_VERTICES: u32 = 6 * PROBE_SPHERE_SEGMENTS * PROBE_SPHERE_RINGS;
 
-const PROBES: u32 = PROBE_COUNTS[0] * PROBE_COUNTS[1] * PROBE_COUNTS[2];
+const PROBE_COUNT: u32 = PROBE_COUNTS[0] * PROBE_COUNTS[1] * PROBE_COUNTS[2];
 
 /// A sphere at each Probe of the Cascade, which the lit pass draws.
 pub struct ProbeViewPass {
@@ -90,7 +90,7 @@ impl ProbeViewPass {
     pub fn record(&self, lit_pass: &mut wgpu::RenderPass<'_>) {
         lit_pass.set_pipeline(&self.pipeline);
         lit_pass.set_bind_group(PROBE_VIEW_INPUTS.index, &self.bind_group, &[]);
-        lit_pass.draw(0..PROBE_SPHERE_VERTICES, 0..PROBES);
+        lit_pass.draw(0..PROBE_SPHERE_VERTICES, 0..PROBE_COUNT);
     }
 }
 

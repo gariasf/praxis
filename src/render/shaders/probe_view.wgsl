@@ -11,7 +11,8 @@ fn vs_probe_sphere(
 ) -> ProbeSphereVertex {
     let corner = vertex % 6u;
     let quad = vertex / 6u;
-    // Back faces are culled: each quad's two triangles wind counter-clockwise seen from outside.
+    // Corners (0,0) (1,0) (1,1) then (0,0) (1,1) (0,1), a bit each in 0x16 and 0x34: counter-clockwise
+    // seen from outside, as back-face culling needs.
     let segment = quad % PROBE_SPHERE_SEGMENTS + ((0x16u >> corner) & 1u);
     let ring = quad / PROBE_SPHERE_SEGMENTS + ((0x34u >> corner) & 1u);
     let polar = f32(ring) / f32(PROBE_SPHERE_RINGS) * PI;

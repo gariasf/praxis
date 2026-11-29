@@ -153,7 +153,7 @@ dl.reading dd { margin: 0 0 4px; color: var(--ink-soft); font-size: 16px; }
     <figure><img src="img/probe-view/house-frame-750.png" alt="The house scene from its yard: grass, a red ball, a crate, the house's wall with its open door, under a blue sky" width="640" height="360"><figcaption><b>Without.</b> Frame 750 of <code>house</code>, the yard, as it ships.</figcaption></figure>
     <figure><img src="img/probe-view/house-frame-750-probe-view.png" alt="The same view filled with a lattice of dark grey spheres a metre apart, above the grass and into the sky, hidden where they stand underground" width="640" height="360"><figcaption><b>With the probe view.</b> A sphere at each Probe a metre apart; those below the yard are hidden by it.</figcaption></figure>
     <figure><img src="img/probe-view/house-frame-750-probe-view-crop-2x.png" alt="Two spheres near the red ball, enlarged: each lighter on top and darker below, in bands" width="520" height="400"><figcaption><b>Enlarged twice.</b> Lighter on top than below, in bands: each band is a texel of the map.</figcaption></figure>
-    <figure><img src="img/probe-view/house-frame-59-probe-view.png" alt="Inside a room with plaster walls, a table and a crate, black spheres hang in the air" width="640" height="360"><figcaption><b>Inside room A, frame 59.</b> Black: shut in, every ray hits a wall, and hits are unlit as the Probe update stands at this commit.</figcaption></figure>
+    <figure><img src="img/probe-view/house-frame-59-probe-view.png" alt="Inside a room with plaster walls, a table and a crate, black spheres hang in the air" width="640" height="360"><figcaption><b>Inside room A, frame 59.</b> Black: the room has no window, its door is shut and its lamp is off, so no light reaches its Probes.</figcaption></figure>
   </div>
   <p class="note"><code>house</code> captured at 1280&times;720 on the Apple M4 Pro and shown at 640&times;360, the crop at twice its captured size; the frame-750 pair with <code>--frame 750</code>.</p>
   <p>The yard is exposed for sunlight, and the spheres are lit by sky light alone, the 10,000 lux the scene's sky gives from above: the Probe update shades a ray that escapes with the sky and one that hits with nothing, and adds the sun to no ray, so the sun does not reach them. They read dark beside the sunlit wall for the same reason a surface in shade does. A capture at a <code>--frame</code> with the Probes on draws every frame up to it, as each updates the Probes, so the spheres show a filled Cascade at any frame of the path past its first eight.</p>
@@ -166,7 +166,7 @@ dl.reading dd { margin: 0 0 4px; color: var(--ink-soft); font-size: 16px; }
 <pre class="code"><code>    pub fn record(&amp;self, lit_pass: &amp;mut wgpu::RenderPass&lt;'_&gt;) {
         lit_pass.set_pipeline(&amp;self.pipeline);
         lit_pass.set_bind_group(PROBE_VIEW_INPUTS.index, &amp;self.bind_group, &amp;[]);
-        lit_pass.draw(0..PROBE_SPHERE_VERTICES, 0..PROBES);
+        lit_pass.draw(0..PROBE_SPHERE_VERTICES, 0..PROBE_COUNT);
     }</code></pre>
   <p class="code-source"><code>src/render/probe_view_pass.rs</code>.</p>
   <p><code>Renderer::new</code> creates the view only from the Probe update it reads, so <code>probe_view</code> without <code>probes</code> creates nothing. <code>MainPass::record_lit_pass</code> takes it as an <code>Option</code> and records it after the lit pass's last draw, the phase two Thin Primitives'. Its pipeline draws as the lit pass's depth pipelines do, depth compared <code>Greater</code> and written, reversed depth, into the same <code>Rgba16Float</code> colour at 4 samples, so the spheres meet the frame's own surfaces sample by sample. Its layout holds group 3 alone; the lit pass's groups 0 to 2 stay set and unread.</p>
@@ -179,7 +179,8 @@ dl.reading dd { margin: 0 0 4px; color: var(--ink-soft); font-size: 16px; }
   <p class="key-idea">No mesh is loaded: the vertex index alone names a quad of a latitude and longitude grid and a corner of it, and the corner's two angles are the point of a unit sphere, which is also its normal.</p>
 <pre class="code"><code>    let corner = vertex % 6u;
     let quad = vertex / 6u;
-    // Back faces are culled: each quad's two triangles wind counter-clockwise seen from outside.
+    // Corners (0,0) (1,0) (1,1) then (0,0) (1,1) (0,1), a bit each in 0x16 and 0x34: counter-clockwise
+    // seen from outside, as back-face culling needs.
     let segment = quad % PROBE_SPHERE_SEGMENTS + ((0x16u &gt;&gt; corner) &amp; 1u);
     let ring = quad / PROBE_SPHERE_SEGMENTS + ((0x34u &gt;&gt; corner) &amp; 1u);
     let polar = f32(ring) / f32(PROBE_SPHERE_RINGS) * PI;
@@ -195,7 +196,7 @@ pub(crate) const PROBE_SPHERE_RADIUS_METRES: f32 = PROBE_SPACING_METRES / 8.0;
 
 const PROBE_SPHERE_VERTICES: u32 = 6 * PROBE_SPHERE_SEGMENTS * PROBE_SPHERE_RINGS;
 
-const PROBES: u32 = PROBE_COUNTS[0] * PROBE_COUNTS[1] * PROBE_COUNTS[2];</code></pre>
+const PROBE_COUNT: u32 = PROBE_COUNTS[0] * PROBE_COUNTS[1] * PROBE_COUNTS[2];</code></pre>
   <p class="code-source"><code>src/render/probe_view_pass.rs</code>; the three public constants reach the WGSL as constants of the module, declared from Rust.</p>
   <p>The radius is an eighth of the spacing, 0.125 m for Probes a metre apart, so spheres a metre apart leave the view between them open. The normal leaves the vertex stage as it is, and the fragment normalizes what the rasterizer interpolates.</p>
 </section>
@@ -297,7 +298,7 @@ fn fs_probe_sphere(in: ProbeSphereVertex) -&gt; @location(0) vec4&lt;f32&gt; {
   <div class="part-mark">9</div>
   <h2>Limits</h2>
   <p><b>Every sphere, every frame.</b> All 16,384 are drawn whether in view or not; the rasterizer clips those out of view, after their vertices are shaded.</p>
-  <p><b>Black in shut rooms.</b> While hits are unlit, a Probe whose rays all hit holds nothing, so every sphere inside a closed room is black.</p>
+  <p><b>Dark wherever no sky shows.</b> The Probe update leaves a ray's hit unlit at this commit, so a Probe holds only the sky its rays reach: a sphere beside a sunlit floor under a roof reads dark.</p>
   <p><b>Irradiance only.</b> The depth moments the Probes hold, the second map, have no view.</p>
   <p><b>A disabled Probe is not marked.</b> The Cascade's state texture, a word a Probe, is bound by no pass at this commit, so the view cannot tell one Probe's state from another's.</p>
   <p><b>One Cascade.</b> The view draws the one Cascade the Probe update holds.</p>
