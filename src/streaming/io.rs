@@ -943,7 +943,7 @@ impl ChunkStreaming {
         let mut streamed = StreamedFrame::default();
         let mut placed_instances = 0;
         let reads_far_proxy_mips = renderer.material_pool.streams_mips();
-        renderer.mesh_pool.begin_stream(settle);
+        renderer.mesh_pool.poll_or_await_blases(settle);
         loop {
             let Self {
                 streamer,

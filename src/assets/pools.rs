@@ -567,8 +567,8 @@ impl MeshPool {
     /// `compact_blases` wait for every deferred BLAS too; otherwise polls the
     /// device while a BLAS awaits the GPU, so `blas_ready` sees what it has
     /// finished since.
-    pub fn begin_stream(&mut self, settle: bool) {
-        self.mesh_blases.begin_stream(settle);
+    pub fn poll_or_await_blases(&mut self, settle: bool) {
+        self.mesh_blases.poll_or_await(settle);
     }
 
     /// Whether the GPU has finished building and compacting the BLAS of
@@ -783,7 +783,7 @@ struct MeshBlases {
     index_arena: wgpu::Buffer,
     /// Each Mesh's BLAS, at its Handle's index; none for a Mesh no ray
     /// traces.
-    blases: Vec<Option<BuiltBlas>>,
+    blases: Vec<Option<HeldBlas>>,
     /// The Meshes whose BLAS the GPU has not finished building and
     /// compacting, in load order.
     awaiting_compaction: Vec<AwaitingCompaction>,
@@ -871,7 +871,7 @@ impl MeshBlases {
         };
         staging.build_blas(&self.blas_build_entry(&mesh_blas));
 
-        self.blases[index] = Some(BuiltBlas {
+        self.blases[index] = Some(HeldBlas {
             blas: mesh_blas.blas.clone(),
             built_bytes,
             compacted: false,
@@ -921,7 +921,7 @@ impl MeshBlases {
         encoder.build_acceleration_structures(&entries, std::iter::empty());
     }
 
-    fn begin_stream(&mut self, settle: bool) {
+    fn poll_or_await(&mut self, settle: bool) {
         if settle {
             for awaiting in &mut self.awaiting_compaction {
                 awaiting.deferred = false;
@@ -978,14 +978,14 @@ impl MeshBlases {
         let mut finishing: Option<Arc<AtomicBool>> = None;
         for awaiting in &mut self.awaiting_compaction {
             let index = awaiting.handle.index as usize;
-            let Some(built_blas) = &mut self.blases[index] else {
+            let Some(held) = &mut self.blases[index] else {
                 continue;
             };
             match &awaiting.stage {
                 CompactionStage::Recorded => {
                     let prepared = Arc::new(OnceLock::new());
                     let outcome = prepared.clone();
-                    built_blas.blas.prepare_compaction_async(move |result| {
+                    held.blas.prepare_compaction_async(move |result| {
                         let _ = outcome.set(result.is_ok());
                     });
                     awaiting.stage = CompactionStage::Building(prepared);
@@ -994,11 +994,11 @@ impl MeshBlases {
                     let Some(&built) = prepared.get() else {
                         continue;
                     };
-                    if built && built_blas.blas.ready_for_compaction() {
-                        built_blas.blas = queue.compact_blas(&built_blas.blas);
-                        built_blas.compacted = true;
-                        self.uncompacted_blas_bytes -= built_blas.built_bytes;
-                        self.compacted_blas_bytes += built_blas.built_bytes;
+                    if built && held.blas.ready_for_compaction() {
+                        held.blas = queue.compact_blas(&held.blas);
+                        held.compacted = true;
+                        self.uncompacted_blas_bytes -= held.built_bytes;
+                        self.compacted_blas_bytes += held.built_bytes;
                     } else {
                         tracing::warn!(
                             mesh = awaiting.handle.index,
@@ -1020,20 +1020,20 @@ impl MeshBlases {
     }
 
     fn get(&self, handle: MeshHandle) -> Option<&wgpu::Blas> {
-        (self.blases[handle.index as usize].as_ref()).map(|built_blas| &built_blas.blas)
+        (self.blases[handle.index as usize].as_ref()).map(|held| &held.blas)
     }
 
     /// Drops the BLAS of `handle`'s Mesh, if it has one.
     fn remove(&mut self, handle: MeshHandle) {
-        let Some(built_blas) = self.blases[handle.index as usize].take() else {
+        let Some(held) = self.blases[handle.index as usize].take() else {
             return;
         };
         self.awaiting_compaction
             .retain(|awaiting| awaiting.handle != handle);
-        if built_blas.compacted {
-            self.compacted_blas_bytes -= built_blas.built_bytes;
+        if held.compacted {
+            self.compacted_blas_bytes -= held.built_bytes;
         } else {
-            self.uncompacted_blas_bytes -= built_blas.built_bytes;
+            self.uncompacted_blas_bytes -= held.built_bytes;
         }
         self.charge_blases();
     }
@@ -1048,7 +1048,7 @@ impl MeshBlases {
 }
 
 /// A Mesh's BLAS, and its bytes as built, compacted or not.
-struct BuiltBlas {
+struct HeldBlas {
     blas: wgpu::Blas,
     built_bytes: u64,
     compacted: bool,
@@ -2243,7 +2243,7 @@ pub(crate) mod tests {
                     while !pool.blas_ready(handle) {
                         assert!(waiting_since.elapsed().as_secs() < 60, "the BLAS is ready");
                         std::thread::yield_now();
-                        pool.begin_stream(false);
+                        pool.poll_or_await_blases(false);
                         assert!(!pool.compact_blases(&context.queue));
                         // As a frame's later submissions: none may end the wait early.
                         let later = context.device.create_command_encoder(&Default::default());
