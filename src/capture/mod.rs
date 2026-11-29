@@ -184,7 +184,8 @@ pub fn capture(
 /// the static TLAS, and each of `frames` and the frame before it are drawn,
 /// so each frame's culling reads the depth of the frame before, as in an
 /// unbroken run; the World runs through the others undrawn, so a frame far
-/// along the camera path costs its Ticks, not its draws.
+/// along the camera path costs its Ticks, not its draws. With the Probes on,
+/// every frame up to the last is drawn, as each updates them.
 pub fn capture_frames(
     context: &GpuContext,
     scene: ReferenceScene,
@@ -338,13 +339,17 @@ fn read_frames(
         frames.is_sorted_by(|earlier, later| earlier < later),
         "frames {frames:?} are not in ascending order"
     );
-    let mut drawn: Vec<u32> = std::iter::once(0)
-        .chain(
-            frames
-                .iter()
-                .flat_map(|&frame| [frame.saturating_sub(1), frame]),
-        )
-        .collect();
+    let mut drawn: Vec<u32> = if switches.probes {
+        (0..=frames.last().copied().unwrap_or_default()).collect()
+    } else {
+        std::iter::once(0)
+            .chain(
+                frames
+                    .iter()
+                    .flat_map(|&frame| [frame.saturating_sub(1), frame]),
+            )
+            .collect()
+    };
     drawn.dedup();
     let (pixels, _, _) = render_frames(
         context,

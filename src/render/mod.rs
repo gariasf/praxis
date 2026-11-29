@@ -11,6 +11,7 @@ pub mod light_count_pass;
 pub mod main_pass;
 pub mod prepare;
 pub mod probe_update_pass;
+pub mod probe_view_pass;
 pub mod probes;
 pub mod ray_scene;
 pub mod readback;

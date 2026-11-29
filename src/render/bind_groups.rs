@@ -336,6 +336,34 @@ pub const PROBE_BLEND_INPUTS: BindGroupDefinition = BindGroupDefinition {
     ],
 };
 
+/// Group 3 of the probe view, which the lit pass draws with the `probe_view`
+/// Render switch on: the camera, which `FRAME` holds, the Cascade's place,
+/// which the Probe update's uniform holds, and the Probes' irradiance, which
+/// the Probe update writes.
+pub const PROBE_VIEW_INPUTS: BindGroupDefinition = BindGroupDefinition {
+    index: 3,
+    label: "Probe View Bind Group",
+    bindings: &[
+        uniform(
+            "camera",
+            "CameraUniform",
+            wgpu::ShaderStages::VERTEX.union(wgpu::ShaderStages::FRAGMENT),
+        ),
+        uniform(
+            "probe_update",
+            "ProbeUpdateUniform",
+            wgpu::ShaderStages::VERTEX,
+        ),
+        loaded_texture(
+            "probe_irradiance",
+            "texture_2d<f32>",
+            wgpu::TextureSampleType::Float { filterable: false },
+            false,
+            wgpu::ShaderStages::FRAGMENT,
+        ),
+    ],
+};
+
 /// Group 3 of the main pass: the Meshlet records of the frame's draw, which
 /// the culling pass writes, and the shadow mask and which samples show its
 /// second surface, which the shadow mask pass writes.

@@ -58,6 +58,8 @@ enum Command {
         forced_lod: Option<u32>,
         /// The buffer written in place of the frame's display colour.
         buffer_view: Option<BufferView>,
+        /// Whether a sphere at each Probe shows the light it holds.
+        probe_view: bool,
     },
     #[cfg(feature = "cook")]
     ShadowMaskDifference {
@@ -140,6 +142,7 @@ fn run_command(arguments: &[String]) -> anyhow::Result<()> {
             golden_frames,
             forced_lod,
             buffer_view,
+            probe_view,
         } => capture(
             &scene,
             &output,
@@ -150,6 +153,8 @@ fn run_command(arguments: &[String]) -> anyhow::Result<()> {
                 crowd_form,
                 forced_lod,
                 buffer_view,
+                probes: probe_view,
+                probe_view,
                 ..RenderSwitches::default()
             },
         ),
@@ -259,6 +264,7 @@ fn parse_command(arguments: &[String]) -> anyhow::Result<Command> {
         praxis::bench::check_experiment_name(name)?;
     }
     let skip_aliasing = take_flag(&mut arguments, "--skip-aliasing");
+    let probe_view = take_flag(&mut arguments, "--probe-view");
     let no_publish = take_flag(&mut arguments, "--no-publish");
     let golden_frames = take_flag(&mut arguments, "--golden-frames");
     let command = arguments.first().map(String::as_str);
@@ -273,6 +279,10 @@ fn parse_command(arguments: &[String]) -> anyhow::Result<Command> {
     anyhow::ensure!(
         buffer.is_none() || command == Some("capture"),
         "only `capture` takes --buffer"
+    );
+    anyhow::ensure!(
+        !probe_view || command == Some("capture"),
+        "only `capture` takes --probe-view"
     );
     anyhow::ensure!(
         !skip_aliasing || command == Some("bench"),
@@ -358,6 +368,7 @@ fn parse_command(arguments: &[String]) -> anyhow::Result<Command> {
             golden_frames,
             forced_lod,
             buffer_view,
+            probe_view,
         },
         #[cfg(feature = "cook")]
         [command, scene, output, size] if command == "capture" => Command::Capture {
@@ -369,6 +380,7 @@ fn parse_command(arguments: &[String]) -> anyhow::Result<Command> {
             golden_frames,
             forced_lod,
             buffer_view,
+            probe_view,
         },
         #[cfg(feature = "cook")]
         [command, scene, output, size @ ..]
@@ -465,7 +477,7 @@ fn parse_command(arguments: &[String]) -> anyhow::Result<Command> {
             // Like the commands, their usage exists only in a `cook` build.
             let (cook_commands, crowd_form_clause, buffer_clause) = if cfg!(feature = "cook") {
                 (
-                    "`cook [<scene>]`, `fetch`, `capture <scene> <png path> [<width>x<height>] [--frame <n>[,<n>...] | --golden-frames] [--lod <n>] [--buffer <name>]`, \
+                    "`cook [<scene>]`, `fetch`, `capture <scene> <png path> [<width>x<height>] [--frame <n>[,<n>...] | --golden-frames] [--lod <n>] [--buffer <name>] [--probe-view]`, \
                      `shadow-mask-difference <scene> <png path> [<width>x<height>] --frame <n>[,<n>...]`, \
                      `export-scene <scene> <directory> [--frame <n>]`, \
                      `difference <expected png> <actual png> <difference png>`, ",
@@ -1487,6 +1499,24 @@ mod tests {
             let error = parse(arguments).unwrap_err().to_string();
             assert!(error.contains(expected), "{arguments:?}: {error}");
         }
+    }
+
+    #[cfg(feature = "cook")]
+    #[test]
+    fn capture_alone_takes_the_probe_view() {
+        let probe_view = |arguments: &[&str]| match parse(arguments).unwrap() {
+            Command::Capture { probe_view, .. } => probe_view,
+            _ => panic!("capture parsed as another command"),
+        };
+        assert!(probe_view(&["capture", "house", "out.png", "--probe-view"]));
+        assert!(!probe_view(&["capture", "house", "out.png"]));
+        let error = parse(&["bench", "out", "--probe-view"])
+            .unwrap_err()
+            .to_string();
+        assert!(
+            error.contains("only `capture` takes --probe-view"),
+            "{error}"
+        );
     }
 
     #[cfg(feature = "cook")]

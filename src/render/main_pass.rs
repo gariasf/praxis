@@ -17,6 +17,7 @@ use crate::render::culling_pass::{
     CullingPass, CullingPhase, PHASE_ONE_THIN_DRAW_OFFSET, PHASE_TWO_DRAW_OFFSET,
     PHASE_TWO_THIN_DRAW_OFFSET,
 };
+use crate::render::probe_view_pass::ProbeViewPass;
 use crate::render::readback::FrameTimestamps;
 use crate::render::renderer::RenderSwitches;
 use crate::render::shaders;
@@ -322,7 +323,9 @@ impl MainPass {
     /// at depth equal, with `target_groups` and `bind_groups` set, and
     /// resolves the colour into
     /// the HDR target, timed into `timestamps`. Each draw is followed
-    /// by the Thin Primitives' and small Instances' of its phases.
+    /// by the Thin Primitives' and small Instances' of its phases, and the
+    /// last by `probe_view`'s spheres, if given.
+    #[expect(clippy::too_many_arguments)]
     pub fn record_lit_pass(
         &self,
         encoder: &mut wgpu::CommandEncoder,
@@ -330,6 +333,7 @@ impl MainPass {
         target_groups: &MainTargetGroups,
         bind_groups: &[(&BindGroupDefinition, &wgpu::BindGroup)],
         background: wgpu::Color,
+        probe_view: Option<&ProbeViewPass>,
         timestamps: &mut Option<FrameTimestamps<'_>>,
     ) {
         let mut lit_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -357,6 +361,9 @@ impl MainPass {
         lit_pass.set_pipeline(&self.thin_lit_pipeline);
         lit_pass.draw_indexed_indirect(&self.frame_draw_buffer, PHASE_ONE_THIN_DRAW_OFFSET);
         lit_pass.draw_indexed_indirect(&self.frame_draw_buffer, PHASE_TWO_THIN_DRAW_OFFSET);
+        if let Some(probe_view) = probe_view {
+            probe_view.record(&mut lit_pass);
+        }
     }
 
     /// Sets `bind_groups`, this pass's own group and the frame's draw's

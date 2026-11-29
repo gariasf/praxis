@@ -1938,6 +1938,50 @@ fn a_probe_maps_texels_to_directions_that_round_trip_with_the_axes_in_place() {
     }
 }
 
+/// The texel of a Probe that faces each of its map's texel directions is that
+/// texel, where a Cascade's texture holds the Probe's map: levels then X
+/// across, Z down, as a capture reads the maps back.
+#[test]
+fn a_probes_texel_facing_a_texels_direction_is_that_texel_in_the_probes_map() {
+    let Some(context) = gpu_context() else {
+        return;
+    };
+    let cases = [
+        ([0, 0, 0], 8u32, [0u32, 0u32]),
+        ([3, 1, 1], 8, [(32 + 3) * 8, 8]),
+        ([31, 15, 31], 16, [(15 * 32 + 31) * 16, 31 * 16]),
+    ];
+    for ([across, level, deep], side, [first_column, first_row]) in cases {
+        let texels: Vec<[u32; 2]> = (0..side)
+            .flat_map(|row| (0..side).map(move |column| [column, row]))
+            .collect();
+        let inputs: Vec<[f32; 4]> = texels
+            .iter()
+            .map(|&[column, row]| [column as f32, row as f32, side as f32, 0.0])
+            .collect();
+        let directions = evaluate(
+            &context,
+            "vec4<f32>(probe_map_direction(vec2<u32>(input.xy), u32(input.z)), 0.0)",
+            &inputs,
+        );
+        let facing = evaluate(
+            &context,
+            &format!(
+                "vec4<f32>(vec2<f32>(probe_texel_facing(vec3<u32>({across}u, {level}u, {deep}u), \
+                 input.xyz, {side}u)), 0.0, 0.0)"
+            ),
+            &directions,
+        );
+        for (&[column, row], texel) in texels.iter().zip(facing) {
+            assert_eq!(
+                [texel[0], texel[1]],
+                [first_column + column, first_row + row].map(|index| index as f32),
+                "Probe {across}, {level}, {deep}: texel {column}, {row} of {side}"
+            );
+        }
+    }
+}
+
 /// ADR 0014's precision bar: 0.25 px at 1440p and a 45° vertical field of
 /// view, for a point 0.3 m from the camera, is 0.043 mm. WGSL floors of what
 /// the assertions measure against the f64 reference, the chain's roundings

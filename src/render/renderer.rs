@@ -21,6 +21,7 @@ use crate::render::main_pass::{
     DEPTH_PREPASS, LIT_PASS, MainPass, MainTargetGroups, PHASE_TWO_DEPTH_PASS,
 };
 use crate::render::probe_update_pass::{PROBE_UPDATE_PASS, ProbeUpdatePass, ProbeUpdateUniform};
+use crate::render::probe_view_pass::ProbeViewPass;
 use crate::render::ray_scene::{RayScene, create_frame_encoder};
 use crate::render::readback::GpuStatsReadback;
 use crate::render::shadow_mask_pass::{SHADOW_MASK_PASS, ShadowMaskPass, ShadowMaskTargetGroups};
@@ -111,6 +112,11 @@ pub struct RenderSwitches {
     /// Whether the Renderer creates a Cascade of Probes and updates it each
     /// frame (ADR 0020). Off, as it ships, it creates none.
     pub probes: bool,
+    /// Whether the lit pass draws each Probe of the Cascade as a small
+    /// sphere, a white Lambertian surface lit by the light the Probe holds
+    /// from each direction, with the Probes on. Off, as it ships, nothing is
+    /// drawn or created for it.
+    pub probe_view: bool,
     /// The buffer a pass after the tonemapping pass draws over the target
     /// as an image, from the depth the main pass then keeps. `None`, as it
     /// ships, the target keeps the frame's display colour.
@@ -170,6 +176,7 @@ impl Default for RenderSwitches {
             wait_for_static_tlas: false,
             forced_lod: None,
             probes: false,
+            probe_view: false,
             buffer_view: None,
         }
     }
@@ -400,6 +407,8 @@ pub struct Renderer {
     buffer_view_pass: Option<BufferViewPass>,
     /// With the `probes` Render switch on.
     probe_update: Option<ProbeUpdatePass>,
+    /// With the `probes` and `probe_view` Render switches on.
+    probe_view: Option<ProbeViewPass>,
     shared_buffers: SharedBuffers,
     /// The camera, the lights and the Froxel lists (`FRAME`).
     frame_bind_group: wgpu::BindGroup,
@@ -596,6 +605,9 @@ impl Renderer {
         );
         let probe_update = (switches.probes)
             .then(|| ProbeUpdatePass::new(&device, &memory, ray_scene.layout(), &shared_buffers));
+        let probe_view = (probe_update.as_ref())
+            .filter(|_| switches.probe_view)
+            .map(|probe_update| ProbeViewPass::new(&device, &shared_buffers, probe_update));
         // The most a frame uploads: every buffer `upload` writes, in full.
         let uploaded_buffers = [
             &*shared_buffers.camera,
@@ -677,6 +689,7 @@ impl Renderer {
             light_count_pass,
             buffer_view_pass,
             probe_update,
+            probe_view,
             shared_buffers,
             frame_bind_group,
             scene_geometry_bind_group,
@@ -962,8 +975,12 @@ impl Renderer {
             &self.bound_targets.main,
             &bind_groups,
             frame.background,
+            self.probe_view.as_ref(),
             &mut timestamps,
         );
+        if self.probe_view.is_some() {
+            recorder.counters.draw_calls += 1;
+        }
         self.tonemapping_pass.record(
             &mut encoder,
             &self.bound_targets.tonemapping,

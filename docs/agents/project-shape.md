@@ -132,7 +132,10 @@ src/
                                  Render switch, the compute pass that
                                  traces the Probe update's rays and the
                                  two render passes that blend them into
-                                 the Probes;
+                                 the Probes; probe_view_pass: with the
+                                 probes and probe_view Render switches,
+                                 the sphere at each Probe that the lit
+                                 pass draws, lit by what the Probe holds;
                                  light_count_pass: with the
                                  count_point_lights Render switch, the
                                  compute pass that counts each lit

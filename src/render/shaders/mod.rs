@@ -19,8 +19,8 @@ use crate::render::bind_groups::BLAS_REFIT_MARKERS;
 use crate::render::bind_groups::{
     BENDS, BUFFER_VIEW_INPUT, BindGroupDefinition, DEPTH_PYRAMID_LEVEL, DYNAMIC_TLAS_MARKERS,
     FRAME, FRAME_DRAW, FROXEL_LISTS, LIGHT_COUNT_INPUT, MAIN_PASS_INPUTS, MATERIALS,
-    PROBE_BLEND_INPUTS, PROBE_TRACE_INPUTS, RAY_SCENE, SCENE_GEOMETRY, SHADOW_MASK_BUILD,
-    TONEMAPPING_INPUT,
+    PROBE_BLEND_INPUTS, PROBE_TRACE_INPUTS, PROBE_VIEW_INPUTS, RAY_SCENE, SCENE_GEOMETRY,
+    SHADOW_MASK_BUILD, TONEMAPPING_INPUT,
 };
 use crate::render::culling_pass::{MAX_WORKGROUPS_PER_DIMENSION, SCAN_BLOCK_SIZE, SLOT_LOD_SHIFT};
 use crate::render::depth_pyramid_pass::DEPTH_PYRAMID_TILE_SIZE;
@@ -32,6 +32,9 @@ use crate::render::instance::{ANCHOR_CELL_SIZE, NO_MATERIAL, NO_MESH};
 use crate::render::light_count_pass::LIGHT_COUNT_TILE_SIZE;
 use crate::render::probe_update_pass::{
     PROBE_LEVELS_PER_FRAME, PROBE_RAYS, PROBE_TRACE_WORKGROUP_SIZE,
+};
+use crate::render::probe_view_pass::{
+    PROBE_SPHERE_RADIUS_METRES, PROBE_SPHERE_RINGS, PROBE_SPHERE_SEGMENTS,
 };
 use crate::render::probes::{
     DEPTH_MOMENTS_SIDE_TEXELS, IRRADIANCE_SIDE_TEXELS, PROBE_COUNTS, PROBE_LIGHT_SCALE,
@@ -93,7 +96,7 @@ const HDR: Part = part!("hdr.wgsl");
 /// Tracing the Ray scene, which every pass that traces shares.
 const RAY_SCENE_TRACING: Part = part!("ray_scene.wgsl");
 
-/// A Probe's octahedral maps.
+/// The Cascade's place, a Probe's place in it and its octahedral maps.
 const PROBES: Part = part!("probes.wgsl");
 
 /// GT7's tone mapping, under Polyphony's MIT notice.
@@ -150,7 +153,7 @@ pub const PROBE_TRACE: ShaderModule = ShaderModule {
     // It traces rays against both TLAS.
     enables: &["wgpu_ray_query"],
     bind_groups: &[&RAY_SCENE, &PROBE_TRACE_INPUTS],
-    parts: &[COMMON, RAY_SCENE_TRACING, part!("probe_trace.wgsl")],
+    parts: &[COMMON, PROBES, RAY_SCENE_TRACING, part!("probe_trace.wgsl")],
     instance_capacity: None,
 };
 
@@ -160,6 +163,15 @@ pub const PROBE_BLEND: ShaderModule = ShaderModule {
     enables: &[],
     bind_groups: &[&PROBE_BLEND_INPUTS],
     parts: &[COMMON, HDR, PROBES, FULL_SCREEN, part!("probe_blend.wgsl")],
+    instance_capacity: None,
+};
+
+/// The probe view, with the `probe_view` Render switch on.
+pub const PROBE_VIEW: ShaderModule = ShaderModule {
+    name: "probe_view",
+    enables: &[],
+    bind_groups: &[&PROBE_VIEW_INPUTS],
+    parts: &[COMMON, HDR, PROBES, part!("probe_view.wgsl")],
     instance_capacity: None,
 };
 
@@ -271,13 +283,14 @@ pub const LOOPS_UNBOUNDED: [ShaderModule; 2] = [MAIN, CULLING];
 /// Every module, the culling pass's with the checked-in Instance capacity,
 /// which `shader_tests` validates.
 #[cfg(test)]
-pub fn modules() -> [ShaderModule; 14] {
+pub fn modules() -> [ShaderModule; 15] {
     [
         SHARED,
         MAIN,
         SHADOW_MASK,
         PROBE_TRACE,
         PROBE_BLEND,
+        PROBE_VIEW,
         CULLING.with_instance_capacity(RenderCapacities::checked_in().instances),
         FROXEL,
         LIGHT_COUNT,
@@ -404,7 +417,10 @@ impl ShaderModule {
              const PROBE_LIGHT_SCALE: f32 = {PROBE_LIGHT_SCALE:?};\n\
              const PROBE_RAYS: u32 = {PROBE_RAYS}u;\n\
              const PROBE_LEVELS_PER_FRAME: u32 = {PROBE_LEVELS_PER_FRAME}u;\n\
-             const PROBE_TRACE_WORKGROUP_SIZE: u32 = {PROBE_TRACE_WORKGROUP_SIZE}u;\n",
+             const PROBE_TRACE_WORKGROUP_SIZE: u32 = {PROBE_TRACE_WORKGROUP_SIZE}u;\n\
+             const PROBE_SPHERE_SEGMENTS: u32 = {PROBE_SPHERE_SEGMENTS}u;\n\
+             const PROBE_SPHERE_RINGS: u32 = {PROBE_SPHERE_RINGS}u;\n\
+             const PROBE_SPHERE_RADIUS_METRES: f32 = {PROBE_SPHERE_RADIUS_METRES:?};\n",
             ANCHOR_CELL_SIZE as f32,
             MESHLET_MAX_VERTICES.ilog2(),
             LUMINANCE_COEFFICIENTS[0],
