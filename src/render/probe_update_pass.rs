@@ -1,14 +1,15 @@
-use crate::assets::MeshPool;
-use crate::render::CameraUniform;
+use crate::assets::{MaterialPool, MeshPool};
 use crate::render::bind_groups::{
     PROBE_BLEND_INPUTS, PROBE_TRACE_INPUTS, RAY_SCENE, compute_pipeline, pipeline_layout,
 };
+use crate::render::bounce_colour::packed_bounce_colour;
 use crate::render::probes::{
     Cascade, DEPTH_MOMENTS_SIDE_TEXELS, IRRADIANCE_SIDE_TEXELS, PROBE_COUNTS,
 };
 use crate::render::readback::FrameTimestamps;
 use crate::render::renderer::SharedBuffers;
 use crate::render::shaders;
+use crate::render::{FrameData, PackedBounceColour, RenderCapacities};
 use crate::stats::{Counted, FrameRecorder, GpuMemory, GpuMemoryKind};
 
 /// The Probe update's Timed pass, from the start of its trace to the end of
@@ -57,6 +58,10 @@ pub struct ProbeUpdatePass {
     trace_bind_group: wgpu::BindGroup,
     blend_bind_group: wgpu::BindGroup,
     uniform_buffer: Counted<wgpu::Buffer>,
+    /// Each Instance slot's, written with its Instance.
+    bounce_colours: Counted<wgpu::Buffer>,
+    /// Those of the frame's Instances, in their order, kept for its memory.
+    frame_bounce_colours: Vec<PackedBounceColour>,
     /// How many of the frame's hits fetched a triangle that misses their
     /// point, which the GPU stats read back.
     hits_off_their_triangle: Counted<wgpu::Buffer>,
@@ -72,13 +77,15 @@ pub struct ProbeUpdatePass {
 
 impl ProbeUpdatePass {
     /// A Cascade and its update, tracing the Ray scene, whose group is of
-    /// `ray_scene_layout`, reading `shared`'s buffers, and fetching each
-    /// hit's triangle from `mesh_pool`'s.
+    /// `ray_scene_layout`, reading `shared`'s buffers and a Bounce colour per
+    /// Instance slot of `capacities`, and fetching each hit's triangle from
+    /// `mesh_pool`'s.
     pub fn new(
         device: &wgpu::Device,
         memory: &GpuMemory,
         ray_scene_layout: &wgpu::BindGroupLayout,
         shared: &SharedBuffers,
+        capacities: &RenderCapacities,
         mesh_pool: &MeshPool,
     ) -> ProbeUpdatePass {
         let cascade = Cascade::new(device, memory);
@@ -119,6 +126,12 @@ impl ProbeUpdatePass {
             wgpu::BufferUsages::STORAGE,
             false,
         );
+        let bounce_colours = buffer(
+            "Bounce Colours",
+            bounce_colours_bytes(capacities.instances),
+            wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+            false,
+        );
         let hits_off_their_triangle = buffer(
             "Probe Hits Off Their Triangle",
             size_of::<u32>() as u64,
@@ -152,6 +165,7 @@ impl ProbeUpdatePass {
                 ("light", shared.light.as_entire_binding()),
                 ("lights", shared.lights.as_entire_binding()),
                 ("instances", shared.instances.as_entire_binding()),
+                ("bounce_colours", bounce_colours.as_entire_binding()),
                 ("meshes", mesh_pool.mesh_table().as_entire_binding()),
                 ("vertices", mesh_pool.vertex_arena().as_entire_binding()),
                 ("indices", mesh_pool.index_arena().as_entire_binding()),
@@ -229,6 +243,8 @@ impl ProbeUpdatePass {
             trace_bind_group,
             blend_bind_group,
             uniform_buffer,
+            bounce_colours,
+            frame_bounce_colours: Vec::new(),
             hits_off_their_triangle,
             _buffers: [ray_directions, rays],
             uniform: ProbeUpdateUniform::default(),
@@ -247,25 +263,46 @@ impl ProbeUpdatePass {
         &self.hits_off_their_triangle
     }
 
-    /// What `frame_upload` writes into, each frame.
     pub fn uniform_buffer(&self) -> &wgpu::Buffer {
         &self.uniform_buffer
     }
 
-    /// The uniform buffer and what the frame of `camera` writes into it: the
-    /// Cascade stands where the camera of the first frame stood.
-    pub fn frame_upload(&mut self, camera: &CameraUniform) -> (&wgpu::Buffer, &[u8]) {
+    /// The most bytes `frame_uploads` gives with the Instance slots of
+    /// `capacities`: every buffer it writes, in full.
+    pub fn most_uploaded_bytes(capacities: &RenderCapacities) -> u64 {
+        size_of::<ProbeUpdateUniform>() as u64 + bounce_colours_bytes(capacities.instances)
+    }
+
+    /// What `frame` writes, the buffer, offset and bytes of each: the
+    /// uniform, whose Cascade stands where the camera of the first frame
+    /// stood, and its Instances' Bounce colours, read from the pools.
+    pub fn frame_uploads<'frame>(
+        &'frame mut self,
+        frame: &'frame FrameData,
+        mesh_pool: &MeshPool,
+        material_pool: &MaterialPool,
+    ) -> impl Iterator<Item = (&'frame wgpu::Buffer, u64, &'frame [u8])> + Clone {
         if !self.placed {
-            self.uniform.cascade_anchor = camera.anchor;
-            self.uniform.cascade_offset = camera.offset;
+            self.uniform.cascade_anchor = frame.camera.anchor;
+            self.uniform.cascade_offset = frame.camera.offset;
             self.placed = true;
         }
         self.uniform.first_level =
             (self.updates % FRAMES_PER_CYCLE) as u32 * PROBE_LEVELS_PER_FRAME;
-        (&self.uniform_buffer, bytemuck::bytes_of(&self.uniform))
+        self.frame_bounce_colours.clear();
+        let colours = (frame.instances.iter())
+            .map(|instance| packed_bounce_colour(instance, mesh_pool, material_pool));
+        self.frame_bounce_colours.extend(colours);
+        let colours = &self.frame_bounce_colours;
+        let (uniform, buffer) = (bytemuck::bytes_of(&self.uniform), &*self.bounce_colours);
+        let colour_writes = frame.instance_writes.iter().map(move |write| {
+            let written = bytemuck::cast_slice(&colours[write.instances.clone()]);
+            (buffer, bounce_colours_bytes(write.first_slot), written)
+        });
+        std::iter::once((&*self.uniform_buffer, 0, uniform)).chain(colour_writes)
     }
 
-    /// Records the update of the levels `frame_upload` named into `encoder`,
+    /// Records the update of the levels `frame_uploads` named into `encoder`,
     /// tracing the Ray scene of `ray_scene_bind_group`, timed into
     /// `timestamps` and counted in `recorder`. The first cycle of updates
     /// fills the Probes; each later one keeps the hysteresis of them.
@@ -351,6 +388,10 @@ impl ProbeUpdatePass {
         recorder.counters.probes_updated = PROBES_PER_FRAME;
         recorder.counters.probe_rays_traced = PROBE_RAYS_PER_FRAME;
     }
+}
+
+const fn bounce_colours_bytes(instance_slots: u32) -> u64 {
+    instance_slots as u64 * size_of::<PackedBounceColour>() as u64
 }
 
 /// Each ray's direction from a Probe, the same every update: a Fibonacci

@@ -314,6 +314,16 @@ pub(crate) fn level_bytes(
     (blocks_wide * blocks_high * block_bytes) as usize
 }
 
+/// The sRGB EOTF, ≤ at the knee [ref:khronos-dfs-srgb-eotf].
+pub(crate) fn srgb_to_linear(value: u8) -> f32 {
+    let encoded = value as f32 / 255.0;
+    if encoded <= 0.04045 {
+        encoded / 12.92
+    } else {
+        ((encoded + 0.055) / 1.055).powf(2.4)
+    }
+}
+
 impl CookedTexture {
     /// KTX2: the header, level index and data format descriptor through
     /// `ktx2`'s serialisers, then the key-value data, then each level
@@ -423,6 +433,17 @@ impl CookedTexture {
             .levels
             .truncate((end - texture.first_level) as usize);
         Ok(texture.levels)
+    }
+
+    /// A colour Channel's coarsest mip in linear light, the mean of its
+    /// texels where its sides are powers of two; none for a data Channel's.
+    pub fn coarsest_colour(&self) -> Option<glam::Vec3> {
+        if self.format != wgpu::TextureFormat::Bc7RgbaUnormSrgb {
+            return None;
+        }
+        let block = self.levels.last()?.first_chunk()?;
+        let [red, green, blue, _] = super::bc7::first_texel(*block);
+        Some(glam::Vec3::from([red, green, blue].map(srgb_to_linear)))
     }
 
     /// Parses a Texture Blob, decoding its mips from the one `first_level`

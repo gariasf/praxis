@@ -8,8 +8,8 @@ use crate::assets::loader::AssetReader;
 use crate::assets::pools::{ENTRIES_FREED_PER_FRAME, Generations, PoolCapacities, Unused};
 use crate::cooked::{AssetId, CookedTexture, resident_tail_level, whole_block_level};
 use crate::gpu::{FLOOR_BINDING_ARRAY_ELEMENTS_PER_STAGE, FLOOR_TEXTURE_ARRAY_LAYERS};
-use crate::render::LoadStaging;
 use crate::render::bind_groups::MATERIALS;
+use crate::render::{BounceColour, LoadStaging, PackedBounceColour};
 use crate::stats::gpu_memory::level_bytes;
 use crate::stats::{Counted, GpuMemory, GpuMemoryKind};
 
@@ -88,6 +88,16 @@ pub struct MaterialData {
     pub emissive: [f32; 4],           // xyz=color, w=pad (unread)
     pub layers: [u32; 4],             // x=albedo, y=normal, z=MR, w=AO
     pub extra: [u32; 4],              // x=emissive Layer, yzw=pad
+}
+
+/// The Bounce colour of a Material without Textures.
+fn bounce_colour_of_factors(data: &MaterialData) -> BounceColour {
+    let [red, green, blue, _] = data.base_color;
+    let [emissive_red, emissive_green, emissive_blue, _] = data.emissive;
+    BounceColour {
+        base_color: glam::vec3(red, green, blue),
+        emissive: glam::vec3(emissive_red, emissive_green, emissive_blue),
+    }
 }
 
 /// What every Texture of one Texture class shares.
@@ -373,6 +383,8 @@ struct LoadedTexture {
     shape: TextureShape,
     placement: TexturePlacement,
     resident_level: u32,
+    /// White for a data Channel's.
+    mean_colour: glam::Vec3,
     users: u32,
 }
 
@@ -601,6 +613,9 @@ pub struct MaterialPool {
     materials: Vec<MaterialData>,
     /// The Asset ID `load` loaded each Material from, at its Handle's index.
     material_ids: Vec<Option<AssetId>>,
+    /// Each Material's Bounce colour, and as the GPU holds it, at its
+    /// Handle's index.
+    bounce_colours: Vec<(BounceColour, PackedBounceColour)>,
     /// The count each Material takes an entry of, at its Handle's index.
     material_uses: Vec<MaterialUse>,
     /// The entries each count holds, indexed by `MaterialUse`.
@@ -728,6 +743,7 @@ impl MaterialPool {
             generations: Generations::default(),
             materials: Vec::new(),
             material_ids: Vec::new(),
+            bounce_colours: Vec::new(),
             material_uses: Vec::new(),
             count_capacities: [capacities.materials, capacities.far_proxy_materials],
             entries_taken: [0; 2],
@@ -757,7 +773,8 @@ impl MaterialPool {
         staging: &mut LoadStaging,
         data: MaterialData,
     ) -> Option<MaterialHandle> {
-        self.insert_as(staging, data, MaterialUse::Ordinary)
+        let bounce_colour = bounce_colour_of_factors(&data);
+        self.insert_as(staging, data, bounce_colour, MaterialUse::Ordinary)
     }
 
     /// `insert`, into an entry of `material_use`'s count.
@@ -765,11 +782,13 @@ impl MaterialPool {
         &mut self,
         staging: &mut LoadStaging,
         data: MaterialData,
+        bounce_colour: BounceColour,
         material_use: MaterialUse,
     ) -> Option<MaterialHandle> {
         if self.refused_as_full(material_use) {
             return None;
         }
+        let bounce_colour = (bounce_colour, bounce_colour.packed());
         let (index, generation) = self.generations.take();
         self.entries_taken[material_use as usize] += 1;
         let offset = u64::from(index) * std::mem::size_of::<MaterialData>() as u64;
@@ -777,10 +796,12 @@ impl MaterialPool {
         if index as usize == self.materials.len() {
             self.materials.push(data);
             self.material_ids.push(None);
+            self.bounce_colours.push(bounce_colour);
             self.material_uses.push(material_use);
         } else {
             self.materials[index as usize] = data;
             self.material_ids[index as usize] = None;
+            self.bounce_colours[index as usize] = bounce_colour;
             self.material_uses[index as usize] = material_use;
         }
         tracing::debug!(handle = index, "material registered");
@@ -822,6 +843,18 @@ impl MaterialPool {
         self.generations
             .live(handle.index, handle.generation)
             .then(|| &self.materials[handle.index as usize])
+    }
+
+    /// `handle`'s Material's Bounce colour, or None when it was freed.
+    pub fn bounce_colour(&self, handle: MaterialHandle) -> Option<BounceColour> {
+        let live = self.generations.live(handle.index, handle.generation);
+        live.then(|| self.bounce_colours[handle.index as usize].0)
+    }
+
+    /// The Bounce colour of the Material at `index` of the Material table.
+    pub fn packed_bounce_colour(&self, index: u32) -> PackedBounceColour {
+        let colours = self.bounce_colours.get(index as usize);
+        colours.map_or_else(Default::default, |&(_, packed)| packed)
     }
 
     /// Releases `handle`'s index, which the next Material inserted takes, so
@@ -1050,8 +1083,18 @@ impl MaterialPool {
             layers: [layers[0], layers[1], layers[2], layers[3]],
             extra: [layers[4], 0, 0, 0],
         };
+        let mean = |channel: MaterialChannel| {
+            let texture = material.textures[channel as usize];
+            let loaded = texture.and_then(|texture| self.loaded_textures.get(&texture));
+            loaded.map_or(glam::Vec3::ONE, |texture| texture.mean_colour)
+        };
+        let factors = bounce_colour_of_factors(&data);
+        let bounce_colour = BounceColour {
+            base_color: factors.base_color * mean(MaterialChannel::Albedo),
+            emissive: factors.emissive * mean(MaterialChannel::Emissive),
+        };
         let handle = self
-            .insert_as(staging, data, material_use)
+            .insert_as(staging, data, bounce_colour, material_use)
             .with_context(|| format!("the Material pool refused Material {id}"))?;
         let loaded = LoadedMaterial {
             handle,
@@ -1116,6 +1159,7 @@ impl MaterialPool {
             shape: TextureShape::of(&texture),
             placement,
             resident_level,
+            mean_colour: texture.coarsest_colour().unwrap_or(glam::Vec3::ONE),
             users: 1,
         };
         self.loaded_textures.insert(id, loaded);

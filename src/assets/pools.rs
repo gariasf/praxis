@@ -4,10 +4,12 @@ use std::sync::{Arc, OnceLock};
 
 use crate::{
     assets::material::CLASSES_PER_CHANNEL,
-    assets::{MaterialChannel, MaterialHandle, Mesh, MeshData, MeshHandle, MeshletData},
+    assets::{
+        MaterialChannel, MaterialHandle, MaterialPool, Mesh, MeshData, MeshHandle, MeshletData,
+    },
     bench::Budgets,
     cooked::{AssetId, CookedMesh, CookedPrimitive, CookedVertex, MESH_MAX_LODS},
-    render::{LoadStaging, NO_MATERIAL, blas_bytes},
+    render::{BounceColour, LoadStaging, NO_MATERIAL, PackedBounceColour, blas_bytes},
     stats::gpu_memory::RESIDENT_TAIL_LEVEL_BYTES,
     stats::{Charge, Counted, GpuMemory, GpuMemoryBudgets, GpuMemoryKind},
 };
@@ -453,6 +455,7 @@ impl MeshPool {
                 .map(|primitive| primitive.texel_density)
                 .collect(),
             materials: materials.to_vec(),
+            bounce_colour: Default::default(),
         });
 
         // A Meshlet's vertices index the vertex Arena, and its triangles
@@ -814,6 +817,19 @@ impl MeshPool {
     /// Instance names, or None when none is.
     pub fn handle_at(&self, index: u32) -> Option<MeshHandle> {
         self.meshes.handle_at(index)
+    }
+
+    /// The Bounce colour of the Mesh at `index` of the Mesh table: the mean of
+    /// its Primitives' Materials'.
+    pub fn bounce_colour(&self, index: u32, materials: &MaterialPool) -> PackedBounceColour {
+        let Some(mesh) = self.handle_at(index).and_then(|handle| self.get(handle)) else {
+            return PackedBounceColour::default();
+        };
+        *mesh.bounce_colour.get_or_init(|| {
+            let named = mesh.materials.iter().flatten();
+            BounceColour::mean(named.filter_map(|&material| materials.bounce_colour(material)))
+                .packed()
+        })
     }
 
     /// Frees `handle`'s Mesh: its ranges go back to their Arenas and its

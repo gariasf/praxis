@@ -1,8 +1,8 @@
 use crate::assets::MaterialHandle;
 use crate::cooked::MESH_MAX_LODS;
 
-/// A Mesh in the Mesh pool, as prepare needs it; the pool's GPU tables hold
-/// what the GPU draws it from.
+/// A Mesh in the Mesh pool, as prepare and the Probe update's uploads need
+/// it; the pool's GPU tables hold what the GPU draws it from.
 pub struct Mesh {
     /// Whether a Primitive with triangles names no Material, so that only a
     /// Renderable with a Material Handle draws it.
@@ -17,6 +17,8 @@ pub struct Mesh {
     /// Each Primitive's Material, in Primitive order; `None` for one that
     /// names none or is not drawn.
     pub materials: Vec<Option<MaterialHandle>>,
+    /// Its Bounce colour, set by the first `MeshPool::bounce_colour`.
+    pub bounce_colour: std::sync::OnceLock<crate::render::PackedBounceColour>,
 }
 
 /// A Mesh's index in the Mesh table, which the GPU sees, and the generation

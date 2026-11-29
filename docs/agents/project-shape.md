@@ -134,7 +134,9 @@ src/
                                  Render switch, the compute pass that
                                  traces the Probe update's rays and the
                                  two render passes that blend them into
-                                 the Probes; probe_view_pass: with the
+                                 the Probes; bounce_colour: what those
+                                 rays' hits read for each Instance slot;
+                                 probe_view_pass: with the
                                  probes and probe_view Render switches,
                                  the sphere at each Probe that the lit
                                  pass draws, lit by what the Probe holds;

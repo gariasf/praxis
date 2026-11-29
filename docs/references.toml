@@ -229,6 +229,18 @@ section = "ITU-R BT.709-6, Part 1, item 3.2, Derivation of luminance signal"
 quote = '''3.2 Derivation of luminance signal E′_Y: E′_Y = 0.2126 E′_R + 0.7152 E′_G + 0.0722 E′_B'''
 checked = 2026-10-26
 
+["khronos-dfs-bc7"]
+url = "https://registry.khronos.org/DataFormat/specs/1.3/dataformat.1.3.html#bptc_bc7"
+section = "Khronos Data Format Specification 1.3, §20.1 BC7: Tables 109 and 110 (the modes' fields), the endpoints' order, Table 119 (the weights), the interpolation and Table 120 (rotation)"
+quote = '''In partition zero, the anchor index is always index zero — that is, at a relative position of (0,0) (as can be seen in Table 114 and Table 115, index 0 always corresponds to partition zero).'''
+checked = 2026-11-29
+
+["ext-texture-shared-exponent"]
+url = "https://registry.khronos.org/OpenGL/extensions/EXT/EXT_texture_shared_exponent.txt"
+section = "EXT_texture_shared_exponent, additions to §3.8.1, the conversion to RGB9_E5_EXT"
+quote = '''exp_shared_p = max(-B-1, floor(log2(max_c))) + 1 + B'''
+checked = 2026-11-29
+
 ["khronos-dfs-srgb"]
 url = "https://registry.khronos.org/DataFormat/specs/1.3/dataformat.1.3.html#TRANSFER_SRGB_INVEOTF"
 section = "Khronos Data Format Specification 1.3, §13.3.2 sRGB EOTF⁻¹, restating IEC 61966-2-1"
