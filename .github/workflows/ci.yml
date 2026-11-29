@@ -50,8 +50,9 @@ jobs:
   # Whether a pull request changes a path outside `skipped_paths`. A path
   # may skip only if no engine job reads it, or only tests `check` runs:
   # `check` has no GPU adapter, so a file a GPU test reads, such as
-  # `scripts/cycles-reference/display-ramp.txt`, stays an engine path. A job
-  # skipped by `if` reports success, so the required checks still pass. The
+  # `scripts/cycles-reference/display-ramp.txt`, stays an engine path. Of
+  # the required checks, `check` always runs and `software-goldens-passed`
+  # passes when the jobs it needs were skipped for it. The
   # engine jobs run unless this says `false`, so a push or a failed listing
   # runs them all.
   changes:
@@ -154,11 +155,15 @@ jobs:
         run: cargo clippy --all-targets --no-default-features -- -D warnings
 
   software-goldens:
-    name: Goldens (software Vulkan)
+    name: Tests (software Vulkan), ${{ matrix.shard }}
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.engine_changed != 'false' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [goldens-world, goldens-others, world, frame-stats, others]
     runs-on: ubuntu-24.04
-    timeout-minutes: 70
+    timeout-minutes: 40
     steps:
       # The field guides' test asks git whether each page's commit is on main.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -181,18 +186,38 @@ jobs:
       - name: Cook
         run: cargo run -- cook
 
+      # Without an adapter every GPU test but the Goldens skips itself and passes.
+      - name: An adapter for the tests
+        run: cargo run -- capabilities
+
       - name: Test
         env:
           PRAXIS_REQUIRE_GOLDENS: "1"
-        run: cargo test
+        run: scripts/ci-test-shard.sh ${{ matrix.shard }}
 
       - name: Upload Golden differences
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: golden-differences
+          name: golden-differences-${{ matrix.shard }}
           path: target/tmp/golden-differences
           if-no-files-found: ignore
+
+  # The required check's name. It runs when cancelled too: skipped, a required check passes.
+  software-goldens-passed:
+    name: Goldens (software Vulkan)
+    needs: [changes, software-goldens]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every shard passed, or no engine path changed
+        env:
+          SHARDS: ${{ needs.software-goldens.result }}
+          ENGINE_CHANGED: ${{ needs.changes.outputs.engine_changed }}
+        run: |
+          echo "shards: $SHARDS, engine changed: ${ENGINE_CHANGED:-not asked}"
+          [ "$SHARDS" = success ] || { [ "$SHARDS" = skipped ] && [ "$ENGINE_CHANGED" = false ]; }
 
   shipping-goldens:
     # The runtime opens no source path (ADR 0018): a build without `cook`
