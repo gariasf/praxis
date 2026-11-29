@@ -1,5 +1,6 @@
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
+use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -137,7 +138,7 @@ pub struct FrameStats {
 }
 
 /// What the GPU measured of one frame, read back a few frames after it.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 pub struct GpuFrameStats {
     /// The frame's number: how many frames its Renderer rendered before it.
     pub frame: u64,
@@ -334,6 +335,18 @@ impl FrameRecorder {
             thread_tlas_build_allocations() - self.tlas_build_allocations_at_start;
     }
 
+    /// Visits the CPU time of each system and stage of the last frame
+    /// measured, in run order, without copying a name.
+    pub(crate) fn visit_cpu_times(&self, visit: &mut dyn FnMut(&'static str, Duration)) {
+        let spans = self.systems.spans();
+        for &(index, time) in &spans.runs {
+            visit(spans.systems[index].name, time);
+        }
+        for &(stage, time) in &self.stages {
+            visit(stage, time);
+        }
+    }
+
     /// The stats of the last frame measured.
     pub(crate) fn stats(&self) -> FrameStats {
         let stage_times = self
@@ -368,7 +381,7 @@ struct SystemSpans {
 }
 
 struct SystemSpan {
-    name: String,
+    name: &'static str,
     entered: Option<Instant>,
 }
 
@@ -393,7 +406,7 @@ impl SystemTimer {
         spans
             .runs
             .iter()
-            .map(|&(index, time)| (spans.systems[index].name.clone(), time))
+            .map(|&(index, time)| (spans.systems[index].name.to_owned(), time))
             .collect()
     }
 }
@@ -412,7 +425,7 @@ impl tracing::Subscriber for SystemTimer {
         span.record(&mut name);
         let mut spans = self.spans();
         spans.systems.push(SystemSpan {
-            name: name.0,
+            name: interned(name.0),
             entered: None,
         });
         tracing::span::Id::from_u64(spans.systems.len() as u64)
@@ -435,6 +448,19 @@ impl tracing::Subscriber for SystemTimer {
             spans.runs.push((index, entered.elapsed()));
         }
     }
+}
+
+/// `name` for as long as the process lives: one copy of each, and few, as the
+/// systems of every State are the same.
+fn interned(name: String) -> &'static str {
+    static NAMES: Mutex<BTreeSet<&'static str>> = Mutex::new(BTreeSet::new());
+    let mut names = NAMES.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(&name) = names.get(name.as_str()) {
+        return name;
+    }
+    let name: &'static str = name.leak();
+    names.insert(name);
+    name
 }
 
 fn span_index(span: &tracing::span::Id) -> usize {

@@ -18,7 +18,7 @@ use crate::streaming::ChunkStreaming;
 pub struct State {
     pub(crate) simulation: Simulation,
     pub(crate) streaming: ChunkStreaming,
-    recorder: FrameRecorder,
+    pub(crate) recorder: FrameRecorder,
     preparer: FramePreparer,
     renderer: Renderer,
     /// The sources the launch's cook found absent, which a failed load names.
@@ -239,11 +239,11 @@ impl State {
         self.renderer.flush_gpu_frame_stats()
     }
 
-    /// The last frame's CPU frame, which `frame_stats` gives among copies of
-    /// every system's and stage's name.
-    pub(crate) fn cpu_frame_time(&self) -> Duration {
-        self.recorder.counters.cpu_frame_time
+    /// How many frames it has rendered: one past the number of the last.
+    pub(crate) fn frames_rendered(&self) -> u64 {
+        self.renderer.frames_rendered()
     }
+
 
     /// The stats of the last frame, from `update` through `render`.
     pub fn frame_stats(&self) -> FrameStats {
