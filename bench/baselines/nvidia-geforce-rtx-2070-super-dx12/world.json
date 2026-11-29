@@ -308,7 +308,7 @@
     "probes": 0,
     "render_targets": 388300660,
     "resident_tails": 130723768,
-    "scene_and_pass_buffers": 230760596,
+    "scene_and_pass_buffers": 230891564,
     "staging": 268435452,
     "texture_pool": 1772617728
   },
@@ -317,7 +317,7 @@
   "triangles_drawn": 187382,
   "instances_overflowed": 0,
   "uploaded_bytes": 2051344,
-  "gpu_memory_bytes": 3022539192,
+  "gpu_memory_bytes": 3022670160,
   "arena_bytes_in_use": 60666616,
   "heap_allocations": 10677,
   "renderables_refused": 0,
@@ -335,7 +335,7 @@
   "pool_entries_freed": 1126,
   "late_mips": 12,
   "tlas_build_allocations": 10075,
-  "instance_slots_in_use": 307263,
+  "instance_slots_in_use": 307266,
   "counter_frames": {
     "frames": {
       "start": 8,
@@ -346,7 +346,7 @@
     "triangles_drawn": 200118,
     "instances_overflowed": 0,
     "uploaded_bytes": 2051344,
-    "gpu_memory_bytes": 2772733266,
+    "gpu_memory_bytes": 2772864234,
     "arena_bytes_in_use": 39993020,
     "heap_allocations": 10677,
     "renderables_refused": 0,
