@@ -14000,3 +14000,21 @@ url = "https://enginearchitecture.org/downloads/REAC_2025_Overwatch.pdf#page=17"
 section = "Pearce (Blizzard Entertainment), the rendering of Overwatch 2, Rendering Engine Architecture Conference 2025, slides on nested volumes (p. 13), the lookup's texture samples (p. 17), the stencil and depth tests (pp. 41-42) and the challenges (p. 77), speaker notes"
 quote = '''During our capture process, we blend the last ring of probes in a child volume out towards the nearest probes in the parent volume. [...] The asterisk here is because the DDGI algorithm is actually 16 texture samples, so a bit heavier than “just a lookup” implies. [...] Now each pixel will only receive full GI evaluation once. [...] The stencil fill draws are very cheap – single digit microsecond range on low end, and [...] There can still be light leaking in some areas. [...] Mainly due to probe spacing and thin geometry.'''
 checked = 2026-11-28
+
+["wgpu-30-device-lost-callback"]
+url = "https://github.com/gfx-rs/wgpu/blob/v30.0.2/wgpu/src/backend/wgpu_core.rs#L304"
+section = "wgpu 30.0.2, backend/wgpu_core.rs, handle_error_inner; handle_error_fatal (L344-L350) panics, which Device::poll (L1916-L1928) calls on a device error; get_current_texture (L4023-L4032) gives Validation for an error it hands to handle_error_nolabel"
+quote = '''ErrorType::DeviceLost => return, // will be surfaced via callback [...] panic!("Error in {operation}: {f}", f = self.format_error(&cause)); [...] (None, crate::SurfaceStatus::Validation, output_detail)'''
+checked = 2026-11-29
+
+["wgpu-core-30-configure-takes-presentation"]
+url = "https://github.com/gfx-rs/wgpu/blob/v30.0.2/wgpu-core/src/device/resource.rs#L5369-L5393"
+section = "wgpu-core 30.0.2, device/resource.rs, Device::configure_surface: the surface's presentation is taken before wgpu-hal configures it; present.rs (L168-L173) gives NotConfigured for an acquire without one"
+quote = '''if let Some(present) = surface.presentation.lock().take() { [...] match unsafe { surface_raw.configure(self.raw(), &hal_config) } { [...] E::Device(self.handle_hal_error(error))'''
+checked = 2026-11-29
+
+["wgpu-hal-30-swapchain-semaphore-in-use"]
+url = "https://github.com/gfx-rs/wgpu/blob/v30.0.2/wgpu-hal/src/vulkan/swapchain/native.rs#L399-L403"
+section = "wgpu-hal 30.0.2, vulkan/swapchain/native.rs, release_resources; wgpu-core 30.0.2, present.rs (L291), Surface::present fails on an invalid device before it takes the acquired texture (L328)"
+quote = '''let arc_removed = Arc::into_inner(semaphore).expect( "Trying to destroy a SwapchainAcquireSemaphore that is still in use by a SurfaceTexture", );'''
+checked = 2026-11-29

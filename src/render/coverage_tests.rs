@@ -13,7 +13,7 @@ use std::io::Write;
 use wgpu::util::DeviceExt;
 
 use crate::camera::{Camera, projection_matrix};
-use crate::gpu::GpuContext;
+use crate::gpu::{DeviceLoss, GpuContext};
 use crate::preflight::Machine;
 use crate::render::renderer::tests::gpu_context;
 
@@ -583,6 +583,7 @@ fn coverage_context() -> Option<GpuContext> {
         .expect("the adapter gives a device");
     Some(GpuContext {
         adapter: context.adapter,
+        device_loss: DeviceLoss::watch(&device),
         device,
         queue,
     })

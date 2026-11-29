@@ -1,4 +1,6 @@
 use std::fmt;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// The size of the device memory blocks gpu-allocator sub-allocates from on
 /// Vulkan and DX12, in place of the `Performance` hint's 128 to 256 MiB
@@ -19,12 +21,44 @@ use std::fmt;
 /// nearest the hint comes.
 const DEVICE_MEMORY_BLOCK_BYTES: u64 = 16 << 20;
 
+/// Whether a device is lost. Clones share the answer.
+#[derive(Clone, Default)]
+pub(crate) struct DeviceLoss(Arc<AtomicBool>);
+
+impl DeviceLoss {
+    /// Watches `device` through its device-lost callback: wgpu drops an error
+    /// that says the device is lost, so an acquire that meets one gives
+    /// `Validation`, and a poll that meets one panics
+    /// [ref:wgpu-30-device-lost-callback].
+    pub(crate) fn watch(device: &wgpu::Device) -> Self {
+        let device_loss = Self::default();
+        device.set_device_lost_callback({
+            let device_loss = device_loss.clone();
+            move |reason, message| device_loss.report(reason, &message)
+        });
+        device_loss
+    }
+
+    fn report(&self, reason: wgpu::DeviceLostReason, message: &str) {
+        self.0.store(true, Ordering::Release);
+        // A device Praxis destroyed itself is no failure.
+        if !matches!(reason, wgpu::DeviceLostReason::Destroyed) {
+            tracing::error!(?reason, error = message, "GPU device lost");
+        }
+    }
+
+    pub(crate) fn is_lost(&self) -> bool {
+        self.0.load(Ordering::Acquire)
+    }
+}
+
 /// The adapter, device and queue that every GPU path shares. Created for a
 /// window's surface, or headless for offscreen work.
 pub struct GpuContext {
     pub(crate) adapter: wgpu::Adapter,
     pub(crate) device: wgpu::Device,
     pub(crate) queue: wgpu::Queue,
+    pub(crate) device_loss: DeviceLoss,
 }
 
 impl GpuContext {
@@ -84,11 +118,13 @@ impl GpuContext {
                 trace: wgpu::Trace::Off,
             })
             .await?;
+        let device_loss = DeviceLoss::watch(&device);
 
         Ok(Self {
             adapter,
             device,
             queue,
+            device_loss,
         })
     }
 
@@ -588,6 +624,7 @@ fn instance_descriptor(backend: wgpu::Backend) -> wgpu::InstanceDescriptor {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::assets::pools::tests::{gpu_context, logged};
     use std::io::Write;
 
     const MSAA_X4: wgpu::TextureFormatFeatureFlags =
@@ -943,6 +980,37 @@ mod tests {
              Gl: no adapter: an error occurred when formatting an argument"
         );
         assert!(error.is::<std::fmt::Error>());
+    }
+
+    #[test]
+    fn a_lost_device_is_logged_with_its_reason_and_message() {
+        let device_loss = DeviceLoss::default();
+        assert!(!device_loss.is_lost());
+        let ((), log) = logged(|| {
+            device_loss.report(wgpu::DeviceLostReason::Unknown, "Device is lost");
+        });
+        assert!(device_loss.is_lost());
+        for expected in ["ERROR", "Unknown", "Device is lost"] {
+            assert!(log.contains(expected), "no {expected} in {log}");
+        }
+    }
+
+    #[test]
+    fn dropping_or_destroying_a_device_logs_no_error() {
+        let Some(dropped) = gpu_context() else { return };
+        let ((), log) = logged(|| drop(dropped));
+        assert!(!log.contains("ERROR"), "{log}");
+
+        let Some(destroyed) = gpu_context() else {
+            return;
+        };
+        let (polled, log) = logged(|| {
+            destroyed.device.destroy();
+            destroyed.device.poll(wgpu::PollType::wait_indefinitely())
+        });
+        polled.expect("a destroyed device polls");
+        assert!(destroyed.device_loss.is_lost(), "the poll reports the loss");
+        assert!(!log.contains("ERROR"), "{log}");
     }
 
     /// Each render target at the reference size sits alone in its device

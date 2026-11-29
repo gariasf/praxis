@@ -6,6 +6,7 @@ use anyhow::Context;
 use praxis::bench::{BenchStart, Budgets, CompareMode, Configuration, Measurements, Verdict};
 use praxis::gpu::GpuContext;
 use praxis::{BufferView, CrowdForm, ReferenceScene, RenderSwitches};
+use tracing_subscriber::filter::{EnvFilter, LevelFilter};
 
 /// The capture size when the command names none: small, and 16:9 like the
 /// window.
@@ -13,20 +14,36 @@ use praxis::{BufferView, CrowdForm, ReferenceScene, RenderSwitches};
 const DEFAULT_CAPTURE_SIZE: &str = "640x360";
 
 fn main() -> ExitCode {
+    let arguments: Vec<String> = std::env::args().skip(1).collect();
+    let command = parse_command(&arguments);
     tracing_subscriber::fmt()
-        .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
+        .with_env_filter(
+            EnvFilter::builder()
+                .with_default_directive(default_log_level(&command).into())
+                .from_env_lossy(),
+        )
         .with_writer(std::io::stderr)
         .init();
 
     tracing::info!(version = env!("CARGO_PKG_VERSION"), "praxis starting");
 
-    let arguments: Vec<String> = std::env::args().skip(1).collect();
-    match run_command(&arguments) {
+    match command.and_then(run_command) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             tracing::error!(error = %format_args!("{error:#}"), "praxis failed");
             ExitCode::FAILURE
         }
+    }
+}
+
+/// The level a run of `command` logs down to where `RUST_LOG` names no
+/// filter. The window shows warnings, as it can keep running after what they
+/// report; scripts read what the other commands print, so those stay at
+/// errors.
+fn default_log_level(command: &anyhow::Result<Command>) -> LevelFilter {
+    match command {
+        Ok(Command::Window(_)) => LevelFilter::WARN,
+        _ => LevelFilter::ERROR,
     }
 }
 
@@ -126,8 +143,8 @@ enum Command {
     Traverse,
 }
 
-fn run_command(arguments: &[String]) -> anyhow::Result<()> {
-    match parse_command(arguments)? {
+fn run_command(command: Command) -> anyhow::Result<()> {
+    match command {
         Command::Window(scene) => praxis::run(scene),
         Command::Capabilities => print_capabilities(),
         Command::Preflight => preflight(),
@@ -1183,6 +1200,32 @@ mod tests {
             parse(&["town"]).unwrap(),
             Command::Window(ReferenceScene::Town)
         ));
+    }
+
+    #[test]
+    fn with_no_filter_named_the_window_alone_logs_warnings() {
+        for arguments in [&[][..], &["town"]] {
+            assert_eq!(
+                default_log_level(&parse(arguments)),
+                LevelFilter::WARN,
+                "{arguments:?}"
+            );
+        }
+        for arguments in [
+            &["capabilities"][..],
+            &["preflight"],
+            &["scenes"],
+            &["bench", "out"],
+            &["compare", "out"],
+            &["traverse"],
+            &["no-such-scene"],
+        ] {
+            assert_eq!(
+                default_log_level(&parse(arguments)),
+                LevelFilter::ERROR,
+                "{arguments:?}"
+            );
+        }
     }
 
     #[cfg(feature = "cook")]
