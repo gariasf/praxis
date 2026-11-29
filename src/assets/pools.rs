@@ -2512,8 +2512,15 @@ pub(crate) mod tests {
         assert!(log.contains("reached from two threads"), "{log:?}");
     }
 
-    /// What `run` returns, and the text of the events it logged.
+    /// What `run` returns, and the text of the events it logged, `debug!`
+    /// and `trace!` aside.
     pub(crate) fn logged<T>(run: impl FnOnce() -> T) -> (T, String) {
+        logged_to(tracing::Level::INFO, run)
+    }
+
+    /// What `run` returns, and the text of the events it logged, down to
+    /// `level`.
+    pub(crate) fn logged_to<T>(level: tracing::Level, run: impl FnOnce() -> T) -> (T, String) {
         #[derive(Clone, Default)]
         struct Log(Arc<Mutex<Vec<u8>>>);
         impl Write for Log {
@@ -2531,6 +2538,7 @@ pub(crate) mod tests {
         LazyLock::force(&STANDING_DISPATCHER);
         let log = Log::default();
         let subscriber = tracing_subscriber::fmt()
+            .with_max_level(level)
             .with_writer({
                 let log = log.clone();
                 move || log.clone()
