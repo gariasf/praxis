@@ -2569,19 +2569,24 @@ mod tests {
         assert_eq!(counts, [counts[0]; 3]);
     }
 
-    /// The main thread's own queue takes a block once every 31 runs, so the
-    /// counts may differ by that one allocation, and by nothing more.
+    /// On a thread of its own, whose queue takes a block in the first run, left
+    /// uncounted, and its next in the 31st, past the last
+    /// [ref:concurrent-queue-2.5.0-push-allocates-block].
     #[test]
     fn work_on_the_pool_allocates_the_same_whenever_the_workers_finish() {
+        let counts = std::thread::spawn(counts_of_runs_on_the_pool)
+            .join()
+            .unwrap();
+        assert_eq!(counts, [counts[0]; 16]);
+    }
+
+    /// The heap allocations of 16 runs of work on a pool, the work slow on
+    /// the main thread in every other one.
+    fn counts_of_runs_on_the_pool() -> Vec<u64> {
         let compute_pool = crate::threading::compute_pool();
-        let every_thread = std::sync::Barrier::new(compute_pool.thread_num() + 1);
-        compute_pool.scope(|scope| {
-            for _ in 0..=compute_pool.thread_num() {
-                scope.spawn(async {
-                    every_thread.wait();
-                });
-            }
-        });
+        let tasks_filling_one_queue_block = 31_usize;
+        let thread_count = compute_pool.thread_num() + 1;
+        let every_thread = std::sync::Barrier::new(thread_count);
         // The main thread waits in `block_on` before any counted run, as a thread's first wait
         // boxes its cached parker's mutex and condvar on macOS [ref:futures-lite-2.6.1-block-on-caches-a-parker]
         // [ref:parking-2.2.1-park-locks-and-waits] [ref:std-1.96.0-pthread-mutex-boxed-on-first-use]
@@ -2591,6 +2596,17 @@ mod tests {
                 std::thread::sleep(std::time::Duration::from_millis(10));
             }));
         }
+        // No task ends before the main thread joins, with all of them spawned, so the executor's list
+        // of active tasks grows here [ref:async-executor-1.14.0-active-tasks-slab], as does, after the
+        // waits, its list of free sleeper ids [ref:async-executor-1.14.0-sleepers-free-their-ids].
+        // A multiple of the barrier's threads, or the last group waits for ever.
+        compute_pool.scope(|scope| {
+            for _ in 0..tasks_filling_one_queue_block.next_multiple_of(thread_count) {
+                scope.spawn(async {
+                    every_thread.wait();
+                });
+            }
+        });
         let main_thread_id = std::thread::current().id();
         let slow_on_the_main_thread = || {
             if std::thread::current().id() == main_thread_id {
@@ -2598,7 +2614,6 @@ mod tests {
             }
         };
         let quick = || {};
-        let tasks_filling_one_queue_block = 31;
         let mut recorder = crate::stats::FrameRecorder::new();
         let mut counts = Vec::new();
         for run in 0..18 {
@@ -2614,11 +2629,6 @@ mod tests {
                 counts.push(recorder.counters.heap_allocations);
             }
         }
-        let (fewest, most) = (counts.iter().min(), counts.iter().max());
-        assert!(
-            most.zip(fewest)
-                .is_some_and(|(most, fewest)| most - fewest <= 1),
-            "{counts:?}"
-        );
+        counts
     }
 }

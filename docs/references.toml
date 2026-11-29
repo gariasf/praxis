@@ -2054,6 +2054,23 @@ quote = '''state
             .push(runner.local.clone());'''
 checked = 2026-11-28
 
+["async-executor-1.14.0-active-tasks-slab"]
+url = "https://github.com/smol-rs/async-executor/blob/v1.14.0/src/lib.rs#L253-L256"
+section = "async-executor 1.14.0, lib.rs, Executor::spawn_inner, which every spawn goes through: a spawned task takes an entry of the executor's Slab of active tasks (State::active, L670) on the spawning thread (L287) until its future is dropped; slab 0.4.12's insert_at (lib.rs L1094-L1095) pushes onto the Slab's Vec when no entry is vacant"
+quote = '''// Remove the task from the set of active tasks when the future finishes.
+        let entry = active.vacant_entry();
+        let index = entry.key();
+        let future = AsyncCallOnDrop::new(future, move || drop(state.active().try_remove(index)));'''
+checked = 2026-11-29
+
+["async-executor-1.14.0-sleepers-free-their-ids"]
+url = "https://github.com/smol-rs/async-executor/blob/v1.14.0/src/lib.rs#L804-L806"
+section = "async-executor 1.14.0, lib.rs, Sleepers::remove, which Ticker::wake (L893) and a dropped sleeping Ticker (L945) call: a ticker that wakes pushes its id onto the executor's shared Vec of free ids (Sleepers::free_ids, L771), from which Sleepers::insert (L777) takes one before it makes a new one"
+quote = '''fn remove(&mut self, id: usize) -> bool {
+        self.count -= 1;
+        self.free_ids.push(id);'''
+checked = 2026-11-29
+
 ["async-executor-1.14.0-sleepers-push-a-waker"]
 url = "https://github.com/smol-rs/async-executor/blob/v1.14.0/src/lib.rs#L776-L782"
 section = "async-executor 1.14.0, lib.rs, Sleepers::insert, which Ticker::sleep calls (L867): a ticker going to sleep pushes its waker onto the executor's shared Vec (Sleepers::wakers, L768), as Sleepers::update (L797) does for one that was notified and sleeps again"
