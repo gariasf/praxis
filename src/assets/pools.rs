@@ -170,18 +170,7 @@ pub struct MeshPool {
     meshes: LoadedMeshes,
     /// What freeing each loaded Mesh gives back, at its Handle's index.
     allocations: Vec<Option<MeshAllocation>>,
-    /// Each Mesh loaded by Asset ID for a shared use.
-    asset_handles: HashMap<(AssetId, MeshUse), SharedMesh>,
-    /// The shared Meshes no load uses any more, which stay loaded until a
-    /// refused load frees them.
-    unused: Unused<(AssetId, MeshUse)>,
-    /// The Asset IDs of the Meshes freed since `take_freed`.
-    freed: Vec<AssetId>,
-    /// Meshes freed to make room since `take_frame_frees`, up to
-    /// `ENTRIES_FREED_PER_FRAME`.
-    frame_frees: usize,
-    /// Meshes `load_asset` refused since `take_refusals`.
-    refusals: u32,
+    shared: SharedMeshes,
     /// Each Mesh's BLAS, at its Handle's index, built at load from its
     /// ranges of the vertex and index Arenas; none for a Mesh no ray traces.
     blases: Vec<Option<wgpu::Blas>>,
@@ -225,11 +214,7 @@ impl MeshPool {
             device: device.clone(),
             meshes: LoadedMeshes::default(),
             allocations: Vec::new(),
-            asset_handles: HashMap::new(),
-            unused: Unused::default(),
-            freed: Vec::new(),
-            frame_frees: 0,
-            refusals: 0,
+            shared: SharedMeshes::default(),
             blases: Vec::new(),
             awaiting_compaction: Vec::new(),
             defers_blases: false,
@@ -285,35 +270,16 @@ impl MeshPool {
         }
     }
 
-    /// Loads `mesh` to be drawn and traced, as `load_for` loads it, its
-    /// refusal logged.
-    #[cfg(test)]
-    pub fn load(
-        &mut self,
-        staging: &mut LoadStaging,
-        mesh: &CookedMesh,
-        materials: &[Option<MaterialHandle>],
-    ) -> Option<MeshHandle> {
-        self.load_for(staging, mesh, materials, MeshUse::DrawnAndTraced)
-            .map_err(MeshRefusal::log)
-            .ok()
-    }
-
     /// The Handle of the Mesh `id` that `load_asset` loaded for `mesh_use`,
     /// counting one more user of it, unless a bent Mesh's use, which no two
     /// Renderables share.
     pub fn add_user(&mut self, id: AssetId, mesh_use: MeshUse) -> Option<MeshHandle> {
-        let shared = self.asset_handles.get_mut(&(id, mesh_use))?;
-        shared.users += 1;
-        if let Some(since) = shared.unused_since.take() {
-            self.unused.remove(since);
-        }
-        Some(shared.handle)
+        self.shared.add_user(id, mesh_use)
     }
 
     /// Whether `load_asset` loaded the Mesh `id` for `mesh_use`.
     pub fn is_loaded(&self, id: AssetId, mesh_use: MeshUse) -> bool {
-        self.asset_handles.contains_key(&(id, mesh_use))
+        self.shared.handle(id, mesh_use).is_some()
     }
 
     /// The bytes `load_for` writes through its staging for `mesh` loaded
@@ -340,26 +306,15 @@ impl MeshPool {
     /// Counts one user fewer of the Mesh `id` for `mesh_use`; one left with
     /// none stays loaded, the most recently used of the unused Meshes.
     pub fn remove_user(&mut self, id: AssetId, mesh_use: MeshUse) {
-        let Some(shared) = self.asset_handles.get_mut(&(id, mesh_use)) else {
-            return;
-        };
-        if shared.users == 0 {
-            return;
-        }
-        shared.users -= 1;
-        if shared.users == 0 {
-            shared.unused_since = Some(self.unused.push((id, mesh_use)));
-        }
+        self.shared.remove_user(id, mesh_use);
     }
 
     /// How many loads returned the Mesh `id` for `mesh_use`, less those
     /// `remove_user` took back: a user per loaded Chunk that names it and
     /// per spawn that loaded it.
-    #[cfg_attr(not(test), allow(dead_code))]
+    #[cfg(test)]
     pub fn users(&self, id: AssetId, mesh_use: MeshUse) -> u32 {
-        self.asset_handles
-            .get(&(id, mesh_use))
-            .map_or(0, |shared| shared.users)
+        self.shared.users(id, mesh_use)
     }
 
     /// The Handle of `mesh`, the Mesh `id`, for `mesh_use`: the one `add_user`
@@ -392,23 +347,14 @@ impl MeshPool {
                 Err(refusal) => {
                     if !self.free_least_recently_used(None, released_materials) {
                         refusal.log();
-                        self.refusals += 1;
+                        self.shared.count_refusal();
                         released_materials.extend(material_ids);
                         return None;
                     }
                 }
             }
         };
-        if mesh_use.shared() {
-            let materials = material_ids.collect();
-            let shared = SharedMesh {
-                handle,
-                users: 1,
-                unused_since: None,
-                materials,
-            };
-            self.asset_handles.insert((id, mesh_use), shared);
-        }
+        self.shared.insert(id, mesh_use, handle, material_ids);
         Some(handle)
     }
 
@@ -421,41 +367,29 @@ impl MeshPool {
         mesh_use: Option<MeshUse>,
         released_materials: &mut Vec<AssetId>,
     ) -> bool {
-        if self.frame_frees >= ENTRIES_FREED_PER_FRAME {
-            return false;
-        }
-        let wanted = |&(_, loaded_for): &(AssetId, MeshUse)| {
-            mesh_use.is_none_or(|mesh_use| mesh_use == loaded_for)
-        };
-        let Some(key) = self.unused.pop_least_recent_where(wanted) else {
+        let Some(handle) = (self.shared).free_least_recently_used(mesh_use, released_materials)
+        else {
             return false;
         };
-        let shared = self
-            .asset_handles
-            .remove(&key)
-            .expect("an unused Mesh is shared");
-        self.release(shared.handle);
-        released_materials.extend(shared.materials);
-        self.freed.push(key.0);
-        self.frame_frees += 1;
+        self.release(handle);
         true
     }
 
     /// The Asset IDs of the Meshes loaded by Asset ID and freed since the
     /// last call.
     pub fn take_freed(&mut self) -> Vec<AssetId> {
-        std::mem::take(&mut self.freed)
+        self.shared.take_freed()
     }
 
     /// Meshes freed to make room since the last call, which renews the
     /// frame's `ENTRIES_FREED_PER_FRAME`.
     pub fn take_frame_frees(&mut self) -> usize {
-        std::mem::take(&mut self.frame_frees)
+        self.shared.take_frame_frees()
     }
 
     /// Meshes `load_asset` refused since the last call.
     pub fn take_refusals(&mut self) -> u32 {
-        std::mem::take(&mut self.refusals)
+        self.shared.take_refusals()
     }
 
     /// Writes `mesh` through `staging` into one range of each Arena, every
@@ -759,9 +693,7 @@ impl MeshPool {
 
     /// `blas_ready` of the Mesh `id` loaded for `mesh_use`; true when none is.
     pub fn asset_blas_ready(&self, id: AssetId, mesh_use: MeshUse) -> bool {
-        self.asset_handles
-            .get(&(id, mesh_use))
-            .is_none_or(|shared| self.blas_ready(shared.handle))
+        (self.shared.handle(id, mesh_use)).is_none_or(|handle| self.blas_ready(handle))
     }
 
     /// Compacts the BLASes of the Meshes loaded, once the staging their
@@ -887,43 +819,12 @@ impl MeshPool {
     /// Frees `handle`'s Mesh: its ranges go back to their Arenas and its
     /// BLAS is dropped, and its index takes the next Mesh loaded, so `handle`
     /// finds nothing again; the next `prepare` rewrites the Instances that
-    /// named it, so a free lands before it. A Handle that finds no Mesh is
-    /// warned about, as is a refitted Mesh, which is not freed: the refit's
-    /// scratch holds a region per refitted BLAS, in load order.
-    #[cfg_attr(not(test), allow(dead_code))]
-    pub fn free(&mut self, handle: MeshHandle) {
-        let refitted = self.blas(handle).is_some_and(|blas| {
-            self.refitted_blases
-                .iter()
-                .any(|refitted| &refitted.blas == blas)
-        });
-        if refitted {
-            tracing::warn!(?handle, "Mesh not freed: its BLAS is refitted");
-            return;
-        }
-        if !self.release(handle) {
-            tracing::warn!(?handle, "Mesh not freed: its Handle finds no Mesh");
-            return;
-        }
-        let freed_key = self
-            .asset_handles
-            .iter()
-            .find_map(|(&key, shared)| (shared.handle == handle).then_some(key));
-        if let Some(key) = freed_key
-            && let Some(shared) = self.asset_handles.remove(&key)
-        {
-            if let Some(since) = shared.unused_since {
-                self.unused.remove(since);
-            }
-            self.freed.push(key.0);
-        }
-    }
-
-    /// Frees `handle`'s Mesh as `free` does, unchecked and unlogged but for
-    /// its debug event; false, changing nothing, when it finds no Mesh.
-    fn release(&mut self, handle: MeshHandle) -> bool {
+    /// named it, so a free lands before it. Changes nothing when it finds no
+    /// Mesh. Never given a refitted Mesh: the refit's scratch holds a region
+    /// per refitted BLAS, in load order.
+    fn release(&mut self, handle: MeshHandle) {
         if !self.meshes.remove(handle) {
-            return false;
+            return;
         }
         let index = handle.index as usize;
         let allocation = self.allocations[index]
@@ -943,7 +844,6 @@ impl MeshPool {
             self.charge_blases();
         }
         tracing::debug!(?handle, "Mesh freed");
-        true
     }
 
     /// The loaded Meshes, as prepare reads them.
@@ -1086,6 +986,127 @@ enum CompactionStage {
     /// Its compacted copy, if any, is submitted: whether the GPU has
     /// finished every submission up to that one.
     Finishing(Arc<AtomicBool>),
+}
+
+/// The Meshes loaded by Asset ID for a shared use, by Handle: the Mesh pool
+/// frees the Mesh of each Handle `free_least_recently_used` gives back.
+#[derive(Default)]
+struct SharedMeshes {
+    /// Each Mesh loaded by Asset ID for a shared use.
+    asset_handles: HashMap<(AssetId, MeshUse), SharedMesh>,
+    /// The shared Meshes no load uses any more, which stay loaded until a
+    /// refused load frees them.
+    unused: Unused<(AssetId, MeshUse)>,
+    /// The Asset IDs of the Meshes freed since `take_freed`.
+    freed: Vec<AssetId>,
+    /// Meshes freed to make room since `take_frame_frees`, up to
+    /// `ENTRIES_FREED_PER_FRAME`.
+    frame_frees: usize,
+    /// Meshes `load_asset` refused since `take_refusals`.
+    refusals: u32,
+}
+
+impl SharedMeshes {
+    /// The Handle of the Mesh `id` kept for `mesh_use`, counting one more
+    /// user of it.
+    fn add_user(&mut self, id: AssetId, mesh_use: MeshUse) -> Option<MeshHandle> {
+        let shared = self.asset_handles.get_mut(&(id, mesh_use))?;
+        shared.users += 1;
+        if let Some(since) = shared.unused_since.take() {
+            self.unused.remove(since);
+        }
+        Some(shared.handle)
+    }
+
+    fn handle(&self, id: AssetId, mesh_use: MeshUse) -> Option<MeshHandle> {
+        (self.asset_handles.get(&(id, mesh_use))).map(|shared| shared.handle)
+    }
+
+    /// Counts one user fewer of the Mesh `id` kept for `mesh_use`; one left
+    /// with none stays kept, the most recently used of the unused Meshes.
+    fn remove_user(&mut self, id: AssetId, mesh_use: MeshUse) {
+        let Some(shared) = self.asset_handles.get_mut(&(id, mesh_use)) else {
+            return;
+        };
+        if shared.users == 0 {
+            return;
+        }
+        shared.users -= 1;
+        if shared.users == 0 {
+            shared.unused_since = Some(self.unused.push((id, mesh_use)));
+        }
+    }
+
+    #[cfg(test)]
+    fn users(&self, id: AssetId, mesh_use: MeshUse) -> u32 {
+        self.asset_handles
+            .get(&(id, mesh_use))
+            .map_or(0, |shared| shared.users)
+    }
+
+    /// Keeps `handle`, the Mesh `id` just loaded for `mesh_use`, for
+    /// `add_user` with one user, and `materials`, the Material Asset IDs its
+    /// Primitives name, unless the Mesh is bent.
+    fn insert(
+        &mut self,
+        id: AssetId,
+        mesh_use: MeshUse,
+        handle: MeshHandle,
+        materials: impl IntoIterator<Item = AssetId>,
+    ) {
+        if !mesh_use.shared() {
+            return;
+        }
+        let shared = SharedMesh {
+            handle,
+            users: 1,
+            unused_since: None,
+            materials: materials.into_iter().collect(),
+        };
+        self.asset_handles.insert((id, mesh_use), shared);
+    }
+
+    fn count_refusal(&mut self) {
+        self.refusals += 1;
+    }
+
+    /// Forgets the least recently used unused Mesh, kept for `mesh_use` when
+    /// one is given, pushing its Material Asset IDs onto `released_materials`,
+    /// and returns its Handle; None when none is unused or the frame freed
+    /// `ENTRIES_FREED_PER_FRAME` already.
+    fn free_least_recently_used(
+        &mut self,
+        mesh_use: Option<MeshUse>,
+        released_materials: &mut Vec<AssetId>,
+    ) -> Option<MeshHandle> {
+        if self.frame_frees >= ENTRIES_FREED_PER_FRAME {
+            return None;
+        }
+        let wanted = |&(_, loaded_for): &(AssetId, MeshUse)| {
+            mesh_use.is_none_or(|mesh_use| mesh_use == loaded_for)
+        };
+        let key = self.unused.pop_least_recent_where(wanted)?;
+        let shared = self
+            .asset_handles
+            .remove(&key)
+            .expect("an unused Mesh is shared");
+        released_materials.extend(shared.materials);
+        self.freed.push(key.0);
+        self.frame_frees += 1;
+        Some(shared.handle)
+    }
+
+    fn take_freed(&mut self) -> Vec<AssetId> {
+        std::mem::take(&mut self.freed)
+    }
+
+    fn take_frame_frees(&mut self) -> usize {
+        std::mem::take(&mut self.frame_frees)
+    }
+
+    fn take_refusals(&mut self) -> u32 {
+        std::mem::take(&mut self.refusals)
+    }
 }
 
 /// A Mesh loaded by Asset ID for a shared use: its Handle, how many loads
@@ -1467,10 +1488,9 @@ pub(crate) mod tests {
         );
         let triangle = mesh(3, vec![0, 1, 2]);
         for _ in 0..2 {
-            pool.load(&mut staging, &triangle, &[None])
-                .expect("a triangle fits");
+            load(&mut pool, &mut staging, &triangle, &[None]).expect("a triangle fits");
         }
-        let (handle, log) = logged(|| pool.load(&mut staging, &triangle, &[None]));
+        let (handle, log) = logged(|| load(&mut pool, &mut staging, &triangle, &[None]));
         assert!(handle.is_none(), "a Mesh past the Mesh table loaded");
         assert!(
             log.contains("the Mesh table is full"),
@@ -1497,6 +1517,19 @@ pub(crate) mod tests {
             coarser_lods: Vec::new(),
             bounds: [[0.0; 3]; 2],
         }
+    }
+
+    /// Loads `mesh` into `pool` to be drawn and traced, as `load_for` loads
+    /// it, its refusal logged.
+    pub(crate) fn load(
+        pool: &mut MeshPool,
+        staging: &mut LoadStaging,
+        mesh: &CookedMesh,
+        materials: &[Option<MaterialHandle>],
+    ) -> Option<MeshHandle> {
+        pool.load_for(staging, mesh, materials, MeshUse::DrawnAndTraced)
+            .map_err(MeshRefusal::log)
+            .ok()
     }
 
     #[test]
@@ -1557,8 +1590,7 @@ pub(crate) mod tests {
             &gpu_memory(&context),
             &PoolCapacities::checked_in(),
         );
-        pool.load(&mut staging, &mesh(3, vec![0, 1, 2]), &[None])
-            .expect("a triangle fits");
+        load(&mut pool, &mut staging, &mesh(3, vec![0, 1, 2]), &[None]).expect("a triangle fits");
         // Each vertex's x is its index, so a pulled vertex names itself.
         let vertex = |x| CookedVertex {
             position: [x, 1.0, 2.0],
@@ -1585,9 +1617,13 @@ pub(crate) mod tests {
             index: 5,
             generation: 0,
         };
-        let handle = pool
-            .load(&mut staging, &two_primitives, &[Some(material), None])
-            .expect("the Mesh fits");
+        let handle = load(
+            &mut pool,
+            &mut staging,
+            &two_primitives,
+            &[Some(material), None],
+        )
+        .expect("the Mesh fits");
         staging.submit(&context.queue);
         assert_eq!(pool.get(handle).unwrap().texel_densities, [0.0, 3.0]);
         assert_eq!(pool.thin_radius_metres(handle), None);
@@ -1644,18 +1680,13 @@ pub(crate) mod tests {
             || memory.bytes_by_kind()[GpuMemoryKind::AccelerationStructures as usize];
         let mut staging = LoadStaging::new(context.device.clone());
         let mut pool = MeshPool::new(&context.device, &memory, &PoolCapacities::checked_in());
-        let refitted = pool
-            .load_for(
-                &mut staging,
-                &mesh(3, vec![0, 1, 2]),
-                &[None],
-                MeshUse::Refitted,
-            )
-            .expect("a triangle fits");
-        let (_, log) = logged(|| pool.free(refitted));
-        assert!(log.contains("its BLAS is refitted"), "not logged: {log:?}");
-        assert!(pool.get(refitted).is_some());
-        assert_eq!(pool.meshes().frees(), 0);
+        pool.load_for(
+            &mut staging,
+            &mesh(3, vec![0, 1, 2]),
+            &[None],
+            MeshUse::Refitted,
+        )
+        .expect("a triangle fits");
         let arena_bytes_in_use = pool.arena_bytes_in_use();
         let blas_bytes = acceleration_structure_bytes();
         let freed = pool
@@ -1671,23 +1702,19 @@ pub(crate) mod tests {
         let quad_arena_bytes = pool.arena_bytes_in_use() - arena_bytes_in_use;
         assert!(acceleration_structure_bytes() > blas_bytes);
 
-        pool.free(freed);
+        pool.remove_user(AssetId(1), MeshUse::DrawnAndTraced);
+        assert!(pool.free_least_recently_used(None, &mut Vec::new()));
         assert_eq!(pool.arena_bytes_in_use(), arena_bytes_in_use);
         assert_eq!(acceleration_structure_bytes(), blas_bytes);
         assert!(pool.get(freed).is_none() && pool.blas(freed).is_none());
         assert_eq!(pool.handle_at(freed.index), None);
         assert_eq!(pool.users(AssetId(1), MeshUse::DrawnAndTraced), 0);
         assert_eq!(pool.meshes().frees(), 1);
-        let (_, log) = logged(|| pool.free(freed));
-        assert!(log.contains("Mesh not freed"), "not logged: {log:?}");
-        assert_eq!(pool.meshes().frees(), 1);
 
         let mut bounds = [[0.0; 3], [1.0; 3]];
         let mut replacement = mesh(4, vec![0, 1, 2, 2, 1, 3]);
         replacement.bounds = bounds;
-        let loaded = pool
-            .load(&mut staging, &replacement, &[None])
-            .expect("a quad fits");
+        let loaded = load(&mut pool, &mut staging, &replacement, &[None]).expect("a quad fits");
         assert_eq!(loaded.index, freed.index);
         assert_ne!(loaded, freed);
         assert!(pool.get(freed).is_none() && pool.blas(freed).is_none());
@@ -1723,8 +1750,7 @@ pub(crate) mod tests {
             &gpu_memory(&context),
             &PoolCapacities::checked_in(),
         );
-        pool.load(&mut staging, &mesh(3, vec![0, 1, 2]), &[None])
-            .expect("a triangle fits");
+        load(&mut pool, &mut staging, &mesh(3, vec![0, 1, 2]), &[None]).expect("a triangle fits");
         let arena_bytes_in_use = pool.arena_bytes_in_use();
         let index_arena_bytes_in_use = pool.index_arena.bytes_in_use;
         let primitive = |first_index: u32, triangles: &[[u32; 3]]| CookedPrimitive {
@@ -1823,7 +1849,8 @@ pub(crate) mod tests {
             assert_eq!(&pulled, indices, "LOD {lod}");
         }
 
-        pool.free(handle);
+        pool.remove_user(AssetId(1), MeshUse::DrawnAndTraced);
+        assert!(pool.free_least_recently_used(None, &mut Vec::new()));
         assert_eq!(pool.arena_bytes_in_use(), arena_bytes_in_use);
 
         let meshlet_bytes_in_use = pool.meshlet_arena.bytes_in_use;
@@ -1891,6 +1918,141 @@ pub(crate) mod tests {
         assert!(pool.take_freed().is_empty());
     }
 
+    fn handle(index: u32) -> MeshHandle {
+        MeshHandle {
+            index,
+            generation: 0,
+        }
+    }
+
+    #[test]
+    fn a_shared_mesh_counts_its_users_up_and_down_and_stays_kept_with_none() {
+        let mut shared = SharedMeshes::default();
+        shared.insert(AssetId(1), MeshUse::DrawnAndTraced, handle(7), []);
+        let users = |shared: &SharedMeshes| shared.users(AssetId(1), MeshUse::DrawnAndTraced);
+        assert_eq!(
+            shared.add_user(AssetId(1), MeshUse::DrawnAndTraced),
+            Some(handle(7))
+        );
+        assert_eq!(shared.add_user(AssetId(1), MeshUse::Traced), None);
+        assert_eq!(users(&shared), 2);
+        for users_left in [1, 0, 0] {
+            shared.remove_user(AssetId(1), MeshUse::DrawnAndTraced);
+            assert_eq!(users(&shared), users_left);
+        }
+        shared.remove_user(AssetId(2), MeshUse::DrawnAndTraced);
+        assert_eq!(
+            shared.handle(AssetId(1), MeshUse::DrawnAndTraced),
+            Some(handle(7))
+        );
+        let mut released = Vec::new();
+        assert_eq!(
+            shared.free_least_recently_used(None, &mut released),
+            Some(handle(7))
+        );
+        assert_eq!(shared.free_least_recently_used(None, &mut released), None);
+    }
+
+    #[test]
+    fn the_least_recently_used_unused_mesh_is_freed_first_of_its_use_or_of_any() {
+        let mut shared = SharedMeshes::default();
+        let kept = [
+            (1, MeshUse::DrawnAndTraced),
+            (2, MeshUse::Traced),
+            (3, MeshUse::DrawnAndTraced),
+            (4, MeshUse::FarProxy),
+        ];
+        for (id, mesh_use) in kept {
+            shared.insert(AssetId(id.into()), mesh_use, handle(id), []);
+        }
+        for (id, mesh_use) in [kept[2], kept[1], kept[0]] {
+            shared.remove_user(AssetId(id.into()), mesh_use);
+        }
+        shared.add_user(AssetId(3), MeshUse::DrawnAndTraced);
+        shared.remove_user(AssetId(3), MeshUse::DrawnAndTraced);
+
+        let mut free = |mesh_use| shared.free_least_recently_used(mesh_use, &mut Vec::new());
+        assert_eq!(free(Some(MeshUse::DrawnAndTraced)), Some(handle(1)));
+        assert_eq!(free(Some(MeshUse::FarProxy)), None);
+        assert_eq!(free(None), Some(handle(2)));
+        assert_eq!(free(Some(MeshUse::Traced)), None);
+        assert_eq!(free(None), Some(handle(3)));
+        assert_eq!(free(None), None);
+        assert_eq!(shared.take_freed(), [AssetId(1), AssetId(2), AssetId(3)]);
+        assert_eq!(shared.handle(AssetId(1), MeshUse::DrawnAndTraced), None);
+        assert_eq!(
+            shared.add_user(AssetId(4), MeshUse::FarProxy),
+            Some(handle(4))
+        );
+    }
+
+    #[test]
+    fn a_frame_frees_unused_meshes_up_to_its_cap_and_its_counts_renew_when_taken() {
+        let mut shared = SharedMeshes::default();
+        let cap = ENTRIES_FREED_PER_FRAME as u32;
+        for index in 0..=cap {
+            shared.insert(AssetId(index.into()), MeshUse::Traced, handle(index), []);
+            shared.remove_user(AssetId(index.into()), MeshUse::Traced);
+        }
+        let mut free = || shared.free_least_recently_used(None, &mut Vec::new());
+        for index in 0..cap {
+            assert_eq!(free(), Some(handle(index)));
+        }
+        assert_eq!(free(), None);
+        assert_eq!(shared.take_frame_frees(), ENTRIES_FREED_PER_FRAME);
+        assert_eq!(
+            shared.free_least_recently_used(None, &mut Vec::new()),
+            Some(handle(cap))
+        );
+        assert_eq!(shared.take_frame_frees(), 1);
+        assert_eq!(shared.take_frame_frees(), 0);
+        shared.count_refusal();
+        shared.count_refusal();
+        assert_eq!(shared.take_refusals(), 2);
+        assert_eq!(shared.take_refusals(), 0);
+    }
+
+    #[test]
+    fn a_freed_mesh_gives_back_the_material_asset_ids_its_primitives_name() {
+        let mut shared = SharedMeshes::default();
+        let materials = [AssetId(10), AssetId(11)];
+        shared.insert(AssetId(1), MeshUse::DrawnAndTraced, handle(0), materials);
+        shared.remove_user(AssetId(1), MeshUse::DrawnAndTraced);
+        let mut released = vec![AssetId(9)];
+        assert_eq!(
+            shared.free_least_recently_used(None, &mut released),
+            Some(handle(0))
+        );
+        assert_eq!(released, [AssetId(9), AssetId(10), AssetId(11)]);
+        assert_eq!(shared.take_freed(), [AssetId(1)]);
+        assert!(shared.take_freed().is_empty());
+    }
+
+    #[test]
+    fn a_bent_mesh_is_never_kept_for_sharing() {
+        let mut shared = SharedMeshes::default();
+        let uses = [
+            MeshUse::Drawn,
+            MeshUse::Refitted,
+            MeshUse::DrawnAndTraced,
+            MeshUse::Traced,
+            MeshUse::FarProxy,
+        ];
+        for (index, mesh_use) in (0..).zip(uses) {
+            shared.insert(AssetId(1), mesh_use, handle(index), [AssetId(10)]);
+        }
+        assert_eq!(
+            uses.map(|mesh_use| shared.add_user(AssetId(1), mesh_use)),
+            [
+                None,
+                None,
+                Some(handle(2)),
+                Some(handle(3)),
+                Some(handle(4))
+            ]
+        );
+    }
+
     /// A Mesh loaded after one whose triangle is degenerate, so that its
     /// ranges of the vertex and index Arenas start past their first elements,
     /// is traced where its triangle is once its BLAS is built and compacted;
@@ -1906,11 +2068,9 @@ pub(crate) mod tests {
             || memory.bytes_by_kind()[GpuMemoryKind::AccelerationStructures as usize];
         let mut staging = LoadStaging::new(context.device.clone());
         let mut pool = MeshPool::new(&context.device, &memory, &PoolCapacities::checked_in());
-        pool.load(&mut staging, &mesh(3, vec![0, 0, 0]), &[None])
-            .expect("a triangle fits");
-        let handle = pool
-            .load(&mut staging, &triangle_about_x(), &[None])
-            .expect("a triangle fits");
+        load(&mut pool, &mut staging, &mesh(3, vec![0, 0, 0]), &[None]).expect("a triangle fits");
+        let handle =
+            load(&mut pool, &mut staging, &triangle_about_x(), &[None]).expect("a triangle fits");
         let triangle_bytes = blas_bytes(
             &context.device,
             pool.vertex_arena(),
@@ -1979,8 +2139,7 @@ pub(crate) mod tests {
             pool.defer_blases(defer);
             (0..25)
                 .map(|_| {
-                    let handle = pool
-                        .load(&mut staging, &triangle_about_x(), &[None])
+                    let handle = load(&mut pool, &mut staging, &triangle_about_x(), &[None])
                         .expect("a triangle fits");
                     staging.submit(&context.queue);
                     assert_eq!(pool.compact_blases(&context.queue), !defer);
@@ -2230,22 +2389,21 @@ pub(crate) mod tests {
         let mut staging = LoadStaging::new(context.device.clone());
         let memory = gpu_memory(&context);
         let mut pool = MeshPool::new(&context.device, &memory, &arenas_of(CAPACITY));
-        pool.load(&mut staging, &mesh(3, vec![0, 1, 2]), &[None])
-            .expect("a triangle fits");
+        load(&mut pool, &mut staging, &mesh(3, vec![0, 1, 2]), &[None]).expect("a triangle fits");
         let gpu_memory_bytes = memory.bytes_by_kind();
         let arena_bytes_in_use = pool.arena_bytes_in_use();
 
         // One vertex past the vertex Arena, then one index past the index
         // Arena while the vertices fit.
         for past_capacity in [mesh(2, vec![0, 1, 0]), mesh(1, vec![0; 26])] {
-            let (handle, log) = logged(|| pool.load(&mut staging, &past_capacity, &[None]));
+            let (handle, log) = logged(|| load(&mut pool, &mut staging, &past_capacity, &[None]));
             assert!(handle.is_none(), "a Mesh past capacity loaded");
             assert!(log.contains("Mesh refused"), "not logged: {log:?}");
             assert_eq!(memory.bytes_by_kind(), gpu_memory_bytes);
             assert_eq!(pool.arena_bytes_in_use(), arena_bytes_in_use);
         }
         // The second refusal gave back the last vertex it took.
-        pool.load(&mut staging, &mesh(1, vec![0, 0, 0]), &[None])
+        load(&mut pool, &mut staging, &mesh(1, vec![0, 0, 0]), &[None])
             .expect("the last vertex fits");
     }
 
