@@ -223,6 +223,7 @@ scripts/sweep.sh               # the nightly sweep: re-benches a slower
 scripts/verify.sh              # the verify command: fmt, clippy, build,
                                  tests with Goldens, bench counters
                                  against Baselines and Budgets
+scripts/ci-test-shard.sh       # one shard of CI's software Vulkan tests
 scripts/lavapipe-files.sh      # has CI record a pushed branch's lavapipe
                                  Goldens and Baselines, or takes a run's,
                                  and copies the changed ones into the tree,
