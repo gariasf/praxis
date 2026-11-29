@@ -18,18 +18,18 @@ fn triangle_corner(first_vertex: u32, index: u32) -> vec3<f32> {
     return vec3<f32>(position[0], position[1], position[2]);
 }
 
-// What a white Lambertian hit at `position`, in the TLAS's frame, facing
-// `normal`, sends back from each directional light whose shadow ray,
-// leaving it by `offset`, meets nothing.
-fn shade_hit(position: vec3<f32>, normal: vec3<f32>, offset: f32) -> vec3<f32> {
+// What a Lambertian hit of `colour` at `position`, in the TLAS's frame,
+// facing `normal`, sends back: its emissive, and what it reflects of each
+// directional light whose shadow ray, leaving it by `offset`, meets nothing.
+fn shade_hit(colour: BounceColour, position: vec3<f32>, normal: vec3<f32>, offset: f32) -> vec3<f32> {
     let origin = position + normal * offset;
-    var radiance = vec3<f32>(0.0);
+    var radiance = colour.emissive;
     for (var index = 0u; index < light.directional_light_count; index++) {
         let to_light = normalize(-lights[index].offset);
         if dot(normal, to_light) > 0.0 {
             let blocker = first_intersection(RAY_FLAG_TERMINATE_ON_FIRST_HIT, 0xffu, origin, to_light, 0.0, UNBOUNDED_RAY_DISTANCE);
             if blocker.kind == RAY_QUERY_INTERSECTION_NONE {
-                radiance += lambertian_radiance(vec3<f32>(1.0), normal, to_light, lights[index].intensity);
+                radiance += lambertian_radiance(colour.base_color, normal, to_light, lights[index].intensity);
             }
         }
     }
@@ -83,6 +83,7 @@ fn trace_probe_rays(@builtin(global_invocation_id) invocation: vec3<u32>) {
     if distance(position, origin + direction * hit.t) > offset {
         atomicAdd(&probe_hits_off_their_triangle, 1u);
     }
-    let radiance = shade_hit(position, select(normal, -normal, dot(normal, direction) > 0.0), offset);
+    let colour = unpack_bounce_colour(bounce_colours[hit.instance_custom_data]);
+    let radiance = shade_hit(colour, position, select(normal, -normal, dot(normal, direction) > 0.0), offset);
     probe_rays[result_index] = vec4<f32>(radiance, min(hit.t, PROBE_DEPTH_LIMIT_METRES));
 }

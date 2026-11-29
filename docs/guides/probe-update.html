@@ -165,11 +165,11 @@ dl.reading dd { margin: 0 0 4px; color: var(--ink-soft); font-size: 16px; }
 </section>
 
 <section class="part prose" id="cascade">
-  <div class="part-mark">2 &middot; <code>Cascade</code> &middot; <code>ProbeUpdatePass::frame_upload</code></div>
+  <div class="part-mark">2 &middot; <code>Cascade</code> &middot; <code>ProbeUpdatePass::frame_uploads</code></div>
   <h2>The Cascade and its levels</h2>
   <p class="key-idea">One Cascade of 32 &times; 16 &times; 32 Probes, 1 m apart, centred where the camera of the first frame stood. Each frame updates two of its 16 levels along Y, the next two each frame, so every Probe is updated once in 8 frames.</p>
   <p><code>Cascade::new</code> in <code>src/render/probes.rs</code> creates the store: each texture one layer, a Probe's map at its Z down the texture and its X across it, the levels side by side. Irradiance is 8 &times; 8 texels of <code>Rgba16Float</code> a Probe, depth moments 16 &times; 16 of <code>Rg16Float</code>, both now render attachments too, since the blends write them.</p>
-<pre class="code"><code>pub fn frame_upload(&amp;mut self, camera: &amp;CameraUniform) -&gt; (&amp;wgpu::Buffer, &amp;[u8]) {
+<pre class="code"><code>pub fn frame_uploads(&amp;mut self, camera: &amp;CameraUniform) -&gt; (&amp;wgpu::Buffer, &amp;[u8]) {
     if !self.placed {
         self.uniform.cascade_anchor = camera.anchor;
         self.uniform.cascade_offset = camera.offset;
@@ -179,7 +179,7 @@ dl.reading dd { margin: 0 0 4px; color: var(--ink-soft); font-size: 16px; }
         (self.updates % FRAMES_PER_CYCLE) as u32 * PROBE_LEVELS_PER_FRAME;
     (&amp;self.uniform_buffer, bytemuck::bytes_of(&amp;self.uniform))
 }</code></pre>
-  <p class="code-source"><code>ProbeUpdatePass::frame_upload</code>, <code>src/render/probe_update_pass.rs</code>, called by <code>Renderer::upload</code>, which writes the 32 bytes through frame staging with the frame's other uploads.</p>
+  <p class="code-source"><code>ProbeUpdatePass::frame_uploads</code>, <code>src/render/probe_update_pass.rs</code>, called by <code>Renderer::upload</code>, which writes the 32 bytes through frame staging with the frame's other uploads.</p>
   <p>The place is the camera's own <span class="concept" data-term="Anchor" data-tip="The integer grid cell a World position is stored relative to, beside an f32 offset within it, so the GPU composes positions camera-relative (ADR 0014).">Anchor</span> and offset, as the camera uniform holds them, so it is never an f32 World position. <code>PROBE_LEVELS_PER_FRAME</code> divides the 16 levels, so a frame's first level is a multiple of it, which the blends read a Probe's rays by. With the Probes on, frame staging's bound grows by the uniform, and the load staging's share of the staging Budget gives up as much (<code>RenderCapacities::load_bytes_per_frame</code>).</p>
 </section>
 

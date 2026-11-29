@@ -1410,6 +1410,7 @@ fn spawn_crowd_as(
                 bone_transform(bone, &bend),
                 ChildOf(figure_entity),
                 MeshRef(proxy),
+                MaterialRef(material),
                 Bone(bone),
                 PreviousWorldTransform::default(),
             ));

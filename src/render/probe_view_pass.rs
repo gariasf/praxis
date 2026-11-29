@@ -116,8 +116,8 @@ mod tests {
 
     /// From the open yard, with the Cascade centred on the camera, a camera
     /// aimed at the Probe 1.15 m above the grass finds a sphere at the
-    /// middle of the frame, lit by the sky where it faces up and brighter
-    /// where it faces the grass, whose hits the sun lights.
+    /// middle of the frame, lit by the sky's 10,000 lx where it faces up and,
+    /// where it faces the sunlit grass, by 5,970, 15,522 and 3,582 lx.
     #[test]
     fn a_sphere_stands_at_a_probe_bright_where_it_faces_the_sky() {
         let context = match pollster::block_on(GpuContext::headless()) {
@@ -180,9 +180,8 @@ mod tests {
             channels(&with_spheres, 0.6 * radius_pixels),
             channels(&with_spheres, -0.6 * radius_pixels),
         );
-        let luma = |[red, green, blue]: [i32; 3]| red + green + blue;
         assert!(
-            luma(bottom) > luma(top) + 24,
+            bottom[0] < top[0] - 4 && bottom[1] > top[1] + 4 && bottom[2] < top[2] - 4,
             "the sphere's top reads {top:?}, its bottom {bottom:?}"
         );
     }

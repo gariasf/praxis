@@ -1,6 +1,7 @@
 //! The crowd's BLAS refit: on Metal, refitting each figure's BLAS to
 //! the shape the GPU bends it to each frame casts the shadows that
-//! rebuilding it each frame casts; other backends refuse the refit.
+//! rebuilding it each frame casts; other backends refuse the refit. And the
+//! light the Probes take from its figures' Shadow proxies.
 
 use std::io::Write;
 
@@ -82,6 +83,33 @@ fn refitted_blases_cast_the_shadows_rebuilt_ones_cast() {
         assert_eq!(
             differing, 0,
             "device {device}: pixels differing from the rebuild"
+        );
+    }
+}
+
+/// The figures, blue of base colour 0.2, 0.35 and 0.7, are the scene's one
+/// colour, its sun, sky and ground being grey, and rays meet them through
+/// their Shadow proxies: where the Probes hold over a tenth more blue than
+/// red, the blue and the green exceed the red as the figures' do, within 5%.
+#[test]
+fn a_hit_on_a_shadow_proxy_bounces_its_figures_colour() {
+    let Some(context) = gpu_context() else {
+        return;
+    };
+    let probes = praxis::capture_probes(&context, ReferenceScene::Crowd, 64, 36, &[31])
+        .expect("capture failed")
+        .pop()
+        .expect("one frame");
+    let tinted: Vec<_> = (probes.irradiance.iter().flatten())
+        .filter(|[red, _, blue]| *blue > 1.1 * red)
+        .collect();
+    assert!(!tinted.is_empty(), "no Probe holds the figures' blue");
+    let figures = (0.7 - 0.2) / (0.35 - 0.2);
+    for [red, green, blue] in tinted {
+        let held = (blue - red) / (green - red);
+        assert!(
+            (held / figures - 1.0).abs() < 0.05,
+            "a Probe holds {red}, {green} and {blue} lx"
         );
     }
 }
