@@ -25,9 +25,7 @@ use crate::transform::{PreviousWorldTransform, WorldTransform};
 /// lists no draws: the GPU builds the frame's draw from the Instances.
 #[derive(Default)]
 pub struct FrameData {
-    /// Which of its preparer's Frame data this is, counted from 1. The
-    /// static TLAS stamps the static changes it brings with it, and a freed
-    /// slot waits on it (ADR 0003).
+    /// Which of its preparer's Frame data this is, counted from 1.
     pub number: u64,
     pub camera: CameraUniform,
     pub light: LightUniform,
@@ -307,10 +305,7 @@ impl<'frame> Iterator for Batches<'frame> {
 struct InstanceSlots {
     capacity: u32,
     by_entity: bevy_ecs::entity::EntityHashMap<u32>,
-    /// The Mesh the Renderable in each slot last drew there, by slot, up to
-    /// the highest slot a Renderable took; None until it draws one. Beside
-    /// `by_entity`, not in it: a longer entry there costs every Renderable
-    /// visited a second cache line.
+    /// By slot, the Mesh its Renderable last drew there.
     drew_by_slot: Vec<Option<MeshHandle>>,
     by_chunk: HashMap<AssetId, ChunkSlots>,
     free: Vec<u32>,
@@ -345,9 +340,7 @@ impl InstanceSlots {
         }
     }
 
-    /// Starts the Frame data numbered `frame_number`: what the one before
-    /// freed waits, and what Frame data up to `traced_through` freed joins
-    /// `free` and `free_ranges`.
+    /// Moves what Frame data up to `traced_through` freed into the free ones.
     fn begin_frame(&mut self, frame_number: u64, traced_through: u64) {
         let freed_in = frame_number - 1;
         let waiting = |slots| Waiting { freed_in, slots };
@@ -361,11 +354,10 @@ impl InstanceSlots {
         self.join_freed_ranges(traced_through);
     }
 
-    /// `entity`'s slot, taking one if it has none, or if it draws the Mesh
-    /// `drawn_mesh` and last drew another there, which frees the slot it
-    /// had: a free slot, else a fresh one, else the last slot of the highest
-    /// free range; None when none is left, warned about the first time
-    /// `entity` is refused.
+    /// `entity`'s slot, taking one if it has none or last drew another Mesh
+    /// there: a free slot, else a fresh one, else the last slot of the
+    /// highest free range; None when none is left, warned about the first
+    /// time `entity` is refused.
     fn get_or_take(&mut self, entity: Entity, drawn_mesh: Option<MeshHandle>) -> Option<u32> {
         if let Some(&slot) = self.by_entity.get(&entity) {
             let drew = &mut self.drew_by_slot[slot as usize];
@@ -543,16 +535,12 @@ impl InstanceSlots {
     }
 }
 
-/// A slot or a range of slots freed in the Frame data numbered `freed_in`,
-/// not taken again until the static TLAS traces through it.
 struct Waiting<Slots> {
     freed_in: u64,
     slots: Slots,
 }
 
 impl<Slots> Waiting<Slots> {
-    /// The oldest of `waiting`, taken from it, if Frame data up to
-    /// `traced_through` freed it.
     fn take_traced(waiting: &mut VecDeque<Self>, traced_through: u64) -> Option<Slots> {
         if waiting.front()?.freed_in > traced_through {
             return None;
@@ -700,11 +688,8 @@ impl FramePreparer {
     /// ends the World's change window (`World::clear_trackers`), so it is the
     /// frame's last World read, once per frame.
     ///
-    /// A freed slot or range is not taken again until `traced_through`,
-    /// which the Renderer answers after each upload, reaches the number of
-    /// the Frame data that freed it: until then the static TLAS that rays
-    /// trace may hold the freed Instance's entry, and a hit through it must
-    /// read no other Instance (ADR 0003).
+    /// No slot freed after Frame data `traced_through` is taken: a TLAS entry
+    /// a ray can hit may still name it (ADR 0003).
     pub fn prepare(
         &mut self,
         world: &mut World,
@@ -1260,8 +1245,6 @@ mod tests {
         /// A Mesh of three vertices whose Primitives each name a Material.
         mesh: MeshHandle,
         preparer: FramePreparer,
-        /// What `prepare` is told the static TLAS traces through: every
-        /// frame, until a test sets another.
         traced_through: u64,
     }
 
@@ -1870,8 +1853,6 @@ mod tests {
                 generation: 0,
             }));
         assert_eq!(written(&mut frames), [(first_mesh.index, 7)]);
-        // Another Mesh draws in another slot, and the slot it leaves draws
-        // nothing.
         let left = (NO_MESH, 0);
         frames.world.entity_mut(entity).insert(MeshRef(other_mesh));
         assert_eq!(written(&mut frames), [(other_mesh.index, 7), left]);
@@ -1948,11 +1929,6 @@ mod tests {
         assert_eq!(frames.preparer.frame().instance_slot_count, 5);
     }
 
-    /// A freed slot and an unloaded Chunk's range are taken again only once
-    /// prepare is told the static TLAS traces through the Frame data that
-    /// freed them, as is the slot of a Renderable drawn with another Mesh;
-    /// until then they hold Instances with no Mesh, written again with every
-    /// Instance.
     #[test]
     fn a_freed_slot_and_an_unloaded_range_wait_until_they_are_traced_through() {
         let mut frames = Frames::new();
@@ -1977,8 +1953,6 @@ mod tests {
         let [despawned, switched] = [0.0, 1.0].map(|x| frames.spawn(x));
         assert_eq!(frames.prepare(), [0, 1, 2, 3]);
 
-        // Frame data 2 frees the Chunk's range, the despawned Renderable's
-        // slot and the slot of the one that draws another Mesh.
         frames.world.resource_mut::<LoadedChunks>().0.clear();
         frames.world.despawn(despawned);
         let mut switched = frames.world.entity_mut(switched);
@@ -1989,7 +1963,6 @@ mod tests {
         let none = NO_MESH;
         assert_eq!(meshes, [none, none, other_mesh.index, none, none]);
 
-        // Traced through Frame data 1 alone, none of them is taken.
         frames.traced_through = 1;
         let mut chunks = frames.world.resource_mut::<LoadedChunks>();
         chunks.0.push(chunk(2));
@@ -2009,8 +1982,6 @@ mod tests {
         rewritten.sort_unstable();
         assert_eq!(rewritten, (0..8).collect::<Vec<u32>>());
 
-        // Traced through Frame data 2, each is: the range by a Chunk, the
-        // slot freed last by a Renderable.
         frames.traced_through = 2;
         let mut chunks = frames.world.resource_mut::<LoadedChunks>();
         chunks.0.push(chunk(3));

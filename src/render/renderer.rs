@@ -1072,9 +1072,7 @@ impl Renderer {
         self.gpu_stats.flush(&self.device, &self.queue)
     }
 
-    /// The number of the newest Frame data uploaded whose static changes
-    /// rays in the next frame trace, which the next prepare takes: a slot
-    /// freed up to it may be taken again.
+    /// The newest Frame data whose static changes rays trace next frame.
     pub fn traced_through(&self) -> u64 {
         self.ray_scene.traced_through()
     }
@@ -2595,10 +2593,7 @@ pub(crate) mod tests {
         assert_eq!(red_pixels(&mut world, &mut renderer), [left, 0]);
     }
 
-    /// Draws `world`'s next frame as `State` does, then traces a ray down
-    /// through the triangle placed at the World's origin: the Mesh that
-    /// `instances[custom data]` names for the entry it hits, None when it
-    /// hits none.
+    /// The Mesh a ray's hit reads through the entry it meets, None on a miss.
     fn mesh_read_at_the_origin(
         context: &GpuContext,
         renderer: &mut Renderer,
@@ -2619,15 +2614,6 @@ pub(crate) mod tests {
         Some(read_storage::<InstanceData>(context, instances, slot + 1)[slot].mesh)
     }
 
-    /// Without waiting for the static TLAS, an Instance is freed while the
-    /// bound TLAS still holds its entry, and another is placed the frame
-    /// after, which a free slot would go to: on every frame until the entry
-    /// is dropped, a ray through it reads an Instance with no Mesh, and only
-    /// then is the slot taken again. So for a despawned Renderable; for a
-    /// Renderable whose Mesh is freed, which then draws, elsewhere, the Mesh
-    /// loaded into its table index and vertex range; and for a released Far
-    /// proxy with another placed, neither of which starts the build that
-    /// drops its entry.
     #[test]
     fn a_ray_through_a_freed_instances_entry_reads_no_mesh_until_the_entry_is_dropped() {
         let Some(context) = gpu_context() else {
@@ -2669,8 +2655,6 @@ pub(crate) mod tests {
                 materials: Vec::new(),
                 held: false,
             };
-            // An Instance `x` metres along X: a Renderable's, which takes a
-            // free slot, or a Far proxy's, which takes a free range.
             let place = |world: &mut World, mesh, x: f64| {
                 if far_proxy {
                     let mut far_proxies = world.resource_mut::<ResidentFarProxies>();

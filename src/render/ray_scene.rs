@@ -220,8 +220,6 @@ impl RayScene {
         self.dynamic_tlas.footprint_uploads()
     }
 
-    /// The number of the newest Frame data whose static changes rays in the
-    /// next frame trace, as `StaticTlas::traced_through` answers.
     pub fn traced_through(&self) -> u64 {
         self.static_tlas.traced_through()
     }

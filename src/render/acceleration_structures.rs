@@ -726,11 +726,7 @@ impl StaticTlas {
         self.bound.anchor
     }
 
-    /// The number of the newest Frame data whose static changes the TLAS
-    /// rays trace in the next frame holds, and every one's before it: the
-    /// spare, which the next update binds, once its build is submitted,
-    /// else the bound one. A slot freed in Frame data up to it is named by
-    /// no entry a ray can hit from then on.
+    /// The newest Frame data whose static changes rays trace next frame.
     pub fn traced_through(&self) -> u64 {
         let traced_next = match self.spare {
             Some(Spare::Submitted { .. }) => 1 - self.bound_index,
@@ -1507,8 +1503,6 @@ pub(crate) mod tests {
             rebuilt
         }
 
-        /// Updates `tlas` with `frame`, numbered as the Frame data after the
-        /// last it took.
         fn update_once(
             &self,
             tlas: &mut StaticTlas,
@@ -2140,11 +2134,6 @@ pub(crate) mod tests {
         assert!(waited.build_time.is_some());
     }
 
-    /// Waiting, it traces through each Frame data it takes. Without waiting,
-    /// it traces through the Frame data that frees an entry only once the
-    /// build that drops the entry is submitted, the update before the one
-    /// that binds it; a Far proxy's release alone first waits
-    /// `FAR_PROXY_BUILD_WAIT_FRAMES` for that build to start.
     #[test]
     fn it_traces_through_a_frame_once_the_build_that_holds_its_changes_is_submitted() {
         let Some(mut triangle) = Triangle::new() else {
@@ -2184,8 +2173,6 @@ pub(crate) mod tests {
             assert_eq!(tlas.traced_through(), tlas.frame);
         }
 
-        // Frees `slot`'s entry; returns the updates after it that submit no
-        // build, each of which leaves the frame that freed it untraced.
         let frames_until_submitted = |tlas: &mut StaticTlas, slot: u32| {
             update(tlas, &[(slot, freed())], false);
             let freed_in = tlas.frame;
