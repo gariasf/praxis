@@ -24,7 +24,8 @@
 //! image and the capture under `target/tmp/golden-differences/<key>/`, and a
 //! scene with no Golden yet writes its capture there. With
 //! `PRAXIS_REQUIRE_GOLDENS=1`, as on CI, a missing adapter or Golden directory
-//! fails instead of skipping.
+//! fails instead of skipping. `PRAXIS_GOLDENS_SCENES` names the one scene to
+//! compare, or after a `!` the one to leave out.
 //!
 //! `README.md` shows each scene's Metal Golden by linking it, and a test here
 //! fails when its links and the scenes checked disagree.
@@ -64,6 +65,7 @@ const HARDWARE_UNCULLED_PIXELS: usize = 0;
 
 const UPDATE_GOLDENS_VARIABLE: &str = "PRAXIS_UPDATE_GOLDENS";
 const REQUIRE_GOLDENS_VARIABLE: &str = "PRAXIS_REQUIRE_GOLDENS";
+const SCENES_VARIABLE: &str = "PRAXIS_GOLDENS_SCENES";
 
 fn variable_is_set(name: &str) -> bool {
     std::env::var_os(name).is_some_and(|value| value == "1")
@@ -82,6 +84,7 @@ fn skip(reason: &str) {
 
 #[test]
 fn reference_scenes_match_their_goldens() {
+    let scenes = compared_scenes(std::env::var(SCENES_VARIABLE).ok().as_deref());
     let context = match pollster::block_on(GpuContext::headless()) {
         Ok(context) => context,
         Err(error) if error.is::<wgpu::RequestAdapterError>() => {
@@ -122,7 +125,7 @@ fn reference_scenes_match_their_goldens() {
     let helmet_is_fetched = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join(praxis::DEFAULT_MODEL)
         .exists();
-    for scene in ReferenceScene::ALL {
+    for scene in scenes {
         if scene == ReferenceScene::Helmet && !helmet_is_fetched {
             writeln!(std::io::stderr(), "skipped helmet: assets not fetched").ok();
             continue;
@@ -342,6 +345,33 @@ fn capture_frames(
 
 /// The README's link to a scene's Golden, relative to the repository root.
 const README_GOLDEN_PREFIX: &str = "tests/goldens/metal/";
+
+fn compared_scenes(selection: Option<&str>) -> Vec<ReferenceScene> {
+    let Some(selection) = selection else {
+        return ReferenceScene::ALL.to_vec();
+    };
+    let left_out = selection.strip_prefix('!');
+    let name = left_out.unwrap_or(selection);
+    let named = ReferenceScene::from_name(name)
+        .unwrap_or_else(|| panic!("{SCENES_VARIABLE} names no Reference scene: {name:?}"));
+    ReferenceScene::ALL
+        .into_iter()
+        .filter(|&scene| (scene == named) != left_out.is_some())
+        .collect()
+}
+
+#[test]
+fn a_scene_and_all_but_it_are_every_scene_once() {
+    assert_eq!(compared_scenes(None), ReferenceScene::ALL);
+    let mut every_scene = compared_scenes(Some("!world"));
+    assert!(!every_scene.contains(&ReferenceScene::World));
+    assert_eq!(compared_scenes(Some("world")), [ReferenceScene::World]);
+    every_scene.extend(compared_scenes(Some("world")));
+    assert_eq!(every_scene.len(), ReferenceScene::ALL.len());
+    for unknown in ["", "!", "!!world", "no-such-scene"] {
+        assert!(std::panic::catch_unwind(|| compared_scenes(Some(unknown))).is_err());
+    }
+}
 
 /// The Reference scenes with a Golden frame.
 fn scenes_with_goldens() -> impl Iterator<Item = ReferenceScene> {

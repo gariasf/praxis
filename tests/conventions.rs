@@ -611,6 +611,25 @@ fn pull_requests_skip_the_engine_jobs_for_the_paths_main_pushes_ignore() {
     );
 }
 
+#[test]
+fn ci_runs_every_shard_the_test_script_has() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let workflow = fs::read_to_string(root.join(".github/workflows/ci.yml")).unwrap();
+    let script = fs::read_to_string(root.join("scripts/ci-test-shard.sh")).unwrap();
+    let (_, matrix) = workflow.split_once("shard: [").expect("a matrix of shards");
+    let (matrix, _) = matrix.split_once(']').expect("the matrix ends");
+    let run: Vec<&str> = matrix.split(", ").collect();
+    let (_, cases) = script.split_once("case \"$shard\" in").expect("a case");
+    let shards: Vec<&str> = cases
+        .lines()
+        .filter_map(|line| line.strip_prefix("  ")?.split_once(')'))
+        .map(|(shard, _)| shard)
+        .filter(|shard| shard.starts_with(|first: char| first.is_ascii_lowercase()))
+        .collect();
+    assert!(shards.contains(&"others"), "{shards:?}");
+    assert_eq!(run, shards);
+}
+
 fn quoted_list<'a>(source: &'a str, opening: &str) -> Vec<&'a str> {
     source
         .lines()
