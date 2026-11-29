@@ -4,6 +4,8 @@
 
 use std::io::Write;
 
+use glam::{Mat3, Vec3};
+
 use crate::assets::material::{CLASSES_PER_CHANNEL, ClassAndSlice, ClassTable, TextureShape};
 use crate::assets::{MaterialChannel, MaterialPool};
 use crate::cooked::CookedVertex;
@@ -2085,60 +2087,78 @@ fn a_probes_map_is_sampled_at_the_texel_facing_a_direction_half_a_texel_inside_i
 
 /// A hit's normal is the unit normal its Mesh's winding faces, as the inverse
 /// transpose of the Instance's rotation-scale turns it, a mirrored one's
-/// included; where the Instance is flattened along an axis, which has no
-/// inverse, it is the plane's, and it is zero, never a NaN, on a triangle with
-/// no area and in an Instance scaled to a line or to a point.
+/// included; of an Instance flattened along an axis, which has no inverse, it
+/// is the plane's. On a triangle with no area, and in an Instance scaled to a
+/// line or to a point, it is zero, or, where the edges' products round, no
+/// longer than a unit vector.
 #[test]
-fn a_hits_normal_is_a_unit_vector_or_zero_where_its_triangle_spans_no_area() {
+fn a_hits_normal_is_a_unit_vector_and_finite_where_its_triangle_spans_no_area() {
     let Some(context) = gpu_context() else {
         return;
     };
-    let [x, y, z] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
-    let slope = [1.0, 0.0, 1.0];
-    let half = std::f32::consts::FRAC_1_SQRT_2;
-    let diagonal =
-        |scale: [f32; 3]| [0, 1, 2].map(|axis| [x, y, z][axis].map(|on| on * scale[axis]));
+    let (x, y, z, zero) = (Vec3::X, Vec3::Y, Vec3::Z, Vec3::ZERO);
+    let slope = Vec3::new(1.0, 0.0, 1.0);
+    let unscaled = Mat3::IDENTITY;
+    let quarter_turn = Mat3::from_rotation_z(std::f32::consts::FRAC_PI_2);
+    let scaled = |x, y, z| Mat3::from_diagonal(Vec3::new(x, y, z));
     let cases = [
-        (diagonal([1.0; 3]), [x, y], z),
-        (diagonal([1.0; 3]), [y, x], [0.0, 0.0, -1.0]),
-        (diagonal([1e-6; 3]), [x, y], z),
-        (diagonal([1e4; 3]), [x.map(|on| on * 1e3), y], z),
-        ([y, x.map(|on| -on), z], [x, z], x),
+        (unscaled, [x, y], z),
+        (unscaled, [y, x], -z),
+        (unscaled, [slope, y], Vec3::new(-1.0, 0.0, 1.0).normalize()),
+        (scaled(1e-6, 1e-6, 1e-6), [x, y], z),
+        (scaled(1e4, 1e4, 1e4), [x * 1e3, y], z),
+        (quarter_turn, [x, z], x),
         (
-            diagonal([3.0, 1.0, 1.0]),
+            scaled(3.0, 1.0, 1.0),
             [slope, y],
-            [-0.316_227_77, 0.0, 0.948_683_3],
+            Vec3::new(-1.0, 0.0, 3.0).normalize(),
         ),
-        (diagonal([1.0; 3]), [slope, y], [-half, 0.0, half]),
-        (diagonal([-1.0, 1.0, 1.0]), [x, y], z),
-        (diagonal([1.0, 1.0, -1.0]), [x, y], [0.0, 0.0, -1.0]),
-        (diagonal([1.0, 1.0, 0.0]), [slope, y], z),
-        (diagonal([1.0, 0.0, 0.0]), [x, y], [0.0; 3]),
-        (diagonal([0.0; 3]), [x, y], [0.0; 3]),
-        (diagonal([1.0; 3]), [x, x], [0.0; 3]),
-        (diagonal([1.0; 3]), [[0.0; 3], y], [0.0; 3]),
+        (scaled(-1.0, 1.0, 1.0), [x, y], z),
+        (scaled(1.0, 1.0, -1.0), [x, y], -z),
+        (scaled(1.0, 1.0, 0.0), [slope, y], z),
+        (scaled(1.0, 0.0, 0.0), [x, y], zero),
+        (scaled(0.0, 0.0, 0.0), [x, y], zero),
+        (unscaled, [x, x], zero),
+        (unscaled, [zero, y], zero),
     ];
-    let inputs: Vec<[[f32; 4]; 5]> = cases
-        .iter()
-        .map(|(rotation_scale, edges, _)| {
-            let [first, second, third] = *rotation_scale;
-            [first, second, third, edges[0], edges[1]].map(|[x, y, z]| [x, y, z, 0.0])
-        })
-        .collect();
-    let results = evaluate_cases::<5>(
-        &context,
-        "vec4<f32>(hit_normal(mat3x3<f32>(inputs[0].xyz, inputs[1].xyz, inputs[2].xyz), inputs[3].xyz, inputs[4].xyz), 0.0)",
-        &inputs,
-        &[],
-    );
-    for ((rotation_scale, edges, expected), result) in cases.iter().zip(results) {
-        for (actual, expected) in result.iter().zip(expected) {
-            assert!(
-                (actual - expected).abs() <= TOLERANCE,
-                "{rotation_scale:?} of {edges:?}: {:?}, expected {expected:?}",
-                &result[..3]
-            );
-        }
+    let normals = |placed_edges: &[(Mat3, [Vec3; 2])]| -> Vec<Vec3> {
+        let inputs: Vec<[[f32; 4]; 5]> = placed_edges
+            .iter()
+            .map(|&(rotation_scale, [first_edge, second_edge])| {
+                let [x_axis, y_axis, z_axis] = rotation_scale.to_cols_array_2d().map(Vec3::from);
+                [x_axis, y_axis, z_axis, first_edge, second_edge]
+                    .map(|vector| vector.extend(0.0).into())
+            })
+            .collect();
+        let results = evaluate_cases::<5>(
+            &context,
+            "vec4<f32>(hit_normal(mat3x3<f32>(inputs[0].xyz, inputs[1].xyz, inputs[2].xyz), inputs[3].xyz, inputs[4].xyz), 0.0)",
+            &inputs,
+            &[],
+        );
+        let normal = |[x, y, z, _]: [f32; 4]| Vec3::new(x, y, z);
+        results.into_iter().map(normal).collect()
+    };
+    let placed_edges = cases.map(|(rotation_scale, edges, _)| (rotation_scale, edges));
+    for ((rotation_scale, edges, expected), actual) in cases.into_iter().zip(normals(&placed_edges))
+    {
+        assert!(
+            (actual - expected).abs().max_element() <= TOLERANCE,
+            "{rotation_scale:?} of {edges:?}: {actual:?}, expected {expected:?}"
+        );
+    }
+
+    let skew = Vec3::new(0.1, 0.7, -0.3);
+    let rounded = [
+        (unscaled, [skew, skew * 3.0]),
+        (unscaled, [skew * 1e6, skew * -0.7e6]),
+        (scaled(0.3, 0.0, 0.0), [skew, slope]),
+    ];
+    for ((rotation_scale, edges), actual) in rounded.into_iter().zip(normals(&rounded)) {
+        assert!(
+            actual.length() <= 1.0 + TOLERANCE,
+            "{rotation_scale:?} of {edges:?}: {actual:?}"
+        );
     }
 }
 

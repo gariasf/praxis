@@ -6,7 +6,7 @@ struct ProbeUpdateUniform {
 }
 
 // Where `probe`'s word lies in its Cascade's states, and its rays, by its place in the frame's levels.
-fn probe_index(probe: vec3<u32>) -> u32 {
+fn index_of_probe(probe: vec3<u32>) -> u32 {
     return (probe.y * PROBE_COUNTS.z + probe.z) * PROBE_COUNTS.x + probe.x;
 }
 

@@ -871,7 +871,7 @@ impl MeshPool {
         &self.vertex_arena.buffer
     }
 
-    /// The cooked index streams, which BLAS builds read.
+    /// The cooked index streams, which BLAS builds and the Probe update read.
     pub fn index_arena(&self) -> &wgpu::Buffer {
         &self.index_arena.buffer
     }

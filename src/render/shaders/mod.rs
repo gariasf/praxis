@@ -100,7 +100,7 @@ const RAY_SCENE_TRACING: Part = part!("ray_scene.wgsl");
 /// cage of Probes around a point with their weights.
 const PROBES: Part = part!("probes.wgsl");
 
-/// The light a ray's hit sends back.
+/// The light a ray's hit sends back, and the normal it faces.
 const HIT_SHADING: Part = part!("hit_shading.wgsl");
 
 /// GT7's tone mapping, under Polyphony's MIT notice.

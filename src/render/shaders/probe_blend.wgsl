@@ -9,8 +9,8 @@ fn probe_texel(position: vec2<f32>, side_texels: u32) -> ProbeTexel {
     let texel = vec2<u32>(position);
     let column = texel.x / side_texels;
     let probe = vec3<u32>(column % PROBE_COUNTS.x, column / PROBE_COUNTS.x, texel.y / side_texels);
-    let slot = probe_index(vec3<u32>(probe.x, probe.y % PROBE_LEVELS_PER_FRAME, probe.z));
-    let filled = probe_states[probe_index(probe)] < probe_update.cycle;
+    let slot = index_of_probe(vec3<u32>(probe.x, probe.y % PROBE_LEVELS_PER_FRAME, probe.z));
+    let filled = probe_states[index_of_probe(probe)] < probe_update.cycle;
     return ProbeTexel(
         slot * PROBE_RAYS,
         probe_map_direction(texel % side_texels, side_texels),

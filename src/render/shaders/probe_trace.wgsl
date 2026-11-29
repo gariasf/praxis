@@ -64,8 +64,7 @@ fn trace_probe_rays(@builtin(global_invocation_id) invocation: vec3<u32>) {
     let instance = instances[hit.instance_custom_data];
     if instance.mesh == NO_MESH {
         probe_rays[result_index] = vec4<f32>(0.0, 0.0, 0.0, NO_SAMPLE);
-        // The cycles in a row, from the first, that left one of the Probe's rays without a sample.
-        let state = &probe_states[probe_index(probe)];
+        let state = &probe_states[index_of_probe(probe)];
         if atomicLoad(state) >= probe_update.cycle {
             atomicStore(state, probe_update.cycle + 1u);
         }

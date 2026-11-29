@@ -3971,12 +3971,7 @@ pub(crate) mod tests {
             (None, [200.0, 100.0, 200.0]),
             (Some(overriding), overriding),
         ] {
-            let switches = RenderSwitches {
-                probes: true,
-                wait_for_static_tlas: true,
-                ..RenderSwitches::default()
-            };
-            let mut renderer = Renderer::new(&context, TARGET_FORMAT, 8, 8, switches);
+            let mut renderer = renderer_with_probes(&context);
             let halves = [[100.0, 200.0, 400.0], [300.0, 0.0, 0.0]]
                 .map(|emissive| Some(emissive_material(&mut renderer, emissive)));
             let plane = load_triangles(&mut renderer, &[[0.0; 2]; 2], &halves);
@@ -4013,10 +4008,9 @@ pub(crate) mod tests {
         }
     }
 
-    /// Above and below a plane that emits 1,000 cd/m², a frame that writes no
-    /// Instance and loses its upload, on the turn of the levels either side of
-    /// the plane, updates no Probe, and the frames after it leave the Probes
-    /// what they leave them with no such frame.
+    /// A frame that writes no Instance and loses its upload, on the turn of the
+    /// two levels under an emissive plane, updates no Probe, and the frames
+    /// after it leave the Probes what they leave them with no such frame.
     #[test]
     fn a_frame_whose_upload_is_lost_updates_no_probes() {
         let Some(context) = gpu_context() else {
@@ -4026,7 +4020,7 @@ pub(crate) mod tests {
             let mut renderer = renderer_with_probes(&context);
             let plane = load_quad(&mut renderer);
             let emissive = emissive_material(&mut renderer, [1_000.0; 3]);
-            let mut frame = frame_of(vec![wide_plane(plane, emissive, 0.0)]);
+            let mut frame = frame_of(vec![wide_plane(plane, emissive, 0.25)]);
             render_frame(&context, &mut renderer, &frame, 8, 8);
             frame.instances.clear();
             frame.instance_writes.clear();
@@ -4040,15 +4034,12 @@ pub(crate) mod tests {
                 let (_, recorder, _) = render_frame(&context, &mut renderer, &frame, 8, 8);
                 assert_eq!(recorder.counters.probes_updated, 2_048);
             }
-            [renderer.probe_irradiance(), renderer.probe_depth_moments()].map(|texture| {
-                let texture = texture.expect("the Probes are on");
-                read_back(&context, texture).expect("read back failed")
-            })
+            probe_textures(&context, &renderer)
         };
         assert!(probes_after(true) == probes_after(false));
     }
 
-    /// Between planes 3 m above and below the Cascade's centre that emit 1,000
+    /// Between planes 9 m above and below the Cascade's centre that emit 1,000
     /// cd/m² each, a Probe 0.5 m below it, whose every ray hits one past the
     /// 2 m a depth is held to: no ray gives it a sample on its first update,
     /// in the frame that frees the planes' slots, so its second holds π times
@@ -4063,7 +4054,7 @@ pub(crate) mod tests {
         let plane = load_quad(&mut renderer);
         let [dim, bright] =
             [1_000.0, 3_000.0].map(|emissive| emissive_material(&mut renderer, [emissive; 3]));
-        let planes = |material| [-3.0, 3.0].map(|height| wide_plane(plane, material, height));
+        let planes = |material| [-9.0, 9.0].map(|height| wide_plane(plane, material, height));
         let freed = planes(dim).map(|instance| InstanceData {
             mesh: NO_MESH,
             ..instance
@@ -4088,11 +4079,7 @@ pub(crate) mod tests {
                 19 => 2_000.0,
                 _ => continue,
             };
-            let [irradiance, depth_moments] =
-                [renderer.probe_irradiance(), renderer.probe_depth_moments()].map(|texture| {
-                    let texture = texture.expect("the Probes are on");
-                    read_back(&context, texture).expect("read back failed")
-                });
+            let [irradiance, depth_moments] = probe_textures(&context, &renderer);
             let near = |held: f32, expected: f32| (held / expected - 1.0).abs() < 0.001;
             let irradiance_lux = std::f32::consts::PI * luminance;
             for texel in &irradiance_by_probe(&irradiance)[probe] {
@@ -4119,12 +4106,21 @@ pub(crate) mod tests {
         Renderer::new(context, TARGET_FORMAT, 8, 8, switches)
     }
 
-    /// A 2 km square of `quad`, facing up at `height`.
+    /// The texels of the Probes' irradiance and depth moments.
+    fn probe_textures(context: &GpuContext, renderer: &Renderer) -> [Vec<u8>; 2] {
+        [renderer.probe_irradiance(), renderer.probe_depth_moments()].map(|texture| {
+            let texture = texture.expect("the Probes are on");
+            read_back(context, texture).expect("read back failed")
+        })
+    }
+
+    /// A 4 km square of `quad` at `height`, facing the Cascade's centre.
     fn wide_plane(quad: MeshHandle, material: MaterialHandle, height: f32) -> InstanceData {
-        let facing_up = glam::Mat3::from_rotation_x(-std::f32::consts::FRAC_PI_2);
+        let quarter_turn = std::f32::consts::FRAC_PI_2 * height.signum();
+        let facing_centre = glam::Mat3::from_rotation_x(quarter_turn);
         InstanceData {
-            rotation_scale: padded_columns(facing_up * 2_000.0),
-            normal_matrix: padded_columns(facing_up),
+            rotation_scale: padded_columns(facing_centre * 4_000.0),
+            normal_matrix: padded_columns(facing_centre),
             ..instance(quad, material.index(), [0.0, height])
         }
     }

@@ -28,8 +28,10 @@ pub(crate) const IRRADIANCE_BYTES: usize = (PROBE_COUNTS[0]
 
 /// One Cascade's Probes (ADR 0020). Each texture is one layer: a Probe's map
 /// lies at its Z down the texture and its X across it, the levels along Y
-/// side by side. A Probe's word of state is at its index, by X within Z
-/// within Y.
+/// side by side. A Probe's word of state, at its index by X within Z within
+/// Y, counts the cycles of updates in a row, from the first, that left one of
+/// its rays without a sample: an update replaces what the Probe holds whole
+/// until that run ends.
 pub(crate) struct Cascade {
     irradiance: Counted<wgpu::Texture>,
     depth_moments: Counted<wgpu::Texture>,
