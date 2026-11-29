@@ -132,6 +132,15 @@ impl FrameStaging {
         needed
     }
 
+    /// Leaves the slot the next write fills as a failed map would.
+    #[cfg(test)]
+    pub(crate) fn fail_next_map(&mut self) {
+        let slot = &mut self.slots[self.next_slot];
+        slot.buffer.unmap();
+        slot.is_mapped.store(false, Ordering::Release);
+        slot.map_requested = true;
+    }
+
     /// Replaces the slots with `SLOT_COUNT` of `slot_size` bytes, mapped. A
     /// replaced slot still in flight lives until the GPU is done with it.
     fn resize(&mut self, device: &wgpu::Device, slot_size: u64) {

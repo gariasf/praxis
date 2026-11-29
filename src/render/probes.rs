@@ -18,8 +18,6 @@ pub(crate) const PROBE_LIGHT_SCALE: f32 = 0.0625;
 const IRRADIANCE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 const DEPTH_MOMENTS_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rg16Float;
 
-const STATE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::R32Uint;
-
 /// Bytes of a Cascade's irradiance, rows unpadded.
 pub(crate) const IRRADIANCE_BYTES: usize = (PROBE_COUNTS[0]
     * PROBE_COUNTS[1]
@@ -30,12 +28,14 @@ pub(crate) const IRRADIANCE_BYTES: usize = (PROBE_COUNTS[0]
 
 /// One Cascade's Probes (ADR 0020). Each texture is one layer: a Probe's map
 /// lies at its Z down the texture and its X across it, the levels along Y
-/// side by side.
+/// side by side. A Probe's word of state, at its index by X within Z within
+/// Y, counts the cycles of updates in a row, from the first, that left one of
+/// its rays without a sample: an update replaces what the Probe holds whole
+/// until that run ends.
 pub(crate) struct Cascade {
     irradiance: Counted<wgpu::Texture>,
     depth_moments: Counted<wgpu::Texture>,
-    #[expect(dead_code, reason = "created and counted; no pass binds it")]
-    state: Counted<wgpu::Texture>,
+    states: Counted<wgpu::Buffer>,
 }
 
 impl Cascade {
@@ -61,9 +61,9 @@ impl Cascade {
                 },
             )
         };
-        let binding = wgpu::TextureUsages::TEXTURE_BINDING;
-        let blended =
-            binding | wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC;
+        let blended = wgpu::TextureUsages::TEXTURE_BINDING
+            | wgpu::TextureUsages::RENDER_ATTACHMENT
+            | wgpu::TextureUsages::COPY_SRC;
         Cascade {
             irradiance: texture(
                 "Probe Irradiance",
@@ -77,7 +77,16 @@ impl Cascade {
                 DEPTH_MOMENTS_FORMAT,
                 blended,
             ),
-            state: texture("Probe State", 1, STATE_FORMAT, binding),
+            states: memory.create_buffer(
+                device,
+                GpuMemoryKind::Probes,
+                &wgpu::BufferDescriptor {
+                    label: Some("Probe States"),
+                    size: u64::from(across * levels * deep) * size_of::<u32>() as u64,
+                    usage: wgpu::BufferUsages::STORAGE,
+                    mapped_at_creation: false,
+                },
+            ),
         }
     }
 
@@ -87,6 +96,10 @@ impl Cascade {
 
     pub(crate) fn depth_moments(&self) -> &wgpu::Texture {
         &self.depth_moments
+    }
+
+    pub(crate) fn states(&self) -> &wgpu::Buffer {
+        &self.states
     }
 }
 
