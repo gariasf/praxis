@@ -1,20 +1,28 @@
-// The Probes' light in place of the constant ambient, which a point outside the filled Probes keeps.
-fn indirect_illuminance(position: vec3<f32>, normal: vec3<f32>, view_direction: vec3<f32>) -> vec3<f32> {
+// The cage a surface at `position` is read at, facing `normal` and seen from along `view_direction`, a unit
+// vector. `position` is relative to a point `frame_offset` from the corner of `frame_anchor`.
+fn probe_cage_about(
+    position: vec3<f32>,
+    frame_anchor: vec3<i32>,
+    frame_offset: vec3<f32>,
+    normal: vec3<f32>,
+    view_direction: vec3<f32>
+) -> ProbeCage {
     let cascade_centre = camera_relative_position(
         probe_update.cascade_anchor,
         probe_update.cascade_offset,
-        camera.anchor,
-        camera.offset,
+        frame_anchor,
+        frame_offset,
         vec3<f32>(0.0)
     );
-    let cage = probe_cage(
+    return probe_cage(
         position + probe_sample_bias(normal, view_direction) - cascade_centre,
         probe_update.filled_first,
         probe_update.filled_end
     );
-    if !cage.filled {
-        return light.ambient_illuminance.rgb;
-    }
+}
+
+// The illuminance a surface facing `normal` takes from the Probes of `cage`.
+fn probe_illuminance(cage: ProbeCage, normal: vec3<f32>) -> vec3<f32> {
     let moments = array<vec2<f32>, 8>(
         probe_moments_toward(cage, 0u),
         probe_moments_toward(cage, 1u),

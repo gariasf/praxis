@@ -60,8 +60,8 @@ pub const MATERIALS: BindGroupDefinition = BindGroupDefinition {
         channel("metallic_roughness_textures"),
         channel("occlusion_textures"),
         channel("emissive_textures"),
-        channel_sampler("colour_sampler"),
-        channel_sampler("data_sampler"),
+        filtering_sampler("colour_sampler", wgpu::ShaderStages::FRAGMENT),
+        filtering_sampler("data_sampler", wgpu::ShaderStages::FRAGMENT),
     ],
 };
 
@@ -324,7 +324,8 @@ pub const PROBE_SCHEDULE_INPUTS: BindGroupDefinition = BindGroupDefinition {
 /// colour, the index Arena, which a hit's triangle is fetched from, the
 /// Cascade's place, the Probe of each slot, its rays' directions, and
 /// what each ray found, which the blends read, with the count of hits whose
-/// fetched triangle misses their point, which the CPU reads back.
+/// fetched triangle misses their point, which the CPU reads back, and the
+/// Probes as the frame before left them, with their sampler.
 pub const PROBE_TRACE_INPUTS: BindGroupDefinition = BindGroupDefinition {
     index: 3,
     label: "Probe Trace Bind Group",
@@ -362,6 +363,9 @@ pub const PROBE_TRACE_INPUTS: BindGroupDefinition = BindGroupDefinition {
         probe_slots(wgpu::ShaderStages::COMPUTE),
         storage("probe_rays", "array<vec4<f32>>"),
         storage("probe_update_counts", "ProbeUpdateCounts"),
+        filtered_texture("probe_irradiance", wgpu::ShaderStages::COMPUTE),
+        filtered_texture("probe_depth_moments", wgpu::ShaderStages::COMPUTE),
+        filtering_sampler("probe_sampler", wgpu::ShaderStages::COMPUTE),
     ],
 };
 
@@ -459,16 +463,9 @@ pub const MAIN_PASS_INPUTS: BindGroupDefinition = BindGroupDefinition {
             "ProbeUpdateUniform",
             wgpu::ShaderStages::FRAGMENT,
         ),
-        filtered_texture("probe_irradiance"),
-        filtered_texture("probe_depth_moments"),
-        Binding {
-            name: "probe_sampler",
-            wgsl_type: "sampler",
-            binding_type: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
-            stages: wgpu::ShaderStages::FRAGMENT,
-            count: None,
-            writer: Writer::Cpu,
-        },
+        filtered_texture("probe_irradiance", wgpu::ShaderStages::FRAGMENT),
+        filtered_texture("probe_depth_moments", wgpu::ShaderStages::FRAGMENT),
+        filtering_sampler("probe_sampler", wgpu::ShaderStages::FRAGMENT),
     ],
 };
 
@@ -894,9 +891,8 @@ const fn loaded_texture(
     }
 }
 
-/// A texture the fragment shader samples with filtering, which only the GPU
-/// writes.
-const fn filtered_texture(name: &'static str) -> Binding {
+/// A texture `stages` sample with filtering, which only the GPU writes.
+const fn filtered_texture(name: &'static str, stages: wgpu::ShaderStages) -> Binding {
     Binding {
         name,
         wgsl_type: "texture_2d<f32>",
@@ -905,7 +901,7 @@ const fn filtered_texture(name: &'static str) -> Binding {
             view_dimension: wgpu::TextureViewDimension::D2,
             multisampled: false,
         },
-        stages: wgpu::ShaderStages::FRAGMENT,
+        stages,
         count: None,
         writer: Writer::Gpu,
     }
@@ -942,13 +938,13 @@ const fn channel(name: &'static str) -> Binding {
     }
 }
 
-/// A filtering sampler the fragment shader samples Channels with.
-const fn channel_sampler(name: &'static str) -> Binding {
+/// A sampler `stages` filter with.
+const fn filtering_sampler(name: &'static str, stages: wgpu::ShaderStages) -> Binding {
     Binding {
         name,
         wgsl_type: "sampler",
         binding_type: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
-        stages: wgpu::ShaderStages::FRAGMENT,
+        stages,
         count: None,
         writer: Writer::Cpu,
     }
