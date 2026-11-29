@@ -10,7 +10,7 @@ use winit::{
 };
 
 use crate::camera::Camera;
-use crate::gpu::GpuContext;
+use crate::gpu::{DeviceLoss, GpuContext};
 use crate::input::Input;
 use crate::state::State;
 use crate::time::clamp_frame_delta;
@@ -87,7 +87,7 @@ impl ApplicationHandler for App {
             WindowEvent::Resized(size) => shell.resize(size.width, size.height),
             WindowEvent::RedrawRequested => {
                 if let Err(error) = shell.redraw() {
-                    tracing::error!(%error, "redraw failed");
+                    self.error = Some(error.context("redraw failed"));
                     event_loop.exit();
                 }
             }
@@ -150,7 +150,8 @@ struct App {
     /// The Reference scene the window opens on.
     scene: ReferenceScene,
     shell: Option<WindowShell>,
-    /// Why the window could not start, returned once the event loop exits.
+    /// Why the window could not start, or why a redraw failed, returned once
+    /// the event loop exits.
     error: Option<anyhow::Error>,
 }
 
@@ -163,6 +164,8 @@ struct WindowShell {
     queue: wgpu::Queue,
     config: wgpu::SurfaceConfiguration,
     is_surface_configured: bool,
+    device_loss: DeviceLoss,
+    skipped_redraws: SkippedRedraws,
     last_frame: Option<Instant>,
     title: WindowTitle,
     state: State,
@@ -209,6 +212,8 @@ impl WindowShell {
             queue: context.queue,
             config,
             is_surface_configured,
+            device_loss: context.device_loss,
+            skipped_redraws: SkippedRedraws::default(),
             last_frame: None,
             title: WindowTitle::new(scene),
             state,
@@ -228,9 +233,16 @@ impl WindowShell {
 
     /// Advances the State by the wall-clock time since the previous frame and
     /// presents its render, then retitles the window when that is due; a
-    /// redraw that acquires no surface texture skips all three.
+    /// redraw that acquires no surface texture skips all three, and one that
+    /// finds the device or the surface lost is an error.
     fn redraw(&mut self) -> anyhow::Result<()> {
         self.window.request_redraw();
+
+        // Before the acquire too, as a configure that finds the device lost
+        // leaves the surface unconfigured
+        // [ref:wgpu-core-30-configure-takes-presentation], and the acquire
+        // would panic.
+        ensure_device(self.device_loss.is_lost())?;
 
         // We can't render unless the surface is configured
         if !self.is_surface_configured {
@@ -245,24 +257,28 @@ impl WindowShell {
         });
         self.last_frame = Some(now);
 
-        let (output, is_suboptimal) = match self.surface.get_current_texture() {
-            wgpu::CurrentSurfaceTexture::Success(surface_texture) => (surface_texture, false),
-            wgpu::CurrentSurfaceTexture::Suboptimal(surface_texture) => (surface_texture, true),
-            wgpu::CurrentSurfaceTexture::Timeout
-            | wgpu::CurrentSurfaceTexture::Occluded
-            | wgpu::CurrentSurfaceTexture::Validation => {
-                // Skip this frame
-                return Ok(());
+        let (status, output) = match self.surface.get_current_texture() {
+            wgpu::CurrentSurfaceTexture::Success(surface_texture) => {
+                (wgpu::SurfaceStatus::Good, Some(surface_texture))
             }
-            wgpu::CurrentSurfaceTexture::Outdated => {
-                tracing::warn!("surface outdated, reconfiguring");
+            wgpu::CurrentSurfaceTexture::Suboptimal(surface_texture) => {
+                (wgpu::SurfaceStatus::Suboptimal, Some(surface_texture))
+            }
+            wgpu::CurrentSurfaceTexture::Timeout => (wgpu::SurfaceStatus::Timeout, None),
+            wgpu::CurrentSurfaceTexture::Occluded => (wgpu::SurfaceStatus::Occluded, None),
+            wgpu::CurrentSurfaceTexture::Outdated => (wgpu::SurfaceStatus::Outdated, None),
+            wgpu::CurrentSurfaceTexture::Lost => (wgpu::SurfaceStatus::Lost, None),
+            wgpu::CurrentSurfaceTexture::Validation => (wgpu::SurfaceStatus::Validation, None),
+        };
+        let is_suboptimal = matches!(status, wgpu::SurfaceStatus::Suboptimal);
+        // Asked after the acquire, which can be what finds the device lost.
+        let device_is_lost = self.device_loss.is_lost();
+        let action = self.skipped_redraws.redraw_action(status, device_is_lost)?;
+        let Some(output) = output else {
+            if action == RedrawAction::Reconfigure {
                 self.surface.configure(&self.device, &self.config);
-                return Ok(());
             }
-            wgpu::CurrentSurfaceTexture::Lost => {
-                tracing::error!("surface texture lost; bailing");
-                anyhow::bail!("Surface texture lost");
-            }
+            return Ok(());
         };
 
         // Only a frame that will be drawn advances and uploads.
@@ -295,6 +311,80 @@ impl WindowShell {
     }
 }
 
+/// An error once the device is lost.
+fn ensure_device(device_is_lost: bool) -> anyhow::Result<()> {
+    anyhow::ensure!(!device_is_lost, "the GPU device was lost");
+    Ok(())
+}
+
+/// What a redraw does about the status its acquire gave.
+#[derive(Debug, PartialEq, Eq)]
+enum RedrawAction {
+    /// Draws a frame into the surface texture acquired and presents it.
+    Draw,
+    /// Configures the surface again and draws nothing.
+    Reconfigure,
+    /// Draws nothing.
+    Skip,
+}
+
+/// The redraws skipped since the last frame drawn, an episode, and what the
+/// log has said of them. A redraw that reconfigured the surface is not one.
+#[derive(Default)]
+struct SkippedRedraws {
+    count: u64,
+    /// Whether a `Timeout` or a `Validation` of this episode was warned about.
+    is_warned: bool,
+    /// Whether an `Occluded` of this episode was logged.
+    is_occlusion_logged: bool,
+}
+
+impl SkippedRedraws {
+    /// What a redraw does, given the status its acquire gave; an error once
+    /// the device or the surface is lost.
+    fn redraw_action(
+        &mut self,
+        status: wgpu::SurfaceStatus,
+        device_is_lost: bool,
+    ) -> anyhow::Result<RedrawAction> {
+        ensure_device(device_is_lost)?;
+        match status {
+            wgpu::SurfaceStatus::Good | wgpu::SurfaceStatus::Suboptimal => {
+                let episode = std::mem::take(self);
+                // As loud as the episode was, so a log that says redraws
+                // stopped says that they resumed.
+                if episode.is_warned {
+                    tracing::warn!(skipped = episode.count, "redraws resumed");
+                } else if episode.count > 0 {
+                    tracing::debug!(skipped = episode.count, "redraws resumed");
+                }
+                Ok(RedrawAction::Draw)
+            }
+            wgpu::SurfaceStatus::Timeout | wgpu::SurfaceStatus::Validation => {
+                self.count += 1;
+                if !self.is_warned {
+                    tracing::warn!(?status, "redraw skipped");
+                    self.is_warned = true;
+                }
+                Ok(RedrawAction::Skip)
+            }
+            wgpu::SurfaceStatus::Occluded => {
+                self.count += 1;
+                if !self.is_occlusion_logged {
+                    tracing::debug!(?status, "redraw skipped");
+                    self.is_occlusion_logged = true;
+                }
+                Ok(RedrawAction::Skip)
+            }
+            wgpu::SurfaceStatus::Outdated => {
+                tracing::warn!("surface outdated, reconfiguring");
+                Ok(RedrawAction::Reconfigure)
+            }
+            wgpu::SurfaceStatus::Lost => anyhow::bail!("the surface was lost"),
+        }
+    }
+}
+
 /// Opens the window on `scene`, at its camera path's first frame, and runs
 /// it until it closes.
 pub fn run(scene: ReferenceScene) -> anyhow::Result<()> {
@@ -306,5 +396,142 @@ pub fn run(scene: ReferenceScene) -> anyhow::Result<()> {
     };
     event_loop.run_app(&mut app)?;
 
-    app.error.map_or(Ok(()), Err)
+    let Some(error) = app.error else {
+        return Ok(());
+    };
+    // Left to the process's exit to free: wgpu-hal panics as it drops a
+    // Vulkan swapchain whose last frame a lost device never presented
+    // [ref:wgpu-hal-30-swapchain-semaphore-in-use], and the panic would
+    // replace the error.
+    std::mem::forget(app.shell);
+    Err(error)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::assets::pools::tests::logged_to;
+    use wgpu::SurfaceStatus;
+
+    /// What a redraw does after `skipped`, and what it logs, `debug!`
+    /// included.
+    fn redraw(
+        skipped: &mut SkippedRedraws,
+        status: SurfaceStatus,
+        device_is_lost: bool,
+    ) -> (anyhow::Result<RedrawAction>, String) {
+        logged_to(tracing::Level::DEBUG, || {
+            skipped.redraw_action(status, device_is_lost)
+        })
+    }
+
+    #[test]
+    fn a_lost_device_is_an_error_whatever_the_acquire_gave() {
+        for status in [
+            SurfaceStatus::Good,
+            SurfaceStatus::Suboptimal,
+            SurfaceStatus::Timeout,
+            SurfaceStatus::Occluded,
+            SurfaceStatus::Outdated,
+            SurfaceStatus::Lost,
+            SurfaceStatus::Validation,
+        ] {
+            let name = format!("{status:?}");
+            let (action, log) = redraw(&mut SkippedRedraws::default(), status, true);
+            assert_eq!(
+                action.unwrap_err().to_string(),
+                "the GPU device was lost",
+                "{name}"
+            );
+            assert_eq!(log, "", "{name}");
+        }
+    }
+
+    #[test]
+    fn each_status_that_skips_nothing_draws_reconfigures_or_is_an_error() {
+        let mut skipped = SkippedRedraws::default();
+        for status in [SurfaceStatus::Good, SurfaceStatus::Suboptimal] {
+            let (action, log) = redraw(&mut skipped, status, false);
+            assert_eq!((action.unwrap(), log.as_str()), (RedrawAction::Draw, ""));
+        }
+
+        let (action, log) = redraw(&mut skipped, SurfaceStatus::Outdated, false);
+        assert_eq!(action.unwrap(), RedrawAction::Reconfigure);
+        assert!(log.contains("WARN") && log.contains("outdated"), "{log}");
+
+        let (action, log) = redraw(&mut skipped, SurfaceStatus::Lost, false);
+        assert_eq!(action.unwrap_err().to_string(), "the surface was lost");
+        assert_eq!(log, "");
+    }
+
+    #[test]
+    fn a_redraw_skipped_by_timeout_or_validation_is_warned_about_once_per_episode() {
+        let mut skipped = SkippedRedraws::default();
+        for (status, name) in [
+            (SurfaceStatus::Timeout, "Timeout"),
+            (SurfaceStatus::Validation, "Validation"),
+        ] {
+            let (action, log) = redraw(&mut skipped, status, false);
+            assert_eq!(action.unwrap(), RedrawAction::Skip, "{name}");
+            assert!(log.contains("WARN") && log.contains(name), "{log}");
+
+            for status in [SurfaceStatus::Timeout, SurfaceStatus::Validation] {
+                let (action, log) = redraw(&mut skipped, status, false);
+                assert_eq!(action.unwrap(), RedrawAction::Skip, "{name}");
+                assert_eq!(log, "", "{name}");
+            }
+
+            // A frame drawn ends the episode.
+            redraw(&mut skipped, SurfaceStatus::Good, false).0.unwrap();
+        }
+    }
+
+    #[test]
+    fn a_redraw_skipped_by_occlusion_is_a_debug_line_once_per_episode() {
+        let mut skipped = SkippedRedraws::default();
+        for _ in 0..2 {
+            let (action, log) = redraw(&mut skipped, SurfaceStatus::Occluded, false);
+            assert_eq!(action.unwrap(), RedrawAction::Skip);
+            assert!(log.contains("DEBUG") && log.contains("Occluded"), "{log}");
+
+            let (action, log) = redraw(&mut skipped, SurfaceStatus::Occluded, false);
+            assert_eq!(action.unwrap(), RedrawAction::Skip);
+            assert_eq!(log, "");
+
+            redraw(&mut skipped, SurfaceStatus::Good, false).0.unwrap();
+        }
+
+        // A timeout in an episode that began occluded is still warned about.
+        redraw(&mut skipped, SurfaceStatus::Occluded, false)
+            .0
+            .unwrap();
+        let (_, log) = redraw(&mut skipped, SurfaceStatus::Timeout, false);
+        assert!(log.contains("WARN") && log.contains("Timeout"), "{log}");
+    }
+
+    #[test]
+    fn the_first_frame_drawn_after_an_episode_says_how_many_redraws_it_skipped() {
+        use SurfaceStatus::{Good, Occluded, Outdated, Timeout, Validation};
+        let episodes = [
+            // Seen wherever the episode's warning was.
+            (vec![Timeout, Validation, Occluded], "WARN", "skipped=3"),
+            (vec![Occluded, Timeout], "WARN", "skipped=2"),
+            // Occlusion alone stays at debug.
+            (vec![Occluded, Occluded], "DEBUG", "skipped=2"),
+            // An outdated surface was reconfigured, not skipped.
+            (vec![Timeout, Outdated], "WARN", "skipped=1"),
+        ];
+        let mut skipped = SkippedRedraws::default();
+        for (statuses, level, count) in episodes {
+            for status in statuses {
+                redraw(&mut skipped, status, false).0.unwrap();
+            }
+            let (action, log) = redraw(&mut skipped, Good, false);
+            assert_eq!(action.unwrap(), RedrawAction::Draw);
+            assert!(log.contains(level) && log.contains(count), "{log}");
+
+            let (_, log) = redraw(&mut skipped, Good, false);
+            assert_eq!(log, "", "only the first frame says");
+        }
+    }
 }
