@@ -37,8 +37,8 @@ use crate::render::probe_view_pass::{
     PROBE_SPHERE_RADIUS_METRES, PROBE_SPHERE_RINGS, PROBE_SPHERE_SEGMENTS,
 };
 use crate::render::probes::{
-    DEPTH_MOMENTS_SIDE_TEXELS, IRRADIANCE_SIDE_TEXELS, PROBE_COUNT, PROBE_COUNTS,
-    PROBE_LIGHT_SCALE, PROBE_SPACING_METRES,
+    CASCADE_COUNT, DEPTH_MOMENTS_SIDE_TEXELS, IRRADIANCE_SIDE_TEXELS, PROBE_COUNT, PROBE_COUNTS,
+    PROBE_LIGHT_SCALE,
 };
 #[cfg(test)]
 use crate::render::renderer::RenderCapacities;
@@ -96,12 +96,12 @@ const HDR: Part = part!("hdr.wgsl");
 /// Tracing the Ray scene, which every pass that traces shares.
 const RAY_SCENE_TRACING: Part = part!("ray_scene.wgsl");
 
-/// The Cascade's place, a Probe's place in it, its octahedral maps, and the
+/// A Cascade's place, a Probe's place in it, its octahedral maps, and the
 /// cage of Probes around a point with their weights.
 const PROBES: Part = part!("probes.wgsl");
 
-/// What the Probes about a point light a surface there with, which the lit
-/// pass and the Probe update's trace read.
+/// What the Cascades' Probes about a point light a surface there with, which
+/// the lit pass and the Probe update's trace read.
 const PROBE_LOOKUP: Part = part!("probe_lookup.wgsl");
 
 /// The light a ray's hit sends back, and the normal it faces.
@@ -462,7 +462,7 @@ impl ShaderModule {
              const SHADOW_WIDTH_CLASSES: u32 = {SHADOW_WIDTH_CLASSES}u;\n\
              const PROBE_COUNTS: vec3<u32> = vec3<u32>({}u, {}u, {}u);\n\
              const PROBE_COUNT: u32 = {PROBE_COUNT}u;\n\
-             const PROBE_SPACING_METRES: f32 = {PROBE_SPACING_METRES:?};\n\
+             const CASCADE_COUNT: u32 = {CASCADE_COUNT}u;\n\
              const PROBE_IRRADIANCE_SIDE_TEXELS: u32 = {IRRADIANCE_SIDE_TEXELS}u;\n\
              const PROBE_DEPTH_MOMENTS_SIDE_TEXELS: u32 = {DEPTH_MOMENTS_SIDE_TEXELS}u;\n\
              const PROBE_LIGHT_SCALE: f32 = {PROBE_LIGHT_SCALE:?};\n\
