@@ -2036,6 +2036,7 @@ pub(crate) mod tests {
                 &triangle_about_x(),
                 &[None],
                 MeshUse::FarProxy,
+                false,
             )
             .unwrap_or_else(|_| panic!("a triangle fits"));
         staging.submit(&triangle.context.queue);

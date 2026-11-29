@@ -93,6 +93,8 @@ pub struct PoolLoader<'a> {
     pub reader: &'a dyn AssetReader,
     pub mesh_pool: &'a mut MeshPool,
     pub material_pool: &'a mut MaterialPool,
+    /// Whether `MeshPool::load_for` defers the BLASes of the Meshes it loads.
+    pub defers_blases: bool,
 }
 
 impl AssetLoader for PoolLoader<'_> {
@@ -193,6 +195,7 @@ impl PoolLoader<'_> {
             &mesh,
             &materials,
             mesh_use,
+            self.defers_blases,
             &mut released_materials,
         );
         for material in released_materials {
@@ -345,6 +348,7 @@ mod tests {
             reader: &cache,
             mesh_pool: &mut mesh_pool,
             material_pool: &mut material_pool,
+            defers_blases: false,
         };
 
         let chunk = load_far_proxy(&mut loader, far_proxy, [2, -1]).unwrap();
@@ -440,6 +444,7 @@ mod tests {
             reader: &cache,
             mesh_pool: &mut mesh_pool,
             material_pool: &mut material_pool,
+            defers_blases: false,
         };
         let (handles, log) = logged(|| {
             let mesh = loader.mesh(AssetId(3)).unwrap();
@@ -541,6 +546,7 @@ mod tests {
             reader: &cache,
             mesh_pool: &mut mesh_pool,
             material_pool: &mut material_pool,
+            defers_blases: false,
         };
         let named = loader.material(AssetId(1)).unwrap();
         let mesh = loader.mesh(AssetId(3)).unwrap();
@@ -633,6 +639,7 @@ mod tests {
             reader: &cache,
             mesh_pool: &mut mesh_pool,
             material_pool: &mut material_pool,
+            defers_blases: false,
         };
         let mesh = loader.mesh(AssetId(3)).unwrap();
         let named = loader.material(AssetId(1)).unwrap();

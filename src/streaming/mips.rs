@@ -960,6 +960,7 @@ mod tests {
             reader: &reader,
             mesh_pool: &mut mesh_pool,
             material_pool: &mut material_pool,
+            defers_blases: false,
         };
         let mut loader = crate::cook::CookingLoader::new(
             scene,
