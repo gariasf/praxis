@@ -36,11 +36,11 @@ const SKIPS_DYNAMIC_TLAS: u32 = 0x80000000u;
 // (docs/performance.md).
 fn first_intersection(flags: u32, mask: u32, origin: vec3<f32>, direction: vec3<f32>, start_distance: f32, end_distance: f32) -> RayIntersection {
     // Opaque, so one rayQueryProceed completes a traversal.
-    var query: ray_query;
+    var static_query: ray_query;
     let ray_flags = RAY_FLAG_FORCE_OPAQUE | (flags & ~SKIPS_DYNAMIC_TLAS);
-    rayQueryInitialize(&query, static_tlas, RayDesc(ray_flags, mask, start_distance, end_distance, origin, direction));
-    rayQueryProceed(&query);
-    let static_hit = rayQueryGetCommittedIntersection(&query);
+    rayQueryInitialize(&static_query, static_tlas, RayDesc(ray_flags, mask, start_distance, end_distance, origin, direction));
+    rayQueryProceed(&static_query);
+    let static_hit = rayQueryGetCommittedIntersection(&static_query);
     let found = static_hit.kind != RAY_QUERY_INTERSECTION_NONE;
     if camera.dynamic_tlas_entries == 0u
         || (flags & SKIPS_DYNAMIC_TLAS) != 0u
@@ -56,9 +56,11 @@ fn first_intersection(flags: u32, mask: u32, origin: vec3<f32>, direction: vec3<
     if !segment_meets_box(origin, direction, start_distance, dynamic_end_distance, bounds_min - margin, bounds_max + margin) {
         return static_hit;
     }
-    rayQueryInitialize(&query, dynamic_tlas, RayDesc(ray_flags, mask, start_distance, dynamic_end_distance, origin, direction));
-    rayQueryProceed(&query);
-    let dynamic_hit = rayQueryGetCommittedIntersection(&query);
+    // A query initialized twice never proceeds again in naga's HLSL (gfx-rs/wgpu#11156).
+    var dynamic_query: ray_query;
+    rayQueryInitialize(&dynamic_query, dynamic_tlas, RayDesc(ray_flags, mask, start_distance, dynamic_end_distance, origin, direction));
+    rayQueryProceed(&dynamic_query);
+    let dynamic_hit = rayQueryGetCommittedIntersection(&dynamic_query);
     if dynamic_hit.kind == RAY_QUERY_INTERSECTION_NONE {
         return static_hit;
     }

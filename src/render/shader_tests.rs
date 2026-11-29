@@ -2,8 +2,9 @@
 //! it creates a shader module (backend code generation aside), every WGSL
 //! file under `src/` is a part of some module, each binding is visible to
 //! exactly the stages that use it, each struct whose bytes the CPU writes is
-//! compared with its Rust twin, and each loop of a module compiled without
-//! loop bounding ends by its own text.
+//! compared with its Rust twin, each loop of a module compiled without
+//! loop bounding ends by its own text, and no call initializes a ray query
+//! twice.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
@@ -261,6 +262,69 @@ fn a_module_with_ray_queries_validates() {
         instance_capacity: None,
     };
     assert_eq!(validate(&module).err(), None);
+}
+
+/// naga's HLSL proceeds a ray query only after its first initialization in a
+/// call (gfx-rs/wgpu#11156), so on DX12 a query traced twice finds nothing
+/// the second time.
+#[test]
+fn no_ray_query_is_initialized_twice_in_one_call() {
+    let problems: Vec<String> = modules()
+        .iter()
+        .flat_map(|module| {
+            let (parsed, _) = validate(module).unwrap_or_else(|error| panic!("{error}"));
+            reinitialized_queries(&parsed)
+                .into_iter()
+                .map(|problem| format!("{} module: {problem}", module.name))
+        })
+        .collect();
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+#[test]
+fn a_ray_query_initialized_twice_or_in_a_loop_fails() {
+    const TRACES: Part = Part {
+        path: "traces.wgsl",
+        source: "
+            @group(0) @binding(0) var first_scene: acceleration_structure;
+            @group(0) @binding(1) var second_scene: acceleration_structure;
+
+            fn twice() {
+                var reused: ray_query;
+                rayQueryInitialize(&reused, first_scene, RayDesc(RAY_FLAG_NONE, 0xFFu, 0.0, 1.0, vec3(0.0), vec3(0.0, 0.0, 1.0)));
+                rayQueryInitialize(&reused, second_scene, RayDesc(RAY_FLAG_NONE, 0xFFu, 0.0, 1.0, vec3(0.0), vec3(0.0, 0.0, 1.0)));
+            }
+
+            fn looped() {
+                for (var index = 0u; index < 2u; index++) {
+                    var repeated: ray_query;
+                    rayQueryInitialize(&repeated, first_scene, RayDesc(RAY_FLAG_NONE, 0xFFu, 0.0, 1.0, vec3(0.0), vec3(0.0, 0.0, 1.0)));
+                }
+            }
+
+            fn apart() {
+                var first: ray_query;
+                var second: ray_query;
+                rayQueryInitialize(&first, first_scene, RayDesc(RAY_FLAG_NONE, 0xFFu, 0.0, 1.0, vec3(0.0), vec3(0.0, 0.0, 1.0)));
+                rayQueryInitialize(&second, second_scene, RayDesc(RAY_FLAG_NONE, 0xFFu, 0.0, 1.0, vec3(0.0), vec3(0.0, 0.0, 1.0)));
+            }
+        ",
+    };
+    let module = ShaderModule {
+        name: "traces",
+        enables: &["wgpu_ray_query"],
+        bind_groups: &[],
+        parts: &[TRACES],
+        instance_capacity: None,
+    };
+    let (parsed, _) = validate(&module).unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(
+        reinitialized_queries(&parsed),
+        [
+            "twice: `reused` is initialized more than once in a call",
+            "looped: `repeated` is initialized more than once in a call",
+        ]
+    );
 }
 
 /// A parse error, and a validation error found after parsing, each name
@@ -675,6 +739,78 @@ fn defined_binding(
         .copied()
         .find(|bind_group| bind_group.index == resource.group)?;
     Some((group, group.bindings.get(resource.binding as usize)?))
+}
+
+/// Each local ray query a function of `module` may initialize more than once
+/// in a call, as ``function: `query` is initialized more than once in a
+/// call``: one initialized by two statements, even in branches that exclude
+/// each other, or by one inside a loop.
+fn reinitialized_queries(module: &naga::Module) -> Vec<String> {
+    let functions = module.functions.iter().map(|(_, function)| function).chain(
+        module
+            .entry_points
+            .iter()
+            .map(|entry_point| &entry_point.function),
+    );
+    let mut problems = Vec::new();
+    for function in functions {
+        let mut initializations = BTreeMap::new();
+        count_initializations(function, &function.body, false, &mut initializations);
+        for (variable, count) in initializations {
+            if count > 1 {
+                problems.push(format!(
+                    "{}: `{}` is initialized more than once in a call",
+                    function.name.as_deref().unwrap_or_default(),
+                    function.local_variables[variable]
+                        .name
+                        .as_deref()
+                        .unwrap_or_default()
+                ));
+            }
+        }
+    }
+    problems
+}
+
+/// Adds to `counts` each `rayQueryInitialize` of a local variable in
+/// `block`, twice for one inside a loop.
+fn count_initializations(
+    function: &naga::Function,
+    block: &naga::Block,
+    in_loop: bool,
+    counts: &mut BTreeMap<naga::Handle<naga::LocalVariable>, usize>,
+) {
+    for statement in block.iter() {
+        match statement {
+            naga::Statement::RayQuery {
+                query,
+                fun: naga::RayQueryFunction::Initialize { .. },
+            } => {
+                if let naga::Expression::LocalVariable(variable) = function.expressions[*query] {
+                    *counts.entry(variable).or_default() += if in_loop { 2 } else { 1 };
+                }
+            }
+            naga::Statement::Block(inner) => {
+                count_initializations(function, inner, in_loop, counts);
+            }
+            naga::Statement::If { accept, reject, .. } => {
+                count_initializations(function, accept, in_loop, counts);
+                count_initializations(function, reject, in_loop, counts);
+            }
+            naga::Statement::Switch { cases, .. } => {
+                for case in cases {
+                    count_initializations(function, &case.body, in_loop, counts);
+                }
+            }
+            naga::Statement::Loop {
+                body, continuing, ..
+            } => {
+                count_initializations(function, body, true, counts);
+                count_initializations(function, continuing, true, counts);
+            }
+            _ => {}
+        }
+    }
 }
 
 /// Every `.wgsl` file under `src/`, by its path from the crate root.
