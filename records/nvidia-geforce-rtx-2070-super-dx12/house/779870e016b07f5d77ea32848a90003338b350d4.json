@@ -385,6 +385,7 @@
     "started_unix_seconds": 1795884953
   },
   "renderables_refused": 0,
+  "rerecorded_baseline": true,
   "scene": "house",
   "shadow_mask_lights_overflowed": 0,
   "shadow_ray_microseconds": {
