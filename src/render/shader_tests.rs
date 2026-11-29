@@ -415,7 +415,7 @@ fn structs_shared_with_the_cpu_match_their_rust_twins() {
         }),
         twin!(ProbeUpdateUniform {
             cascade_anchor,
-            first_level,
+            _pad_cascade_anchor,
             cascade_offset,
             cycle,
         }),

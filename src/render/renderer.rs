@@ -114,8 +114,8 @@ pub struct RenderSwitches {
     pub probes: bool,
     /// Whether the lit pass draws each Probe of the Cascade as a small
     /// sphere, a white Lambertian surface lit by the light the Probe holds
-    /// from each direction, with the Probes on. Off, as it ships, nothing is
-    /// drawn or created for it.
+    /// from each direction, or magenta where it is disabled, with the Probes
+    /// on. Off, as it ships, nothing is drawn or created for it.
     pub probe_view: bool,
     /// The buffer a pass after the tonemapping pass draws over the target
     /// as an image, from the depth the main pass then keeps. `None`, as it
@@ -1005,7 +1005,7 @@ impl Renderer {
         );
         if let Some(probe_update) = &mut self.probe_update {
             if self.uploads_lost_this_frame {
-                encoder.clear_buffer(probe_update.hits_off_their_triangle(), 0, None);
+                encoder.clear_buffer(probe_update.counts(), 0, None);
             } else {
                 probe_update.record(
                     &mut encoder,
@@ -1038,7 +1038,7 @@ impl Renderer {
             self.culling_pass.frame_draw(),
             self.froxel_pass.light_counts(),
             self.shadow_mask_pass.shadow_mask_lights_overflowed(),
-            (self.probe_update.as_ref()).map(ProbeUpdatePass::hits_off_their_triangle),
+            self.probe_update.as_ref().map(ProbeUpdatePass::counts),
         );
 
         let command_buffer = encoder.finish();
@@ -4133,18 +4133,84 @@ pub(crate) mod tests {
         }
     }
 
+    /// A black box stands in a plane under a uniform sky, over the Probe 0.3 m
+    /// above the plane: that Probe is disabled beside the seven levels under
+    /// the plane, and the ground 2 cm beside the box reads as with no box
+    /// there, to a level of 8 bits.
+    #[test]
+    fn the_ground_beside_a_box_over_a_probe_reads_as_without_the_box() {
+        let Some(context) = gpu_context() else {
+            return;
+        };
+        let (ground_height, box_side) = (-0.8, 0.8);
+        // The Probe at (0.5, -0.5, 0.5) stands in it.
+        let box_centre = glam::vec3(0.65, ground_height, 0.5);
+        let beside = box_centre - glam::vec3(box_side / 2.0 + 0.02, 0.0, 0.2);
+        let ground_beside = |with_box: bool| {
+            let mut renderer = renderer_with_probes(&context);
+            let quad = load_quad(&mut renderer);
+            let grey = flat_material(&mut renderer, [0.5; 3], [0.0; 3]);
+            let black = flat_material(&mut renderer, [0.0; 3], [0.0; 3]).index();
+            let mut instances = vec![wide_plane(quad, grey, ground_height)];
+            let axes = [glam::Vec3::X, glam::Vec3::Y, glam::Vec3::Z];
+            let normals = axes.into_iter().flat_map(|axis| [axis, -axis]);
+            instances.extend(normals.filter(|_| with_box).map(|normal| {
+                let rotation = glam::Quat::from_rotation_arc(glam::Vec3::Z, normal);
+                let rotation = glam::Mat3::from_quat(rotation);
+                InstanceData {
+                    rotation_scale: padded_columns(rotation * box_side),
+                    normal_matrix: padded_columns(rotation),
+                    offset: (box_centre + normal * box_side / 2.0).to_array(),
+                    ..instance(quad, black, [0.0; 2])
+                }
+            }));
+            let mut frame = frame_of(instances);
+            frame.light.ambient_illuminance = [10_000.0; 4];
+            // Looking down, +X to the right, the 8 pixels across 4 cm about the point.
+            let down =
+                projection_matrix(1.0) * glam::Mat4::from_rotation_x(std::f32::consts::FRAC_PI_2);
+            let point = down.project_point3(beside);
+            let zoom = glam::Mat4::from_scale(glam::vec3(16.0, 16.0, 1.0))
+                * glam::Mat4::from_translation(glam::vec3(-point.x, -point.y, 0.0));
+            frame.camera.view_proj = (zoom * down).to_cols_array_2d();
+            frame.camera.exposure = 1.0 / 8_000.0;
+            render_traced_frame(&context, &mut renderer, &mut frame, 8, 8);
+            frame.instance_writes.clear();
+            for _ in 2..16 {
+                render_frame(&context, &mut renderer, &frame, 8, 8);
+            }
+            let (image, _, gpu) = render_frame(&context, &mut renderer, &frame, 8, 8);
+            assert_eq!(gpu.probes_disabled, 7 * 1_024 + u32::from(with_box));
+            image.get_pixel(4, 4).0[0]
+        };
+        let [with_box, without] = [true, false].map(ground_beside);
+        assert!(
+            with_box.abs_diff(without) <= 1,
+            "the ground reads {with_box} beside the box, {without} without it"
+        );
+    }
+
     /// A Material that is black and unlit, so only its `emissive` colour
     /// reaches the target.
     fn emissive_material(renderer: &mut Renderer, emissive: [f32; 3]) -> MaterialHandle {
-        let [red, green, blue] = emissive;
+        flat_material(renderer, [0.0; 3], emissive)
+    }
+
+    /// A rough dielectric that samples no Texture.
+    fn flat_material(
+        renderer: &mut Renderer,
+        base_color: [f32; 3],
+        emissive: [f32; 3],
+    ) -> MaterialHandle {
+        let opaque = |[red, green, blue]: [f32; 3]| [red, green, blue, 1.0];
         renderer
             .material_pool
             .insert(
                 &mut renderer.load_staging,
                 MaterialData {
-                    base_color: [0.0, 0.0, 0.0, 1.0],
+                    base_color: opaque(base_color),
                     metallic_roughness: [0.0, 1.0, 0.0, 0.0],
-                    emissive: [red, green, blue, 1.0],
+                    emissive: opaque(emissive),
                     layers: [MaterialPool::DEFAULT_LAYER; 4],
                     extra: [MaterialPool::DEFAULT_LAYER, 0, 0, 0],
                 },

@@ -274,7 +274,8 @@ pub fn shadow_mask_differences(
 
 /// What a Cascade's Probes hold, each at each texel of its octahedral maps,
 /// row by row: its irradiance, linear RGB in lux, and its depth moments, in
-/// metres and square metres. The Probes run along X, then Z, then Y.
+/// metres and square metres, the mean negative where the Probe is disabled.
+/// The Probes run along X, then Z, then Y.
 pub struct ProbeCapture {
     pub irradiance: Vec<Vec<[f32; 3]>>,
     pub depth_moments: Vec<Vec<[f32; 2]>>,

@@ -2472,6 +2472,7 @@ mod tests {
                         froxel_lights_overflowed: refused(6),
                         shadow_mask_lights_overflowed: refused(7),
                         probe_hits_off_their_triangle: 0,
+                        probes_disabled: 0,
                         lit_pixels: 0,
                         listed_point_lights: 0,
                         reaching_point_lights: 0,
