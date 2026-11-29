@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style>
+<title>Probe View</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: a reference page of the Praxis engine reference. One reading column; code, tables and figures break out wider. The series' lab-notebook look, with the tutorial devices (You'll learn, Check yourself, a running Status) left out: a reference is consulted, not read through. */
+:root {
+  --paper: #f5f6f8;
+  --panel: #ffffff;
+  --ink: #18202b;
+  --ink-soft: #4a5566;
+  --rule: #d7dce4;
+  --accent: #2c56c9;
+  --accent-wash: rgba(44, 86, 201, 0.13);
+  --warm: #c9771a;
+  --warm-wash: rgba(201, 119, 26, 0.14);
+  --figure-bg: #eceff4;
+  --display: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --body: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #12161d; --panel: #1a2029; --ink: #e6e9ee; --ink-soft: #a5afbd;
+    --rule: #2e3643; --accent: #7a9bff; --accent-wash: rgba(122, 155, 255, 0.17); --warm: #e8a34a;
+    --warm-wash: rgba(232, 163, 74, 0.17); --figure-bg: #1f2631; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #12161d; --panel: #1a2029; --ink: #e6e9ee; --ink-soft: #a5afbd;
+  --rule: #2e3643; --accent: #7a9bff; --accent-wash: rgba(122, 155, 255, 0.17); --warm: #e8a34a;
+  --warm-wash: rgba(232, 163, 74, 0.17); --figure-bg: #1f2631; color-scheme: dark;
+}
+body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--body); font-size: 18px; line-height: 1.6; }
+.sheet { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 0 64px; }
+a { color: var(--accent); text-underline-offset: 2px; }
+a:focus-visible, summary:focus-visible { outline: 2px solid var(--warm); outline-offset: 2px; }
+.page { max-width: 1040px; margin: 0 auto; }
+.prose { max-width: 680px; margin: 0 auto; }
+header.intro { padding-block: 56px 8px; }
+.eyebrow { font-family: var(--mono); font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+h1 { font-family: var(--display); font-weight: 800; font-size: clamp(36px, 6vw, 58px); line-height: 1.05; margin: 12px 0 16px; text-wrap: balance; letter-spacing: -0.01em; }
+h2 { font-family: var(--display); font-weight: 700; font-size: clamp(26px, 3.6vw, 34px); line-height: 1.15; margin: 0 0 12px; text-wrap: balance; }
+h3 { font-family: var(--display); font-weight: 700; font-size: 20px; margin: 28px 0 8px; text-wrap: balance; }
+p { margin: 0 0 16px; }
+.definition { font-size: 21px; line-height: 1.5; color: var(--ink); }
+.describes { font-family: var(--mono); font-size: 14px; line-height: 1.55; color: var(--ink-soft); border-left: 3px solid var(--accent); padding: 4px 0 4px 14px; margin: 4px 0 20px; }
+.describes b { color: var(--ink); font-weight: 600; }
+code, .num { font-family: var(--mono); font-size: 0.84em; }
+sup, sub { line-height: 0; }
+section.part { padding-block: 44px 8px; border-top: 1px solid var(--rule); margin-top: 28px; }
+.part-mark { font-family: var(--mono); font-size: 13px; color: var(--ink-soft); margin-bottom: 6px; letter-spacing: 0.04em; }
+nav.toc { display: flex; flex-wrap: wrap; gap: 8px 20px; font-family: var(--mono); font-size: 14px; margin-top: 20px; }
+nav.toc a { text-decoration: none; border-bottom: 1px solid transparent; }
+nav.toc a:hover, nav.toc a:focus-visible { border-bottom-color: var(--accent); outline: none; }
+figure { margin: 24px 0 28px; background: var(--figure-bg); border-radius: 6px; padding: 18px; }
+figure.wide { margin-left: auto; margin-right: auto; max-width: 1040px; }
+figure img { display: block; width: 100%; height: auto; border-radius: 4px; }
+figcaption { font-size: 15px; color: var(--ink-soft); margin-top: 12px; line-height: 1.5; }
+figcaption b { color: var(--ink); }
+.prose code, figcaption code, .keypoints code, table code { overflow-wrap: anywhere; }
+.formula { font-family: var(--mono); font-size: 14.5px; line-height: 1.75; color: var(--ink); background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 10px 14px; margin: 0 0 16px; overflow-x: auto; white-space: pre; }
+.table-wrap { overflow-x: auto; }
+table.facts { border-collapse: collapse; font-size: 15px; width: 100%; }
+table.facts th, table.facts td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+table.facts th { font-family: var(--display); font-weight: 700; font-size: 14px; }
+table.facts td.n, table.facts th.n { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; font-size: 13.5px; }
+table.facts tr.focus td { background: var(--accent-wash); }
+table.compact { font-size: 14px; }
+table.compact th, table.compact td { padding: 5px 8px; }
+.prose.table-wrap { margin-bottom: 16px; }
+pre.code { background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 12px 14px; margin: 0 0 16px; font-family: var(--mono); font-size: 13px; line-height: 1.55; color: var(--ink); overflow-x: auto; tab-size: 4; }
+pre.code code { font-size: inherit; }
+pre.code .comment { color: var(--ink-soft); }
+.code-source { font-family: var(--mono); font-size: 13px; color: var(--ink-soft); margin: -10px 0 18px; }
+.key-idea { background: var(--accent-wash); border-radius: 6px; padding: 10px 14px; margin: 0 0 20px; }
+.interface { background: var(--panel); border: 1px solid var(--rule); border-left: 3px solid var(--accent); border-radius: 6px; padding: 16px 18px; margin: 4px 0 24px; }
+.interface h2 { font-family: var(--mono); font-size: 13px; font-weight: 600; line-height: 1.4; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); margin: 0 0 8px; }
+.interface dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 16px; margin: 0; font-size: 16px; }
+.interface dt { font-family: var(--mono); font-size: 13px; color: var(--ink-soft); padding-top: 3px; }
+.interface dd { margin: 0; min-width: 0; }
+@media (max-width: 560px) { .interface dl { grid-template-columns: minmax(0, 1fr); } .interface dt { padding-top: 8px; } }
+.order-label { font-family: var(--mono); font-size: 13px; color: var(--ink-soft); margin: 0 0 6px; }
+.pass-order { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; padding: 0; margin: 0 0 14px; font-family: var(--mono); font-size: 13px; }
+.pass-order li { border: 1.5px solid var(--rule); border-radius: 999px; padding: 2px 10px; background: var(--panel); }
+.pass-order li.focus { border-color: var(--accent); background: var(--accent-wash); font-weight: 600; }
+.pass-order li.warm { border-color: var(--warm); background: var(--warm-wash); }
+.bits { font-family: var(--mono); font-size: 13.5px; line-height: 1.7; background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 10px 14px; margin: 0 0 16px; overflow-x: auto; white-space: pre; }
+.concept { text-decoration: underline dotted var(--accent); text-decoration-thickness: 1.5px; text-underline-offset: 3px; cursor: help; border-radius: 2px; }
+.concept:hover, .concept:focus-visible, .concept[aria-describedby] { background: var(--accent-wash); outline: none; }
+.concept-tip { position: fixed; z-index: 50; max-width: min(320px, calc(100vw - 32px)); background: var(--panel); color: var(--ink); border: 1px solid var(--rule); border-radius: 6px; padding: 8px 11px; font-family: var(--body); font-size: 15px; line-height: 1.45; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16); pointer-events: none; }
+.concept-tip b { display: block; font-family: var(--display); font-weight: 700; font-size: 14px; margin-bottom: 2px; }
+.series-home { margin-bottom: 20px; font-family: var(--mono); font-size: 14px; }
+nav.series { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--rule); font-family: var(--mono); font-size: 14px; }
+.series-home a, nav.series a { color: var(--accent); text-underline-offset: 2px; }
+.sources { font-size: 15px; color: var(--ink-soft); line-height: 1.55; margin-top: 32px; }
+dl.reading { margin: 0; }
+dl.reading dt { font-weight: 600; margin-top: 10px; }
+dl.reading dd { margin: 0 0 4px; color: var(--ink-soft); font-size: 16px; }
+.note { font-size: 15px; color: var(--ink-soft); }
+.compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+.compare figure { margin: 0; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="sheet">
+<div class="page">
+<header class="intro prose">
+  <div class="series-home"><a href="index.html">&larr; Praxis engine reference</a></div>
+  <div class="eyebrow">Praxis &middot; the frame &middot; <code>src/render/probe_view_pass.rs</code></div>
+  <h1>The probe view</h1>
+  <p class="definition">A draw that ships off: with the <code>probes</code> and <code>probe_view</code> <span class="concept" data-term="Render switches" data-tip="The variants a Renderer is created with and keeps: whether Instances are culled, whether lights are culled into Froxels or all reach every pixel, whether shadow rays are traced, whether a pass counts each lit pixel's point lights, the form the crowd scene's deforming meshes take in the TLAS, whether Textures hold back the mips finer than their Resident tails (residency), whether a frame waits for the static TLAS's worker, as captures do, the LOD every Instance draws where one is forced, rather than the one selected for it, whether a Cascade of Probes is created and updated, whether the lit pass draws a sphere at each of its Probes lit by what the Probe holds (the probe view), and which Buffer view, if any, a pass draws over the target. Their defaults are what ships; scene content such as ambient and background is not a switch.">Render switches</span> on, the lit pass ends by drawing a small sphere at each <span class="concept" data-term="Probe" data-tip="A point of a Cascade that holds the indirect light arriving there from every direction and how far the surfaces around it lie, refreshed from rays over frames (Temporal class b).">Probe</span> of the <span class="concept" data-term="Cascade" data-tip="One camera-centred grid of Probes at one spacing. Cascades nest, each coarser and wider than the one inside it.">Cascade</span>, each a white Lambertian surface lit, in every direction it faces, by the irradiance its Probe holds from that direction, so a capture shows where the Probes stand and what each sees.</p>
+  <p class="describes"><b>Describes</b> <code>main</code> at 6c844306 (2026-11-28), with the probe view's own change: <code>probes</code> and <code>probe_view</code> on; both ship off. A change to the view rewrites this page and moves the commit; nothing is appended. <b>Read first:</b> <a href="probe-update.html">The Probe update</a> for the Cascade, its maps and what fills them, <a href="lit-pass.html">The lit pass</a> for the render pass the spheres are drawn in, <a href="camera-relative-placement.html">Camera-relative placement</a> for the Anchor and offset a sphere's vertices are composed from.</p>
+  <aside class="interface" aria-labelledby="interface">
+    <h2 id="interface">Interface</h2>
+    <dl>
+      <dt>Runs</dt><dd>Every frame with the <code>probes</code> and <code>probe_view</code> Render switches on, which <code>praxis capture --probe-view</code> sets together: inside the lit pass, after all its draws. Off, as Praxis ships, or with the Probes off, the Renderer creates no pipeline or bind group for it.</dd>
+      <dt>Reads</dt><dd>The camera uniform; the Probe update's uniform, for the Cascade's Anchor and offset; the Cascade's irradiance texture, one texel a fragment.</dd>
+      <dt>Writes</dt><dd>The lit pass's 4x MSAA colour and depth, which the pass then resolves and keeps or discards as it always does.</dd>
+      <dt>Draws</dt><dd>One instanced draw with no vertex or index buffer: 432 vertices, the sphere's 72 quads, for each of 16,384 instances, one a Probe, from <code>vs_probe_sphere</code> and <code>fs_probe_sphere</code>.</dd>
+      <dt>Bind groups</dt><dd>Group 3, probe view inputs, built once at creation: it holds no render target, so a resize leaves it alone.</dd>
+      <dt>Shader</dt><dd><code>src/render/shaders/probe_view.wgsl</code>, assembled after the common, HDR and Probes parts.</dd>
+      <dt>Counted</dt><dd>One draw call, in a frame that runs it. It creates no buffer or texture, so GPU memory holds nothing of it, and its time is the lit pass's.</dd>
+      <dt>Files</dt><dd><code>src/render/probe_view_pass.rs</code>, <code>src/render/shaders/probe_view.wgsl</code></dd>
+    </dl>
+  </aside>
+  <nav class="toc" aria-label="Sections">
+    <a href="#seen">1 &middot; What it shows</a>
+    <a href="#draw">2 &middot; One draw in the lit pass</a>
+    <a href="#sphere">3 &middot; A sphere from its vertex index</a>
+    <a href="#placed">4 &middot; Placed at its Probe</a>
+    <a href="#shaded">5 &middot; Lit by what the Probe holds</a>
+    <a href="#tests">6 &middot; How it is tested</a>
+    <a href="#cost">7 &middot; What it costs</a>
+    <a href="#why">8 &middot; Why this way</a>
+    <a href="#limits">9 &middot; Limits</a>
+    <a href="#sources">Sources</a>
+  </nav>
+</header>
+
+<section class="part prose" id="seen">
+  <div class="part-mark">1 &middot; <code>praxis capture house &lt;png&gt; --probe-view</code></div>
+  <h2>What it shows</h2>
+  <p class="key-idea">Each sphere is the Probe's octahedral map wrapped back onto the directions it was traced in: the side that faces the sky is as bright as the sky light the Probe gathered from above, the side that faces the ground as dark as what it found below.</p>
+  <div class="compare">
+    <figure><img src="img/probe-view/house-frame-750.png" alt="The house scene from its yard: grass, a red ball, a crate, the house's wall with its open door, under a blue sky" width="640" height="360"><figcaption><b>Without.</b> Frame 750 of <code>house</code>, the yard, as it ships.</figcaption></figure>
+    <figure><img src="img/probe-view/house-frame-750-probe-view.png" alt="The same view filled with a lattice of dark grey spheres a metre apart, above the grass and into the sky, hidden where they stand underground" width="640" height="360"><figcaption><b>With the probe view.</b> A sphere at each Probe a metre apart; those below the yard are hidden by it.</figcaption></figure>
+    <figure><img src="img/probe-view/house-frame-750-probe-view-crop-2x.png" alt="Two spheres near the red ball, enlarged: each lighter on top and darker below, in bands" width="520" height="400"><figcaption><b>Enlarged twice.</b> Lighter on top than below, in bands: each band is a texel of the map.</figcaption></figure>
+    <figure><img src="img/probe-view/house-frame-59-probe-view.png" alt="Inside a room with plaster walls, a table and a crate, black spheres hang in the air" width="640" height="360"><figcaption><b>Inside room A, frame 59.</b> Black: shut in, every ray hits a wall, and hits are unlit as the Probe update stands at this commit.</figcaption></figure>
+  </div>
+  <p class="note"><code>house</code> captured at 1280&times;720 on the Apple M4 Pro and shown at 640&times;360, the crop at twice its captured size; the frame-750 pair with <code>--frame 750</code>.</p>
+  <p>The yard is exposed for sunlight, and the spheres are lit by sky light alone, the 10,000 lux the scene's sky gives from above: the Probe update shades a ray that escapes with the sky and one that hits with nothing, and adds the sun to no ray, so the sun does not reach them. They read dark beside the sunlit wall for the same reason a surface in shade does. A capture at a <code>--frame</code> with the Probes on draws every frame up to it, as each updates the Probes, so the spheres show a filled Cascade at any frame of the path past its first eight.</p>
+</section>
+
+<section class="part prose" id="draw">
+  <div class="part-mark">2 &middot; <code>ProbeViewPass::record</code></div>
+  <h2>One draw in the lit pass</h2>
+  <p class="key-idea">The spheres are surfaces of the frame, not a picture laid over it: drawn in the lit pass against its depth, a sphere behind a wall is hidden, one in front of it hides the wall, and the edges get the pass's 4x MSAA.</p>
+<pre class="code"><code>    pub fn record(&amp;self, lit_pass: &amp;mut wgpu::RenderPass&lt;'_&gt;) {
+        lit_pass.set_pipeline(&amp;self.pipeline);
+        lit_pass.set_bind_group(PROBE_VIEW_INPUTS.index, &amp;self.bind_group, &amp;[]);
+        lit_pass.draw(0..PROBE_SPHERE_VERTICES, 0..PROBES);
+    }</code></pre>
+  <p class="code-source"><code>src/render/probe_view_pass.rs</code>.</p>
+  <p><code>Renderer::new</code> creates the view only from the Probe update it reads, so <code>probe_view</code> without <code>probes</code> creates nothing. <code>MainPass::record_lit_pass</code> takes it as an <code>Option</code> and records it after the lit pass's last draw, the phase two Thin Primitives'. Its pipeline draws as the lit pass's depth pipelines do, depth compared <code>Greater</code> and written, reversed depth, into the same <code>Rgba16Float</code> colour at 4 samples, so the spheres meet the frame's own surfaces sample by sample. Its layout holds group 3 alone; the lit pass's groups 0 to 2 stay set and unread.</p>
+  <p>The Probe update is recorded after the tonemapping pass, so the spheres a frame draws show the Probes as the frame before's update left them.</p>
+</section>
+
+<section class="part prose" id="sphere">
+  <div class="part-mark">3 &middot; <code>vs_probe_sphere</code></div>
+  <h2>A sphere from its vertex index</h2>
+  <p class="key-idea">No mesh is loaded: the vertex index alone names a quad of a latitude and longitude grid and a corner of it, and the corner's two angles are the point of a unit sphere, which is also its normal.</p>
+<pre class="code"><code>    let corner = vertex % 6u;
+    let quad = vertex / 6u;
+    // Back faces are culled: each quad's two triangles wind counter-clockwise seen from outside.
+    let segment = quad % PROBE_SPHERE_SEGMENTS + ((0x16u &gt;&gt; corner) &amp; 1u);
+    let ring = quad / PROBE_SPHERE_SEGMENTS + ((0x34u &gt;&gt; corner) &amp; 1u);
+    let polar = f32(ring) / f32(PROBE_SPHERE_RINGS) * PI;
+    let azimuth = f32(segment) / f32(PROBE_SPHERE_SEGMENTS) * 2.0 * PI;
+    let normal = vec3&lt;f32&gt;(sin(polar) * cos(azimuth), cos(polar), sin(polar) * sin(azimuth));</code></pre>
+  <p class="code-source"><code>vs_probe_sphere</code>, <code>probe_view.wgsl</code>.</p>
+  <p>Twelve segments around and six rings from pole to pole make 72 quads, two triangles each, six vertices a quad: 432 a sphere. The six corners of a quad, in order, step the segment by the bits of 0x16 read from the lowest, 0, 1, 1, 0, 1, 0, and the ring by those of 0x34, 0, 0, 1, 0, 1, 1: the triangles (0, 0), (1, 0), (1, 1) and (0, 0), (1, 1), (0, 1) of the quad's corners. With the polar angle measured from +Y and the azimuth turning from +X toward +Z, both wind counter-clockwise seen from outside, the front face the pipeline keeps, so its back faces are culled. The rings at the poles collapse to a point and give triangles of no area.</p>
+<pre class="code"><code>pub(crate) const PROBE_SPHERE_SEGMENTS: u32 = 12;
+
+pub(crate) const PROBE_SPHERE_RINGS: u32 = 6;
+
+pub(crate) const PROBE_SPHERE_RADIUS_METRES: f32 = PROBE_SPACING_METRES / 8.0;
+
+const PROBE_SPHERE_VERTICES: u32 = 6 * PROBE_SPHERE_SEGMENTS * PROBE_SPHERE_RINGS;
+
+const PROBES: u32 = PROBE_COUNTS[0] * PROBE_COUNTS[1] * PROBE_COUNTS[2];</code></pre>
+  <p class="code-source"><code>src/render/probe_view_pass.rs</code>; the three public constants reach the WGSL as constants of the module, declared from Rust.</p>
+  <p>The radius is an eighth of the spacing, 0.125 m for Probes a metre apart, so spheres a metre apart leave the view between them open. The normal leaves the vertex stage as it is, and the fragment normalizes what the rasterizer interpolates.</p>
+</section>
+
+<section class="part prose" id="placed">
+  <div class="part-mark">4 &middot; <code>probe_offset</code></div>
+  <h2>Placed at its Probe</h2>
+  <p class="key-idea">The instance index is the Probe, in the order a capture reads the Probes back: X first, then Z, then the level up Y. The sphere stands where the Probe update traces that Probe's rays from, composed from the Cascade's Anchor relative to the camera's.</p>
+<pre class="code"><code>    let probe = vec3&lt;u32&gt;(
+        probe_index % PROBE_COUNTS.x,
+        probe_index / (PROBE_COUNTS.x * PROBE_COUNTS.z),
+        probe_index / PROBE_COUNTS.x % PROBE_COUNTS.z
+    );
+    let position = camera_relative_position(
+        probe_update.cascade_anchor,
+        probe_update.cascade_offset,
+        camera.anchor,
+        camera.offset,
+        probe_offset(probe) + PROBE_SPHERE_RADIUS_METRES * normal
+    );
+    return ProbeSphereVertex(camera.view_proj * vec4&lt;f32&gt;(position, 1.0), normal, probe);</code></pre>
+  <p class="code-source"><code>vs_probe_sphere</code>, <code>probe_view.wgsl</code>.</p>
+<pre class="code"><code>fn probe_offset(probe: vec3&lt;u32&gt;) -&gt; vec3&lt;f32&gt; {
+    return (vec3&lt;f32&gt;(probe) - 0.5 * vec3&lt;f32&gt;(PROBE_COUNTS - 1u)) * PROBE_SPACING_METRES;
+}</code></pre>
+  <p class="code-source"><code>probes.wgsl</code>, the part the Probe update's trace reads too.</p>
+  <p>A Probe stands half a spacing off the Cascade's centre along each axis, since each count is even: with 32 &times; 16 &times; 32 Probes, from 15.5 m either side along X and Z and from 7.5 m below to 7.5 m above. The Cascade's place is the Probe update's uniform, the Anchor and offset of the camera of the first frame, so neither the Probes' place nor a sphere's ever reaches the GPU as an f32 World position (ADR 0014); <code>camera_relative_position</code> takes the Anchors' difference first and adds the sphere's local point last. The Probe index leaves the vertex stage flat, the same in every fragment of the sphere.</p>
+</section>
+
+<section class="part prose" id="shaded">
+  <div class="part-mark">5 &middot; <code>fs_probe_sphere</code>, <code>probe_texel_facing</code></div>
+  <h2>Lit by what the Probe holds</h2>
+  <p class="key-idea">A fragment reads one texel, the one the Probe's map holds for the direction the sphere faces there, and shades it as a white Lambertian surface does: irradiance over &pi;.</p>
+<pre class="code"><code>// A white Lambertian surface, lit by the irradiance its Probe holds from the direction it faces.
+@fragment
+fn fs_probe_sphere(in: ProbeSphereVertex) -&gt; @location(0) vec4&lt;f32&gt; {
+    let texel = probe_texel_facing(in.probe, normalize(in.normal), PROBE_IRRADIANCE_SIDE_TEXELS);
+    let irradiance = textureLoad(probe_irradiance, texel, 0).rgb / PROBE_LIGHT_SCALE;
+    let exposed = min(irradiance / PI * camera.exposure, vec3&lt;f32&gt;(LARGEST_HALF));
+    return vec4&lt;f32&gt;(resolve_weighted(exposed), 1.0);
+}</code></pre>
+  <p class="code-source"><code>probe_view.wgsl</code>.</p>
+<pre class="code"><code>fn probe_texel_facing(probe: vec3&lt;u32&gt;, direction: vec3&lt;f32&gt;, side: u32) -&gt; vec2&lt;u32&gt; {
+    let map_texel = min(vec2&lt;u32&gt;((octahedral_encode(direction) + 1.0) * 0.5 * f32(side)), vec2&lt;u32&gt;(side - 1u));
+    return vec2&lt;u32&gt;((probe.y * PROBE_COUNTS.x + probe.x) * side, probe.z * side) + map_texel;
+}</code></pre>
+  <p class="code-source"><code>probes.wgsl</code>.</p>
+  <p><code>probe_texel_facing</code> is the inverse of <code>probe_map_direction</code>, which gives the direction at a texel's centre: the direction's octahedral coordinates, each from &minus;1 to 1, scaled to the map's 8 texels and floored, then moved to where the Cascade's texture holds that Probe's map, the levels side by side across it, X within a level, Z down it. The texel is loaded, not sampled: the sphere shows the map's 64 texels as they are, each a band, and no filter blends one Probe's map with the next.</p>
+  <p>The texel holds irradiance in lux times <code>PROBE_LIGHT_SCALE</code>, as the blend stored it; divided back it is lux, and over &pi; it is the luminance, in cd/m&sup2;, of a white surface that reflects all it receives evenly (<a href="light-units.html">Light units</a>). From there the fragment does what every shader of the lit pass does with luminance (ADR 0023): it multiplies by the exposure, clamps to fp16's largest value, and weights it for the resolve (<a href="hdr-target.html">The HDR target</a>). A Probe the update has not filled holds zero and draws black.</p>
+</section>
+
+<section class="part prose" id="tests">
+  <div class="part-mark">6 &middot; <code>cargo test</code></div>
+  <h2>How it is tested</h2>
+  <p class="key-idea">A capture from the open yard aims the camera at one Probe, so the sphere must stand at the middle of the frame; the texel lookup is held to the map's own texel directions.</p>
+  <div class="table-wrap">
+  <table class="facts compact">
+    <thead><tr><th>Test</th><th>Where</th><th>What it pins</th></tr></thead>
+    <tbody>
+      <tr><td><code>a_sphere_stands_at_a_probe_bright_where_it_faces_the_sky</code></td><td><code>src/render/probe_view_pass.rs</code></td><td><code>house</code> from its yard, 16 frames at 320&times;180 with the Cascade centred on the camera, aimed at the Probe 1.15 m above the grass: the frame's middle pixel differs from the same capture without the view, and the sphere's pixel 0.6 of its radius above the middle is brighter than the one as far below</td></tr>
+      <tr><td><code>a_probes_texel_facing_a_texels_direction_is_that_texel_in_the_probes_map</code></td><td><code>src/render/shader_function_tests.rs</code></td><td>for three Probes, the first, one inside and the last, on maps of 8 and 16 texels, the direction <code>probe_map_direction</code> gives at each texel's centre comes back as that texel, at the place of that Probe's map in the Cascade's texture</td></tr>
+      <tr><td><code>capture_alone_takes_the_probe_view</code></td><td><code>src/bin/praxis.rs</code></td><td><code>--probe-view</code> parses for <code>capture</code>, is off without it, and is refused for <code>bench</code></td></tr>
+      <tr><td><code>every_module_parses_and_validates</code>, <code>every_binding_is_visible_to_exactly_the_stages_that_use_it</code></td><td><code>src/render/shader_tests.rs</code></td><td>the module validates, and each binding of its group is read by the stages it is visible to</td></tr>
+      <tr><td>the Goldens</td><td><code>tests/goldens.rs</code></td><td>with the switches off, every Reference scene's frame is its <span class="concept" data-term="Golden" data-tip="A committed image that a Reference scene must reproduce within tolerance.">Golden</span>, as before the view existed</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="note">Test names at the commit above; <code>cargo test</code> runs them all, the GPU ones on any adapter that meets the capability floor.</p>
+</section>
+
+<section class="part prose" id="cost">
+  <div class="part-mark">7</div>
+  <h2>What it costs</h2>
+  <p class="key-idea">Nothing as Praxis ships: with the switches off nothing is created for it, so no <span class="concept" data-term="Baseline" data-tip="The recorded measurements of a Reference scene on one adapter and backend: the reference machine, where Budgets are judged against it; CI's lavapipe, where only its counters are judged; or the RTX 2070 SUPER, the hardware floor benched for comparison, on Vulkan and on DX12.">Baseline</span> measures it and none of their counters moved when it landed.</p>
+  <p>A frame that runs it is not a frame whose time is quoted. Its work, which the lit pass's time takes in:</p>
+  <div class="table-wrap">
+  <table class="facts compact">
+    <thead><tr><th>A frame</th><th class="n">Count</th></tr></thead>
+    <tbody>
+      <tr><td>vertices shaded: 432 for each of 16,384 Probes, every Probe of the Cascade whether in view or not</td><td class="n">7,077,888</td></tr>
+      <tr><td>triangles: 144 a sphere, about half facing away and culled, and 24 at the poles of no area</td><td class="n">2,359,296</td></tr>
+      <tr><td>texels read a fragment: one of the irradiance texture, <code>Rgba16Float</code></td><td class="n">1</td></tr>
+      <tr><td>draw calls</td><td class="n">1</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section class="part prose" id="why">
+  <div class="part-mark">8 &middot; ADRs 0014, 0019, 0023</div>
+  <h2>Why this way</h2>
+  <p><b>A Render switch and a capture, not a debug UI.</b> What the Probes hold is to be looked at in a frame beside its others, which a capture gives exactly and repeatably, and a UI would be a dependency the engine does not otherwise need. A switch that ships off changes nothing the engine draws.</p>
+  <p><b>Spheres of triangles, not camera-facing impostors.</b> A quad facing the camera, with the sphere's normal rebuilt in its fragment and the corners discarded, draws a sphere from six vertices. Its depth is the quad's, flat, so a sphere that touches a wall cuts it in a straight line, and the discard leaves its outline one sample per pixel under 4x MSAA. Triangles give the sphere its true depth and the pass's antialiased edges, at a cost only a frame with the switch on pays.</p>
+  <p><b>The nearest texel, not a filtered sample.</b> A bilinear sample would round the bands off, but the maps are packed edge to edge with no border, so at a map's edge it blends in the neighbouring Probe's map, light from another place. Loading the texel shows exactly what the Probe holds, band by band, which is what the view is for.</p>
+  <p><b>A white surface, not the irradiance as a colour.</b> Shaded as luminance and exposed like every other surface, a sphere reads on the same scale as the frame: one in the open looks as a white ball in shade would, and a black one is one the Probe update left dark.</p>
+</section>
+
+<section class="part prose" id="limits">
+  <div class="part-mark">9</div>
+  <h2>Limits</h2>
+  <p><b>Every sphere, every frame.</b> All 16,384 are drawn whether in view or not; the rasterizer clips those out of view, after their vertices are shaded.</p>
+  <p><b>Black in shut rooms.</b> While hits are unlit, a Probe whose rays all hit holds nothing, so every sphere inside a closed room is black.</p>
+  <p><b>Irradiance only.</b> The depth moments the Probes hold, the second map, have no view.</p>
+  <p><b>A disabled Probe is not marked.</b> The Cascade's state texture, a word a Probe, is bound by no pass at this commit, so the view cannot tell one Probe's state from another's.</p>
+  <p><b>One Cascade.</b> The view draws the one Cascade the Probe update holds.</p>
+</section>
+
+<section class="part prose" id="sources">
+  <div class="part-mark">Sources</div>
+  <h2>Sources</h2>
+  <p class="note">Primary sources the view rests on, each with what it settles here; the engine's registry, <code>docs/references.toml</code>, holds the section and the verbatim quote under the key the code cites.</p>
+  <dl class="reading">
+    <dt><a href="https://jcgt.org/published/0008/02/01/">Majercik, Guertin, Nowrouzezahrai and McGuire, Dynamic Diffuse Global Illumination with Ray-Traced Irradiance Fields, JCGT 8(2), 2019</a></dt><dd>the octahedral maps of irradiance and depth moments a Probe holds, which the view reads; <code>majercik-2019-ddgi-probe-encoding</code></dd>
+  </dl>
+  <h3>History</h3>
+  <p class="note">The view came in the sixth milestone, with the first Probes, when what a Probe held could be read back only as numbers: a sphere at each one shows at a glance where the Cascade stands and what each Probe sees.</p>
+  <footer class="sources">Written from <code>src/render/probe_view_pass.rs</code>, <code>src/render/shaders/probe_view.wgsl</code>, <code>probes.wgsl</code>, <code>src/render/bind_groups.rs</code>, <code>src/render/renderer.rs</code>, <code>src/render/main_pass.rs</code>, <code>src/capture/mod.rs</code>, <code>src/bin/praxis.rs</code>, the tests named above, ADRs 0014, 0019 and 0023, and the source above, all at <code>main</code> 6c844306 with the view's own change.</footer>
+</section>
+
+<nav class="series" aria-label="Praxis field guides"><a href="probe-update.html">Previous: The Probe update</a><a href="index.html">All field guides</a><a href="buffer-view-pass.html">Next: The buffer view pass</a></nav>
+</div>
+</div>
+<div class="concept-tip" id="concept-tip" role="tooltip" hidden></div>
+<script>
+(function () {
+  "use strict";
+  const tip = document.getElementById("concept-tip");
+  let current = null;
+  let lastPointer = "mouse";
+  document.addEventListener("pointerdown", (event) => { lastPointer = event.pointerType || "mouse"; }, true);
+  function show(target) {
+    if (current && current !== target) current.removeAttribute("aria-describedby");
+    current = target;
+    tip.replaceChildren();
+    const heading = document.createElement("b");
+    heading.textContent = target.dataset.term || target.textContent.trim();
+    tip.append(heading, document.createTextNode(target.dataset.tip));
+    tip.hidden = false;
+    const box = target.getBoundingClientRect();
+    const width = tip.offsetWidth, height = tip.offsetHeight;
+    const left = Math.min(Math.max(box.left + box.width / 2 - width / 2, 12), window.innerWidth - width - 12);
+    let top = box.bottom + 8;
+    if (top + height > window.innerHeight - 12) top = box.top - height - 8;
+    tip.style.left = left + "px";
+    tip.style.top = Math.max(top, 12) + "px";
+    target.setAttribute("aria-describedby", "concept-tip");
+  }
+  function hide() {
+    if (current) current.removeAttribute("aria-describedby");
+    current = null;
+    tip.hidden = true;
+  }
+  document.querySelectorAll(".concept[data-tip]").forEach((node) => {
+    node.setAttribute("tabindex", "0");
+    node.addEventListener("pointerenter", (event) => { if (event.pointerType === "mouse") show(node); });
+    node.addEventListener("pointerleave", (event) => { if (event.pointerType === "mouse") hide(); });
+    node.addEventListener("focus", () => { if (node.matches(":focus-visible")) show(node); });
+    node.addEventListener("blur", hide);
+    node.addEventListener("click", (event) => {
+      event.stopPropagation();
+      if (current === node && lastPointer !== "mouse") hide(); else show(node);
+    });
+  });
+  document.addEventListener("click", hide);
+  document.addEventListener("keydown", (event) => { if (event.key === "Escape") hide(); });
+  window.addEventListener("scroll", hide, { passive: true });
+})();
+</script>
+</body>
+</html>
