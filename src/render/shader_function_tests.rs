@@ -1863,34 +1863,71 @@ fn octahedral_coordinates_decode_to_the_unit_vector_they_encode() {
     }
 }
 
-/// A cage is filled where all eight of its Probes are, in a Cascade whose
-/// Probes are from the third along X and short of the last two along Z, and
-/// none is in one whose box is empty.
+/// A cage's Cascade gives all the light two spacings and more inside the box
+/// the lookup reads, none at its faces and past them, and between in
+/// proportion to the nearest face's distance; and none in an empty box.
 #[test]
-fn a_cage_is_filled_where_its_eight_probes_are() {
+fn a_cascades_share_falls_to_none_over_the_last_two_spacings_of_its_box() {
     let Some(context) = gpu_context() else {
         return;
     };
-    let cages = |filled_end: &str, points: &[[f32; 3]]| {
-        let cage = format!("probe_cage(input.xyz, vec3<u32>(2u, 0u, 0u), {filled_end})");
-        let expression = format!("vec4<f32>(vec3<f32>({cage}.first), f32({cage}.filled))");
+    let cages = |lookup_last: &str, points: &[[f32; 3]]| {
+        let cage = format!("probe_cage(input.xyz, vec3<f32>(2.5, 1.0, 0.0), {lookup_last})");
+        let expression = format!("vec4<f32>(vec3<f32>({cage}.first), {cage}.share)");
         let inputs: Vec<[f32; 4]> = points.iter().map(|&[x, y, z]| [x, y, z, 0.0]).collect();
         evaluate(&context, &expression, &inputs)
     };
     let cases = [
-        ([0.0, 0.0, 0.0], [15.0, 7.0, 15.0, 1.0]),
-        ([-13.5, 0.0, 0.0], [2.0, 7.0, 15.0, 1.0]),
-        ([-13.75, 0.0, 0.0], [1.0, 7.0, 15.0, 0.0]),
-        ([15.25, 7.25, 0.0], [30.0, 14.0, 15.0, 1.0]),
-        ([0.0, 7.75, 0.0], [15.0, 14.0, 15.0, 0.0]),
-        ([0.0, 0.0, 13.25], [15.0, 7.0, 28.0, 1.0]),
-        ([0.0, 0.0, 13.5], [15.0, 7.0, 29.0, 0.0]),
-        ([-40.0, 0.0, 40.0], [0.0, 7.0, 30.0, 0.0]),
+        ([15.5, 7.5, 15.5], [15.0, 7.0, 15.0, 1.0]),
+        ([4.5, 7.5, 15.5], [4.0, 7.0, 15.0, 1.0]),
+        ([4.0, 7.5, 15.5], [4.0, 7.0, 15.0, 0.75]),
+        ([4.0, 1.5, 15.5], [4.0, 1.0, 15.0, 0.25]),
+        ([2.5, 7.5, 15.5], [2.0, 7.0, 15.0, 0.0]),
+        ([1.0, 7.5, 15.5], [1.0, 7.0, 15.0, 0.0]),
+        ([15.5, 13.5, 15.5], [15.0, 13.0, 15.0, 0.25]),
+        ([15.5, 7.5, 28.0], [15.0, 7.0, 28.0, 0.5]),
+        ([-9.0, 7.5, 40.0], [0.0, 7.0, 30.0, 0.0]),
     ];
     let (points, expected) = (cases.map(|case| case.0), cases.map(|case| case.1));
-    assert_eq!(cages("vec3<u32>(32u, 16u, 30u)", &points), expected);
-    let in_an_empty_box = cages("vec3<u32>(0u)", &points);
+    assert_eq!(cages("vec3<f32>(30.5, 14.0, 29.0)", &points), expected);
+    let in_an_empty_box = cages("vec3<f32>(-1.0)", &points);
     assert!(in_an_empty_box.iter().all(|result| result[3] == 0.0));
+}
+
+/// Each Cascade gives its share of what the finer ones leave and the last
+/// light the rest, so their weights sum to one: a quarter and a half leave
+/// three eighths, a whole share leaves none, and one field's light comes back
+/// whatever the shares.
+#[test]
+fn a_cascade_gives_its_share_of_what_the_finer_ones_leave() {
+    let Some(context) = gpu_context() else {
+        return;
+    };
+    let blended = |fields: [&str; 3], shares: &[[f32; 4]]| {
+        let [first, second, last] = fields;
+        let empty = "CascadeBlend(vec3<f32>(0.0), 1.0)";
+        let first = format!("blend_cascade({empty}, input.x, {first})");
+        let second = format!("blend_cascade({first}, input.y, {second})");
+        let expression =
+            format!("vec4<f32>(blend_cascade({second}, 1.0, {last}).illuminance, 0.0)");
+        evaluate(&context, &expression, shares)
+    };
+    let shares = [[0.25, 0.5], [1.0, 0.5], [0.0, 1.0], [0.0, 0.0]].map(|[x, y]| [x, y, 0.0, 0.0]);
+    let apart = [
+        "vec3<f32>(8.0, 0.0, 0.0)",
+        "vec3<f32>(0.0, 8.0, 0.0)",
+        "vec3<f32>(0.0, 0.0, 8.0)",
+    ];
+    let expected = [
+        [2.0, 3.0, 3.0, 0.0],
+        [8.0, 0.0, 0.0, 0.0],
+        [0.0, 8.0, 0.0, 0.0],
+        [0.0, 0.0, 8.0, 0.0],
+    ];
+    assert_eq!(blended(apart, &shares), expected);
+    for uniform in blended(["vec3<f32>(625.0)"; 3], &shares) {
+        assert_eq!(uniform, [625.0, 625.0, 625.0, 0.0]);
+    }
 }
 
 /// Each texel of a Probe's 8- and 16-texel maps gives a unit direction that

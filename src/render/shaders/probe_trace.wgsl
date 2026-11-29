@@ -14,17 +14,16 @@ fn triangle_corner(first_vertex: u32, index: u32) -> vec3<f32> {
 
 // The light the Probes held, the frame before
 // [ref:majercik-2019-ddgi-multiple-bounces], at a hit at `position`, in the
-// TLAS's frame, facing `normal`, met along `direction`. Outside the filled
-// Probes it is the sky's, and while no cage is filled none, so the first
-// updates of a room no light reaches leave it none.
+// TLAS's frame, facing `normal`, met along `direction`. Past the Cascades it
+// is the sky's, and while no cage of the last one is filled none, so the
+// first updates of a room no light reaches leave it none.
 fn hit_indirect_illuminance(position: vec3<f32>, normal: vec3<f32>, direction: vec3<f32>) -> vec3<f32> {
     let facing = lookup_normal(normal, direction);
-    let cage = probe_cage_about(0u, position, camera.tlas_anchor, vec3<f32>(0.0), facing, -direction);
-    if cage.filled {
-        return probe_illuminance(0u, cage, facing);
-    }
-    let none_filled = any(probe_cascades[0].filled_first + 1u >= probe_cascades[0].filled_end);
-    return select(light.ambient_illuminance.rgb, vec3<f32>(0.0), none_filled);
+    let last = CASCADE_COUNT - 1u;
+    let none_filled = any(probe_cascades[last].filled_first + 1u >= probe_cascades[last].filled_end);
+    let outside = select(light.ambient_illuminance.rgb, vec3<f32>(0.0), none_filled);
+    let from_camera = camera_relative_position(camera.tlas_anchor, vec3<f32>(0.0), camera.anchor, camera.offset, position);
+    return cascades_illuminance(from_camera, facing, -direction, outside);
 }
 
 // What a Lambertian hit of `colour` at `position`, in the TLAS's frame,

@@ -111,8 +111,9 @@ mod tests {
 
     const WIDTH: u32 = 320;
     const HEIGHT: u32 = 180;
-    /// A cycle of updates fills every Probe; the last frame shows them filled.
-    const FRAMES: u32 = 16;
+    /// A cycle of updates of each Cascade, the first one frame longer, fills
+    /// every Probe; the last frame shows the finest's filled.
+    const FRAMES: u32 = 34;
     /// A frame of `house`'s camera path in the open yard.
     const YARD_FRAME: u32 = 750;
 

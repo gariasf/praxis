@@ -276,9 +276,10 @@ pub fn shadow_mask_differences(
         .collect())
 }
 
-/// What a Cascade's Probes hold, each at each texel of its octahedral maps,
-/// row by row: its irradiance, linear RGB in lux, and its depth moments, in
-/// metres and square metres, the mean negative where the Probe is disabled.
+/// What the finest Cascade's Probes hold, each at each texel of its octahedral
+/// maps, row by row: its irradiance, linear RGB in lux, and its depth moments,
+/// in its spacing of 1 m and square, the mean negative where the Probe is
+/// disabled.
 /// The Probes run along X, then Z, then Y.
 pub struct ProbeCapture {
     /// The World position of the first Probe.
@@ -549,8 +550,8 @@ pub(crate) enum ReadBack {
     Target,
     /// The shadow mask's first layer, each pixel's nearest surface's word.
     ShadowMask,
-    /// The irradiance the Probes hold, then their depth moments, with the
-    /// `probes` Render switch on.
+    /// The irradiance the finest Cascade's Probes hold, then their depth
+    /// moments, with the `probes` Render switch on.
     Probes,
 }
 
@@ -581,6 +582,16 @@ fn add_gpu_stats(frame_stats: &mut [FrameStats], state: &State) {
 /// without the row padding the copy needs: 4 bytes a pixel of an RGBA8
 /// texture, 8 of the shadow mask.
 pub(crate) fn read_back(context: &GpuContext, texture: &wgpu::Texture) -> anyhow::Result<Vec<u8>> {
+    read_back_layer(context, texture, 0)
+}
+
+/// Copies the pixels of layer `layer` of `texture` as `read_back` does the
+/// first's.
+pub(crate) fn read_back_layer(
+    context: &GpuContext,
+    texture: &wgpu::Texture,
+    layer: u32,
+) -> anyhow::Result<Vec<u8>> {
     let (width, height) = (texture.width(), texture.height());
     let pixel_bytes = texture
         .format()
@@ -601,7 +612,13 @@ pub(crate) fn read_back(context: &GpuContext, texture: &wgpu::Texture) -> anyhow
             label: Some("Capture Read-back Encoder"),
         });
     encoder.copy_texture_to_buffer(
-        texture.as_image_copy(),
+        wgpu::TexelCopyTextureInfo {
+            origin: wgpu::Origin3d {
+                z: layer,
+                ..wgpu::Origin3d::ZERO
+            },
+            ..texture.as_image_copy()
+        },
         wgpu::TexelCopyBufferInfo {
             buffer: &buffer,
             layout: wgpu::TexelCopyBufferLayout {

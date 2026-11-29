@@ -347,19 +347,23 @@ fn capture_reports_the_pbr_sweep_frame_stats() {
     assert!(printed.lines().count() <= 5, "over 5 lines:\n{printed}");
 }
 
-/// One Cascade of 32 × 16 × 32 Probes, under its own kind: a Probe's
-/// irradiance, 8 × 8 texels of RGBA16F, its depth moments, 16 × 16 of RG16F,
-/// and its u32 of state; and its update's 8-byte uniform, the Cascade's of 80,
-/// its 128 rays' directions, its 2,048 slots and where the next frame's start, what the
-/// frame's 262,144 rays found, 16 bytes each, its u32 counts of hits whose
+/// Four Cascades of 32 × 16 × 32 Probes, under their own kind, within its
+/// Budget: a Probe's irradiance, 8 × 8 texels of RGBA16F, its depth moments,
+/// 16 × 16 of RG16F, and its u32 of state, 25,231,360 bytes a Cascade; and
+/// their update's 8-byte uniform, the Cascades' of 128 bytes each, its 128
+/// rays' directions, its 2,048 slots and where each Cascade's next start, what
+/// the frame's 262,144 rays found, 16 bytes each, its u32 counts of hits whose
 /// fetched triangle misses their point and of Probes disabled, and 8 bytes of
-/// Bounce colour for each of the 488,448 Instance slots. Every frame
-/// updates 2,048 Probes with those rays, timed, and on house, whose walls are
-/// boxes scaled apart along each axis and whose door is a Moving Instance,
-/// no hit fetches a triangle that misses its point; with the switch off,
-/// none.
+/// Bounce colour for each of the 488,448 Instance slots. Every frame updates
+/// 2,048 Probes of one Cascade with those rays, timed: first each Cascade's
+/// cycle of 8 in turn, the finest's one longer, as its first traces the static
+/// TLAS before its first build, then of every 12 frames the finest's in 8, the
+/// next one's in 2 and each wider one's in 1. On house,
+/// whose walls are boxes scaled apart along each axis and whose door is a
+/// Moving Instance, no hit fetches a triangle that misses its point; with the
+/// switch off, none.
 #[test]
-fn the_probes_switch_counts_a_cascade_and_each_frame_updates_as_many_probes() {
+fn the_probes_switch_counts_four_cascades_and_each_frame_updates_as_many_probes_of_one() {
     let context = match pollster::block_on(GpuContext::headless()) {
         Ok(context) => context,
         Err(error) if error.is::<wgpu::RequestAdapterError>() => {
@@ -380,11 +384,11 @@ fn the_probes_switch_counts_a_cascade_and_each_frame_updates_as_many_probes() {
     };
     let (off, on) = (frames(false), frames(true));
     let (last_off, last_on) = (off.last().unwrap(), on.last().unwrap());
-    let probes_bytes = 32 * 16 * 32 * (8 * 8 * 8 + 16 * 16 * 4 + 4)
+    let probes_bytes = 4 * 25_231_360
         + 8
-        + 80
+        + 4 * 128
         + 128 * 16
-        + (2_048 + 1) * 4
+        + (2_048 + 4) * 4
         + 262_144 * 16
         + 2 * 4
         + 488_448 * 8;
@@ -392,6 +396,7 @@ fn the_probes_switch_counts_a_cascade_and_each_frame_updates_as_many_probes() {
         stats.gpu_memory_bytes_by_kind[kind as usize]
     };
     assert_eq!(bytes_of(last_on, GpuMemoryKind::Probes), probes_bytes);
+    assert!(probes_bytes <= 134_217_728, "{probes_bytes}");
     for kind in GpuMemoryKind::ALL {
         if ![GpuMemoryKind::Probes, GpuMemoryKind::Staging].contains(&kind) {
             assert_eq!(
@@ -410,19 +415,31 @@ fn the_probes_switch_counts_a_cascade_and_each_frame_updates_as_many_probes() {
         pass_time.expect("the Probe update is a Timed pass").1
     };
     for stats in &on {
-        assert_eq!(
-            (stats.probes_updated, stats.probe_rays_traced),
-            (2_048, 262_144)
-        );
+        assert_eq!(stats.probe_rays_traced, 262_144);
+        assert_eq!(stats.probes_updated.iter().sum::<u32>(), 2_048);
         assert!(update_time(stats) > Duration::ZERO);
         let gpu = stats.gpu.expect("every frame read back its GPU stats");
         assert_eq!(gpu.probe_hits_off_their_triangle, 0, "frame {}", gpu.frame);
     }
+    let updates_of = |frames: &[praxis::FrameStats], cascade: usize| {
+        let updated = |stats: &&praxis::FrameStats| stats.probes_updated[cascade] > 0;
+        frames.iter().filter(updated).count()
+    };
+    assert_eq!(
+        [0, 1, 2, 3].map(|cascade| updates_of(&on[..33], cascade)),
+        [9, 8, 8, 8]
+    );
+    assert_eq!(
+        [0, 1, 2, 3].map(|cascade| updates_of(&on[33..57], cascade)),
+        [16, 4, 2, 2]
+    );
     let disabled = |stats: &praxis::FrameStats| stats.gpu.unwrap().probes_disabled;
     assert_eq!((disabled(&on[0]), disabled(last_off)), (0, 0));
-    assert!(disabled(last_on) > 6_000, "{}", disabled(last_on));
+    let finest = (on.iter().rev()).find(|stats| stats.probes_updated[0] > 0);
+    let finest_disabled = disabled(finest.expect("a frame updates the finest"));
+    assert!(finest_disabled > 6_000, "{finest_disabled}");
     for stats in &off {
-        assert_eq!((stats.probes_updated, stats.probe_rays_traced), (0, 0));
+        assert_eq!((stats.probes_updated, stats.probe_rays_traced), ([0; 4], 0));
         assert_eq!(update_time(stats), Duration::ZERO);
     }
 }

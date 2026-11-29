@@ -6,8 +6,10 @@ pub(crate) const PROBE_COUNTS: [u32; 3] = [32, 16, 32];
 
 pub(crate) const PROBE_COUNT: u32 = PROBE_COUNTS[0] * PROBE_COUNTS[1] * PROBE_COUNTS[2];
 
-/// Between the Probes of each Cascade, finest first.
-pub(crate) const CASCADE_SPACINGS_METRES: [f32; 1] = [1.0];
+/// Between the Probes of each Cascade, finest first. Along X and Z the lookup
+/// reads the last out to 14 of its spacings from the camera, and it alone out
+/// to 12, past `world`'s Load radius of 256 m.
+pub(crate) const CASCADE_SPACINGS_METRES: [f32; 4] = [1.0, 3.0, 8.0, 24.0];
 
 pub(crate) const CASCADE_COUNT: usize = CASCADE_SPACINGS_METRES.len();
 
@@ -20,6 +22,25 @@ const _: () = {
         cascade += 1;
     }
 };
+
+/// The spacings over which a Cascade's light gives way to the next's, inward
+/// from where the lookup stops reading it
+/// [ref:majercik-2021-ddgi-volume-blending].
+pub(crate) const CASCADE_FADE_SPACINGS: f32 = 2.0;
+
+/// How far short of its outermost Probes, about its centre, the lookup stops
+/// reading a Cascade, in spacings: half of one, as the centre strays that far
+/// from the camera, and a whole one, which may still fill after a step
+/// [ref:majercik-2021-ddgi-tracking-window].
+const LOOKUP_MARGIN_SPACINGS: f32 = 1.5;
+
+/// How far from the camera along each axis the lookup reads a Cascade, in
+/// spacings.
+pub(crate) const LOOKUP_REACH_SPACINGS: [f32; 3] = [
+    (PROBE_COUNTS[0] - 1) as f32 / 2.0 - LOOKUP_MARGIN_SPACINGS,
+    (PROBE_COUNTS[1] - 1) as f32 / 2.0 - LOOKUP_MARGIN_SPACINGS,
+    (PROBE_COUNTS[2] - 1) as f32 / 2.0 - LOOKUP_MARGIN_SPACINGS,
+];
 
 /// Texels along a side of a Probe's octahedral map of irradiance, and of its
 /// depth moments [ref:majercik-2019-ddgi-probe-encoding].
@@ -78,6 +99,11 @@ impl CascadePlace {
         self.centre() - half_extent / 2.0 * self.spacing_metres
     }
 
+    /// Its lowest Probe from a camera at `offset` from its `anchor`'s corner.
+    pub(crate) fn first_from(self, anchor: [i32; 3], offset: [f32; 3]) -> glam::DVec3 {
+        self.first_probe() - anchored_position(anchor, offset)
+    }
+
     /// Where its textures store its lowest Probe, by the Probe's index along
     /// each axis.
     pub(crate) fn scroll(self) -> [u32; 3] {
@@ -85,6 +111,27 @@ impl CascadePlace {
             let count = i64::from(PROBE_COUNTS[axis]);
             (self.centre_spacings[axis] - count / 2).rem_euclid(count) as u32
         })
+    }
+
+    /// The box the lookup reads of it, in Probe indices: about the camera at
+    /// `offset` from its `anchor`'s corner, which it moves with while the
+    /// camera keeps under a spacing a cycle of updates, and within the Probes
+    /// from `filled_first` to short of `filled_end`.
+    pub(crate) fn lookup_box(
+        self,
+        anchor: [i32; 3],
+        offset: [f32; 3],
+        filled_first: [u32; 3],
+        filled_end: [u32; 3],
+    ) -> ([f32; 3], [f32; 3]) {
+        let camera = -self.first_from(anchor, offset) / self.spacing_metres;
+        let reach = glam::Vec3::from(LOOKUP_REACH_SPACINGS).as_dvec3();
+        let filled_first = glam::UVec3::from(filled_first).as_dvec3();
+        let filled_last = glam::UVec3::from(filled_end).as_dvec3() - 1.0;
+        (
+            (camera - reach).max(filled_first).as_vec3().to_array(),
+            (camera + reach).min(filled_last).as_vec3().to_array(),
+        )
     }
 
     /// The Probes it shares with every one of `places`: the first along each
@@ -319,6 +366,30 @@ mod tests {
             assert_eq!(place.centre(), centre);
             let to_first = dvec3(15.5, 7.5, 15.5) * f64::from(spacing);
             assert_eq!(place.first_probe(), centre - to_first);
+        }
+    }
+
+    /// The lookup reads 14, 6 and 14 spacings from the camera, wherever in its
+    /// cell the camera is, of the Probes filled, and none while none are.
+    #[test]
+    fn the_lookups_box_moves_with_the_camera_within_the_filled_probes() {
+        let spacing = 8.0;
+        for camera in [[3.5, 0.0, -3.5], [0.0; 3]] {
+            let place = CascadePlace::about([0; 3], camera, spacing);
+            let boxed = |first, end| place.lookup_box([0; 3], camera, first, end);
+            let grid = camera.map(|metres| metres / spacing + 15.5);
+            let [across, _, deep] = grid;
+            assert_eq!(
+                boxed([0; 3], PROBE_COUNTS),
+                (
+                    [across - 14.0, 1.5, deep - 14.0],
+                    [across + 14.0, 13.5, deep + 14.0]
+                )
+            );
+            let (first, last) = boxed([4, 0, 0], [32, 16, 28]);
+            assert_eq!((first[0], last[2]), (4.0, 27.0));
+            let (first, last) = boxed([0; 3], [0; 3]);
+            assert!((0..3).all(|axis| first[axis] > last[axis]));
         }
     }
 
