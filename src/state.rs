@@ -180,6 +180,8 @@ impl State {
         self.recorder.counters.moving_instances_left_out =
             self.preparer.moving_instances_left_out();
         self.recorder.counters.bends_left_out = self.preparer.bends_left_out();
+        self.recorder.counters.interior_volumes = self.preparer.interior_volumes();
+        self.recorder.counters.interior_volumes_refused = self.preparer.interior_volumes_refused();
         Ok(())
     }
 

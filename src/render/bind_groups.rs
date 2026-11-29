@@ -330,7 +330,8 @@ pub const PROBE_SCHEDULE_INPUTS: BindGroupDefinition = BindGroupDefinition {
 /// Cascades, the Probe of each slot, its rays' directions, and
 /// what each ray found, which the blends read, with the count of hits whose
 /// fetched triangle misses their point, which the CPU reads back, and the
-/// Probes as the frame before left them, with their sampler.
+/// Probes as the frame before left them, with their sampler, and the boxes
+/// of the frame's Interior volumes.
 pub const PROBE_TRACE_INPUTS: BindGroupDefinition = BindGroupDefinition {
     index: 3,
     label: "Probe Trace Bind Group",
@@ -371,12 +372,14 @@ pub const PROBE_TRACE_INPUTS: BindGroupDefinition = BindGroupDefinition {
         probe_texture("probe_irradiance", wgpu::ShaderStages::COMPUTE),
         probe_texture("probe_depth_moments", wgpu::ShaderStages::COMPUTE),
         filtering_sampler("probe_sampler", wgpu::ShaderStages::COMPUTE),
+        interior_boxes(wgpu::ShaderStages::COMPUTE),
     ],
 };
 
 /// Group 3 of the Probe update's blends: the rays' directions, what each
-/// ray found, which the trace writes, the Probe of each slot and the Probes'
-/// states.
+/// ray found, which the trace writes, the Probe of each slot, the Probes'
+/// states, the camera, the Cascades and the boxes of the frame's
+/// Interior volumes.
 pub const PROBE_BLEND_INPUTS: BindGroupDefinition = BindGroupDefinition {
     index: 3,
     label: "Probe Blend Bind Group",
@@ -396,6 +399,13 @@ pub const PROBE_BLEND_INPUTS: BindGroupDefinition = BindGroupDefinition {
         },
         probe_slots(wgpu::ShaderStages::VERTEX),
         probe_states(wgpu::ShaderStages::VERTEX),
+        uniform("camera", "CameraUniform", wgpu::ShaderStages::VERTEX),
+        uniform(
+            "probe_cascades",
+            "array<ProbeCascade, CASCADE_COUNT>",
+            wgpu::ShaderStages::VERTEX,
+        ),
+        interior_boxes(wgpu::ShaderStages::VERTEX),
     ],
 };
 
@@ -424,7 +434,8 @@ pub const PROBE_VIEW_INPUTS: BindGroupDefinition = BindGroupDefinition {
 /// Group 3 of the main pass: the Meshlet records of the frame's draw, which
 /// the culling pass writes, and the shadow mask and which samples show its
 /// second surface, which the shadow mask pass writes; with the Probes on,
-/// the Cascades and the Probes the Probe update writes, with their sampler.
+/// the Cascades and the Probes the Probe update writes, with their sampler
+/// and the boxes of the frame's Interior volumes.
 pub const MAIN_PASS_INPUTS: BindGroupDefinition = BindGroupDefinition {
     index: 3,
     label: "Main Pass Inputs Bind Group",
@@ -464,6 +475,7 @@ pub const MAIN_PASS_INPUTS: BindGroupDefinition = BindGroupDefinition {
         probe_texture("probe_irradiance", wgpu::ShaderStages::FRAGMENT),
         probe_texture("probe_depth_moments", wgpu::ShaderStages::FRAGMENT),
         filtering_sampler("probe_sampler", wgpu::ShaderStages::FRAGMENT),
+        interior_boxes(wgpu::ShaderStages::FRAGMENT),
     ],
 };
 
@@ -837,6 +849,15 @@ const fn probe_slots(stages: wgpu::ShaderStages) -> Binding {
             stages,
         )
     }
+}
+
+/// The boxes of the frame's Interior volumes.
+const fn interior_boxes(stages: wgpu::ShaderStages) -> Binding {
+    uniform(
+        "interior_boxes",
+        "array<InteriorBox, INTERIOR_BOX_CAPACITY>",
+        stages,
+    )
 }
 
 /// Each Probe's state, which the Probe update's classification writes.

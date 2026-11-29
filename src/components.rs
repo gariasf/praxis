@@ -87,6 +87,21 @@ pub struct PointLight {
     pub range: f32,
 }
 
+/// One interior of the Game world: a point in any of its boxes, placed by its
+/// entity's `Transform`, takes indirect light only from Probes in one of them.
+#[derive(Component, Clone)]
+pub struct InteriorVolume {
+    pub boxes: Vec<OrientedBox>,
+}
+
+/// A box turned any way, in metres about its entity.
+#[derive(Clone, Copy)]
+pub struct OrientedBox {
+    pub centre: glam::Vec3,
+    pub rotation: glam::Quat,
+    pub half_extents: glam::Vec3,
+}
+
 /// A directional light shining along its entity's forward axis: -Z turned by
 /// its `Transform`, the way a camera looks.
 #[derive(Component, Clone, Copy)]

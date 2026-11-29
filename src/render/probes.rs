@@ -163,7 +163,7 @@ fn anchored_position(anchor: [i32; 3], offset: [f32; 3]) -> glam::DVec3 {
 /// stored X across it, the stored levels along Y side by side. A Probe's word
 /// of state, at its stored index by X within Z within Y, a Cascade's after
 /// the finer ones', is one of `probes.wgsl`'s `PROBE_EMPTY` to
-/// `PROBE_DISABLED`.
+/// `PROBE_DISABLED`. The irradiance's alpha is the belonging of its place.
 pub(crate) struct Cascades {
     irradiance: Counted<wgpu::Texture>,
     depth_moments: Counted<wgpu::Texture>,
