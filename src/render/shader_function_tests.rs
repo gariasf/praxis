@@ -2083,6 +2083,65 @@ fn a_probes_map_is_sampled_at_the_texel_facing_a_direction_half_a_texel_inside_i
     }
 }
 
+/// A hit's normal is the unit normal its Mesh's winding faces, as the inverse
+/// transpose of the Instance's rotation-scale turns it, a mirrored one's
+/// included; where the Instance is flattened along an axis, which has no
+/// inverse, it is the plane's, and it is zero, never a NaN, on a triangle with
+/// no area and in an Instance scaled to a line or to a point.
+#[test]
+fn a_hits_normal_is_a_unit_vector_or_zero_where_its_triangle_spans_no_area() {
+    let Some(context) = gpu_context() else {
+        return;
+    };
+    let [x, y, z] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+    let slope = [1.0, 0.0, 1.0];
+    let half = std::f32::consts::FRAC_1_SQRT_2;
+    let diagonal =
+        |scale: [f32; 3]| [0, 1, 2].map(|axis| [x, y, z][axis].map(|on| on * scale[axis]));
+    let cases = [
+        (diagonal([1.0; 3]), [x, y], z),
+        (diagonal([1.0; 3]), [y, x], [0.0, 0.0, -1.0]),
+        (diagonal([1e-6; 3]), [x, y], z),
+        (diagonal([1e4; 3]), [x.map(|on| on * 1e3), y], z),
+        ([y, x.map(|on| -on), z], [x, z], x),
+        (
+            diagonal([3.0, 1.0, 1.0]),
+            [slope, y],
+            [-0.316_227_77, 0.0, 0.948_683_3],
+        ),
+        (diagonal([1.0; 3]), [slope, y], [-half, 0.0, half]),
+        (diagonal([-1.0, 1.0, 1.0]), [x, y], z),
+        (diagonal([1.0, 1.0, -1.0]), [x, y], [0.0, 0.0, -1.0]),
+        (diagonal([1.0, 1.0, 0.0]), [slope, y], z),
+        (diagonal([1.0, 0.0, 0.0]), [x, y], [0.0; 3]),
+        (diagonal([0.0; 3]), [x, y], [0.0; 3]),
+        (diagonal([1.0; 3]), [x, x], [0.0; 3]),
+        (diagonal([1.0; 3]), [[0.0; 3], y], [0.0; 3]),
+    ];
+    let inputs: Vec<[[f32; 4]; 5]> = cases
+        .iter()
+        .map(|(rotation_scale, edges, _)| {
+            let [first, second, third] = *rotation_scale;
+            [first, second, third, edges[0], edges[1]].map(|[x, y, z]| [x, y, z, 0.0])
+        })
+        .collect();
+    let results = evaluate_cases::<5>(
+        &context,
+        "vec4<f32>(hit_normal(mat3x3<f32>(inputs[0].xyz, inputs[1].xyz, inputs[2].xyz), inputs[3].xyz, inputs[4].xyz), 0.0)",
+        &inputs,
+        &[],
+    );
+    for ((rotation_scale, edges, expected), result) in cases.iter().zip(results) {
+        for (actual, expected) in result.iter().zip(expected) {
+            assert!(
+                (actual - expected).abs() <= TOLERANCE,
+                "{rotation_scale:?} of {edges:?}: {:?}, expected {expected:?}",
+                &result[..3]
+            );
+        }
+    }
+}
+
 /// A Probe's visibility of a point t from it is Chebyshev's one-tailed bound
 /// on the depth moments it holds toward the point (Lauritzen 2007, Example
 /// 8-1 [ref:lauritzen-2007-vsm-chebyshev]): 1 up to the mean μ, σ² / (σ² +

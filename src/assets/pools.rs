@@ -1306,7 +1306,7 @@ pub(crate) fn arena_elements(mesh: &CookedMesh, mesh_use: MeshUse) -> [usize; 5]
             .flat_map(|(_, _, primitives)| primitives)
             .flat_map(|primitive| &primitive.meshlets)
     };
-    // Only a BLAS build reads the index stream.
+    // Only BLAS builds and the Probe update's hits, on traced Meshes alone, read the index stream.
     let indices = if mesh_use.traced() {
         mesh.indices.len()
     } else {

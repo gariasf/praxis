@@ -64,6 +64,11 @@ fn trace_probe_rays(@builtin(global_invocation_id) invocation: vec3<u32>) {
     let instance = instances[hit.instance_custom_data];
     if instance.mesh == NO_MESH {
         probe_rays[result_index] = vec4<f32>(0.0, 0.0, 0.0, NO_SAMPLE);
+        // The cycles in a row, from the first, that left one of the Probe's rays without a sample.
+        let state = &probe_states[probe_index(probe)];
+        if atomicLoad(state) >= probe_update.cycle {
+            atomicStore(state, probe_update.cycle + 1u);
+        }
         return;
     }
     let first_vertex = meshes[instance.mesh].first_vertex;
@@ -71,7 +76,7 @@ fn trace_probe_rays(@builtin(global_invocation_id) invocation: vec3<u32>) {
     let first = triangle_corner(first_vertex, first_index);
     let second = triangle_corner(first_vertex, first_index + 1u);
     let third = triangle_corner(first_vertex, first_index + 2u);
-    let normal = normalize(instance.normal_matrix * cross(second - first, third - first));
+    let normal = hit_normal(instance.rotation_scale, second - first, third - first);
     let on_triangle = first + hit.barycentrics.x * (second - first) + hit.barycentrics.y * (third - first);
     let position = camera_relative_position(instance.anchor, instance.offset, camera.tlas_anchor, vec3<f32>(0.0), instance.rotation_scale * on_triangle);
     let corners = max(

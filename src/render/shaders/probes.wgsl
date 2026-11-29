@@ -2,6 +2,12 @@ struct ProbeUpdateUniform {
     cascade_anchor: vec3<i32>,
     first_level: u32,
     cascade_offset: vec3<f32>,
+    cycle: u32,
+}
+
+// Where `probe`'s word lies in its Cascade's states, and its rays, by its place in the frame's levels.
+fn probe_index(probe: vec3<u32>) -> u32 {
+    return (probe.y * PROBE_COUNTS.z + probe.z) * PROBE_COUNTS.x + probe.x;
 }
 
 // The direction at the centre of `texel`: +Z at the map's centre, -Z at its corners.

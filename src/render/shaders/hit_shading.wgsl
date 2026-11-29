@@ -21,3 +21,12 @@ fn unpack_bounce_colour(packed: vec2<u32>) -> BounceColour {
 fn lambertian_radiance(albedo: vec3<f32>, normal: vec3<f32>, to_light: vec3<f32>, illuminance: vec3<f32>) -> vec3<f32> {
     return albedo / PI * illuminance * max(dot(normal, to_light), 0.0);
 }
+
+// The unit normal of a triangle of `first_edge` and `second_edge`, in mesh space, or zero where it
+// spans no area once its Instance places it: a NaN would stay in the Probes' textures.
+fn hit_normal(rotation_scale: mat3x3<f32>, first_edge: vec3<f32>, second_edge: vec3<f32>) -> vec3<f32> {
+    let normal = cross(rotation_scale * first_edge, rotation_scale * second_edge);
+    let unit = normal * inverseSqrt(max(dot(normal, normal), 1e-36));
+    // A mirrored Instance turns over the winding its Mesh's normal follows.
+    return select(unit, -unit, determinant(rotation_scale) < 0.0);
+}

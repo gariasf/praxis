@@ -25,7 +25,7 @@ pub(crate) const PROBE_TRACE_WORKGROUP_SIZE: u32 = 64;
 /// The share of what a Probe held that an update, one each cycle of 8
 /// frames, keeps: 0.917 a frame, within DDGI's 0.85 to 0.98
 /// [ref:majercik-2019-ddgi-hysteresis]; 32 frames take 15/16 of a step.
-const PROBE_HYSTERESIS_PER_UPDATE: f64 = 0.5;
+pub(crate) const PROBE_HYSTERESIS_PER_UPDATE: f32 = 0.5;
 
 const PROBES_PER_FRAME: u32 = PROBE_LEVELS_PER_FRAME * PROBE_COUNTS[0] * PROBE_COUNTS[2];
 
@@ -38,15 +38,15 @@ const FRAMES_PER_CYCLE: u64 = (PROBE_COUNTS[1] / PROBE_LEVELS_PER_FRAME) as u64;
 const _: () = assert!(PROBE_COUNTS[1].is_multiple_of(PROBE_LEVELS_PER_FRAME));
 const _: () = assert!(PROBE_RAYS.is_multiple_of(PROBE_TRACE_WORKGROUP_SIZE));
 
-/// The Cascade's place, an Anchor and an offset (ADR 0014), and the first
-/// level the frame updates.
+/// The Cascade's place, an Anchor and an offset (ADR 0014), the first level
+/// the frame updates, and the cycles of updates before its own.
 #[repr(C)]
 #[derive(Copy, Clone, Default, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct ProbeUpdateUniform {
     pub cascade_anchor: [i32; 3],
     pub first_level: u32,
     pub cascade_offset: [f32; 3],
-    pub _pad_cascade_offset: u32,
+    pub cycle: u32,
 }
 
 /// The Cascade it updates, its pipelines and the buffers its groups bind.
@@ -176,6 +176,7 @@ impl ProbeUpdatePass {
                     "probe_hits_off_their_triangle",
                     hits_off_their_triangle.as_entire_binding(),
                 ),
+                ("probe_states", cascade.states().as_entire_binding()),
             ],
         );
 
@@ -186,11 +187,6 @@ impl ProbeUpdatePass {
             "Probe Blend Pipeline Layout",
             &[(&PROBE_BLEND_INPUTS, &blend_layout)],
         );
-        let hysteresis = wgpu::BlendComponent {
-            src_factor: wgpu::BlendFactor::OneMinusConstant,
-            dst_factor: wgpu::BlendFactor::Constant,
-            operation: wgpu::BlendOperation::Add,
-        };
         let blend_pipeline = |entry_point, format| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some(entry_point),
@@ -206,10 +202,7 @@ impl ProbeUpdatePass {
                     entry_point: Some(entry_point),
                     targets: &[Some(wgpu::ColorTargetState {
                         format,
-                        blend: Some(wgpu::BlendState {
-                            color: hysteresis,
-                            alpha: hysteresis,
-                        }),
+                        blend: Some(wgpu::BlendState::ALPHA_BLENDING),
                         write_mask: wgpu::ColorWrites::ALL,
                     })],
                     compilation_options: wgpu::PipelineCompilationOptions::default(),
@@ -228,8 +221,10 @@ impl ProbeUpdatePass {
             device,
             &blend_layout,
             [
+                ("probe_update", uniform_buffer.as_entire_binding()),
                 ("probe_ray_directions", ray_directions.as_entire_binding()),
                 ("probe_rays", rays.as_entire_binding()),
+                ("probe_states", cascade.states().as_entire_binding()),
             ],
         );
         let view = |texture: &wgpu::Texture| texture.create_view(&Default::default());
@@ -289,6 +284,7 @@ impl ProbeUpdatePass {
         }
         self.uniform.first_level =
             (self.updates % FRAMES_PER_CYCLE) as u32 * PROBE_LEVELS_PER_FRAME;
+        self.uniform.cycle = (self.updates / FRAMES_PER_CYCLE) as u32;
         self.frame_bounce_colours.clear();
         let colours = (frame.instances.iter())
             .map(|instance| packed_bounce_colour(instance, mesh_pool, material_pool));
@@ -304,8 +300,9 @@ impl ProbeUpdatePass {
 
     /// Records the update of the levels `frame_uploads` named into `encoder`,
     /// tracing the Ray scene of `ray_scene_bind_group`, timed into
-    /// `timestamps` and counted in `recorder`. The first cycle of updates
-    /// fills the Probes; each later one keeps the hysteresis of them.
+    /// `timestamps` and counted in `recorder`. A Probe's updates replace what
+    /// it holds until one has had a sample from its every ray; each later one
+    /// keeps the hysteresis of it.
     pub fn record(
         &mut self,
         encoder: &mut wgpu::CommandEncoder,
@@ -328,11 +325,6 @@ impl ProbeUpdatePass {
             pass.set_bind_group(PROBE_TRACE_INPUTS.index, &self.trace_bind_group, &[]);
             pass.dispatch_workgroups(PROBE_RAYS / PROBE_TRACE_WORKGROUP_SIZE, PROBES_PER_FRAME, 1);
         }
-        let hysteresis = if self.updates < FRAMES_PER_CYCLE {
-            0.0
-        } else {
-            PROBE_HYSTERESIS_PER_UPDATE
-        };
         let blends = [
             (
                 &self.irradiance_view,
@@ -373,12 +365,6 @@ impl ProbeUpdatePass {
                 0.0,
                 1.0,
             );
-            pass.set_blend_constant(wgpu::Color {
-                r: hysteresis,
-                g: hysteresis,
-                b: hysteresis,
-                a: hysteresis,
-            });
             pass.set_pipeline(pipeline);
             pass.set_bind_group(PROBE_BLEND_INPUTS.index, &self.blend_bind_group, &[]);
             pass.draw(0..3, 0..1);

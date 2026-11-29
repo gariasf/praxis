@@ -31,7 +31,7 @@ use crate::render::froxel_pass::{
 use crate::render::instance::{ANCHOR_CELL_SIZE, NO_MATERIAL, NO_MESH};
 use crate::render::light_count_pass::LIGHT_COUNT_TILE_SIZE;
 use crate::render::probe_update_pass::{
-    PROBE_LEVELS_PER_FRAME, PROBE_RAYS, PROBE_TRACE_WORKGROUP_SIZE,
+    PROBE_HYSTERESIS_PER_UPDATE, PROBE_LEVELS_PER_FRAME, PROBE_RAYS, PROBE_TRACE_WORKGROUP_SIZE,
 };
 use crate::render::probe_view_pass::{
     PROBE_SPHERE_RADIUS_METRES, PROBE_SPHERE_RINGS, PROBE_SPHERE_SEGMENTS,
@@ -451,6 +451,7 @@ impl ShaderModule {
              const PROBE_LIGHT_SCALE: f32 = {PROBE_LIGHT_SCALE:?};\n\
              const PROBE_RAYS: u32 = {PROBE_RAYS}u;\n\
              const PROBE_LEVELS_PER_FRAME: u32 = {PROBE_LEVELS_PER_FRAME}u;\n\
+             const PROBE_HYSTERESIS_PER_UPDATE: f32 = {PROBE_HYSTERESIS_PER_UPDATE:?};\n\
              const PROBE_TRACE_WORKGROUP_SIZE: u32 = {PROBE_TRACE_WORKGROUP_SIZE}u;\n\
              const PROBE_SPHERE_SEGMENTS: u32 = {PROBE_SPHERE_SEGMENTS}u;\n\
              const PROBE_SPHERE_RINGS: u32 = {PROBE_SPHERE_RINGS}u;\n\
