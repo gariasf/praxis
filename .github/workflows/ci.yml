@@ -50,8 +50,9 @@ jobs:
   # Whether a pull request changes a path outside `skipped_paths`. A path
   # may skip only if no engine job reads it, or only tests `check` runs:
   # `check` has no GPU adapter, so a file a GPU test reads, such as
-  # `scripts/cycles-reference/display-ramp.txt`, stays an engine path. A job
-  # skipped by `if` reports success, so the required checks still pass. The
+  # `scripts/cycles-reference/display-ramp.txt`, stays an engine path. Of
+  # the required checks, `check` always runs and `software-goldens-passed`
+  # passes when the jobs it needs were skipped for it. The
   # engine jobs run unless this says `false`, so a push or a failed listing
   # runs them all.
   changes:
@@ -184,6 +185,10 @@ jobs:
       # after `praxis cook` on a dev machine (ADR 0018).
       - name: Cook
         run: cargo run -- cook
+
+      # Without an adapter every GPU test but the Goldens skips itself and passes.
+      - name: An adapter for the tests
+        run: cargo run -- capabilities
 
       - name: Test
         env:
