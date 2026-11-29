@@ -15,10 +15,12 @@ struct BlockCounts {
 
 var<workgroup> block_counts: array<BlockCounts, PROBE_SCHEDULE_BLOCKS>;
 
-// A Probe that has not been updated since it entered the Cascade is empty, whatever the last one stored there.
+// The state of a Probe of the Cascade the frame updates. One that has not been updated since it entered the
+// Cascade is empty, whatever the last one stored there.
 fn probe_state(probe_index: u32) -> u32 {
-    let probe = probe_stored_at(probe_at(probe_index), probe_update.cascade_scroll);
-    let filled = probe_filled(probe, probe_update.filled_first, probe_update.filled_end);
+    let cascade = probe_update.updated_cascade;
+    let probe = probe_stored_at(probe_at(probe_index), probe_cascades[cascade].scroll);
+    let filled = probe_filled(probe, probe_cascades[cascade].filled_first, probe_cascades[cascade].filled_end);
     return select(PROBE_EMPTY, probe_states[probe_index], filled);
 }
 
@@ -27,17 +29,18 @@ fn is_selected(probe_index: u32) -> bool {
         || probe_index % PROBE_RETEST_CLASSES == probe_update.cycle % PROBE_RETEST_CLASSES;
 }
 
-// Gives the frame's slots to the selected Probes in index order, from the Probe after the last
-// slot's of the frame before.
+// Gives the frame's slots to the selected Probes of the Cascade it updates in index order, from the Probe
+// after the last slot's of the frame that updated that Cascade before.
 @compute @workgroup_size(PROBE_SCHEDULE_BLOCKS)
 fn schedule_probes(@builtin(local_invocation_index) block: u32) {
-    let first_probe = block * PROBES_PER_BLOCK;
+    let cascade = probe_update.updated_cascade;
+    let first_probe = cascade * PROBE_COUNT + block * PROBES_PER_BLOCK;
     let end_probe = first_probe + PROBES_PER_BLOCK;
     var counts = BlockCounts(0u, 0u, 0u);
     for (var probe_index = first_probe; probe_index < end_probe; probe_index++) {
         let selected = is_selected(probe_index);
         counts.selected += u32(selected);
-        counts.selected_before_next += u32(selected && probe_index < probe_schedule.next_probe);
+        counts.selected_before_next += u32(selected && probe_index < probe_schedule.next_probes[cascade]);
         counts.disabled += u32(probe_state(probe_index) == PROBE_DISABLED);
     }
     block_counts[block] = counts;
@@ -63,7 +66,7 @@ fn schedule_probes(@builtin(local_invocation_index) block: u32) {
             probe_schedule.slots[slot] = probe_index;
         }
         if slot == PROBES_PER_FRAME - 1u {
-            probe_schedule.next_probe = probe_index + 1u;
+            probe_schedule.next_probes[cascade] = probe_index + 1u;
         }
     }
     if block == 0u {

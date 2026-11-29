@@ -12,7 +12,6 @@ use crate::cooked::CookedVertex;
 use crate::gpu::GpuContext;
 use crate::render::BounceColour;
 use crate::render::instance::{ANCHOR_CELL_SIZE, anchor_and_offset};
-use crate::render::probes::PROBE_SPACING_METRES;
 use crate::render::shaders;
 use crate::scenes::TEXTURE_WALL_TEXTURES;
 
@@ -2338,7 +2337,7 @@ fn reference_probe_weight(
     let axis_weights = glam::DVec3::ONE - to_probe.abs();
     let trilinear = axis_weights.element_product().clamp(0.0, 1.0) + 1e-5;
     let wrap = ((to_probe.dot(normal) + 1.0) / 2.0).clamp(0.0, 1.0);
-    let distance = to_probe.length() * f64::from(PROBE_SPACING_METRES);
+    let distance = to_probe.length();
     let variance = (mean_square - mean * mean).max(0.0);
     let visibility = if distance <= mean {
         1.0

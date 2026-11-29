@@ -749,16 +749,16 @@ impl Renderer {
         self.bound_targets.render_targets.shadow_mask().texture()
     }
 
-    /// The irradiance its Cascade's Probes hold, with the `probes` Render
+    /// The irradiance its Cascades' Probes hold, with the `probes` Render
     /// switch on.
     pub(crate) fn probe_irradiance(&self) -> Option<&wgpu::Texture> {
-        Some(self.probe_update.as_ref()?.cascade().irradiance())
+        Some(self.probe_update.as_ref()?.cascades().irradiance())
     }
 
-    /// The depth moments its Cascade's Probes hold, with the `probes` Render
+    /// The depth moments its Cascades' Probes hold, with the `probes` Render
     /// switch on.
     pub(crate) fn probe_depth_moments(&self) -> Option<&wgpu::Texture> {
-        Some(self.probe_update.as_ref()?.cascade().depth_moments())
+        Some(self.probe_update.as_ref()?.cascades().depth_moments())
     }
 
     /// What its Instance buffer, light buffer and static TLAS hold, which
@@ -4001,7 +4001,9 @@ pub(crate) mod tests {
             // texels either side of the middle of its map's -Y edge.
             let [across, levels, deep] = PROBE_COUNTS.map(|count| count as usize);
             let probe = (levels / 2 * deep + deep / 2) * across + across / 2;
-            let from_below = &irradiance_by_probe(&texels, CascadePlace::default())[probe][3..5];
+            let from_below =
+                &irradiance_by_probe(&texels, CascadePlace::about([0; 3], [0.0; 3], 1.0))[probe]
+                    [3..5];
             for (channel, luminance) in luminance.into_iter().enumerate() {
                 let held = (from_below[0][channel] + from_below[1][channel]) / 2.0;
                 let expected = std::f32::consts::PI * luminance;
@@ -4086,7 +4088,7 @@ pub(crate) mod tests {
             };
             let [irradiance, depth_moments] = probe_textures(&context, &renderer);
             let near = |held: f32, expected: f32| (held / expected - 1.0).abs() < 0.001;
-            let place = CascadePlace::default();
+            let place = CascadePlace::about([0; 3], [0.0; 3], 1.0);
             let irradiance_lux = std::f32::consts::PI * luminance;
             for texel in &irradiance_by_probe(&irradiance, place)[probe] {
                 assert!(
@@ -4154,7 +4156,8 @@ pub(crate) mod tests {
                 render_frame(&context, &mut renderer, &frame, 8, 8);
             }
             let [irradiance, _] = probe_textures(&context, &renderer);
-            let probes = irradiance_by_probe(&irradiance, CascadePlace::default());
+            let probes =
+                irradiance_by_probe(&irradiance, CascadePlace::about([0; 3], [0.0; 3], 1.0));
             let [across, levels, deep] = PROBE_COUNTS.map(|count| count as usize);
             let inside =
                 |index: usize, count: usize| (count / 2 - 4..count / 2 + 4).contains(&index);

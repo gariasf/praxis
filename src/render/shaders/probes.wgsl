@@ -1,16 +1,23 @@
-struct ProbeUpdateUniform {
-    cascade_anchor: vec3<i32>,
-    cascade_offset: vec3<f32>,
-    cycle: u32,
-    cascade_scroll: vec3<u32>,
+// Where a Cascade stands, and the Probes filled, short of `filled_end`.
+struct ProbeCascade {
+    anchor: vec3<i32>,
+    spacing_metres: f32,
+    offset: vec3<f32>,
+    scroll: vec3<u32>,
     filled_first: vec3<u32>,
     filled_end: vec3<u32>,
 }
 
-// The Probe each slot of a frame's update traces, and the Probe the next frame's slots start at.
+struct ProbeUpdateUniform {
+    updated_cascade: u32,
+    cycle: u32,
+}
+
+// The state index of the Probe each slot of a frame's update traces, and of the one each Cascade's next
+// slots start at.
 struct ProbeSchedule {
     slots: array<u32, PROBES_PER_FRAME>,
-    next_probe: u32,
+    next_probes: array<u32, CASCADE_COUNT>,
 }
 
 struct ProbeUpdateCounts {
@@ -24,11 +31,12 @@ const PROBE_FILLING: u32 = 1u;
 const PROBE_FILLED: u32 = 2u;
 const PROBE_DISABLED: u32 = 3u;
 
-// Past a Cascade cell's diagonal, the farthest a point a Probe lights lies from it.
-const PROBE_DEPTH_LIMIT_METRES: f32 = 2.0 * PROBE_SPACING_METRES;
+// Past a Cascade cell's diagonal, the farthest a point a Probe lights lies from it, in spacings as every
+// distance a ray's result or a Probe's moments hold.
+const PROBE_DEPTH_LIMIT_SPACINGS: f32 = 2.0;
 
 // The distance a ray's result holds when its hit gives no sample; off a back face, it is negative.
-const NO_SAMPLE: f32 = 2.0 * PROBE_DEPTH_LIMIT_METRES;
+const NO_SAMPLE: f32 = 2.0 * PROBE_DEPTH_LIMIT_SPACINGS;
 
 // A disabled Probe's mean depth toward every direction.
 const DISABLED_PROBE_DEPTH: f32 = -1.0;
@@ -45,11 +53,11 @@ fn probe_state_after(state: u32, sampled: u32, back_faces: u32) -> u32 {
     return select(state, PROBE_FILLING, sampled == PROBE_RAYS);
 }
 
-// Where the textures store the Probe of state `index`, along X, up the levels and along Z.
+// Where its Cascade's layer stores the Probe of state `index`, along X, up the levels and along Z.
 fn probe_at(index: u32) -> vec3<u32> {
     return vec3<u32>(
         index % PROBE_COUNTS.x,
-        index / (PROBE_COUNTS.x * PROBE_COUNTS.z),
+        index / (PROBE_COUNTS.x * PROBE_COUNTS.z) % PROBE_COUNTS.y,
         index / PROBE_COUNTS.x % PROBE_COUNTS.z
     );
 }
@@ -59,9 +67,9 @@ fn probe_map_direction(texel: vec2<u32>, side: u32) -> vec3<f32> {
     return octahedral_decode((vec2<f32>(texel) + 0.5) / f32(side) * 2.0 - 1.0);
 }
 
-// Where `probe`, its index along X, up the levels and along Z, stands from its Cascade's centre.
+// Where `probe`, its index along X, up the levels and along Z, stands from its Cascade's centre, in spacings.
 fn probe_offset(probe: vec3<u32>) -> vec3<f32> {
-    return (vec3<f32>(probe) - 0.5 * vec3<f32>(PROBE_COUNTS - 1u)) * PROBE_SPACING_METRES;
+    return vec3<f32>(probe) - 0.5 * vec3<f32>(PROBE_COUNTS - 1u);
 }
 
 // Where the textures store `probe`, which a step of its Cascade does not move: its cell of the Game world's
@@ -100,9 +108,9 @@ fn probe_map_coordinates(stored: vec3<u32>, direction: vec3<f32>, side: u32) -> 
     return (map_origin + in_map) / texture_size;
 }
 
-// DDGI 2021's self-shadow bias, eq. (2) [ref:majercik-2021-ddgi-self-shadow-bias].
+// DDGI 2021's self-shadow bias, eq. (2) [ref:majercik-2021-ddgi-self-shadow-bias], in spacings.
 fn probe_sample_bias(normal: vec3<f32>, view_direction: vec3<f32>) -> vec3<f32> {
-    return (normal * 0.2 + view_direction * 0.8) * (0.75 * PROBE_SPACING_METRES * 0.3);
+    return (normal * 0.2 + view_direction * 0.8) * (0.75 * 0.3);
 }
 
 // `from_first` is in spacings from `first`, the cage's Probe below the point on every axis.
@@ -112,9 +120,10 @@ struct ProbeCage {
     filled: bool,
 }
 
+// The cage about a point `from_centre`, in spacings, from its Cascade's centre.
 fn probe_cage(from_centre: vec3<f32>, filled_first: vec3<u32>, filled_end: vec3<u32>) -> ProbeCage {
     let last = vec3<f32>(PROBE_COUNTS - 1u);
-    let grid = from_centre / PROBE_SPACING_METRES + 0.5 * last;
+    let grid = from_centre + 0.5 * last;
     let first = clamp(floor(grid), vec3<f32>(0.0), last - 1.0);
     let filled = all(grid >= vec3<f32>(filled_first)) && all(grid < vec3<f32>(filled_end) - 1.0);
     return ProbeCage(vec3<u32>(first), grid - first, filled);
@@ -140,7 +149,7 @@ fn probe_weight(corner: u32, from_first: vec3<f32>, normal: vec3<f32>, moments: 
     let axis_weights = 1.0 - abs(to_probe);
     let trilinear = saturate(axis_weights.x * axis_weights.y * axis_weights.z) + 1e-5;
     let wrap = saturate((dot(to_probe, normal) + 1.0) * 0.5);
-    let visibility = probe_visibility(length(to_probe) * PROBE_SPACING_METRES, moments);
+    let visibility = probe_visibility(length(to_probe), moments);
     let seen = max(wrap * wrap * visibility, 1e-6);
     let crushed = select(
         seen,

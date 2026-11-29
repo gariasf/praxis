@@ -19,11 +19,11 @@ fn triangle_corner(first_vertex: u32, index: u32) -> vec3<f32> {
 // updates of a room no light reaches leave it none.
 fn hit_indirect_illuminance(position: vec3<f32>, normal: vec3<f32>, direction: vec3<f32>) -> vec3<f32> {
     let facing = lookup_normal(normal, direction);
-    let cage = probe_cage_about(position, camera.tlas_anchor, vec3<f32>(0.0), facing, -direction);
+    let cage = probe_cage_about(0u, position, camera.tlas_anchor, vec3<f32>(0.0), facing, -direction);
     if cage.filled {
-        return probe_illuminance(cage, facing);
+        return probe_illuminance(0u, cage, facing);
     }
-    let none_filled = any(probe_update.filled_first + 1u >= probe_update.filled_end);
+    let none_filled = any(probe_cascades[0].filled_first + 1u >= probe_cascades[0].filled_end);
     return select(light.ambient_illuminance.rgb, vec3<f32>(0.0), none_filled);
 }
 
@@ -50,20 +50,22 @@ fn shade_hit(colour: BounceColour, position: vec3<f32>, normal: vec3<f32>, direc
 fn trace_probe_rays(@builtin(global_invocation_id) invocation: vec3<u32>) {
     let ray = invocation.x;
     let slot = invocation.y;
-    let stored = probe_at(probe_slots[slot / 4u][slot % 4u]);
-    let probe = probe_stored_at(stored, probe_update.cascade_scroll);
+    let index = probe_slots[slot / 4u][slot % 4u];
+    let cascade = index / PROBE_COUNT;
+    let spacing_metres = probe_cascades[cascade].spacing_metres;
+    let probe = probe_stored_at(probe_at(index), probe_cascades[cascade].scroll);
     let origin = camera_relative_position(
-        probe_update.cascade_anchor,
-        probe_update.cascade_offset,
+        probe_cascades[cascade].anchor,
+        probe_cascades[cascade].offset,
         camera.tlas_anchor,
         vec3<f32>(0.0),
-        probe_offset(probe)
+        probe_offset(probe) * spacing_metres
     );
     let direction = probe_ray_directions[ray].xyz;
     let hit = first_intersection(0u, 0xffu, origin, direction, 0.0, UNBOUNDED_RAY_DISTANCE);
     let result_index = slot * PROBE_RAYS + ray;
     if hit.kind == RAY_QUERY_INTERSECTION_NONE {
-        probe_rays[result_index] = vec4<f32>(light.ambient_illuminance.rgb / PI, PROBE_DEPTH_LIMIT_METRES);
+        probe_rays[result_index] = vec4<f32>(light.ambient_illuminance.rgb / PI, PROBE_DEPTH_LIMIT_SPACINGS);
         return;
     }
     // A TLAS entry's custom data is its Instance's slot.
@@ -92,6 +94,6 @@ fn trace_probe_rays(@builtin(global_invocation_id) invocation: vec3<u32>) {
     let colour = unpack_bounce_colour(bounce_colours[hit.instance_custom_data]);
     let back_face = dot(normal, direction) > 0.0;
     let radiance = shade_hit(colour, position, select(normal, -normal, back_face), direction, offset);
-    let distance = min(hit.t, PROBE_DEPTH_LIMIT_METRES);
+    let distance = min(hit.t / spacing_metres, PROBE_DEPTH_LIMIT_SPACINGS);
     probe_rays[result_index] = vec4<f32>(radiance, select(distance, -distance, back_face));
 }

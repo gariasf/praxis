@@ -21,6 +21,7 @@ use crate::render::culling_pass::{
 };
 use crate::render::probe_update_pass::ProbeUpdatePass;
 use crate::render::probe_view_pass::ProbeViewPass;
+use crate::render::probes::Cascades;
 use crate::render::readback::FrameTimestamps;
 use crate::render::renderer::RenderSwitches;
 use crate::render::shaders;
@@ -63,10 +64,10 @@ pub struct MainPass {
     probes: Option<ProbeInputs>,
 }
 
-/// The Cascade's place and filled Probes, its Probes' irradiance and depth
-/// moments, and the sampler that filters them.
+/// The Cascades, their Probes' irradiance and depth moments, and the sampler
+/// that filters them.
 struct ProbeInputs {
-    uniform_buffer: wgpu::Buffer,
+    cascades_buffer: wgpu::Buffer,
     irradiance: wgpu::TextureView,
     depth_moments: wgpu::TextureView,
     sampler: wgpu::Sampler,
@@ -249,12 +250,12 @@ impl MainPass {
             shadow_rays: switches.shadow_rays,
             keeps_depth: switches.count_point_lights || switches.buffer_view.is_some(),
             probes: probe_update.map(|probe_update| {
-                let view = |texture: &wgpu::Texture| texture.create_view(&Default::default());
+                let cascades = probe_update.cascades();
                 ProbeInputs {
-                    uniform_buffer: probe_update.uniform_buffer().clone(),
-                    irradiance: view(probe_update.cascade().irradiance()),
-                    depth_moments: view(probe_update.cascade().depth_moments()),
-                    sampler: probe_update.cascade().sampler().clone(),
+                    cascades_buffer: probe_update.cascades_buffer().clone(),
+                    irradiance: Cascades::layers(cascades.irradiance()),
+                    depth_moments: Cascades::layers(cascades.depth_moments()),
+                    sampler: cascades.sampler().clone(),
                 }
             }),
         }
@@ -271,7 +272,7 @@ impl MainPass {
         let probes = self.probes.iter().flat_map(|probes| {
             let view = wgpu::BindingResource::TextureView;
             [
-                ("probe_update", probes.uniform_buffer.as_entire_binding()),
+                ("probe_cascades", probes.cascades_buffer.as_entire_binding()),
                 ("probe_irradiance", view(&probes.irradiance)),
                 ("probe_depth_moments", view(&probes.depth_moments)),
                 (

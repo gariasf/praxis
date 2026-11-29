@@ -192,7 +192,7 @@ dl.reading dd { margin: 0 0 4px; color: var(--ink-soft); font-size: 16px; }
 
 pub(crate) const PROBE_SPHERE_RINGS: u32 = 6;
 
-pub(crate) const PROBE_SPHERE_RADIUS_METRES: f32 = PROBE_SPACING_METRES / 8.0;
+pub(crate) const PROBE_SPHERE_RADIUS_METRES: f32 = CASCADE_SPACINGS_METRES[0] / 8.0;
 
 const PROBE_SPHERE_VERTICES: u32 = 6 * PROBE_SPHERE_SEGMENTS * PROBE_SPHERE_RINGS;
 
@@ -211,8 +211,8 @@ const PROBE_COUNT: u32 = PROBE_COUNTS[0] * PROBE_COUNTS[1] * PROBE_COUNTS[2];</c
         probe_index / PROBE_COUNTS.x % PROBE_COUNTS.z
     );
     let position = camera_relative_position(
-        probe_update.cascade_anchor,
-        probe_update.cascade_offset,
+        probe_cascades[cascade].anchor,
+        probe_cascades[cascade].offset,
         camera.anchor,
         camera.offset,
         probe_offset(probe) + PROBE_SPHERE_RADIUS_METRES * normal
@@ -220,7 +220,7 @@ const PROBE_COUNT: u32 = PROBE_COUNTS[0] * PROBE_COUNTS[1] * PROBE_COUNTS[2];</c
     return ProbeSphereVertex(camera.view_proj * vec4&lt;f32&gt;(position, 1.0), normal, probe);</code></pre>
   <p class="code-source"><code>vs_probe_sphere</code>, <code>probe_view.wgsl</code>.</p>
 <pre class="code"><code>fn probe_offset(probe: vec3&lt;u32&gt;) -&gt; vec3&lt;f32&gt; {
-    return (vec3&lt;f32&gt;(probe) - 0.5 * vec3&lt;f32&gt;(PROBE_COUNTS - 1u)) * PROBE_SPACING_METRES;
+    return (vec3&lt;f32&gt;(probe) - 0.5 * vec3&lt;f32&gt;(PROBE_COUNTS - 1u)) * 1.0;
 }</code></pre>
   <p class="code-source"><code>probes.wgsl</code>, the part the Probe update's trace reads too.</p>
   <p>A Probe stands half a spacing off the Cascade's centre along each axis, since each count is even: with 32 &times; 16 &times; 32 Probes, from 15.5 m either side along X and Z and from 7.5 m below to 7.5 m above. The Cascade's place is the Probe update's uniform, the Anchor and offset of the camera of the first frame, so neither the Probes' place nor a sphere's ever reaches the GPU as an f32 World position (ADR 0014); <code>camera_relative_position</code> takes the Anchors' difference first and adds the sphere's local point last. The Probe index leaves the vertex stage flat, the same in every fragment of the sphere.</p>

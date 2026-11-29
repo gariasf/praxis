@@ -20,7 +20,7 @@ use crate::render::bend_pass::BendData;
 use crate::render::bind_groups::{
     BindGroupDefinition, Binding, Writer, read_only_storage, uniform,
 };
-use crate::render::probe_update_pass::ProbeUpdateUniform;
+use crate::render::probe_update_pass::{ProbeCascade, ProbeUpdateUniform};
 use crate::render::shaders::{LOOPS_UNBOUNDED, Part, ShaderModule, modules};
 use crate::render::{CameraUniform, InstanceData, LightData, LightUniform};
 
@@ -413,17 +413,21 @@ fn structs_shared_with_the_cpu_match_their_rust_twins() {
             azimuth,
             curvature,
         }),
-        twin!(ProbeUpdateUniform {
-            cascade_anchor,
-            _pad_cascade_anchor,
-            cascade_offset,
-            cycle,
-            cascade_scroll,
-            _pad_cascade_scroll,
+        twin!(ProbeCascade {
+            anchor,
+            spacing_metres,
+            offset,
+            _pad_offset,
+            scroll,
+            _pad_scroll,
             filled_first,
             _pad_filled_first,
             filled_end,
             _pad_filled_end,
+        }),
+        twin!(ProbeUpdateUniform {
+            updated_cascade,
+            cycle,
         }),
         twin!(FootprintPlacement {
             first_axis,

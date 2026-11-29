@@ -4,7 +4,7 @@ use crate::camera::Camera;
 use crate::gpu::GpuContext;
 use crate::render::instance::anchor_and_offset;
 use crate::render::probes::{
-    CascadePlace, IRRADIANCE_BYTES, PROBE_COUNTS, PROBE_SPACING_METRES, depth_moments_by_probe,
+    CASCADE_SPACINGS_METRES, CascadePlace, IRRADIANCE_BYTES, PROBE_COUNTS, depth_moments_by_probe,
     irradiance_by_probe,
 };
 use crate::render::shadow_mask_pass::SHADOW_MASK_LIGHTS;
@@ -292,7 +292,7 @@ impl ProbeCapture {
     /// from `camera`.
     pub(crate) fn new(texels: &[u8], camera: Camera) -> ProbeCapture {
         let (anchor, offset) = anchor_and_offset(camera.position);
-        let place = CascadePlace::about(anchor, offset);
+        let place = CascadePlace::about(anchor, offset, CASCADE_SPACINGS_METRES[0]);
         let (irradiance, depth_moments) = texels.split_at(IRRADIANCE_BYTES);
         ProbeCapture {
             first_probe: place.first_probe(),
@@ -303,7 +303,7 @@ impl ProbeCapture {
 
     /// The index of the Probe at World position `point`, if one stands there.
     pub fn probe_at(&self, point: glam::DVec3) -> Option<usize> {
-        let grid = (point - self.first_probe) / f64::from(PROBE_SPACING_METRES);
+        let grid = (point - self.first_probe) / f64::from(CASCADE_SPACINGS_METRES[0]);
         let counts = glam::UVec3::from(PROBE_COUNTS).as_dvec3();
         let inside = grid.cmpge(glam::DVec3::ZERO).all() && grid.cmplt(counts).all();
         let [column, level, row] = grid.to_array().map(|index| index as usize);
