@@ -177,17 +177,12 @@ impl WindowShell {
         let (context, surface, surface_format) = GpuContext::with_surface(window.clone()).await?;
         let surface_caps = surface.get_capabilities(&context.adapter);
 
-        let config = wgpu::SurfaceConfiguration {
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
-            format: surface_format,
-            width: size.width,
-            height: size.height,
-            present_mode: surface_caps.present_modes[0],
-            alpha_mode: surface_caps.alpha_modes[0],
-            view_formats: vec![],
-            desired_maximum_frame_latency: render::FRAMES_IN_FLIGHT as u32,
-            color_space: wgpu::SurfaceColorSpace::Auto,
-        };
+        let config = surface_configuration(surface_format, &surface_caps, size);
+        tracing::debug!(
+            ?surface_format,
+            present_mode = ?config.present_mode,
+            "surface format and present mode chosen"
+        );
 
         let is_surface_configured = size.width > 0 && size.height > 0;
         if is_surface_configured {
@@ -311,6 +306,28 @@ impl WindowShell {
     }
 }
 
+/// The window's surface: it presents in Fifo, which wgpu supports on every
+/// platform and which shows one queued frame per refresh of the display
+/// [ref:wgpu-types-30-fifo-everywhere], rather than in the mode the backend
+/// lists first.
+fn surface_configuration(
+    surface_format: wgpu::TextureFormat,
+    surface_capabilities: &wgpu::SurfaceCapabilities,
+    size: winit::dpi::PhysicalSize<u32>,
+) -> wgpu::SurfaceConfiguration {
+    wgpu::SurfaceConfiguration {
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+        format: surface_format,
+        width: size.width,
+        height: size.height,
+        present_mode: wgpu::PresentMode::Fifo,
+        alpha_mode: surface_capabilities.alpha_modes[0],
+        view_formats: vec![],
+        desired_maximum_frame_latency: render::FRAMES_IN_FLIGHT as u32,
+        color_space: wgpu::SurfaceColorSpace::Auto,
+    }
+}
+
 /// An error once the device is lost.
 fn ensure_device(device_is_lost: bool) -> anyhow::Result<()> {
     anyhow::ensure!(!device_is_lost, "the GPU device was lost");
@@ -412,6 +429,29 @@ mod tests {
     use super::*;
     use crate::assets::pools::tests::logged_to;
     use wgpu::SurfaceStatus;
+
+    /// The lists are the RTX 2070 SUPER's, on Vulkan and then on DX12.
+    #[test]
+    fn the_window_presents_in_fifo_whatever_the_backend_lists_first() {
+        use wgpu::PresentMode::{Fifo, FifoRelaxed, Immediate, Mailbox};
+        let present_mode = |present_modes: Vec<wgpu::PresentMode>| {
+            surface_configuration(
+                wgpu::TextureFormat::Bgra8Unorm,
+                &wgpu::SurfaceCapabilities {
+                    present_modes,
+                    alpha_modes: vec![wgpu::CompositeAlphaMode::Opaque],
+                    ..wgpu::SurfaceCapabilities::default()
+                },
+                winit::dpi::PhysicalSize::new(2560, 1440),
+            )
+            .present_mode
+        };
+        assert_eq!(
+            present_mode(vec![Fifo, FifoRelaxed, Mailbox, Immediate]),
+            Fifo
+        );
+        assert_eq!(present_mode(vec![Mailbox, Fifo, Immediate]), Fifo);
+    }
 
     /// What a redraw does after `skipped`, and what it logs, `debug!`
     /// included.

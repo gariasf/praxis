@@ -516,7 +516,6 @@ fn choose_surface_format(
                 "the surface offers no 8-bit UNORM format, which the tonemapping pass writes: {formats:?}"
             )
         })?;
-    tracing::debug!(?surface_format, "surface format chosen");
     Ok(surface_format)
 }
 

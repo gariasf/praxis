@@ -980,6 +980,17 @@ section = "Bazel, Remote Caching, known issues"
 quote = '''Then, two users with different compilers installed will wrongly share cache hits because the outputs are different but they have the same action hash.'''
 checked = 2026-10-26
 
+["wgpu-types-30-fifo-everywhere"]
+url = "https://github.com/gfx-rs/wgpu/blob/v30.0.2/wgpu-types/src/surface.rs#L46-L64"
+section = "wgpu-types 30.0.2, PresentMode::Fifo"
+quote = '''/// [...] Every vertical blanking period, the presentation engine will pop a frame
+/// off the queue to display. If there is no frame to display, it will present the same
+/// frame again until the next vblank.
+[...]
+/// * **Tearing:** No tearing will be observed.
+/// * **Supported on**: All platforms.'''
+checked = 2026-11-29
+
 ["wgpu-types-30-copy-row-alignment"]
 url = "https://github.com/gfx-rs/wgpu/blob/v30.0.1/wgpu-types/src/lib.rs#L107-L116"
 section = "wgpu-types 30.0.1, COPY_BYTES_PER_ROW_ALIGNMENT"
