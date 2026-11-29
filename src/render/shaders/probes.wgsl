@@ -199,6 +199,6 @@ fn probe_blend(
         + weights[6] * irradiance[6] + weights[7] * irradiance[7];
     let weight_sum = weights[0] + weights[1] + weights[2] + weights[3] + weights[4] + weights[5]
         + weights[6] + weights[7];
-    // The smallest weight is 2.5e-22, so only a cage of disabled Probes, which lights nothing, meets the bound.
+    // The smallest weight is 2.5e-22, so only a cage of no weight, which lights nothing, meets the bound.
     return weighted / max(weight_sum, 1e-30);
 }

@@ -5,6 +5,7 @@ use crate::render::bind_groups::{
 };
 use crate::render::bounce_colour::packed_bounce_colour;
 use crate::render::instance::anchor_and_offset;
+use crate::render::interior_volumes::{INTERIOR_BOX_CAPACITY, InteriorBox};
 use crate::render::probes::{
     CASCADE_COUNT, CASCADE_SPACINGS_METRES, CascadePlace, Cascades, PROBE_COUNT,
 };
@@ -103,6 +104,7 @@ pub struct ProbeUpdatePass {
     trace_pipeline: wgpu::ComputePipeline,
     classify_pipeline: wgpu::ComputePipeline,
     irradiance_pipeline: wgpu::RenderPipeline,
+    belonging_pipeline: wgpu::RenderPipeline,
     depth_moments_pipeline: wgpu::RenderPipeline,
     schedule_bind_group: wgpu::BindGroup,
     trace_bind_group: wgpu::BindGroup,
@@ -113,6 +115,7 @@ pub struct ProbeUpdatePass {
     bounce_colours: Counted<wgpu::Buffer>,
     /// Those of the frame's Instances, in their order, kept for its memory.
     frame_bounce_colours: Vec<PackedBounceColour>,
+    interior_boxes: Counted<wgpu::Buffer>,
     /// A `ProbeUpdateCounts`, which the GPU stats read back.
     counts: Counted<wgpu::Buffer>,
     /// Counted while the groups bind them.
@@ -187,6 +190,12 @@ impl ProbeUpdatePass {
             "Bounce Colours",
             bounce_colours_bytes(capacities.instances),
             wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+            false,
+        );
+        let interior_boxes = buffer(
+            "Interior Boxes",
+            INTERIOR_BOXES_BYTES,
+            wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             false,
         );
         let schedule = buffer(
@@ -280,6 +289,7 @@ impl ProbeUpdatePass {
                     "probe_sampler",
                     wgpu::BindingResource::Sampler(cascades.sampler()),
                 ),
+                ("interior_boxes", interior_boxes.as_entire_binding()),
             ],
         );
 
@@ -290,7 +300,7 @@ impl ProbeUpdatePass {
             "Probe Blend Pipeline Layout",
             &[(&PROBE_BLEND_INPUTS, &blend_layout)],
         );
-        let blend_pipeline = |entry_point, format| {
+        let blend_pipeline = |entry_point, format, write_mask| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some(entry_point),
                 layout: Some(&blend_pipeline_layout),
@@ -305,8 +315,9 @@ impl ProbeUpdatePass {
                     entry_point: Some(entry_point),
                     targets: &[Some(wgpu::ColorTargetState {
                         format,
-                        blend: Some(wgpu::BlendState::ALPHA_BLENDING),
-                        write_mask: wgpu::ColorWrites::ALL,
+                        blend: (write_mask == wgpu::ColorWrites::ALL)
+                            .then_some(wgpu::BlendState::ALPHA_BLENDING),
+                        write_mask,
                     })],
                     compilation_options: wgpu::PipelineCompilationOptions::default(),
                 }),
@@ -317,10 +328,22 @@ impl ProbeUpdatePass {
                 cache: None,
             })
         };
-        let irradiance_pipeline =
-            blend_pipeline("blend_irradiance", cascades.irradiance().format());
-        let depth_moments_pipeline =
-            blend_pipeline("blend_depth_moments", cascades.depth_moments().format());
+        let irradiance_format = cascades.irradiance().format();
+        let irradiance_pipeline = blend_pipeline(
+            "blend_irradiance",
+            irradiance_format,
+            wgpu::ColorWrites::ALL,
+        );
+        let belonging_pipeline = blend_pipeline(
+            "write_belonging",
+            irradiance_format,
+            wgpu::ColorWrites::ALPHA,
+        );
+        let depth_moments_pipeline = blend_pipeline(
+            "blend_depth_moments",
+            cascades.depth_moments().format(),
+            wgpu::ColorWrites::ALL,
+        );
         let blend_bind_group = PROBE_BLEND_INPUTS.bind_group(
             device,
             &blend_layout,
@@ -329,6 +352,9 @@ impl ProbeUpdatePass {
                 ("probe_rays", rays.as_entire_binding()),
                 ("probe_slots", slots.clone()),
                 ("probe_states", cascades.states().as_entire_binding()),
+                ("camera", shared.camera.as_entire_binding()),
+                ("probe_cascades", cascades_buffer.as_entire_binding()),
+                ("interior_boxes", interior_boxes.as_entire_binding()),
             ],
         );
         let layer_views = std::array::from_fn(|cascade| {
@@ -348,6 +374,7 @@ impl ProbeUpdatePass {
             trace_pipeline,
             classify_pipeline: schedule_pipeline("classify_probes"),
             irradiance_pipeline,
+            belonging_pipeline,
             depth_moments_pipeline,
             schedule_bind_group,
             trace_bind_group,
@@ -356,6 +383,7 @@ impl ProbeUpdatePass {
             cascades_buffer,
             bounce_colours,
             frame_bounce_colours: Vec::new(),
+            interior_boxes,
             counts,
             _buffers: [ray_directions, rays, schedule],
             uniform: ProbeUpdateUniform::default(),
@@ -383,16 +411,23 @@ impl ProbeUpdatePass {
         &self.cascades_buffer
     }
 
+    /// The boxes of the last frame's Interior volumes.
+    pub fn interior_boxes(&self) -> &wgpu::Buffer {
+        &self.interior_boxes
+    }
+
     /// The most bytes `frame_uploads` gives with the Instance slots of
     /// `capacities`: every buffer it writes, in full.
     pub fn most_uploaded_bytes(capacities: &RenderCapacities) -> u64 {
         (size_of::<ProbeUpdateUniform>() + size_of::<[ProbeCascade; CASCADE_COUNT]>()) as u64
+            + INTERIOR_BOXES_BYTES
             + bounce_colours_bytes(capacities.instances)
     }
 
     /// What `frame` writes, the buffer, offset and bytes of each: the Cascade
-    /// it updates, the Cascades, which stand about its camera, and its
-    /// Instances' Bounce colours, read from the pools.
+    /// it updates, the Cascades, which stand about its camera, the boxes of
+    /// its Interior volumes, and its Instances' Bounce colours, read from the
+    /// pools.
     pub fn frame_uploads<'frame>(
         &'frame mut self,
         frame: &'frame FrameData,
@@ -441,6 +476,11 @@ impl ProbeUpdatePass {
                 0,
                 bytemuck::cast_slice(&self.cascade_uniforms),
             ),
+            (
+                &*self.interior_boxes,
+                0,
+                bytemuck::cast_slice(&frame.interior_boxes),
+            ),
         ];
         let buffer = &*self.bounce_colours;
         let colour_writes = frame.instance_writes.iter().map(move |write| {
@@ -487,14 +527,20 @@ impl ProbeUpdatePass {
         }
         let [irradiance_view, depth_moments_view] = &self.layer_views[self.updated_cascade];
         let blends = [
-            (irradiance_view, &self.irradiance_pipeline, None),
+            (
+                irradiance_view,
+                &self.irradiance_pipeline,
+                Some(&self.belonging_pipeline),
+                None,
+            ),
             (
                 depth_moments_view,
                 &self.depth_moments_pipeline,
+                None,
                 blend_writes,
             ),
         ];
-        for (view, pipeline, timestamp_writes) in blends {
+        for (view, pipeline, belonging_pipeline, timestamp_writes) in blends {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some(PROBE_UPDATE_PASS),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -511,9 +557,11 @@ impl ProbeUpdatePass {
                 timestamp_writes,
                 multiview_mask: None,
             });
-            pass.set_pipeline(pipeline);
             pass.set_bind_group(PROBE_BLEND_INPUTS.index, &self.blend_bind_group, &[]);
-            pass.draw(0..6, 0..PROBES_PER_FRAME);
+            for pipeline in std::iter::once(pipeline).chain(belonging_pipeline) {
+                pass.set_pipeline(pipeline);
+                pass.draw(0..6, 0..PROBES_PER_FRAME);
+            }
         }
         let updates = &mut self.cascade_updates[self.updated_cascade];
         updates.cycle_places[(updates.count % UPDATES_PER_CYCLE) as usize] = Some(updates.place);
@@ -523,7 +571,7 @@ impl ProbeUpdatePass {
                 updates.cycle_places.fill(None);
             }
         }
-        recorder.counters.draw_calls += 2;
+        recorder.counters.draw_calls += 3;
         recorder.counters.probes_updated[self.updated_cascade] = PROBES_PER_FRAME;
         recorder.counters.probe_rays_traced = PROBE_RAYS_PER_FRAME;
     }
@@ -544,6 +592,8 @@ fn cascade_to_update(cascades: &[ProbeCascade; CASCADE_COUNT], updates: u64) -> 
     let unfilled = cascades.iter().position(no_cage_filled);
     unfilled.unwrap_or(in_turn.min(CASCADE_COUNT - 1))
 }
+
+const INTERIOR_BOXES_BYTES: u64 = INTERIOR_BOX_CAPACITY as u64 * size_of::<InteriorBox>() as u64;
 
 const fn bounce_colours_bytes(instance_slots: u32) -> u64 {
     instance_slots as u64 * size_of::<PackedBounceColour>() as u64

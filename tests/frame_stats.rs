@@ -353,8 +353,9 @@ fn capture_reports_the_pbr_sweep_frame_stats() {
 /// their update's 8-byte uniform, the Cascades' of 128 bytes each, its 128
 /// rays' directions, its 2,048 slots and where each Cascade's next start, what
 /// the frame's 262,144 rays found, 16 bytes each, its u32 counts of hits whose
-/// fetched triangle misses their point and of Probes disabled, and 8 bytes of
-/// Bounce colour for each of the 488,448 Instance slots. Every frame updates
+/// fetched triangle misses their point and of Probes disabled, 8 bytes of
+/// Bounce colour for each of the 488,448 Instance slots, and 64 for each of the
+/// 64 boxes of Interior volumes. Every frame holds house's two volumes and updates
 /// 2,048 Probes of one Cascade with those rays, timed: first each Cascade's
 /// cycle of 8 in turn, the finest's one longer, as its first traces the static
 /// TLAS before its first build, then of every 12 frames the finest's in 8, the
@@ -391,7 +392,8 @@ fn the_probes_switch_counts_four_cascades_and_each_frame_updates_as_many_probes_
         + (2_048 + 4) * 4
         + 262_144 * 16
         + 2 * 4
-        + 488_448 * 8;
+        + 488_448 * 8
+        + 64 * 64;
     let bytes_of = |stats: &praxis::FrameStats, kind: GpuMemoryKind| {
         stats.gpu_memory_bytes_by_kind[kind as usize]
     };
@@ -438,6 +440,10 @@ fn the_probes_switch_counts_four_cascades_and_each_frame_updates_as_many_probes_
     let finest = (on.iter().rev()).find(|stats| stats.probes_updated[0] > 0);
     let finest_disabled = disabled(finest.expect("a frame updates the finest"));
     assert!(finest_disabled > 6_000, "{finest_disabled}");
+    for stats in on.iter().chain(&off) {
+        let volumes = (stats.interior_volumes, stats.interior_volumes_refused);
+        assert_eq!(volumes, (2, 0));
+    }
     for stats in &off {
         assert_eq!((stats.probes_updated, stats.probe_rays_traced), ([0; 4], 0));
         assert_eq!(update_time(stats), Duration::ZERO);

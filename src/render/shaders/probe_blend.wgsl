@@ -9,6 +9,7 @@ struct ProbeMapVertex {
     @builtin(position) position: vec4<f32>,
     @location(0) @interpolate(flat) first_ray: u32,
     @location(1) @interpolate(flat) state: u32,
+    @location(2) @interpolate(flat) belonging: u32,
 }
 
 @vertex
@@ -19,8 +20,16 @@ fn vs_probe_map(@builtin(vertex_index) vertex: u32, @builtin(instance_index) slo
     let corner = vec2<u32>((0x16u >> vertex) & 1u, (0x34u >> vertex) & 1u);
     let map = vec2<f32>(vec2<u32>(probe.y * PROBE_COUNTS.x + probe.x, probe.z) + corner);
     let maps = vec2<f32>(vec2<u32>(PROBE_COUNTS.x * PROBE_COUNTS.y, PROBE_COUNTS.z));
+    let cascade = index / PROBE_COUNT;
+    let position = camera_relative_position(
+        probe_cascades[cascade].anchor,
+        probe_cascades[cascade].offset,
+        camera.anchor,
+        camera.offset,
+        probe_offset(probe_stored_at(probe, probe_cascades[cascade].scroll)) * probe_cascades[cascade].spacing_metres
+    );
     let clip = (map / maps * 2.0 - 1.0) * vec2<f32>(1.0, -1.0);
-    return ProbeMapVertex(vec4<f32>(clip, 0.0, 1.0), slot * PROBE_RAYS, probe_states[index]);
+    return ProbeMapVertex(vec4<f32>(clip, 0.0, 1.0), slot * PROBE_RAYS, probe_states[index], interior_belonging(position));
 }
 
 fn probe_texel(in: ProbeMapVertex, side_texels: u32) -> ProbeTexel {
@@ -76,4 +85,10 @@ fn blend_depth_moments(in: ProbeMapVertex) -> @location(0) vec4<f32> {
         discard;
     }
     return vec4<f32>(moments / max(weight_sum, 1e-30), 0.0, texel.replaced);
+}
+
+// Into the irradiance's alpha, which the lookup's sample of it brings.
+@fragment
+fn write_belonging(in: ProbeMapVertex) -> @location(0) vec4<f32> {
+    return vec4<f32>(0.0, 0.0, 0.0, f32(in.belonging));
 }

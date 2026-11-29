@@ -45,6 +45,10 @@ pub struct FrameStats {
     pub renderables_refused: u32,
     /// Lights the light buffer had no room for, so not drawn.
     pub lights_overflowed: u32,
+    /// Interior volumes whose boxes the frame held, and those it had no room
+    /// for, which keep no light their own.
+    pub interior_volumes: u32,
+    pub interior_volumes_refused: u32,
     /// Static Instances the static TLAS leaves out, as it is full, so they
     /// cast no shadow.
     pub static_instances_left_out: u32,
@@ -252,7 +256,7 @@ impl std::fmt::Display for FrameStats {
         }
         writeln!(
             formatter,
-            " uploaded_bytes={} instances_written={} renderables_refused={} lights_overflowed={} static_instances_left_out={} moving_instances_left_out={} bends_left_out={} heap_allocations={} tlas_build_allocations={} dropped_us={:.1} gpu_readbacks_skipped={}",
+            " uploaded_bytes={} instances_written={} renderables_refused={} lights_overflowed={} static_instances_left_out={} moving_instances_left_out={} bends_left_out={} interior_volumes_refused={} heap_allocations={} tlas_build_allocations={} dropped_us={:.1} gpu_readbacks_skipped={}",
             self.uploaded_bytes,
             self.instances_written,
             self.renderables_refused,
@@ -260,6 +264,7 @@ impl std::fmt::Display for FrameStats {
             self.static_instances_left_out,
             self.moving_instances_left_out,
             self.bends_left_out,
+            self.interior_volumes_refused,
             self.heap_allocations,
             self.tlas_build_allocations,
             microseconds(&self.dropped_time),

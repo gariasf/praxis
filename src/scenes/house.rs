@@ -11,7 +11,9 @@ use glam::{DVec3, FloatExt};
 use super::ReferenceScene;
 use crate::assets::AssetLoader;
 use crate::camera::Camera;
-use crate::components::{DirectionalLight, MeshRef, PointLight, Transform};
+use crate::components::{
+    DirectionalLight, InteriorVolume, MeshRef, OrientedBox, PointLight, Transform,
+};
 #[cfg(feature = "cook")]
 use crate::cooked::{CookedLight, CookedPlacement};
 use crate::time::{FixedTime, TICK_SECONDS};
@@ -185,8 +187,27 @@ pub(crate) struct Lamp;
 #[derive(Component)]
 pub(crate) struct TurningSun;
 
-/// Spawns the door, shut, and the lamp, dark, and makes the scene's sun,
-/// spawned before, turn.
+// The boxes' faces run through the middles of the walls and the roof and under the yard, so no surface
+// lies on one: a point on a face can round to either side of it as the camera moves.
+fn interior_volumes() -> [InteriorVolume; 2] {
+    let wall_x = (END_WALL_INNER_X + END_WALL_OUTER_X) / 2.0;
+    let wall_z = (SIDE_WALL_INNER_Z + SIDE_WALL_OUTER_Z) / 2.0;
+    let roof_y = (WALL_TOP_Y + ROOF_TOP_Y) / 2.0;
+    [-wall_x..0.0, 0.0..wall_x].map(|x| {
+        let start = DVec3::new(x.start, -0.1, -wall_z);
+        let end = DVec3::new(x.end, roof_y, wall_z);
+        InteriorVolume {
+            boxes: vec![OrientedBox {
+                centre: ((start + end) / 2.0).as_vec3(),
+                rotation: glam::Quat::IDENTITY,
+                half_extents: ((end - start) / 2.0).as_vec3(),
+            }],
+        }
+    })
+}
+
+/// Spawns the door, shut, the lamp, dark, and the rooms' Interior volumes,
+/// and makes the scene's sun, spawned before, turn.
 pub(super) fn spawn_house(world: &mut World, loader: &mut dyn AssetLoader) -> anyhow::Result<()> {
     let door = loader.mesh(ReferenceScene::House.mesh_id("door"))?;
     world.spawn((
@@ -199,6 +220,9 @@ pub(super) fn spawn_house(world: &mut World, loader: &mut dyn AssetLoader) -> an
         Transform::from_translation(HOUSE_CENTRE + LAMP_POSITION),
         Lamp,
     ));
+    for volume in interior_volumes() {
+        world.spawn((Transform::from_translation(HOUSE_CENTRE), volume));
+    }
     let mut suns = world.query_filtered::<Entity, With<DirectionalLight>>();
     let sun = (suns.single(world)).map_err(|error| anyhow::anyhow!("house's sun: {error}"))?;
     world
