@@ -56,7 +56,7 @@ fn first_intersection(flags: u32, mask: u32, origin: vec3<f32>, direction: vec3<
     if !segment_meets_box(origin, direction, start_distance, dynamic_end_distance, bounds_min - margin, bounds_max + margin) {
         return static_hit;
     }
-    // A query initialized twice never proceeds again in naga's HLSL (gfx-rs/wgpu#11156).
+    // A query initialized twice never proceeds again in naga's HLSL (gfx-rs/wgpu#11156 [ref:wgpu-issue-11156]).
     var dynamic_query: ray_query;
     rayQueryInitialize(&dynamic_query, dynamic_tlas, RayDesc(ray_flags, mask, start_distance, dynamic_end_distance, origin, direction));
     rayQueryProceed(&dynamic_query);

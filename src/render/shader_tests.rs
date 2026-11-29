@@ -265,8 +265,8 @@ fn a_module_with_ray_queries_validates() {
 }
 
 /// naga's HLSL proceeds a ray query only after its first initialization in a
-/// call (gfx-rs/wgpu#11156), so on DX12 a query traced twice finds nothing
-/// the second time.
+/// call (gfx-rs/wgpu#11156 [ref:wgpu-issue-11156]), so on DX12 a query traced
+/// twice finds nothing the second time.
 #[test]
 fn no_ray_query_is_initialized_twice_in_one_call() {
     let problems: Vec<String> = modules()
@@ -282,31 +282,44 @@ fn no_ray_query_is_initialized_twice_in_one_call() {
 }
 
 #[test]
-fn a_ray_query_initialized_twice_or_in_a_loop_fails() {
+fn a_ray_query_initialized_twice_in_a_call_fails() {
     const TRACES: Part = Part {
         path: "traces.wgsl",
         source: "
             @group(0) @binding(0) var first_scene: acceleration_structure;
             @group(0) @binding(1) var second_scene: acceleration_structure;
 
+            fn ray() -> RayDesc {
+                return RayDesc(RAY_FLAG_NONE, 0xFFu, 0.0, 1.0, vec3(0.0), vec3(0.0, 0.0, 1.0));
+            }
+
             fn twice() {
                 var reused: ray_query;
-                rayQueryInitialize(&reused, first_scene, RayDesc(RAY_FLAG_NONE, 0xFFu, 0.0, 1.0, vec3(0.0), vec3(0.0, 0.0, 1.0)));
-                rayQueryInitialize(&reused, second_scene, RayDesc(RAY_FLAG_NONE, 0xFFu, 0.0, 1.0, vec3(0.0), vec3(0.0, 0.0, 1.0)));
+                rayQueryInitialize(&reused, first_scene, ray());
+                rayQueryInitialize(&reused, second_scene, ray());
             }
 
             fn looped() {
                 for (var index = 0u; index < 2u; index++) {
                     var repeated: ray_query;
-                    rayQueryInitialize(&repeated, first_scene, RayDesc(RAY_FLAG_NONE, 0xFFu, 0.0, 1.0, vec3(0.0), vec3(0.0, 0.0, 1.0)));
+                    rayQueryInitialize(&repeated, first_scene, ray());
+                }
+            }
+
+            fn branched(near: bool) {
+                var either: ray_query;
+                if near {
+                    rayQueryInitialize(&either, first_scene, ray());
+                } else {
+                    rayQueryInitialize(&either, second_scene, ray());
                 }
             }
 
             fn apart() {
                 var first: ray_query;
                 var second: ray_query;
-                rayQueryInitialize(&first, first_scene, RayDesc(RAY_FLAG_NONE, 0xFFu, 0.0, 1.0, vec3(0.0), vec3(0.0, 0.0, 1.0)));
-                rayQueryInitialize(&second, second_scene, RayDesc(RAY_FLAG_NONE, 0xFFu, 0.0, 1.0, vec3(0.0), vec3(0.0, 0.0, 1.0)));
+                rayQueryInitialize(&first, first_scene, ray());
+                rayQueryInitialize(&second, second_scene, ray());
             }
         ",
     };
@@ -323,6 +336,7 @@ fn a_ray_query_initialized_twice_or_in_a_loop_fails() {
         [
             "twice: `reused` is initialized more than once in a call",
             "looped: `repeated` is initialized more than once in a call",
+            "branched: `either` is initialized more than once in a call",
         ]
     );
 }
