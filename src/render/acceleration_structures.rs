@@ -2178,7 +2178,8 @@ pub(crate) mod tests {
             };
             triangle.update_once(tlas, frame, wait)
         };
-        for writes in [&[(0, ordinary), (1, far_proxy)][..], &[]] {
+        let placed = [(0, ordinary), (1, far_proxy), (2, ordinary)];
+        for writes in [&placed[..], &[], &[(2, freed())], &[]] {
             update(&mut tlas, writes, true);
             assert_eq!(tlas.traced_through(), tlas.frame);
         }

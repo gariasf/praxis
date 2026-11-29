@@ -2623,10 +2623,11 @@ pub(crate) mod tests {
     /// bound TLAS still holds its entry, and another is placed the frame
     /// after, which a free slot would go to: on every frame until the entry
     /// is dropped, a ray through it reads an Instance with no Mesh, and only
-    /// then is the slot taken again. So for a despawned Renderable; for one
-    /// whose Mesh is freed too, the other's Mesh loaded into its table index
-    /// and Arena ranges; and for a released Far proxy with another placed,
-    /// neither of which starts the build that drops its entry.
+    /// then is the slot taken again. So for a despawned Renderable; for a
+    /// Renderable whose Mesh is freed, which then draws, elsewhere, the Mesh
+    /// loaded into its table index and vertex range; and for a released Far
+    /// proxy with another placed, neither of which starts the build that
+    /// drops its entry.
     #[test]
     fn a_ray_through_a_freed_instances_entry_reads_no_mesh_until_the_entry_is_dropped() {
         let Some(context) = gpu_context() else {
@@ -2689,20 +2690,30 @@ pub(crate) mod tests {
                 assert!(frames < 1_000, "{case}: its entry was never traced");
             }
 
+            let vertices = |renderer: &Renderer, mesh| {
+                let mesh = renderer.mesh_pool.meshes().get(mesh);
+                mesh.map(|mesh| mesh.vertices.clone())
+            };
+            let old_vertices = vertices(&renderer, old_mesh);
             world.resource_mut::<ResidentFarProxies>().0.clear();
-            if let Some(old) = old {
-                world.despawn(old);
-            }
             if frees_mesh {
                 let pool = &mut renderer.mesh_pool;
                 pool.remove_user(crate::cooked::AssetId(1), old_use);
                 assert!(pool.free_least_recently_used(None, &mut Vec::new()));
+            } else if let Some(old) = old {
+                world.despawn(old);
             }
             let read_in_the_frame_that_freed_it = read(&mut world, &mut renderer, &mut preparer);
             assert_eq!(read_in_the_frame_that_freed_it, Some(NO_MESH), "{case}");
             let other_mesh = load(&mut renderer, 2, old_use);
             assert_eq!(other_mesh.index == old_mesh.index, frees_mesh, "{case}");
-            place(&mut world, other_mesh, 5.0);
+            if frees_mesh {
+                assert_eq!(vertices(&renderer, other_mesh), old_vertices);
+                let mut renderable = world.entity_mut(old.expect("a Renderable"));
+                renderable.insert((MeshRef(other_mesh), at(5.0)));
+            } else {
+                place(&mut world, other_mesh, 5.0);
+            }
             let mut frames = 0;
             while let Some(mesh) = read(&mut world, &mut renderer, &mut preparer) {
                 assert_eq!(mesh, NO_MESH, "{case}: {frames} frames after another");

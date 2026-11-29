@@ -302,7 +302,7 @@ impl<'frame> Iterator for Batches<'frame> {
 /// data that freed it, so a ray's hit never reads another Instance through
 /// its entry, and is then taken again before a fresh one. A Renderable takes
 /// a free range's slots once the fresh ones are spent, and once all
-/// `capacity` are taken a Renderable is refused one.
+/// `capacity` are taken or waiting a Renderable is refused one.
 #[derive(Default)]
 struct InstanceSlots {
     capacity: u32,
@@ -318,11 +318,10 @@ struct InstanceSlots {
     /// Slots freed this frame, which take an Instance with no Mesh before
     /// they wait.
     freed: Vec<u32>,
-    /// Slots freed in earlier frames, each with the number of the Frame data
-    /// that freed it, oldest first.
-    waiting: VecDeque<(u64, u32)>,
-    /// Ranges freed in earlier frames, as `waiting` holds slots.
-    waiting_ranges: VecDeque<(u64, Range<u32>)>,
+    /// Slots freed in earlier frames, oldest first.
+    waiting: VecDeque<Waiting<u32>>,
+    /// Ranges freed in earlier frames, oldest first.
+    waiting_ranges: VecDeque<Waiting<Range<u32>>>,
     /// One past the highest slot taken.
     end: u32,
     /// Renderables refused a slot and not yet given one, each warned about
@@ -340,32 +339,31 @@ impl InstanceSlots {
         }
     }
 
-    /// Starts Frame data `frame`: what the frame before freed waits, and
-    /// what Frame data up to `traced_through` freed joins `free` and
-    /// `free_ranges`.
-    fn begin_frame(&mut self, frame: u64, traced_through: u64) {
-        let freed_in = frame - 1;
-        let freed = self.freed.drain(..).map(|slot| (freed_in, slot));
-        self.waiting.extend(freed);
-        let freed_ranges = self.freed_ranges.drain(..);
+    /// Starts the Frame data numbered `frame_number`: what the one before
+    /// freed waits, and what Frame data up to `traced_through` freed joins
+    /// `free` and `free_ranges`.
+    fn begin_frame(&mut self, frame_number: u64, traced_through: u64) {
+        let freed_in = frame_number - 1;
+        let waiting = |slots| Waiting { freed_in, slots };
+        self.waiting.extend(self.freed.drain(..).map(waiting));
+        let waiting = |slots| Waiting { freed_in, slots };
         self.waiting_ranges
-            .extend(freed_ranges.map(|range| (freed_in, range)));
-        let traced = |waiting: &mut (u64, u32)| waiting.0 <= traced_through;
-        while let Some((_, slot)) = self.waiting.pop_front_if(traced) {
+            .extend(self.freed_ranges.drain(..).map(waiting));
+        while let Some(slot) = Waiting::take_traced(&mut self.waiting, traced_through) {
             self.free.push(slot);
         }
         self.join_freed_ranges(traced_through);
     }
 
     /// `entity`'s slot, taking one if it has none, or if it draws the Mesh
-    /// `drawn` and last drew another there, which frees the slot it had: a
-    /// free slot, else a fresh one, else the last slot of the highest free
-    /// range; None when none is left, warned about the first time `entity`
-    /// is refused.
-    fn get_or_take(&mut self, entity: Entity, drawn: Option<MeshHandle>) -> Option<u32> {
+    /// `drawn_mesh` and last drew another there, which frees the slot it
+    /// had: a free slot, else a fresh one, else the last slot of the highest
+    /// free range; None when none is left, warned about the first time
+    /// `entity` is refused.
+    fn get_or_take(&mut self, entity: Entity, drawn_mesh: Option<MeshHandle>) -> Option<u32> {
         if let Some(held) = self.by_entity.get_mut(&entity) {
-            if drawn.is_none() || held.drew.is_none() || held.drew == drawn {
-                held.drew = drawn.or(held.drew);
+            if drawn_mesh.is_none() || held.drew.is_none() || held.drew == drawn_mesh {
+                held.drew = drawn_mesh.or(held.drew);
                 return Some(held.slot);
             }
             self.freed.push(held.slot);
@@ -392,8 +390,8 @@ impl InstanceSlots {
             return None;
         };
         self.end = self.end.max(slot + 1);
-        let taken = RenderableSlot { slot, drew: drawn };
-        self.by_entity.insert(entity, taken);
+        let drew = drawn_mesh;
+        self.by_entity.insert(entity, RenderableSlot { slot, drew });
         self.refused.remove(&entity);
         Some(slot)
     }
@@ -488,8 +486,7 @@ impl InstanceSlots {
     /// Moves the waiting ranges that Frame data up to `traced_through` freed
     /// into `free_ranges`, each merged with the free ranges it touches.
     fn join_freed_ranges(&mut self, traced_through: u64) {
-        let traced = |waiting: &mut (u64, Range<u32>)| waiting.0 <= traced_through;
-        while let Some((_, freed)) = self.waiting_ranges.pop_front_if(traced) {
+        while let Some(freed) = Waiting::take_traced(&mut self.waiting_ranges, traced_through) {
             let index = self
                 .free_ranges
                 .partition_point(|free| free.start < freed.start);
@@ -520,8 +517,8 @@ impl InstanceSlots {
     /// free range's slot left untaken.
     fn slots_to_empty(&self, every_free_slot: bool) -> impl Iterator<Item = u32> {
         let rest = every_free_slot.then(|| {
-            let waiting = self.waiting.iter().map(|&(_, slot)| slot);
-            let waiting_ranges = self.waiting_ranges.iter().map(|(_, range)| range);
+            let waiting = self.waiting.iter().map(|waiting| waiting.slots);
+            let waiting_ranges = self.waiting_ranges.iter().map(|waiting| &waiting.slots);
             let ranges = waiting_ranges.chain(&self.free_ranges);
             (waiting.chain(self.free.iter().copied())).chain(ranges.flat_map(Range::clone))
         });
@@ -537,6 +534,24 @@ impl InstanceSlots {
 struct RenderableSlot {
     slot: u32,
     drew: Option<MeshHandle>,
+}
+
+/// A slot or a range of slots freed in the Frame data numbered `freed_in`,
+/// not taken again until the static TLAS traces through it.
+struct Waiting<Slots> {
+    freed_in: u64,
+    slots: Slots,
+}
+
+impl<Slots> Waiting<Slots> {
+    /// The oldest of `waiting`, taken from it, if Frame data up to
+    /// `traced_through` freed it.
+    fn take_traced(waiting: &mut VecDeque<Self>, traced_through: u64) -> Option<Slots> {
+        if waiting.front()?.freed_in > traced_through {
+            return None;
+        }
+        waiting.pop_front().map(|oldest| oldest.slots)
+    }
 }
 
 /// A loaded Chunk's range of slots, and whether its Instances there were

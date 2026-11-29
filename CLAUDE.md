@@ -289,9 +289,8 @@ When reviewing changes, check for:
       main thread submits, presents or polls (ADR 0016)
 - [ ] Whatever changes what an Instance holds makes prepare write its
       slot; other slots keep what earlier frames wrote, and a freed slot
-      is taken again only once the static TLAS that rays trace no longer
-      names it, so a hit reads its entry's Instance or one with no Mesh
-      (ADR 0003)
+      is taken again only once no static TLAS entry a ray can hit names
+      it (ADR 0003)
 - [ ] The GPU builds the frame's draw in slot order within each culling
       phase, never in the order atomics land: on the M4 Pro, which
       triangles precede others in a draw changes implicit derivatives, so
