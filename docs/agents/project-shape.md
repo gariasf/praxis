@@ -225,6 +225,7 @@ scripts/verify.sh              # the verify command: fmt, clippy, build,
                                  tests with Goldens, bench counters
                                  against Baselines and Budgets
 scripts/ci-test-shard.sh       # one shard of CI's software Vulkan tests
+scripts/ci-cooked-key.sh       # the key of CI's caches of cooked/
 scripts/lavapipe-files.sh      # has CI record a pushed branch's lavapipe
                                  Goldens and Baselines, or takes a run's,
                                  and copies the changed ones into the tree,
