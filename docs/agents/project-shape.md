@@ -77,6 +77,8 @@ src/
                                  scene's generator and camera path
   components.rs                # ECS components (Transform, MeshRef)
   threading.rs                 # compute pool, schedule executor (ADR 0016)
+  window_title.rs              # the window's title: fps, the worst interval,
+                                 CPU and GPU, at most twice a second
   camera/, time/, input/,      # feature modules: resource (+ systems)
     helmet/, transform/,          per domain in one mod.rs
     environment/
