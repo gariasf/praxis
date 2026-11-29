@@ -943,11 +943,7 @@ impl ChunkStreaming {
         let mut streamed = StreamedFrame::default();
         let mut placed_instances = 0;
         let reads_far_proxy_mips = renderer.material_pool.streams_mips();
-        if settle {
-            renderer.mesh_pool.wait_for_blases();
-        } else {
-            renderer.mesh_pool.poll_blases();
-        }
+        renderer.mesh_pool.poll_or_await_blases(settle);
         loop {
             let Self {
                 streamer,
@@ -1497,15 +1493,13 @@ impl LoadsIntoPools for FrameIo<'_, Renderer> {
             reader: &reader,
             mesh_pool,
             material_pool,
+            defers_blases: !self.settle,
         };
-        loader.mesh_pool.defer_blases(!self.settle);
         let (id, coordinates) = (decoded.id, decoded.coordinates);
-        let chunk = match &decoded.chunk {
+        let mut chunk = match &decoded.chunk {
             Some(chunk) => load_cooked_chunk(&mut loader, id, coordinates, chunk),
             None => load_far_proxy(&mut loader, id, coordinates),
-        };
-        loader.mesh_pool.defer_blases(false);
-        let mut chunk = chunk?;
+        }?;
         chunk.shift(self.shift);
         Ok(chunk)
     }

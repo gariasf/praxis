@@ -201,7 +201,7 @@ impl BlasRefit {
         //   complete (its `retain_command_buffer_references`, on by
         //   default [ref:wgpu-30-metal-retain-references]).
         // - Each refit's descriptor is the one wgpu-core built the BLAS from
-        //   (`MeshPool::load_for`), with its flags, which allow updates: the
+        //   (`MeshBlases::build`), with its flags, which allow updates: the
         //   same buffers, offsets, counts, stride and formats.
         // - Each refit has its own scratch region, of the size Metal asks
         //   for its update, in a buffer any usage makes on Metal. The next

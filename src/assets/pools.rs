@@ -168,28 +168,11 @@ pub struct MeshBlas {
 /// and indices, the Meshlet Arenas and the Mesh table (ADRs 0017, 0019);
 /// and a BLAS per Mesh that rays trace (ADR 0020).
 pub struct MeshPool {
-    device: wgpu::Device,
     meshes: LoadedMeshes,
     /// What freeing each loaded Mesh gives back, at its Handle's index.
     allocations: Vec<Option<MeshAllocation>>,
     shared: SharedMeshes,
-    /// Each Mesh's BLAS, at its Handle's index, built at load from its
-    /// ranges of the vertex and index Arenas; none for a Mesh no ray traces.
-    blases: Vec<Option<wgpu::Blas>>,
-    /// The Meshes whose BLAS the GPU has not finished building and
-    /// compacting, in load order.
-    awaiting_compaction: Vec<AwaitingCompaction>,
-    /// Whether the BLASes of the Meshes loaded now are deferred.
-    defers_blases: bool,
-    /// The BLASes of the Meshes loaded as `MeshUse::Refitted`.
-    refitted_blases: Vec<MeshBlas>,
-    /// Bytes of the BLASes compacted, as built, and of the others.
-    compacted_blas_bytes: u64,
-    uncompacted_blas_bytes: u64,
-    /// The BLASes' bytes, the compacted ones' at `compacted_blas_fraction`
-    /// of theirs.
-    blas_charge: Charge,
-    compacted_blas_fraction: f64,
+    mesh_blases: MeshBlases,
     vertex_arena: Arena,
     index_arena: Arena,
     meshlet_arena: Arena,
@@ -212,34 +195,28 @@ impl MeshPool {
             meshlet_vertex_bytes,
             meshlet_triangle_bytes,
         ] = ARENA_ELEMENT_BYTES;
+        // The vertex shader pulls from it (ADR 0019), BLAS builds read it.
+        let vertex_arena = arena(
+            "Vertex Arena",
+            wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::BLAS_INPUT,
+            vertex_bytes,
+            capacities.vertex_arena_bytes,
+        );
+        // The cooked index stream, which no pass draws from: BLAS builds
+        // read it, and the Probe update fetches a hit's triangle from it.
+        let index_arena = arena(
+            "Index Arena",
+            wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::BLAS_INPUT,
+            index_bytes,
+            capacities.index_arena_bytes,
+        );
         Self {
-            device: device.clone(),
             meshes: LoadedMeshes::default(),
             allocations: Vec::new(),
             shared: SharedMeshes::default(),
-            blases: Vec::new(),
-            awaiting_compaction: Vec::new(),
-            defers_blases: false,
-            refitted_blases: Vec::new(),
-            compacted_blas_bytes: 0,
-            uncompacted_blas_bytes: 0,
-            blas_charge: memory.charge(GpuMemoryKind::AccelerationStructures, 0),
-            compacted_blas_fraction: memory.compacted_blas_fraction(),
-            // The vertex shader pulls from it (ADR 0019), BLAS builds read it.
-            vertex_arena: arena(
-                "Vertex Arena",
-                wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::BLAS_INPUT,
-                vertex_bytes,
-                capacities.vertex_arena_bytes,
-            ),
-            // The cooked index stream, which no pass draws from: BLAS builds
-            // read it, and the Probe update fetches a hit's triangle from it.
-            index_arena: arena(
-                "Index Arena",
-                wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::BLAS_INPUT,
-                index_bytes,
-                capacities.index_arena_bytes,
-            ),
+            mesh_blases: MeshBlases::new(device, memory, &vertex_arena, &index_arena),
+            vertex_arena,
+            index_arena,
             meshlet_arena: arena(
                 "Meshlet Arena",
                 wgpu::BufferUsages::STORAGE,
@@ -326,6 +303,7 @@ impl MeshPool {
     /// Asset IDs, one per Primitive, pushed onto `released_materials` for the
     /// Material pool to count a user fewer of, and `mesh`'s own when it is
     /// refused still.
+    #[expect(clippy::too_many_arguments)]
     pub fn load_asset(
         &mut self,
         staging: &mut LoadStaging,
@@ -333,6 +311,7 @@ impl MeshPool {
         mesh: &CookedMesh,
         materials: &[Option<MaterialHandle>],
         mesh_use: MeshUse,
+        defer_blas: bool,
         released_materials: &mut Vec<AssetId>,
     ) -> Option<MeshHandle> {
         if let Some(handle) = self.add_user(id, mesh_use) {
@@ -344,7 +323,7 @@ impl MeshPool {
             .zip(materials)
             .filter_map(|(primitive, handle)| handle.and(primitive.material));
         let handle = loop {
-            match self.load_for(staging, mesh, materials, mesh_use) {
+            match self.load_for(staging, mesh, materials, mesh_use, defer_blas) {
                 Ok(handle) => break handle,
                 Err(refusal) => {
                     if !self.free_least_recently_used(None, released_materials) {
@@ -400,7 +379,9 @@ impl MeshPool {
     /// where no Renderable overrides it; and, where `mesh_use` has rays trace
     /// it, LOD 0's index stream and its BLAS's build from its vertex and
     /// index ranges, which `compact_blases` compacts once `staging` is
-    /// submitted, unless it is refitted. A Mesh no pass draws keeps no
+    /// submitted, unless it is refitted. With `defer_blas`, `compact_blases`
+    /// does not wait for that BLAS, and nothing may take it into a TLAS until
+    /// `blas_ready` says so. A Mesh no pass draws keeps no
     /// Meshlets. Returns its Handle, or why it was
     /// refused, unlogged, when the Mesh table is full or an Arena's longest
     /// free range is too short; a refused Mesh leaves the pool as it was.
@@ -410,6 +391,7 @@ impl MeshPool {
         mesh: &CookedMesh,
         materials: &[Option<MaterialHandle>],
         mesh_use: MeshUse,
+        defer_blas: bool,
     ) -> Result<MeshHandle, MeshRefusal> {
         assert!(
             mesh.lods()
@@ -543,25 +525,6 @@ impl MeshPool {
             meshlets = meshlet_count,
             "Mesh loaded"
         );
-        let geometry = wgpu::BlasTriangleGeometrySizeDescriptor {
-            vertex_format: wgpu::VertexFormat::Float32x3,
-            vertex_count: mesh.vertices.len() as u32,
-            index_format: Some(wgpu::IndexFormat::Uint32),
-            index_count: Some(mesh.indices.len() as u32),
-            flags: wgpu::AccelerationStructureGeometryFlags::OPAQUE,
-        };
-        let refitted = mesh_use == MeshUse::Refitted;
-        let flags = if refitted {
-            REFITTED_BLAS_FLAGS
-        } else {
-            wgpu::AccelerationStructureFlags::PREFER_FAST_TRACE
-                | wgpu::AccelerationStructureFlags::ALLOW_COMPACTION
-        };
-        let built_bytes = if mesh_use.traced() {
-            blas_bytes(&self.device, &self.vertex_arena.buffer, flags, &geometry)
-        } else {
-            0
-        };
         let allocation = MeshAllocation {
             ranges: [
                 vertices,
@@ -570,8 +533,6 @@ impl MeshPool {
                 meshlet_vertices,
                 meshlet_triangles,
             ],
-            blas_bytes: built_bytes,
-            blas_compacted: false,
             thin_radius_metres: mesh
                 .primitives
                 .iter()
@@ -583,64 +544,11 @@ impl MeshPool {
         let index = handle.index as usize;
         if index == self.allocations.len() {
             self.allocations.push(Some(allocation));
-            self.blases.push(None);
         } else {
             self.allocations[index] = Some(allocation);
         }
-        if !mesh_use.traced() {
-            return Ok(handle);
-        }
-        let blas = self.device.create_blas(
-            &wgpu::CreateBlasDescriptor {
-                label: Some("Mesh BLAS"),
-                flags,
-                update_mode: wgpu::AccelerationStructureUpdateMode::Build,
-            },
-            wgpu::BlasGeometrySizeDescriptors::Triangles {
-                descriptors: vec![geometry.clone()],
-            },
-        );
-        let mesh_blas = MeshBlas {
-            blas,
-            geometry,
-            first_vertex: vertices.offset,
-            first_index: indices.offset,
-        };
-        staging.build_blas(&self.blas_build_entry(&mesh_blas));
-
-        self.blases[index] = Some(mesh_blas.blas.clone());
-        if refitted {
-            self.refitted_blases.push(mesh_blas);
-        } else {
-            self.awaiting_compaction.push(AwaitingCompaction {
-                handle,
-                bytes: built_bytes,
-                deferred: self.defers_blases,
-                stage: CompactionStage::Recorded,
-            });
-        }
-        self.uncompacted_blas_bytes += built_bytes;
-        self.charge_blases();
+        (self.mesh_blases).build(staging, handle, mesh, &mesh_data, mesh_use, defer_blas);
         Ok(handle)
-    }
-
-    /// The build of `blas` from its ranges of the vertex and index Arenas:
-    /// the position leads each vertex, and the cooked indices count from the
-    /// Mesh's first vertex.
-    fn blas_build_entry<'a>(&'a self, blas: &'a MeshBlas) -> wgpu::BlasBuildEntry<'a> {
-        wgpu::BlasBuildEntry {
-            blas: &blas.blas,
-            geometry: wgpu::BlasGeometries::TriangleGeometries(vec![wgpu::BlasTriangleGeometry {
-                size: &blas.geometry,
-                vertex_buffer: &self.vertex_arena.buffer,
-                first_vertex: blas.first_vertex,
-                vertex_stride: size_of::<CookedVertex>() as u64,
-                index_buffer: Some(self.index_arena()),
-                first_index: Some(blas.first_index),
-                transform_buffer: None,
-                transform_buffer_offset: None,
-            }]),
-        }
     }
 
     /// Records into `encoder` a full rebuild through wgpu of each BLAS
@@ -650,48 +558,28 @@ impl MeshPool {
         let entries: Vec<_> = self
             .refitted_blases()
             .iter()
-            .map(|blas| self.blas_build_entry(blas))
+            .map(|blas| self.mesh_blases.blas_build_entry(blas))
             .collect();
         encoder.build_acceleration_structures(&entries, std::iter::empty());
     }
 
     /// The BLASes of the Meshes loaded as `MeshUse::Refitted`.
     pub fn refitted_blases(&self) -> &[MeshBlas] {
-        &self.refitted_blases
+        self.mesh_blases.refitted()
     }
 
-    /// Has the BLASes of the Meshes loaded from now on deferred, with
-    /// `defer`: `compact_blases` waits for none of them, and nothing may
-    /// take one into a TLAS until `blas_ready` says so.
-    pub fn defer_blases(&mut self, defer: bool) {
-        self.defers_blases = defer;
-    }
-
-    /// Has the next `compact_blases` wait for every deferred BLAS too.
-    pub fn wait_for_blases(&mut self) {
-        for awaiting in &mut self.awaiting_compaction {
-            awaiting.deferred = false;
-        }
+    /// What a frame's streaming begins with: with `settle`, has the next
+    /// `compact_blases` wait for every deferred BLAS too; otherwise polls the
+    /// device while a BLAS awaits the GPU, so `blas_ready` sees what it has
+    /// finished since.
+    pub fn poll_or_await_blases(&mut self, settle: bool) {
+        self.mesh_blases.poll_or_await(settle);
     }
 
     /// Whether the GPU has finished building and compacting the BLAS of
     /// `handle`'s Mesh, or it has none.
     pub fn blas_ready(&self, handle: MeshHandle) -> bool {
-        self.awaiting_compaction.iter().all(|awaiting| {
-            awaiting.handle != handle
-                || matches!(&awaiting.stage, CompactionStage::Finishing(finished)
-                    if finished.load(Ordering::Acquire))
-        })
-    }
-
-    /// Polls the device while a BLAS awaits the GPU, so `blas_ready` sees
-    /// what it has finished since.
-    pub fn poll_blases(&self) {
-        if !self.awaiting_compaction.is_empty()
-            && let Err(error) = self.device.poll(wgpu::PollType::Poll)
-        {
-            tracing::error!(%error, "polling for BLAS builds and compaction failed");
-        }
+        self.mesh_blases.ready(handle)
     }
 
     /// `blas_ready` of the Mesh `id` loaded for `mesh_use`; true when none is.
@@ -710,90 +598,14 @@ impl MeshPool {
     /// its compacted BLAS, or the one built where compaction failed, as
     /// logged. Returns whether it waited.
     pub fn compact_blases(&mut self, queue: &wgpu::Queue) -> bool {
-        if self.awaiting_compaction.is_empty() {
-            return false;
-        }
-        let waits = (self.awaiting_compaction.iter()).any(|awaiting| !awaiting.deferred);
-        self.advance_compaction(queue);
-        if !waits {
-            return false;
-        }
-        // One wait ends the builds, the next the compacted copies.
-        for _ in 0..2 {
-            if let Err(error) = self.device.poll(wgpu::PollType::wait_indefinitely()) {
-                tracing::error!(%error, "waiting for BLAS builds and compaction failed");
-            }
-            self.advance_compaction(queue);
-        }
-        for awaiting in self.awaiting_compaction.drain(..) {
-            tracing::warn!(
-                mesh = awaiting.handle.index,
-                "BLAS not compacted: not ready after its build"
-            );
-        }
-        true
-    }
-
-    /// Takes each BLAS awaiting compaction as far as the GPU has got: has
-    /// its compaction prepared; once built, compacts it; and forgets it once
-    /// the GPU has finished every submission up to its compacted copy's.
-    fn advance_compaction(&mut self, queue: &wgpu::Queue) {
-        self.awaiting_compaction
-            .retain(|awaiting| match &awaiting.stage {
-                CompactionStage::Finishing(finished) => !finished.load(Ordering::Acquire),
-                _ => true,
-            });
-        let mut finishing: Option<Arc<AtomicBool>> = None;
-        for awaiting in &mut self.awaiting_compaction {
-            let index = awaiting.handle.index as usize;
-            let Some(blas) = &mut self.blases[index] else {
-                continue;
-            };
-            match &awaiting.stage {
-                CompactionStage::Recorded => {
-                    let prepared = Arc::new(OnceLock::new());
-                    let outcome = prepared.clone();
-                    blas.prepare_compaction_async(move |result| {
-                        let _ = outcome.set(result.is_ok());
-                    });
-                    awaiting.stage = CompactionStage::Building(prepared);
-                }
-                CompactionStage::Building(prepared) => {
-                    let Some(&built) = prepared.get() else {
-                        continue;
-                    };
-                    if built && blas.ready_for_compaction() {
-                        *blas = queue.compact_blas(blas);
-                        if let Some(allocation) = &mut self.allocations[index] {
-                            allocation.blas_compacted = true;
-                        }
-                        self.uncompacted_blas_bytes -= awaiting.bytes;
-                        self.compacted_blas_bytes += awaiting.bytes;
-                    } else {
-                        tracing::warn!(
-                            mesh = awaiting.handle.index,
-                            "BLAS not compacted: not ready after its build"
-                        );
-                    }
-                    let finished = finishing.get_or_insert_with(Arc::default).clone();
-                    awaiting.stage = CompactionStage::Finishing(finished);
-                }
-                CompactionStage::Finishing(_) => {}
-            }
-        }
-        if let Some(finished) = finishing {
-            self.charge_blases();
-            // The copies wait in the queue's pending writes until a submit.
-            queue.submit(std::iter::empty());
-            queue.on_submitted_work_done(move || finished.store(true, Ordering::Release));
-        }
+        self.mesh_blases.compact(queue)
     }
 
     /// The BLAS of `handle`'s Mesh, or None when the pool has no such Mesh
     /// or no ray traces it.
     pub fn blas(&self, handle: MeshHandle) -> Option<&wgpu::Blas> {
         self.get(handle)?;
-        self.blases[handle.index as usize].as_ref()
+        self.mesh_blases.get(handle)
     }
 
     /// The radius of `handle`'s widest Primitive, where every Primitive of
@@ -849,16 +661,7 @@ impl MeshPool {
         for (arena, range) in self.arenas_mut().into_iter().zip(allocation.ranges) {
             arena.free(range);
         }
-        if self.blases[index].take().is_some() {
-            self.awaiting_compaction
-                .retain(|awaiting| awaiting.handle != handle);
-            if allocation.blas_compacted {
-                self.compacted_blas_bytes -= allocation.blas_bytes;
-            } else {
-                self.uncompacted_blas_bytes -= allocation.blas_bytes;
-            }
-            self.charge_blases();
-        }
+        self.mesh_blases.remove(handle);
         tracing::debug!(?handle, "Mesh freed");
     }
 
@@ -912,14 +715,6 @@ impl MeshPool {
             &mut self.meshlet_vertex_arena,
             &mut self.meshlet_triangle_arena,
         ]
-    }
-
-    fn charge_blases(&mut self) {
-        let compacted_bytes =
-            (self.compacted_blas_bytes as f64 * self.compacted_blas_fraction).round() as u64;
-        let bytes = compacted_bytes + self.uncompacted_blas_bytes;
-        self.blas_charge
-            .set(GpuMemoryKind::AccelerationStructures, bytes);
     }
 
     /// Bytes of the Arenas that hold Meshes.
@@ -985,10 +780,279 @@ impl LoadedMeshes {
     }
 }
 
+/// The Meshes' BLASes, by Handle: each is built from its Mesh's ranges of
+/// the vertex and index Arenas, then compacted unless it is refitted.
+struct MeshBlases {
+    device: wgpu::Device,
+    vertex_arena: wgpu::Buffer,
+    index_arena: wgpu::Buffer,
+    /// Each Mesh's BLAS, at its Handle's index; none for a Mesh no ray
+    /// traces.
+    blases: Vec<Option<HeldBlas>>,
+    /// The Meshes whose BLAS the GPU has not finished building and
+    /// compacting, in load order.
+    awaiting_compaction: Vec<AwaitingCompaction>,
+    /// The BLASes of the Meshes loaded as `MeshUse::Refitted`.
+    refitted: Vec<MeshBlas>,
+    /// Bytes of the BLASes compacted, as built, and of the others.
+    compacted_blas_bytes: u64,
+    uncompacted_blas_bytes: u64,
+    /// The BLASes' bytes, the compacted ones' at `compacted_blas_fraction`
+    /// of theirs.
+    blas_charge: Charge,
+    compacted_blas_fraction: f64,
+}
+
+impl MeshBlases {
+    fn new(
+        device: &wgpu::Device,
+        memory: &GpuMemory,
+        vertex_arena: &Arena,
+        index_arena: &Arena,
+    ) -> Self {
+        Self {
+            device: device.clone(),
+            vertex_arena: wgpu::Buffer::clone(&vertex_arena.buffer),
+            index_arena: wgpu::Buffer::clone(&index_arena.buffer),
+            blases: Vec::new(),
+            awaiting_compaction: Vec::new(),
+            refitted: Vec::new(),
+            compacted_blas_bytes: 0,
+            uncompacted_blas_bytes: 0,
+            blas_charge: memory.charge(GpuMemoryKind::AccelerationStructures, 0),
+            compacted_blas_fraction: memory.compacted_blas_fraction(),
+        }
+    }
+
+    /// Records into `staging` the build of the BLAS of `mesh`, just loaded
+    /// as `handle` with the entry `mesh_data`, where `mesh_use` has rays
+    /// trace it; with `deferred`, `compact` does not wait for it.
+    fn build(
+        &mut self,
+        staging: &mut LoadStaging,
+        handle: MeshHandle,
+        mesh: &CookedMesh,
+        mesh_data: &MeshData,
+        mesh_use: MeshUse,
+        deferred: bool,
+    ) {
+        let index = handle.index as usize;
+        if index == self.blases.len() {
+            self.blases.push(None);
+        }
+        if !mesh_use.traced() {
+            return;
+        }
+        let geometry = wgpu::BlasTriangleGeometrySizeDescriptor {
+            vertex_format: wgpu::VertexFormat::Float32x3,
+            vertex_count: mesh.vertices.len() as u32,
+            index_format: Some(wgpu::IndexFormat::Uint32),
+            index_count: Some(mesh.indices.len() as u32),
+            flags: wgpu::AccelerationStructureGeometryFlags::OPAQUE,
+        };
+        let refitted = mesh_use == MeshUse::Refitted;
+        let flags = if refitted {
+            REFITTED_BLAS_FLAGS
+        } else {
+            wgpu::AccelerationStructureFlags::PREFER_FAST_TRACE
+                | wgpu::AccelerationStructureFlags::ALLOW_COMPACTION
+        };
+        let built_bytes = blas_bytes(&self.device, &self.vertex_arena, flags, &geometry);
+        let blas = self.device.create_blas(
+            &wgpu::CreateBlasDescriptor {
+                label: Some("Mesh BLAS"),
+                flags,
+                update_mode: wgpu::AccelerationStructureUpdateMode::Build,
+            },
+            wgpu::BlasGeometrySizeDescriptors::Triangles {
+                descriptors: vec![geometry.clone()],
+            },
+        );
+        let mesh_blas = MeshBlas {
+            blas,
+            geometry,
+            first_vertex: mesh_data.first_vertex,
+            first_index: mesh_data.first_index,
+        };
+        staging.build_blas(&self.blas_build_entry(&mesh_blas));
+
+        self.blases[index] = Some(HeldBlas {
+            blas: mesh_blas.blas.clone(),
+            built_bytes,
+            compacted: false,
+        });
+        if refitted {
+            self.refitted.push(mesh_blas);
+        } else {
+            self.awaiting_compaction.push(AwaitingCompaction {
+                handle,
+                deferred,
+                stage: CompactionStage::Recorded,
+            });
+        }
+        self.uncompacted_blas_bytes += built_bytes;
+        self.charge_blases();
+    }
+
+    /// The build of `blas` from its ranges of the vertex and index Arenas:
+    /// the position leads each vertex, and the cooked indices count from the
+    /// Mesh's first vertex.
+    fn blas_build_entry<'a>(&'a self, blas: &'a MeshBlas) -> wgpu::BlasBuildEntry<'a> {
+        wgpu::BlasBuildEntry {
+            blas: &blas.blas,
+            geometry: wgpu::BlasGeometries::TriangleGeometries(vec![wgpu::BlasTriangleGeometry {
+                size: &blas.geometry,
+                vertex_buffer: &self.vertex_arena,
+                first_vertex: blas.first_vertex,
+                vertex_stride: size_of::<CookedVertex>() as u64,
+                index_buffer: Some(&self.index_arena),
+                first_index: Some(blas.first_index),
+                transform_buffer: None,
+                transform_buffer_offset: None,
+            }]),
+        }
+    }
+
+    fn refitted(&self) -> &[MeshBlas] {
+        &self.refitted
+    }
+
+    fn poll_or_await(&mut self, settle: bool) {
+        if settle {
+            for awaiting in &mut self.awaiting_compaction {
+                awaiting.deferred = false;
+            }
+        } else if !self.awaiting_compaction.is_empty()
+            && let Err(error) = self.device.poll(wgpu::PollType::Poll)
+        {
+            tracing::error!(%error, "polling for BLAS builds and compaction failed");
+        }
+    }
+
+    fn ready(&self, handle: MeshHandle) -> bool {
+        self.awaiting_compaction.iter().all(|awaiting| {
+            awaiting.handle != handle
+                || matches!(&awaiting.stage, CompactionStage::Finishing(finished)
+                    if finished.load(Ordering::Acquire))
+        })
+    }
+
+    fn compact(&mut self, queue: &wgpu::Queue) -> bool {
+        if self.awaiting_compaction.is_empty() {
+            return false;
+        }
+        let waits = (self.awaiting_compaction.iter()).any(|awaiting| !awaiting.deferred);
+        self.advance_compaction(queue);
+        if !waits {
+            return false;
+        }
+        // One wait ends the builds, the next the compacted copies.
+        for _ in 0..2 {
+            if let Err(error) = self.device.poll(wgpu::PollType::wait_indefinitely()) {
+                tracing::error!(%error, "waiting for BLAS builds and compaction failed");
+            }
+            self.advance_compaction(queue);
+        }
+        for awaiting in self.awaiting_compaction.drain(..) {
+            tracing::warn!(
+                mesh = awaiting.handle.index,
+                "BLAS not compacted: not ready after its build"
+            );
+        }
+        true
+    }
+
+    /// Takes each BLAS awaiting compaction as far as the GPU has got: has
+    /// its compaction prepared; once built, compacts it; and forgets it once
+    /// the GPU has finished every submission up to its compacted copy's.
+    fn advance_compaction(&mut self, queue: &wgpu::Queue) {
+        self.awaiting_compaction
+            .retain(|awaiting| match &awaiting.stage {
+                CompactionStage::Finishing(finished) => !finished.load(Ordering::Acquire),
+                _ => true,
+            });
+        let mut finishing: Option<Arc<AtomicBool>> = None;
+        for awaiting in &mut self.awaiting_compaction {
+            let index = awaiting.handle.index as usize;
+            let Some(held) = &mut self.blases[index] else {
+                continue;
+            };
+            match &awaiting.stage {
+                CompactionStage::Recorded => {
+                    let prepared = Arc::new(OnceLock::new());
+                    let outcome = prepared.clone();
+                    held.blas.prepare_compaction_async(move |result| {
+                        let _ = outcome.set(result.is_ok());
+                    });
+                    awaiting.stage = CompactionStage::Building(prepared);
+                }
+                CompactionStage::Building(prepared) => {
+                    let Some(&built) = prepared.get() else {
+                        continue;
+                    };
+                    if built && held.blas.ready_for_compaction() {
+                        held.blas = queue.compact_blas(&held.blas);
+                        held.compacted = true;
+                        self.uncompacted_blas_bytes -= held.built_bytes;
+                        self.compacted_blas_bytes += held.built_bytes;
+                    } else {
+                        tracing::warn!(
+                            mesh = awaiting.handle.index,
+                            "BLAS not compacted: not ready after its build"
+                        );
+                    }
+                    let finished = finishing.get_or_insert_with(Arc::default).clone();
+                    awaiting.stage = CompactionStage::Finishing(finished);
+                }
+                CompactionStage::Finishing(_) => {}
+            }
+        }
+        if let Some(finished) = finishing {
+            self.charge_blases();
+            // The copies wait in the queue's pending writes until a submit.
+            queue.submit(std::iter::empty());
+            queue.on_submitted_work_done(move || finished.store(true, Ordering::Release));
+        }
+    }
+
+    fn get(&self, handle: MeshHandle) -> Option<&wgpu::Blas> {
+        (self.blases[handle.index as usize].as_ref()).map(|held| &held.blas)
+    }
+
+    /// Drops the BLAS of `handle`'s Mesh, if it has one.
+    fn remove(&mut self, handle: MeshHandle) {
+        let Some(held) = self.blases[handle.index as usize].take() else {
+            return;
+        };
+        self.awaiting_compaction
+            .retain(|awaiting| awaiting.handle != handle);
+        if held.compacted {
+            self.compacted_blas_bytes -= held.built_bytes;
+        } else {
+            self.uncompacted_blas_bytes -= held.built_bytes;
+        }
+        self.charge_blases();
+    }
+
+    fn charge_blases(&mut self) {
+        let compacted_bytes =
+            (self.compacted_blas_bytes as f64 * self.compacted_blas_fraction).round() as u64;
+        let bytes = compacted_bytes + self.uncompacted_blas_bytes;
+        self.blas_charge
+            .set(GpuMemoryKind::AccelerationStructures, bytes);
+    }
+}
+
+/// A Mesh's BLAS, and its bytes as built, compacted or not.
+struct HeldBlas {
+    blas: wgpu::Blas,
+    built_bytes: u64,
+    compacted: bool,
+}
+
 /// A Mesh whose BLAS the GPU has not finished building and compacting.
 struct AwaitingCompaction {
     handle: MeshHandle,
-    bytes: u64,
     deferred: bool,
     stage: CompactionStage,
 }
@@ -1220,11 +1284,9 @@ impl<Key> Unused<Key> {
 }
 
 /// What freeing a loaded Mesh gives back: its range of each Arena, in
-/// `MeshPool::arenas` order, and its BLAS's bytes as built, compacted or not.
+/// `MeshPool::arenas` order.
 struct MeshAllocation {
     ranges: [offset_allocator::Allocation; 5],
-    blas_bytes: u64,
-    blas_compacted: bool,
     /// Its widest Primitive's radius, where every Primitive of its LOD 0 is thin.
     thin_radius_metres: Option<f32>,
     far_proxy: bool,
@@ -1543,7 +1605,7 @@ pub(crate) mod tests {
         mesh: &CookedMesh,
         materials: &[Option<MaterialHandle>],
     ) -> Option<MeshHandle> {
-        pool.load_for(staging, mesh, materials, MeshUse::DrawnAndTraced)
+        pool.load_for(staging, mesh, materials, MeshUse::DrawnAndTraced, false)
             .map_err(MeshRefusal::log)
             .ok()
     }
@@ -1567,6 +1629,7 @@ pub(crate) mod tests {
                 &triangle,
                 &[None],
                 mesh_use,
+                false,
                 &mut Vec::new(),
             )
             .expect("a triangle fits")
@@ -1703,6 +1766,7 @@ pub(crate) mod tests {
             &mesh(3, vec![0, 1, 2]),
             &[None],
             MeshUse::Refitted,
+            false,
         )
         .expect("a triangle fits");
         let arena_bytes_in_use = pool.arena_bytes_in_use();
@@ -1714,6 +1778,7 @@ pub(crate) mod tests {
                 &mesh(4, vec![0, 1, 2, 2, 1, 3]),
                 &[None],
                 MeshUse::DrawnAndTraced,
+                false,
                 &mut Vec::new(),
             )
             .expect("a quad fits");
@@ -1822,6 +1887,7 @@ pub(crate) mod tests {
                 &two_lods,
                 &materials,
                 MeshUse::DrawnAndTraced,
+                false,
                 &mut Vec::new(),
             )
             .expect("two triangles fit");
@@ -1873,7 +1939,7 @@ pub(crate) mod tests {
 
         let meshlet_bytes_in_use = pool.meshlet_arena.bytes_in_use;
         let traced = pool
-            .load_for(&mut staging, &two_lods, &materials, MeshUse::Traced)
+            .load_for(&mut staging, &two_lods, &materials, MeshUse::Traced, false)
             .expect("two triangles fit");
         staging.submit(&context.queue);
         assert_eq!(pool.meshlet_arena.bytes_in_use, meshlet_bytes_in_use);
@@ -1908,6 +1974,7 @@ pub(crate) mod tests {
                 &two_vertices,
                 &[Some(material)],
                 MeshUse::DrawnAndTraced,
+                false,
                 released,
             )
         };
@@ -2154,10 +2221,16 @@ pub(crate) mod tests {
                     ..arenas_of(4 << 10)
                 },
             );
-            pool.defer_blases(defer);
             (0..25)
                 .map(|_| {
-                    let handle = load(&mut pool, &mut staging, &triangle_about_x(), &[None])
+                    let handle = pool
+                        .load_for(
+                            &mut staging,
+                            &triangle_about_x(),
+                            &[None],
+                            MeshUse::DrawnAndTraced,
+                            defer,
+                        )
                         .expect("a triangle fits");
                     staging.submit(&context.queue);
                     assert_eq!(pool.compact_blases(&context.queue), !defer);
@@ -2166,7 +2239,7 @@ pub(crate) mod tests {
                     while !pool.blas_ready(handle) {
                         assert!(waiting_since.elapsed().as_secs() < 60, "the BLAS is ready");
                         std::thread::yield_now();
-                        pool.poll_blases();
+                        pool.poll_or_await_blases(false);
                         assert!(!pool.compact_blases(&context.queue));
                         // As a frame's later submissions: none may end the wait early.
                         let later = context.device.create_command_encoder(&Default::default());

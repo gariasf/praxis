@@ -121,7 +121,7 @@ dl.reading dd { margin: 0 0 4px; color: var(--ink-soft); font-size: 16px; }
   <aside class="interface" aria-labelledby="interface">
     <h2 id="interface">Interface</h2>
     <dl>
-      <dt>Runs</dt><dd>The build at load, in <code>MeshPool::load_for</code>, for a Mesh whose <code>MeshUse</code> has rays trace it: a spawn's Meshes in <code>State::new</code>, a streamed Chunk's or Far proxy's in the frame that loads it. The compaction in each <code>Renderer::upload</code> while a BLAS awaits it, through <code>MeshPool::compact_blases</code>, before the static TLAS takes the BLASes: waited for when a load's BLASes are not deferred, as a spawn's, in the first frame, and a <span class="concept" data-term="Settled frame" data-tip="A frame rendered only after every load it requested is Resident and placed, so streaming cannot change what it shows. Captures and Goldens render them, and the bench its frames up to the end of the counter frames; a window never waits for one.">Settled frame</span>'s are; otherwise taken a step each upload, with <code>MeshPool::poll_blases</code> in each frame that streams, until <code>MeshPool::blas_ready</code> lets the streamer place the load.</dd>
+      <dt>Runs</dt><dd>The build at load, in <code>MeshPool::load_for</code>, for a Mesh whose <code>MeshUse</code> has rays trace it: a spawn's Meshes in <code>State::new</code>, a streamed Chunk's or Far proxy's in the frame that loads it. The compaction in each <code>Renderer::upload</code> while a BLAS awaits it, through <code>MeshPool::compact_blases</code>, before the static TLAS takes the BLASes: waited for when a load's BLASes are not deferred, as a spawn's, in the first frame, and a <span class="concept" data-term="Settled frame" data-tip="A frame rendered only after every load it requested is Resident and placed, so streaming cannot change what it shows. Captures and Goldens render them, and the bench its frames up to the end of the counter frames; a window never waits for one.">Settled frame</span>'s are; otherwise taken a step each upload, with <code>MeshPool::poll_or_await_blases</code> in each frame that streams, until <code>MeshPool::blas_ready</code> lets the streamer place the load.</dd>
       <dt>Reads</dt><dd>The Mesh's range of the vertex Arena, of which the build sees each vertex's position alone, and its range of the index Arena, which holds the Mesh's LOD 0 index stream only where rays trace it.</dd>
       <dt>Writes</dt><dd>One <code>wgpu::Blas</code> per traced Mesh, kept at its Handle's index in the Mesh pool and returned by <code>MeshPool::blas</code>; for a refitted Mesh, also a <code>MeshBlas</code>, the BLAS with the build's sizes and ranges, which each refit repeats. Beside it, the pool keeps what the static TLAS reads with a BLAS: the Mesh's Thin Primitive radius (<code>MeshPool::thin_radius_metres</code>) and whether it is a Far proxy's (<code>MeshPool::is_far_proxy</code>).</dd>
       <dt>Builds</dt><dd>One <code>build_acceleration_structures</code> call per traced Mesh, recorded into the load encoder after the copies that fill its Arena ranges; one compaction copy per compacted BLAS, which wgpu queues in its pending writes and an empty submit sends.</dd>
@@ -245,7 +245,7 @@ let allocation = MeshAllocation {
         meshlet_triangles,
     ],
     blas_bytes: built_bytes,
-    blas_compacted: false,
+    compacted: false,
     thin_radius_metres: mesh
         .primitives
         .iter()
@@ -316,7 +316,7 @@ fn blas_build_entry&lt;'a&gt;(&amp;'a self, blas: &amp;'a MeshBlas) -&gt; wgpu::
         }]),
     }
 }</code></pre>
-  <p class="code-source"><code>MeshPool::blas_build_entry</code>, <code>src/assets/pools.rs</code>, which <code>rebuild_refitted_blases</code> also builds from.</p>
+  <p class="code-source"><code>MeshBlases::blas_build_entry</code>, <code>src/assets/pools.rs</code>, which <code>rebuild_refitted_blases</code> also builds from.</p>
   <p>A cooked vertex is 28 bytes, a position of three f32, a uv of two f32 and a QTangent of four i16, as <code>CookedVertex</code> asserts. The build reads <code>Float32x3</code> at a 28-byte stride, so it sees each vertex's leading 12 bytes, the position, and nothing else. <code>first_vertex</code> is the Mesh's offset into the vertex Arena in vertices, which wgpu-core multiplies by the stride; <code>first_index</code> skips the indices before the Mesh's range. The cooked indices count from the Mesh's own first vertex, so with that offset they land on the Mesh's positions.</p>
 <pre class="code"><code>/// Records `entry`'s BLAS build after the copies recorded so far, so it
 /// reads what they write.
@@ -373,7 +373,7 @@ fn advance_compaction(&amp;mut self, queue: &amp;wgpu::Queue) {
                 if built &amp;&amp; blas.ready_for_compaction() {
                     *blas = queue.compact_blas(blas);
                     if let Some(allocation) = &amp;mut self.allocations[index] {
-                        allocation.blas_compacted = true;
+                        allocation.compacted = true;
                     }
                     self.uncompacted_blas_bytes -= awaiting.bytes;
                     self.compacted_blas_bytes += awaiting.bytes;
@@ -396,7 +396,7 @@ fn advance_compaction(&amp;mut self, queue: &amp;wgpu::Queue) {
         queue.on_submitted_work_done(move || finished.store(true, Ordering::Release));
     }
 }</code></pre>
-  <p class="code-source"><code>MeshPool::advance_compaction</code>, <code>src/assets/pools.rs</code>.</p>
+  <p class="code-source"><code>MeshBlases::advance_compaction</code>, <code>src/assets/pools.rs</code>.</p>
   <ol class="keypoints">
     <li><b>Ask for each compacted size.</b> <code>prepare_compaction_async</code> on each BLAS whose build is recorded, and submitted by then, since the upload submits the load staging first; wgpu answers through the callback once a poll finds the GPU has built it.</li>
     <li><b>Replace each built BLAS with its copy.</b> <code>queue.compact_blas</code> returns the compacted BLAS at once and records the copy into the queue's pending writes; the Mesh's allocation is marked compacted, and its built bytes move from the uncompacted sum to the compacted one, which the charge then counts at the adapter's fraction. A BLAS that is not ready keeps its built form, counted as built, and a warning names its Mesh.</li>
@@ -441,7 +441,7 @@ let compaction_time = if self.mesh_pool.compact_blases(&amp;self.queue) {
     std::time::Duration::ZERO
 };</code></pre>
   <p class="code-source">From <code>Renderer::upload</code>, <code>src/render/renderer.rs</code>, after its first poll retires finished frames.</p>
-  <p>Who defers is the Chunk streamer. Around each Chunk's or Far proxy's load into the pools it calls <code>MeshPool::defer_blases</code> with true unless the frame is Settled, and with false after it, so a spawn's loads, which run in <code>State::new</code> outside the streamer, are never deferred, and the first frame's upload waits for them. A frame that streams calls <code>MeshPool::poll_blases</code> first, a poll that does not block, so the callbacks of whatever the GPU has finished run; a Settled frame calls <code>MeshPool::wait_for_blases</code> instead, so its upload waits for every BLAS awaiting, the deferred ones too. A loaded Chunk or Far proxy waits for placement until <code>MeshPool::asset_blas_ready</code> holds for each Mesh it names, which takes a few frames: the build, then the copy, each found finished by a later frame's poll. The streamer places the ready ones in the order loaded, and the Chunk counts as loaded only from that frame (<a href="chunk-streamer.html#arrivals">the Chunk streamer, Arrivals</a>); a Settled frame places its loads at once, after the wait its upload will make.</p>
+  <p>Who defers is the Chunk streamer. It loads each Chunk or Far proxy into the pools through a <code>PoolLoader</code> whose <code>defers_blases</code> is true unless the frame is Settled; a spawn's loads, which run in <code>State::new</code> outside the streamer, are never deferred, and the first frame's upload waits for them. A frame that streams calls <code>MeshPool::poll_or_await_blases</code> first, a poll that does not block, so the callbacks of whatever the GPU has finished run; in a Settled frame that call instead has its upload wait for every BLAS awaiting, the deferred ones too. A loaded Chunk or Far proxy waits for placement until <code>MeshPool::asset_blas_ready</code> holds for each Mesh it names, which takes a few frames: the build, then the copy, each found finished by a later frame's poll. The streamer places the ready ones in the order loaded, and the Chunk counts as loaded only from that frame (<a href="chunk-streamer.html#arrivals">the Chunk streamer, Arrivals</a>); a Settled frame places its loads at once, after the wait its upload will make.</p>
   <p>A frame that waits records the wait as its CPU stage <code>blas_compaction</code>, and the <code>upload</code> stage leaves that time out, so the bench can read the waits apart (<a href="bench.html#measured">The bench</a>). Those frames are the first, for a spawn's Meshes, and a Settled frame whose loads bring Meshes new to the pool, as captures, Goldens and the bench's frames up to the end of its counter frames are. A frame that streams as a game does records no <code>blas_compaction</code>: its step runs inside <code>upload</code>. Both waits block the main thread, which records and submits the frame, for the whole of the GPU work submitted, the Textures' copies included, since a poll waits for every submission. Refitted BLASes take no part: they are never compacted, and how a frame orders their updates before the dynamic TLAS's build is <a href="blas-refit.html">the BLAS refit</a>'s.</p>
 </section>
 
@@ -524,7 +524,7 @@ pub fn compacted_blas_fraction(adapter: &amp;wgpu::AdapterInfo) -&gt; f64 {
     self.blas_charge
         .set(GpuMemoryKind::AccelerationStructures, bytes);
 }</code></pre>
-  <p class="code-source"><code>MeshPool::charge_blases</code>, <code>src/assets/pools.rs</code>.</p>
+  <p class="code-source"><code>MeshBlases::charge_blases</code>, <code>src/assets/pools.rs</code>.</p>
   <p>The Mesh pool keeps two sums of built bytes, compacted and not, and its one charge on the ledger counts the compacted sum at the adapter's fraction, rounded to a whole byte, plus the other. The fraction is picked once, from the adapter, when the ledger is created: an NVIDIA GPU, on Vulkan or DX12, gets the RTX 2070 SUPER's; any other Vulkan adapter gets lavapipe's, whose compaction leaves a BLAS as large as it was; every other adapter, as on Metal, gets the Apple M4 Pro's, the reference machine of ADR 0013. The vendor test reads the PCI vendor ID, which Vulkan and DXGI both report. Each TLAS is counted where it is created, through <code>GpuMemory::create_tlas</code>, at <code>tlas_bytes</code>.</p>
   <p><span class="concept" data-term="Frame stats" data-tip="What one frame cost, measured by the engine itself: CPU time per system and stage, GPU time per pass and the GPU frame total, and counters such as draw calls, Instances and triangles drawn, lights the shadow mask had no bit for, bytes uploaded, heap allocations and GPU memory.">Frame stats</span> carry the acceleration structures' kind and add it into <code>gpu_memory_bytes</code>. For scale, <code>pbr-sweep</code>'s sphere, one Mesh of 2,208 triangles shared by every sphere, is built at 207,424 bytes on the M4 Pro and counted at 100,402 once compacted.</p>
 </section>
