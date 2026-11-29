@@ -114,6 +114,8 @@ jobs:
           components: clippy, rustfmt
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Check formatting
         run: cargo fmt --all -- --check
@@ -141,6 +143,8 @@ jobs:
           components: clippy
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Check
         run: cargo check
@@ -174,12 +178,28 @@ jobs:
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Install lavapipe
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q --no-install-recommends \
             mesa-vulkan-drivers=$LAVAPIPE_VERSION
+
+      - name: The cooked cache's key
+        id: cooked
+        run: |
+          key=$(scripts/ci-cooked-key.sh)
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+
+      # main cooks from nothing, so its run meets what only a cook on demand shows.
+      - name: Restore the cooked cache
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: cooked
+          key: cooked-${{ matrix.shard }}-${{ steps.cooked.outputs.key }}
 
       # The Goldens' launches then find every Asset they load cooked, as
       # after `praxis cook` on a dev machine (ADR 0018).
@@ -194,6 +214,13 @@ jobs:
         env:
           PRAXIS_REQUIRE_GOLDENS: "1"
         run: scripts/ci-test-shard.sh ${{ matrix.shard }}
+
+      - name: Save the cooked cache
+        if: github.event_name == 'push'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: cooked
+          key: cooked-${{ matrix.shard }}-${{ steps.cooked.outputs.key }}
 
       - name: Upload Golden differences
         if: failure()
@@ -236,6 +263,8 @@ jobs:
           components: clippy
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Install lavapipe
         run: |
@@ -252,6 +281,20 @@ jobs:
           if echo "$tree" | grep -E '^(gltf|image|intel_tex_2|bevy_mikktspace) v'; then
             echo "linked without cook"; exit 1
           fi
+
+      - name: The cooked cache's key
+        id: cooked
+        run: |
+          key=$(scripts/ci-cooked-key.sh)
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+
+      # main cooks from nothing, so its run meets what only a cook on demand shows.
+      - name: Restore the cooked cache
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: cooked
+          key: cooked-goldens-world-${{ steps.cooked.outputs.key }}
 
       - name: Cook
         run: cargo run -- cook
@@ -289,6 +332,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Install lavapipe
         run: |
@@ -304,6 +349,20 @@ jobs:
           cargo build --release
           echo $((SECONDS - started)) > target/release-build-seconds
 
+      - name: The cooked cache's key
+        id: cooked
+        run: |
+          key=$(scripts/ci-cooked-key.sh)
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+
+      # main cooks from nothing, so its run meets what only a cook on demand shows.
+      - name: Restore the cooked cache
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: cooked
+          key: cooked-bench-${{ steps.cooked.outputs.key }}
+
       # Counters only: draw calls, Instances and triangles drawn, Instances
       # overflowed, uploaded bytes, GPU memory, Arena bytes in use and heap
       # allocations against the Baselines in bench/baselines/<llvmpipe key>.
@@ -312,6 +371,13 @@ jobs:
       - name: Bench
         id: bench
         run: target/release/praxis bench target/bench --ci-counters --no-publish
+
+      - name: Save the cooked cache
+        if: github.event_name == 'push'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: cooked
+          key: cooked-bench-${{ steps.cooked.outputs.key }}
 
       - name: Compare
         run: target/release/praxis compare target/bench --ci

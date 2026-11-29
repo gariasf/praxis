@@ -132,7 +132,7 @@ src/
 tests/               # integration tests at agreed seams; goldens/
 bench/               # budgets.json, baselines/<adapter>/, cycles/
 scripts/             # verify, gallery, pr-lint, sweep, lavapipe-files,
-                       ci-test-shard, cycles-reference/
+                       ci-test-shard, ci-cooked-key, cycles-reference/
 vendor/              # crates.io crates carrying upstream fixes
 ```
 
