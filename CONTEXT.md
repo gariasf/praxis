@@ -160,7 +160,7 @@ A point of a Cascade that holds the indirect light arriving there from every dir
 _Avoid_: Light probe, irradiance volume, GI probe; a patch that measures is not a probe in code or docs
 
 **Cascade**:
-One camera-centred grid of Probes at one spacing. Cascades nest, each coarser and wider than the one inside it.
+One camera-centred grid of Probes at one spacing. It follows the camera in whole spacings, and a Probe keeps its place in the Game world for as long as the Cascade holds it. Cascades nest, each coarser and wider than the one inside it.
 _Avoid_: Clipmap level, volume, shadow cascade
 
 **Cage**:

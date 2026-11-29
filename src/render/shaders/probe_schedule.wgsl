@@ -15,8 +15,15 @@ struct BlockCounts {
 
 var<workgroup> block_counts: array<BlockCounts, PROBE_SCHEDULE_BLOCKS>;
 
+// A Probe that has not been updated since it entered the Cascade is empty, whatever the last one stored there.
+fn probe_state(probe_index: u32) -> u32 {
+    let probe = probe_stored_at(probe_at(probe_index), probe_update.cascade_scroll);
+    let filled = probe_filled(probe, probe_update.filled_first, probe_update.filled_end);
+    return select(PROBE_EMPTY, probe_states[probe_index], filled);
+}
+
 fn is_selected(probe_index: u32) -> bool {
-    return probe_states[probe_index] != PROBE_DISABLED
+    return probe_state(probe_index) != PROBE_DISABLED
         || probe_index % PROBE_RETEST_CLASSES == probe_update.cycle % PROBE_RETEST_CLASSES;
 }
 
@@ -31,7 +38,7 @@ fn schedule_probes(@builtin(local_invocation_index) block: u32) {
         let selected = is_selected(probe_index);
         counts.selected += u32(selected);
         counts.selected_before_next += u32(selected && probe_index < probe_schedule.next_probe);
-        counts.disabled += u32(probe_states[probe_index] == PROBE_DISABLED);
+        counts.disabled += u32(probe_state(probe_index) == PROBE_DISABLED);
     }
     block_counts[block] = counts;
     workgroupBarrier();
@@ -75,5 +82,5 @@ fn classify_probes(@builtin(global_invocation_id) invocation: vec3<u32>) {
         back_faces += u32(signed_distance < 0.0);
     }
     let probe_index = probe_schedule.slots[slot];
-    probe_states[probe_index] = probe_state_after(probe_states[probe_index], sampled, back_faces);
+    probe_states[probe_index] = probe_state_after(probe_state(probe_index), sampled, back_faces);
 }

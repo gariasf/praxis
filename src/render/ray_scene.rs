@@ -224,6 +224,11 @@ impl RayScene {
         self.static_tlas.traced_through()
     }
 
+    /// Whether a ray passes through static Instances no build has brought yet.
+    pub fn awaits_its_first_static_build(&self) -> bool {
+        self.static_tlas.awaits_its_first_build()
+    }
+
     /// The group of the static TLAS rays trace this frame.
     pub fn bind_group(&self) -> &wgpu::BindGroup {
         &self.bind_groups[self.static_tlas.bound_index()]

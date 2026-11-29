@@ -1,3 +1,4 @@
+use crate::render::instance::ANCHOR_CELL_SIZE;
 use crate::stats::{Counted, GpuMemory, GpuMemoryKind};
 
 /// Probes along X, Y and Z of a Cascade.
@@ -6,6 +7,11 @@ pub(crate) const PROBE_COUNTS: [u32; 3] = [32, 16, 32];
 pub(crate) const PROBE_COUNT: u32 = PROBE_COUNTS[0] * PROBE_COUNTS[1] * PROBE_COUNTS[2];
 
 pub(crate) const PROBE_SPACING_METRES: f32 = 1.0;
+
+/// Whole, so every Anchor's corner is a corner of the Probes' grid.
+const SPACINGS_PER_ANCHOR: i64 = (ANCHOR_CELL_SIZE / PROBE_SPACING_METRES as f64) as i64;
+
+const _: () = assert!(SPACINGS_PER_ANCHOR as f64 * PROBE_SPACING_METRES as f64 == ANCHOR_CELL_SIZE);
 
 /// Texels along a side of a Probe's octahedral map of irradiance, and of its
 /// depth moments [ref:majercik-2019-ddgi-probe-encoding].
@@ -28,10 +34,67 @@ pub(crate) const IRRADIANCE_BYTES: usize = (PROBE_COUNTS[0]
     * IRRADIANCE_SIDE_TEXELS) as usize
     * 8;
 
+/// Where a Cascade stands: its centre, in spacings from the Game world's
+/// origin. The Game world has one grid of cells a spacing wide, and a Probe
+/// stands at the middle of one, so a step moves no Probe the Cascade keeps
+/// [ref:nvidia-rtxgi-f33e496-scrolling].
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct CascadePlace([i64; 3]);
+
+impl CascadePlace {
+    /// The place nearest a camera at `offset` from its `anchor`'s corner.
+    pub(crate) fn about(anchor: [i32; 3], offset: [f32; 3]) -> CascadePlace {
+        CascadePlace(std::array::from_fn(|axis| {
+            let spacings = (offset[axis] / PROBE_SPACING_METRES).round() as i64;
+            i64::from(anchor[axis]) * SPACINGS_PER_ANCHOR + spacings
+        }))
+    }
+
+    /// The World position of its centre.
+    pub(crate) fn centre(self) -> glam::DVec3 {
+        glam::DVec3::from_array(self.0.map(|spacings| spacings as f64))
+            * f64::from(PROBE_SPACING_METRES)
+    }
+
+    /// The World position of its lowest Probe.
+    pub(crate) fn first_probe(self) -> glam::DVec3 {
+        let half_extent = glam::UVec3::from(PROBE_COUNTS).as_dvec3() - 1.0;
+        self.centre() - half_extent / 2.0 * f64::from(PROBE_SPACING_METRES)
+    }
+
+    /// Where its textures store its lowest Probe, by the Probe's index along
+    /// each axis.
+    pub(crate) fn scroll(self) -> [u32; 3] {
+        std::array::from_fn(|axis| {
+            let count = i64::from(PROBE_COUNTS[axis]);
+            (self.0[axis] - count / 2).rem_euclid(count) as u32
+        })
+    }
+
+    /// The Probes it shares with every one of `places`: the first along each
+    /// axis, and the one past the last; with none of a place that is `None`.
+    pub(crate) fn probes_also_in(self, places: &[Option<CascadePlace>]) -> ([u32; 3], [u32; 3]) {
+        let (mut first, mut end) = ([0; 3], PROBE_COUNTS);
+        for place in places {
+            let Some(place) = place else {
+                return ([0; 3], [0; 3]);
+            };
+            for axis in 0..3 {
+                let count = i64::from(PROBE_COUNTS[axis]);
+                let ahead = place.0[axis] - self.0[axis];
+                first[axis] = first[axis].max(ahead.clamp(0, count) as u32);
+                end[axis] = end[axis].min((count + ahead).clamp(0, count) as u32);
+            }
+        }
+        (first, end)
+    }
+}
+
 /// One Cascade's Probes (ADR 0020). Each texture is one layer: a Probe's map
-/// lies at its Z down the texture and its X across it, the levels along Y
-/// side by side. A Probe's word of state, at its index by X within Z within
-/// Y, is one of `probes.wgsl`'s `PROBE_EMPTY` to `PROBE_DISABLED`.
+/// lies at its stored Z down the texture and its stored X across it, the
+/// stored levels along Y side by side. A Probe's word of state, at its stored
+/// index by X within Z within Y, is one of `probes.wgsl`'s `PROBE_EMPTY` to
+/// `PROBE_DISABLED`.
 pub(crate) struct Cascade {
     irradiance: Counted<wgpu::Texture>,
     depth_moments: Counted<wgpu::Texture>,
@@ -104,10 +167,10 @@ impl Cascade {
 }
 
 /// The irradiance each Probe holds, in lux: linear RGB at each texel of its
-/// map, row by row, the Probes ordered by X within Z within Y. `texels` is a
-/// Cascade's irradiance, rows top first without padding.
-pub(crate) fn irradiance_by_probe(texels: &[u8]) -> Vec<Vec<[f32; 3]>> {
-    texels_by_probe::<8, 3>(texels, IRRADIANCE_SIDE_TEXELS)
+/// map, row by row, the Probes ordered by X within Z within Y. `texels` is
+/// the irradiance of a Cascade at `place`, rows top first without padding.
+pub(crate) fn irradiance_by_probe(texels: &[u8], place: CascadePlace) -> Vec<Vec<[f32; 3]>> {
+    texels_by_probe::<8, 3>(texels, IRRADIANCE_SIDE_TEXELS, place)
         .into_iter()
         .map(|probe| {
             let unscaled = |texel: [f32; 3]| texel.map(|value| value / PROBE_LIGHT_SCALE);
@@ -118,25 +181,27 @@ pub(crate) fn irradiance_by_probe(texels: &[u8]) -> Vec<Vec<[f32; 3]>> {
 
 /// The depth moments each Probe holds, in metres and square metres, laid out
 /// as `irradiance_by_probe` lays out irradiance.
-pub(crate) fn depth_moments_by_probe(texels: &[u8]) -> Vec<Vec<[f32; 2]>> {
-    texels_by_probe::<4, 2>(texels, DEPTH_MOMENTS_SIDE_TEXELS)
+pub(crate) fn depth_moments_by_probe(texels: &[u8], place: CascadePlace) -> Vec<Vec<[f32; 2]>> {
+    texels_by_probe::<4, 2>(texels, DEPTH_MOMENTS_SIDE_TEXELS, place)
 }
 
-/// The first `CHANNELS` fp16 values of each texel of `BYTES`, by Probe, of a
-/// map `side_texels` wide.
+/// The first `CHANNELS` fp16 values of each texel of `BYTES`, by Probe of a
+/// Cascade at `place`, of a map `side_texels` wide.
 fn texels_by_probe<const BYTES: usize, const CHANNELS: usize>(
     texels: &[u8],
     side_texels: u32,
+    place: CascadePlace,
 ) -> Vec<Vec<[f32; CHANNELS]>> {
     let [across, levels, deep] = PROBE_COUNTS.map(|count| count as usize);
+    let [scroll_across, scroll_levels, scroll_deep] = place.scroll().map(|scroll| scroll as usize);
     let side = side_texels as usize;
     let (texels, _) = texels.as_chunks::<BYTES>();
     assert_eq!(texels.len(), across * levels * deep * side * side);
     let probe = |probe_index: usize| {
         let (level, row, column) = (
-            probe_index / (across * deep),
-            probe_index / across % deep,
-            probe_index % across,
+            (probe_index / (across * deep) + scroll_levels) % levels,
+            (probe_index / across + scroll_deep) % deep,
+            (probe_index + scroll_across) % across,
         );
         let texel = |texel_index: usize| {
             let (texel_row, texel_column) = (texel_index / side, texel_index % side);
@@ -173,6 +238,8 @@ fn fp16_value(bits: u16) -> f32 {
 
 #[cfg(test)]
 mod tests {
+    use glam::dvec3;
+
     use super::*;
 
     #[test]
@@ -186,20 +253,57 @@ mod tests {
         assert!(fp16_value(0x7e00).is_nan());
     }
 
-    /// One texel lit: in the second level's Probe 3 along X and 1 along Z,
-    /// at the third row and sixth column of its map.
+    #[test]
+    fn a_cascade_stands_at_the_whole_spacings_nearest_its_camera() {
+        for (anchor, offset, centre) in [
+            ([0, 0, 0], [30.4, 1.65, 30.7], dvec3(30.0, 2.0, 31.0)),
+            ([-1, 0, 1563], [63.7, 0.4, 0.0], dvec3(0.0, 0.0, 100_032.0)),
+        ] {
+            let place = CascadePlace::about(anchor, offset);
+            assert_eq!(place.centre(), centre);
+            assert_eq!(place.first_probe(), centre - dvec3(15.5, 7.5, 15.5));
+        }
+    }
+
+    #[test]
+    fn a_cascade_shares_with_earlier_places_the_probes_that_stood_in_each() {
+        let place = CascadePlace([0, 0, -3]);
+        let all = ([0; 3], [32, 16, 32]);
+        assert_eq!(place.probes_also_in(&[Some(place); 8]), all);
+        assert_eq!(place.probes_also_in(&[Some(place), None]).1, [0; 3]);
+        assert_eq!(
+            place.probes_also_in(
+                &[place, CascadePlace([-1, 0, 2]), CascadePlace([-4, 3, -3])].map(Some)
+            ),
+            ([0, 3, 5], [28, 16, 32])
+        );
+        let (first, end) = place.probes_also_in(&[place, CascadePlace([0, 0, 1 << 40])].map(Some));
+        assert!(first[2] >= end[2], "{first:?} to {end:?}");
+        let (first, end) = place.probes_also_in(&[place, CascadePlace([-33, 0, -3])].map(Some));
+        assert!(first[0] >= end[0], "{first:?} to {end:?}");
+    }
+
+    /// One texel lit: in the second stored level's Probe stored 3 along X and
+    /// 1 along Z, at the third row and sixth column of its map, of a Cascade
+    /// whose lowest Probe's cell is -31, -1 and -1 spacings from the Game
+    /// world's origin, so stored at 1, 15 and 31.
     #[test]
     fn a_texel_of_the_irradiance_reads_back_in_its_probe() {
+        let place = CascadePlace([-15, 7, 15]);
         let (width, height) = (32 * 16 * 8, 32 * 8);
         let mut texels = vec![0; width * height * 8];
         let lit_texel = (8 + 2) * width + (32 + 3) * 8 + 5;
         texels[lit_texel * 8..][..6].copy_from_slice(&[0x00, 0x3c, 0x00, 0x40, 0x00, 0x42]);
 
-        let irradiance = irradiance_by_probe(&texels);
+        let irradiance = irradiance_by_probe(&texels, place);
 
+        assert_eq!(place.scroll(), [1, 15, 31]);
         assert_eq!(irradiance.len(), 32 * 16 * 32);
         assert!(irradiance.iter().all(|probe| probe.len() == 8 * 8));
-        assert_eq!(irradiance[32 * 32 + 32 + 3][2 * 8 + 5], [16.0, 32.0, 48.0]);
+        assert_eq!(
+            irradiance[(2 * 32 + 2) * 32 + 2][2 * 8 + 5],
+            [16.0, 32.0, 48.0]
+        );
         let lit_texels = irradiance
             .iter()
             .flatten()

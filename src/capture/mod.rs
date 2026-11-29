@@ -2,7 +2,11 @@ use std::time::Duration;
 
 use crate::camera::Camera;
 use crate::gpu::GpuContext;
-use crate::render::probes::{IRRADIANCE_BYTES, depth_moments_by_probe, irradiance_by_probe};
+use crate::render::instance::anchor_and_offset;
+use crate::render::probes::{
+    CascadePlace, IRRADIANCE_BYTES, PROBE_COUNTS, PROBE_SPACING_METRES, depth_moments_by_probe,
+    irradiance_by_probe,
+};
 use crate::render::shadow_mask_pass::SHADOW_MASK_LIGHTS;
 use crate::render::{FRAMES_IN_FLIGHT, RenderSwitches};
 use crate::scenes::ReferenceScene;
@@ -277,26 +281,54 @@ pub fn shadow_mask_differences(
 /// metres and square metres, the mean negative where the Probe is disabled.
 /// The Probes run along X, then Z, then Y.
 pub struct ProbeCapture {
+    /// The World position of the first Probe.
+    pub first_probe: glam::DVec3,
     pub irradiance: Vec<Vec<[f32; 3]>>,
     pub depth_moments: Vec<Vec<[f32; 2]>>,
 }
 
-/// What the Probes hold after each of `frames` of `scene`, rendered as
-/// `capture_frames` renders them with the Probes on, every frame drawn up to
-/// the last, as each updates them.
+impl ProbeCapture {
+    /// What `texels`, read back as `ReadBack::Probes`, hold in a frame seen
+    /// from `camera`.
+    pub(crate) fn new(texels: &[u8], camera: Camera) -> ProbeCapture {
+        let (anchor, offset) = anchor_and_offset(camera.position);
+        let place = CascadePlace::about(anchor, offset);
+        let (irradiance, depth_moments) = texels.split_at(IRRADIANCE_BYTES);
+        ProbeCapture {
+            first_probe: place.first_probe(),
+            irradiance: irradiance_by_probe(irradiance, place),
+            depth_moments: depth_moments_by_probe(depth_moments, place),
+        }
+    }
+
+    /// The index of the Probe at World position `point`, if one stands there.
+    pub fn probe_at(&self, point: glam::DVec3) -> Option<usize> {
+        let grid = (point - self.first_probe) / f64::from(PROBE_SPACING_METRES);
+        let counts = glam::UVec3::from(PROBE_COUNTS).as_dvec3();
+        let inside = grid.cmpge(glam::DVec3::ZERO).all() && grid.cmplt(counts).all();
+        let [column, level, row] = grid.to_array().map(|index| index as usize);
+        let [across, _, deep] = PROBE_COUNTS.map(|count| count as usize);
+        (inside && grid == grid.round()).then(|| (level * deep + row) * across + column)
+    }
+}
+
+/// What the Probes hold after each of `frames`, in ascending order, of
+/// `scene`, rendered as `capture_frames` renders them with the Probes on,
+/// every frame drawn up to the last, as each updates them.
 pub fn capture_probes(
     context: &GpuContext,
     scene: ReferenceScene,
+    shift: glam::DVec3,
     width: u32,
     height: u32,
     frames: &[u32],
 ) -> anyhow::Result<Vec<ProbeCapture>> {
-    let last = frames.iter().max().copied().unwrap_or_default();
+    let last = frames.last().copied().unwrap_or_default();
     let (texels, _, _) = render_frames(
         context,
         scene,
-        glam::DVec3::ZERO,
-        &|frame| scene.camera_at(frame, glam::DVec3::ZERO),
+        shift,
+        &|frame| scene.camera_at(frame, shift),
         width,
         height,
         0..=last,
@@ -311,15 +343,8 @@ pub fn capture_probes(
         FrameWait::Block,
         ..,
     )?;
-    Ok(texels
-        .iter()
-        .map(|texels| {
-            let (irradiance, depth_moments) = texels.split_at(IRRADIANCE_BYTES);
-            ProbeCapture {
-                irradiance: irradiance_by_probe(irradiance),
-                depth_moments: depth_moments_by_probe(depth_moments),
-            }
-        })
+    Ok((frames.iter().zip(&texels))
+        .map(|(&frame, texels)| ProbeCapture::new(texels, scene.camera_at(frame, shift)))
         .collect())
 }
 
@@ -336,10 +361,6 @@ fn read_frames(
     switches: RenderSwitches,
     source: ReadBack,
 ) -> anyhow::Result<Vec<Vec<u8>>> {
-    anyhow::ensure!(
-        frames.is_sorted_by(|earlier, later| earlier < later),
-        "frames {frames:?} are not in ascending order"
-    );
     let mut drawn: Vec<u32> = if switches.probes {
         (0..=frames.last().copied().unwrap_or_default()).collect()
     } else {
@@ -403,6 +424,10 @@ pub(crate) fn render_frames(
     wait: FrameWait,
     settled: impl std::ops::RangeBounds<u32>,
 ) -> anyhow::Result<(Vec<Vec<u8>>, Vec<FrameStats>, String)> {
+    anyhow::ensure!(
+        read_back.is_sorted_by(|earlier, later| earlier < later),
+        "frames {read_back:?} are not in ascending order"
+    );
     let max_dimension = context.device.limits().max_texture_dimension_2d;
     anyhow::ensure!(
         (1..=max_dimension).contains(&width) && (1..=max_dimension).contains(&height),
