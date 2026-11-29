@@ -4,7 +4,9 @@ use crate::render::bind_groups::{
     pipeline_layout,
 };
 use crate::render::bounce_colour::packed_bounce_colour;
-use crate::render::probes::{Cascade, PROBE_COUNT};
+use crate::render::instance::anchor_and_offset;
+use crate::render::probes::{Cascade, CascadePlace, PROBE_COUNT};
+use crate::render::ray_scene::RayScene;
 use crate::render::readback::FrameTimestamps;
 use crate::render::renderer::SharedBuffers;
 use crate::render::shaders;
@@ -30,7 +32,8 @@ pub(crate) const PROBE_HYSTERESIS_PER_UPDATE: f32 = 0.5;
 
 const PROBE_RAYS_PER_FRAME: u32 = PROBES_PER_FRAME * PROBE_RAYS;
 
-/// Frames that update every Probe that is not disabled.
+/// Frames that update every Probe that is not disabled, and so fill every one
+/// that enters.
 const FRAMES_PER_CYCLE: u64 = PROBE_COUNT.div_ceil(PROBES_PER_FRAME) as u64;
 
 const _: () = assert!(PROBES_PER_FRAME.is_multiple_of(PROBE_TRACE_WORKGROUP_SIZE));
@@ -38,8 +41,10 @@ const _: () = assert!(PROBE_RAYS.is_multiple_of(PROBE_TRACE_WORKGROUP_SIZE));
 
 const SLOTS_BYTES: u64 = PROBES_PER_FRAME as u64 * size_of::<u32>() as u64;
 
-/// The Cascade's place, an Anchor and an offset (ADR 0014), and the cycles
-/// of updates before the frame's.
+/// The Cascade's place, the Anchor and offset of its centre (ADR 0014), and
+/// where its textures store its lowest Probe; the cycles of updates before
+/// the frame's; and the Probes that have been updated where they stand, from
+/// `filled_first` to short of `filled_end` along each axis.
 #[repr(C)]
 #[derive(Copy, Clone, Default, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct ProbeUpdateUniform {
@@ -47,6 +52,12 @@ pub struct ProbeUpdateUniform {
     pub _pad_cascade_anchor: u32,
     pub cascade_offset: [f32; 3],
     pub cycle: u32,
+    pub cascade_scroll: [u32; 3],
+    pub _pad_cascade_scroll: u32,
+    pub filled_first: [u32; 3],
+    pub _pad_filled_first: u32,
+    pub filled_end: [u32; 3],
+    pub _pad_filled_end: u32,
 }
 
 /// What the update counts on the GPU: its hits whose fetched triangle misses
@@ -81,8 +92,11 @@ pub struct ProbeUpdatePass {
     irradiance_view: wgpu::TextureView,
     depth_moments_view: wgpu::TextureView,
     uniform: ProbeUpdateUniform,
-    /// Set from the camera of the first frame uploaded.
-    placed: bool,
+    /// The frame's.
+    place: CascadePlace,
+    /// Those of the last cycle's updates, each at its update's count modulo
+    /// the cycle, `None` where it filled no Probe.
+    cycle_places: [Option<CascadePlace>; FRAMES_PER_CYCLE as usize],
     updates: u64,
 }
 
@@ -293,7 +307,8 @@ impl ProbeUpdatePass {
             counts,
             _buffers: [ray_directions, rays, schedule],
             uniform: ProbeUpdateUniform::default(),
-            placed: false,
+            place: CascadePlace::default(),
+            cycle_places: [None; FRAMES_PER_CYCLE as usize],
             updates: 0,
         }
     }
@@ -318,20 +333,26 @@ impl ProbeUpdatePass {
     }
 
     /// What `frame` writes, the buffer, offset and bytes of each: the
-    /// uniform, whose Cascade stands where the camera of the first frame
-    /// stood, and its Instances' Bounce colours, read from the pools.
+    /// uniform, whose Cascade stands about the frame's camera, and its
+    /// Instances' Bounce colours, read from the pools.
     pub fn frame_uploads<'frame>(
         &'frame mut self,
         frame: &'frame FrameData,
         mesh_pool: &MeshPool,
         material_pool: &MaterialPool,
     ) -> impl Iterator<Item = (&'frame wgpu::Buffer, u64, &'frame [u8])> + Clone {
-        if !self.placed {
-            self.uniform.cascade_anchor = frame.camera.anchor;
-            self.uniform.cascade_offset = frame.camera.offset;
-            self.placed = true;
-        }
-        self.uniform.cycle = (self.updates / FRAMES_PER_CYCLE) as u32;
+        self.place = CascadePlace::about(frame.camera.anchor, frame.camera.offset);
+        let (cascade_anchor, cascade_offset) = anchor_and_offset(self.place.centre());
+        let (filled_first, filled_end) = self.place.probes_also_in(&self.cycle_places);
+        self.uniform = ProbeUpdateUniform {
+            cascade_anchor,
+            cascade_offset,
+            cycle: (self.updates / FRAMES_PER_CYCLE) as u32,
+            cascade_scroll: self.place.scroll(),
+            filled_first,
+            filled_end,
+            ..ProbeUpdateUniform::default()
+        };
         self.frame_bounce_colours.clear();
         let colours = (frame.instances.iter())
             .map(|instance| packed_bounce_colour(instance, mesh_pool, material_pool));
@@ -346,15 +367,16 @@ impl ProbeUpdatePass {
     }
 
     /// Records into `encoder` the update of the next Probes that are not
-    /// disabled, and of the disabled ones of the cycle's class, tracing the
-    /// Ray scene of `ray_scene_bind_group`, timed into
-    /// `timestamps` and counted in `recorder`. A Probe's updates replace what
-    /// it holds until one has had a sample from its every ray; each later one
-    /// keeps the hysteresis of it.
+    /// disabled, and of the disabled ones of the cycle's class, tracing
+    /// `ray_scene`, timed into `timestamps` and counted in `recorder`. A
+    /// Probe's updates replace what it holds until one, since it entered the
+    /// Cascade, has had a sample from its every ray; each later one keeps the
+    /// hysteresis of it. While rays pass through static Instances no build
+    /// has brought yet, no Probe is filled.
     pub fn record(
         &mut self,
         encoder: &mut wgpu::CommandEncoder,
-        ray_scene_bind_group: &wgpu::BindGroup,
+        ray_scene: &RayScene,
         timestamps: &mut Option<FrameTimestamps<'_>>,
         recorder: &mut FrameRecorder,
     ) {
@@ -372,7 +394,7 @@ impl ProbeUpdatePass {
             pass.set_bind_group(PROBE_SCHEDULE_INPUTS.index, &self.schedule_bind_group, &[]);
             pass.dispatch_workgroups(1, 1, 1);
             pass.set_pipeline(&self.trace_pipeline);
-            pass.set_bind_group(RAY_SCENE.index, ray_scene_bind_group, &[]);
+            pass.set_bind_group(RAY_SCENE.index, ray_scene.bind_group(), &[]);
             pass.set_bind_group(PROBE_TRACE_INPUTS.index, &self.trace_bind_group, &[]);
             pass.dispatch_workgroups(PROBE_RAYS / PROBE_TRACE_WORKGROUP_SIZE, PROBES_PER_FRAME, 1);
             pass.set_pipeline(&self.classify_pipeline);
@@ -408,6 +430,9 @@ impl ProbeUpdatePass {
             pass.set_bind_group(PROBE_BLEND_INPUTS.index, &self.blend_bind_group, &[]);
             pass.draw(0..6, 0..PROBES_PER_FRAME);
         }
+        let filling = !ray_scene.awaits_its_first_static_build();
+        self.cycle_places[(self.updates % FRAMES_PER_CYCLE) as usize] =
+            filling.then_some(self.place);
         self.updates += 1;
         recorder.counters.draw_calls += 2;
         recorder.counters.probes_updated = PROBES_PER_FRAME;
@@ -434,16 +459,187 @@ fn probe_ray_directions() -> [[f32; 4]; PROBE_RAYS as usize] {
 
 #[cfg(test)]
 mod tests {
-    use glam::DVec3;
+    use std::time::Duration;
+
+    use glam::{DVec3, dvec3};
 
     use super::*;
     use crate::camera::Camera;
-    use crate::capture::{FrameWait, ReadBack, render_frames};
+    use crate::capture::{FrameWait, ProbeCapture, ReadBack, render_frames};
+    use crate::gpu::GpuContext;
     use crate::render::RenderSwitches;
-    use crate::render::probes::{IRRADIANCE_BYTES, PROBE_COUNTS, depth_moments_by_probe};
+    use crate::render::probes::{PROBE_COUNTS, PROBE_SPACING_METRES};
     use crate::render::shader_function_tests::gpu_context;
     use crate::scenes::ReferenceScene;
     use crate::scenes::house::DOOR_OPENS_AT_TICK;
+    use crate::stats::FrameStats;
+
+    /// The Goldens test's, 1563 whole Anchor cells on X and Z.
+    const FAR_SHIFT: DVec3 = dvec3(100_032.0, 0.0, 100_032.0);
+
+    /// What the Probes hold after each of `frames` of `house` at `shift`,
+    /// which runs no Tick, with the camera where `position_at` puts it, and
+    /// the stats of each frame up to the last.
+    fn still_house(
+        context: &GpuContext,
+        shift: DVec3,
+        position_at: &dyn Fn(u32) -> DVec3,
+        frames: &[u32],
+    ) -> (Vec<ProbeCapture>, Vec<FrameStats>) {
+        let house = ReferenceScene::House;
+        let camera_at = |frame| Camera {
+            position: position_at(frame) + shift,
+            ..house.camera_at(0, shift)
+        };
+        let (texels, stats, _) = render_frames(
+            context,
+            house,
+            shift,
+            &camera_at,
+            64,
+            36,
+            0..=frames[frames.len() - 1],
+            frames,
+            ReadBack::Probes,
+            Duration::ZERO,
+            RenderSwitches {
+                probes: true,
+                wait_for_static_tlas: true,
+                ..RenderSwitches::default()
+            },
+            FrameWait::Block,
+            ..,
+        )
+        .expect("capture failed");
+        let captures = (frames.iter().zip(&texels))
+            .map(|(&frame, texels)| ProbeCapture::new(texels, camera_at(frame)));
+        (captures.collect(), stats)
+    }
+
+    /// How many Probes of `first` and of `second`, moved by `shift`, stand at
+    /// one place, the largest difference between the light two such hold, in
+    /// lux, if neither is disabled or both are, and the share of their texels'
+    /// channels that differ by over 10 lx.
+    fn difference(first: &ProbeCapture, second: &ProbeCapture, shift: DVec3) -> (usize, f32, f64) {
+        let [across, _, deep] = PROBE_COUNTS.map(|count| count as usize);
+        let mut shared = 0;
+        let mut largest: f32 = 0.0;
+        let (mut channels, mut changed) = (0, 0);
+        for (probe, texels) in first.irradiance.iter().enumerate() {
+            let grid = [
+                probe % across,
+                probe / (across * deep),
+                probe / across % deep,
+            ];
+            let spacings = DVec3::from_array(grid.map(|index| index as f64));
+            let place = first.first_probe + spacings * f64::from(PROBE_SPACING_METRES);
+            let Some(of_second) = second.probe_at(place + shift) else {
+                continue;
+            };
+            shared += 1;
+            let disabled =
+                |capture: &ProbeCapture, probe: usize| capture.depth_moments[probe][0][0] < 0.0;
+            let same_state = disabled(first, probe) == disabled(second, of_second);
+            let texels = texels.iter().zip(&second.irradiance[of_second]);
+            for (held, expected) in texels.flat_map(|(held, expected)| held.iter().zip(expected)) {
+                let difference = (held - expected).abs();
+                largest = largest.max(if same_state { difference } else { 0.0 });
+                channels += 1;
+                changed += usize::from(difference > 10.0);
+            }
+        }
+        (shared, largest, changed as f64 / f64::from(channels))
+    }
+
+    /// Where `walk` leads: 4 m east and north and 1 m up of `house`'s room A,
+    /// through its roof.
+    const WALK_END: DVec3 = dvec3(34.4, 2.65, 26.7);
+
+    /// Still in room A up to frame 16, then to `WALK_END` over 16 frames, the
+    /// last of the Cascade's steps in frame 30.
+    fn walk(frame: u32) -> DVec3 {
+        let start = ReferenceScene::House.camera_at(0, DVec3::ZERO).position;
+        start.lerp(WALK_END, f64::from(frame.clamp(16, 32) - 16) / 16.0)
+    }
+
+    /// As the camera walks, stepping the Cascade every 4 frames, each Probe it
+    /// still holds keeps the light it held before the walk, and after the 8
+    /// updates from the last step's on each Probe holds what it does in a
+    /// Cascade that stood there from the start: within 1 lx, of the sky's
+    /// 10,000 lx, and on the M4 Pro to the bit.
+    #[test]
+    fn a_probe_keeps_its_light_as_the_cascade_steps_and_one_that_enters_takes_its_own_in_8_frames()
+    {
+        let Some(context) = gpu_context() else {
+            return;
+        };
+        let frames = [15, 18, 22, 26, 30, 37];
+        let (walked, _) = still_house(&context, DVec3::ZERO, &walk, &frames);
+        let (stood, _) = still_house(&context, DVec3::ZERO, &|_| WALK_END, &[15]);
+
+        let kept = [15_376, 14_400, 13_456, 11_760, 11_760];
+        for ((frame, capture), kept) in frames.iter().zip(&walked).skip(1).zip(kept) {
+            let (shared, largest, changed) = difference(&walked[0], capture, DVec3::ZERO);
+            assert_eq!((shared, changed), (kept, 0.0), "frame {frame}");
+            assert!(largest <= 1.0, "frame {frame}: {largest} lx");
+        }
+        let (shared, largest, changed) = difference(&walked[5], &stood[0], DVec3::ZERO);
+        assert_eq!((shared, changed), (32 * 16 * 32, 0.0));
+        assert!(largest <= 1.0, "filled: {largest} lx");
+    }
+
+    /// The walk 100 km away leaves each Probe the light it leaves it at the
+    /// origin: within 1 lx, under a Golden's 8-bit step of the sky's
+    /// 10,000 lx, and on the M4 Pro to the bit.
+    #[test]
+    fn a_cascade_100_km_away_holds_the_light_it_holds_at_the_origin() {
+        let Some(context) = gpu_context() else {
+            return;
+        };
+        let frames = [37];
+        let (near, _) = still_house(&context, DVec3::ZERO, &walk, &frames);
+        let (far, _) = still_house(&context, FAR_SHIFT, &walk, &frames);
+        let (shared, largest, changed) = difference(&near[0], &far[0], FAR_SHIFT);
+        assert_eq!((shared, changed), (32 * 16 * 32, 0.0));
+        assert!(largest <= 1.0, "{largest} lx");
+    }
+
+    /// The camera starts five Anchor cells below the house's, moves up four,
+    /// a Chunk's edge, which re-anchors nothing, and in frame 24 the fifth,
+    /// whose static TLAS, 320 m nearer its frame's origin, rays trace from
+    /// the next frame on. Each Probe the Cascade still holds keeps the light
+    /// it held before, over the frames that update each twice, but for the
+    /// few rays that leave a hit by 320 m's rounding offset on one side and
+    /// by metres' on the other: none changes a texel by over a twentieth of
+    /// the 38,800 lx sunlit plaster sends back, and fewer than 1 in 100 of
+    /// the texels' channels change by over 10 lx, those of a Probe one
+    /// disables among them. On the M4 Pro the most is 576 lx, and 21 in 10,000
+    /// change so.
+    #[test]
+    fn the_probes_hold_their_light_across_the_frame_that_binds_a_re_anchored_static_tlas() {
+        let Some(context) = gpu_context() else {
+            return;
+        };
+        let room = ReferenceScene::House.camera_at(0, DVec3::ZERO).position;
+        let height_at = |frame| match frame {
+            0 => -300.0,
+            1..24 => -0.4,
+            _ => 0.6,
+        };
+        let position_at = |frame| room.with_y(height_at(frame));
+        let frames: Vec<u32> = (23..41).collect();
+        let (captures, stats) = still_house(&context, DVec3::ZERO, &position_at, &frames);
+        let builds: Vec<usize> = (0..stats.len())
+            .filter(|&frame| stats[frame].static_tlas_build_time > Duration::ZERO)
+            .collect();
+        assert_eq!(builds, [0, 24]);
+        for (frame, capture) in frames.iter().zip(&captures).skip(1) {
+            let (shared, largest, changed) = difference(&captures[0], capture, DVec3::ZERO);
+            assert_eq!(shared, 32 * 15 * 32, "frame {frame}");
+            assert!(largest < 1_940.0, "frame {frame}: {largest} lx");
+            assert!(changed < 0.01, "frame {frame}: {changed} of the channels");
+        }
+    }
 
     /// A Probe in the middle of room A's door, 4 cm thick, is disabled while
     /// the door is shut, and its sphere in the probe view magenta; within the
@@ -455,19 +651,20 @@ mod tests {
         };
         let house = ReferenceScene::House;
         let opening = house.frame_running_tick(DOOR_OPENS_AT_TICK);
-        // From room A's view at (-1.6, 1.65, -1.3) to the Probe, half a metre along each axis from a
-        // camera at (-2.55, 0.65, 1.48), in the leaf over x -2.55 to -1.55 and z 1.96 to 2.
+        // The leaf, over x 29.45 to 30.45 and z 33.96 to 34, moved about a Probe's place.
+        let shift = dvec3(-0.45, 0.0, 0.52);
+        let place = dvec3(29.5, 1.5, 34.5);
         let camera = |_| Camera {
-            position: house.camera_at(0, DVec3::ZERO).position + DVec3::new(-0.95, -1.0, 2.78),
+            position: place - 0.5,
             yaw: std::f32::consts::FRAC_PI_4,
             pitch: std::f32::consts::FRAC_1_SQRT_2.atan(),
-            ..house.camera_at(0, DVec3::ZERO)
+            ..house.camera_at(0, shift)
         };
         let capture = |source| {
             let (frames, _, _) = render_frames(
                 &context,
                 house,
-                DVec3::ZERO,
+                shift,
                 &camera,
                 64,
                 36,
@@ -487,10 +684,11 @@ mod tests {
             .expect("capture failed");
             <[Vec<u8>; 2]>::try_from(frames).expect("two frames")
         };
-        let [across, levels, deep] = PROBE_COUNTS.map(|count| count as usize);
-        let probe = (levels / 2 * deep + deep / 2) * across + across / 2;
-        let disabled = capture(ReadBack::Probes)
-            .map(|texels| depth_moments_by_probe(&texels[IRRADIANCE_BYTES..])[probe][0][0] < 0.0);
+        let disabled = capture(ReadBack::Probes).map(|texels| {
+            let probes = ProbeCapture::new(&texels, camera(0));
+            let probe = probes.probe_at(place).expect("a Probe stands there");
+            probes.depth_moments[probe][0][0] < 0.0
+        });
         assert_eq!(disabled, [true, false]);
         let middle = (18 * 64 + 32) * 4;
         let magenta = capture(ReadBack::Target).map(|pixels| {

@@ -713,6 +713,11 @@ impl StaticTlas {
         bindings
     }
 
+    /// Whether static Instances hold entries and rays trace none of them yet.
+    pub fn awaits_its_first_build(&self) -> bool {
+        self.end > 0 && self.bound.positions.is_empty()
+    }
+
     /// The index of the TLAS rays trace this frame, as `bindings` orders
     /// them.
     pub fn bound_index(&self) -> usize {

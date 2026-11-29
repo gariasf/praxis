@@ -1,7 +1,7 @@
 struct ProbeSphereVertex {
     @builtin(position) clip_position: vec4<f32>,
     @location(0) normal: vec3<f32>,
-    @location(1) @interpolate(flat) probe: vec3<u32>,
+    @location(1) @interpolate(flat) stored: vec3<u32>,
     @location(2) @interpolate(flat) disabled: u32,
 }
 
@@ -19,7 +19,8 @@ fn vs_probe_sphere(
     let polar = f32(ring) / f32(PROBE_SPHERE_RINGS) * PI;
     let azimuth = f32(segment) / f32(PROBE_SPHERE_SEGMENTS) * 2.0 * PI;
     let normal = vec3<f32>(sin(polar) * cos(azimuth), cos(polar), sin(polar) * sin(azimuth));
-    let probe = probe_at(probe_index);
+    let stored = probe_at(probe_index);
+    let probe = probe_stored_at(stored, probe_update.cascade_scroll);
     let position = camera_relative_position(
         probe_update.cascade_anchor,
         probe_update.cascade_offset,
@@ -28,7 +29,9 @@ fn vs_probe_sphere(
         probe_offset(probe) + PROBE_SPHERE_RADIUS_METRES * normal
     );
     let disabled = u32(probe_states[probe_index] == PROBE_DISABLED);
-    return ProbeSphereVertex(camera.view_proj * vec4<f32>(position, 1.0), normal, probe, disabled);
+    let filled = probe_filled(probe, probe_update.filled_first, probe_update.filled_end);
+    let clip_position = select(vec4<f32>(0.0), camera.view_proj * vec4<f32>(position, 1.0), filled);
+    return ProbeSphereVertex(clip_position, normal, stored, disabled);
 }
 
 // A white Lambertian surface, lit by the irradiance its Probe holds from the direction it faces;
@@ -38,7 +41,7 @@ fn fs_probe_sphere(in: ProbeSphereVertex) -> @location(0) vec4<f32> {
     if in.disabled != 0u {
         return vec4<f32>(resolve_weighted(vec3<f32>(1.0, 0.0, 1.0)), 1.0);
     }
-    let texel = probe_texel_facing(in.probe, normalize(in.normal), PROBE_IRRADIANCE_SIDE_TEXELS);
+    let texel = probe_texel_facing(in.stored, normalize(in.normal), PROBE_IRRADIANCE_SIDE_TEXELS);
     let irradiance = textureLoad(probe_irradiance, texel, 0).rgb / PROBE_LIGHT_SCALE;
     let exposed = min(irradiance / PI * camera.exposure, vec3<f32>(LARGEST_HALF));
     return vec4<f32>(resolve_weighted(exposed), 1.0);

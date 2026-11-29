@@ -116,8 +116,8 @@ mod tests {
     /// A frame of `house`'s camera path in the open yard.
     const YARD_FRAME: u32 = 750;
 
-    /// From the open yard, with the Cascade centred on the camera, a camera
-    /// aimed at the Probe 1.15 m above the grass finds a sphere at the
+    /// From the open yard, with the Cascade centred about the camera, a camera
+    /// aimed at the Probe 2.5 m above the grass finds a sphere at the
     /// middle of the frame, lit by the sky's 10,000 lx where it faces up and,
     /// where it faces the sunlit grass, by 5,970, 15,522 and 3,582 lx.
     #[test]
@@ -131,8 +131,8 @@ mod tests {
             Err(error) => panic!("headless GPU context failed: {error:#}"),
         };
         let house = ReferenceScene::House;
-        // Probes stand half a metre off the Cascade's centre along each axis.
-        let toward_probe = DVec3::new(0.5, -0.5, 2.5);
+        let camera = house.camera_at(YARD_FRAME, DVec3::ZERO);
+        let toward_probe = DVec3::new(33.5, 2.5, 48.5) - camera.position;
         let camera_at = |_| Camera {
             yaw: toward_probe.z.atan2(toward_probe.x) as f32,
             pitch: toward_probe.y.atan2(toward_probe.xz().length()) as f32,
@@ -179,8 +179,8 @@ mod tests {
             "the Probe's place reads {centre:?} with the spheres, {beyond:?} without"
         );
         let (top, bottom) = (
-            channels(&with_spheres, 0.6 * radius_pixels),
-            channels(&with_spheres, -0.6 * radius_pixels),
+            channels(&with_spheres, 0.8 * radius_pixels),
+            channels(&with_spheres, -0.8 * radius_pixels),
         );
         assert!(
             bottom[0] < top[0] - 4 && bottom[1] > top[1] + 4 && bottom[2] < top[2] - 4,

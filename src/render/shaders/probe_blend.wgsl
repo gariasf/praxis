@@ -46,11 +46,11 @@ fn blend_irradiance(in: ProbeMapVertex) -> @location(0) vec4<f32> {
         weighted += weight * found.rgb;
         weight_sum += weight;
     }
-    // A texel no sampled ray reaches keeps what earlier updates left.
-    if weight_sum == 0.0 {
+    // A texel no sampled ray reaches keeps what earlier updates left its Probe, or holds none.
+    if weight_sum == 0.0 && texel.replaced < 1.0 {
         discard;
     }
-    let irradiance = PI * PROBE_LIGHT_SCALE * weighted / weight_sum;
+    let irradiance = PI * PROBE_LIGHT_SCALE * weighted / max(weight_sum, 1e-30);
     return vec4<f32>(min(irradiance, vec3<f32>(LARGEST_HALF)), texel.replaced);
 }
 
@@ -72,8 +72,8 @@ fn blend_depth_moments(in: ProbeMapVertex) -> @location(0) vec4<f32> {
         moments += weight * vec2<f32>(distance, distance * distance);
         weight_sum += weight;
     }
-    if weight_sum == 0.0 {
+    if weight_sum == 0.0 && texel.replaced < 1.0 {
         discard;
     }
-    return vec4<f32>(moments / weight_sum, 0.0, texel.replaced);
+    return vec4<f32>(moments / max(weight_sum, 1e-30), 0.0, texel.replaced);
 }

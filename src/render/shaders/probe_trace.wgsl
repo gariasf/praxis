@@ -34,7 +34,8 @@ fn shade_hit(colour: BounceColour, position: vec3<f32>, normal: vec3<f32>, offse
 fn trace_probe_rays(@builtin(global_invocation_id) invocation: vec3<u32>) {
     let ray = invocation.x;
     let slot = invocation.y;
-    let probe = probe_at(probe_slots[slot / 4u][slot % 4u]);
+    let stored = probe_at(probe_slots[slot / 4u][slot % 4u]);
+    let probe = probe_stored_at(stored, probe_update.cascade_scroll);
     let origin = camera_relative_position(
         probe_update.cascade_anchor,
         probe_update.cascade_offset,

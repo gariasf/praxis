@@ -418,6 +418,12 @@ fn structs_shared_with_the_cpu_match_their_rust_twins() {
             _pad_cascade_anchor,
             cascade_offset,
             cycle,
+            cascade_scroll,
+            _pad_cascade_scroll,
+            filled_first,
+            _pad_filled_first,
+            filled_end,
+            _pad_filled_end,
         }),
         twin!(FootprintPlacement {
             first_axis,
