@@ -156,7 +156,7 @@ How a lighting term reaches its value over time: (a) complete each frame; (b) co
 _Avoid_: Temporal stability, temporal tier
 
 **Probe**:
-A point of a Cascade that holds the indirect light arriving there from every direction and how far the surfaces around it lie, refreshed from rays over frames (Temporal class b).
+A point of a Cascade that holds the indirect light arriving there from every direction and how far the surfaces around it lie, refreshed from rays over frames (Temporal class b). One whose own rays put it inside geometry is disabled: it lights nothing, and the Probe update passes it over but to find that it has left.
 _Avoid_: Light probe, irradiance volume, GI probe; a patch that measures is not a probe in code or docs
 
 **Cascade**:
@@ -164,7 +164,7 @@ One camera-centred grid of Probes at one spacing. Cascades nest, each coarser an
 _Avoid_: Clipmap level, volume, shadow cascade
 
 **Cage**:
-The eight Probes of a Cascade around a shaded point, whose light the lit pass blends there by weights that sum to one.
+The eight Probes of a Cascade around a shaded point: the lit pass blends the light of those not disabled there, by weights that sum to one.
 _Avoid_: Cell, neighbourhood
 
 **Probe update**:
@@ -271,7 +271,7 @@ A frame rendered only after every load it requested is Resident and placed, so s
 _Avoid_: Blocking load, sync mode
 
 **Render switches**:
-The variants a Renderer is created with and keeps: whether Instances are culled, whether lights are culled into Froxels or all reach every pixel, whether shadow rays are traced, whether a pass counts each lit pixel's point lights, the form the `crowd` scene's deforming meshes take in the TLAS, whether Textures hold back the mips finer than their Resident tails (residency), whether a frame waits for the static TLAS's worker, as captures do, the LOD every Instance draws where one is forced, rather than the one selected for it, whether a Cascade of Probes is created and updated and lights the lit pass, whether the lit pass draws a sphere at each of its Probes lit by what the Probe holds (the probe view), and which Buffer view, if any, a pass draws over the target. Their defaults are what ships; scene content such as ambient and background is not a switch.
+The variants a Renderer is created with and keeps: whether Instances are culled, whether lights are culled into Froxels or all reach every pixel, whether shadow rays are traced, whether a pass counts each lit pixel's point lights, the form the `crowd` scene's deforming meshes take in the TLAS, whether Textures hold back the mips finer than their Resident tails (residency), whether a frame waits for the static TLAS's worker, as captures do, the LOD every Instance draws where one is forced, rather than the one selected for it, whether a Cascade of Probes is created and updated and lights the lit pass, whether the lit pass draws a sphere at each of its Probes lit by what the Probe holds, a disabled one's magenta (the probe view), and which Buffer view, if any, a pass draws over the target. Their defaults are what ships; scene content such as ambient and background is not a switch.
 _Avoid_: Render settings, config, options, debug flags
 
 **Buffer view**:
@@ -279,7 +279,7 @@ One of a frame's buffers drawn over the target as an image, in one fixed mapping
 _Avoid_: Debug view, visualisation, G-buffer view; a wgpu texture view is a `TextureView`, and glTF's `bufferView` is a range of a glTF buffer
 
 **Frame stats**:
-What one frame cost, measured by the engine itself: CPU time per system and stage, GPU time per pass, of the dynamic TLAS's build and of the BLAS refit, the GPU frame total (that build, counted from the end of the frame before's last pass, which hides the rest of it, plus, for each submission of the frame's passes, the span from the earliest start of its passes to their latest end), ADR 0019's gate (from the start of culling phase one to the latest end of the passes up to the lit pass), the lit pass's wait (from the latest end of the passes before it, culling phase one's onward, to its start), draw calls, Instances and triangles drawn, Instances the draw had no room for, the Instance slots in use, Instances written, Renderables and Placements refused, lights the light buffer had no room for, lights the Froxel lists had no room for and lights the shadow mask had no bit for, the lit pixels and the point lights their Froxels list and whose range reaches them (where counted), static Instances left out of the static TLAS and Moving Instances left out of the dynamic TLAS, the static TLAS worker's time on a build the frame submitted and, in a frame that binds one, the frames its earliest change waited to be traced, bends the bend pass had no room for, the Probes the Probe update traced from, its rays and its hits whose fetched triangle misses their point, bytes uploaded, heap allocations and of them the dynamic TLAS build's, GPU memory, Arena bytes in use, the streaming counters (Late Chunks and Late Far proxies, late mips, Chunks loaded, unloaded and not loaded, bytes read, pool entries freed, and Meshes, Materials and Textures refused) and a Fast travel's hold and Far field fill, dropped time and the readbacks of GPU stats it skipped.
+What one frame cost, measured by the engine itself: CPU time per system and stage, GPU time per pass, of the dynamic TLAS's build and of the BLAS refit, the GPU frame total (that build, counted from the end of the frame before's last pass, which hides the rest of it, plus, for each submission of the frame's passes, the span from the earliest start of its passes to their latest end), ADR 0019's gate (from the start of culling phase one to the latest end of the passes up to the lit pass), the lit pass's wait (from the latest end of the passes before it, culling phase one's onward, to its start), draw calls, Instances and triangles drawn, Instances the draw had no room for, the Instance slots in use, Instances written, Renderables and Placements refused, lights the light buffer had no room for, lights the Froxel lists had no room for and lights the shadow mask had no bit for, the lit pixels and the point lights their Froxels list and whose range reaches them (where counted), static Instances left out of the static TLAS and Moving Instances left out of the dynamic TLAS, the static TLAS worker's time on a build the frame submitted and, in a frame that binds one, the frames its earliest change waited to be traced, bends the bend pass had no room for, the Probes the Probe update traced from, its rays, its hits whose fetched triangle misses their point and the Probes disabled, bytes uploaded, heap allocations and of them the dynamic TLAS build's, GPU memory, Arena bytes in use, the streaming counters (Late Chunks and Late Far proxies, late mips, Chunks loaded, unloaded and not loaded, bytes read, pool entries freed, and Meshes, Materials and Textures refused) and a Fast travel's hold and Far field fill, dropped time and the readbacks of GPU stats it skipped.
 _Avoid_: Metrics, telemetry
 
 **Timed pass**:

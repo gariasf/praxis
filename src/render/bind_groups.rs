@@ -291,14 +291,40 @@ pub const SHADOW_MASK_BUILD: BindGroupDefinition = BindGroupDefinition {
     ],
 };
 
+/// Group 3 of the Probe update's schedule, which gives its slots to Probes,
+/// and of the classification of those Probes after their trace: the
+/// frame's cycle, what each ray found, the Probes' states, the slots, and
+/// the counts the CPU reads back.
+pub const PROBE_SCHEDULE_INPUTS: BindGroupDefinition = BindGroupDefinition {
+    index: 3,
+    label: "Probe Schedule Bind Group",
+    bindings: &[
+        uniform(
+            "probe_update",
+            "ProbeUpdateUniform",
+            wgpu::ShaderStages::COMPUTE,
+        ),
+        Binding {
+            writer: Writer::Gpu,
+            ..read_only_storage(
+                "probe_rays",
+                "array<vec4<f32>>",
+                wgpu::ShaderStages::COMPUTE,
+            )
+        },
+        storage("probe_states", "array<u32>"),
+        storage("probe_schedule", "ProbeSchedule"),
+        storage("probe_update_counts", "ProbeUpdateCounts"),
+    ],
+};
+
 /// Group 3 of the Probe update's trace: the camera, the light uniform and
 /// the lights, which `FRAME` holds, the Instances, the Mesh table and the
 /// vertex Arena, which `SCENE_GEOMETRY` holds, each Instance slot's Bounce
 /// colour, the index Arena, which a hit's triangle is fetched from, the
-/// Cascade's place and the frame's first level and cycle, its rays'
-/// directions, what each ray found and the Probes' states, which the blends
-/// read, with the count of hits whose fetched triangle misses their point,
-/// which the CPU reads back.
+/// Cascade's place, the Probe of each slot, its rays' directions, and
+/// what each ray found, which the blends read, with the count of hits whose
+/// fetched triangle misses their point, which the CPU reads back.
 pub const PROBE_TRACE_INPUTS: BindGroupDefinition = BindGroupDefinition {
     index: 3,
     label: "Probe Trace Bind Group",
@@ -333,24 +359,19 @@ pub const PROBE_TRACE_INPUTS: BindGroupDefinition = BindGroupDefinition {
             "array<vec4<f32>, PROBE_RAYS>",
             wgpu::ShaderStages::COMPUTE,
         ),
+        probe_slots(wgpu::ShaderStages::COMPUTE),
         storage("probe_rays", "array<vec4<f32>>"),
-        storage("probe_hits_off_their_triangle", "atomic<u32>"),
-        storage("probe_states", "array<atomic<u32>>"),
+        storage("probe_update_counts", "ProbeUpdateCounts"),
     ],
 };
 
-/// Group 3 of the Probe update's blends: the frame's cycle, which the
-/// update's uniform holds, the rays' directions, and what the trace writes:
-/// what each ray found and the Probes' states.
+/// Group 3 of the Probe update's blends: the rays' directions, what each
+/// ray found, which the trace writes, the Probe of each slot and the Probes'
+/// states.
 pub const PROBE_BLEND_INPUTS: BindGroupDefinition = BindGroupDefinition {
     index: 3,
     label: "Probe Blend Bind Group",
     bindings: &[
-        uniform(
-            "probe_update",
-            "ProbeUpdateUniform",
-            wgpu::ShaderStages::FRAGMENT,
-        ),
         uniform(
             "probe_ray_directions",
             "array<vec4<f32>, PROBE_RAYS>",
@@ -364,17 +385,15 @@ pub const PROBE_BLEND_INPUTS: BindGroupDefinition = BindGroupDefinition {
                 wgpu::ShaderStages::FRAGMENT,
             )
         },
-        Binding {
-            writer: Writer::Gpu,
-            ..read_only_storage("probe_states", "array<u32>", wgpu::ShaderStages::FRAGMENT)
-        },
+        probe_slots(wgpu::ShaderStages::VERTEX),
+        probe_states(wgpu::ShaderStages::VERTEX),
     ],
 };
 
 /// Group 3 of the probe view, which the lit pass draws with the `probe_view`
 /// Render switch on: the camera, which `FRAME` holds, the Cascade's place,
-/// which the Probe update's uniform holds, and the Probes' irradiance, which
-/// the Probe update writes.
+/// which the Probe update's uniform holds, and the Probes' irradiance and
+/// states, which the Probe update writes.
 pub const PROBE_VIEW_INPUTS: BindGroupDefinition = BindGroupDefinition {
     index: 3,
     label: "Probe View Bind Group",
@@ -396,6 +415,7 @@ pub const PROBE_VIEW_INPUTS: BindGroupDefinition = BindGroupDefinition {
             false,
             wgpu::ShaderStages::FRAGMENT,
         ),
+        probe_states(wgpu::ShaderStages::VERTEX),
     ],
 };
 
@@ -809,6 +829,26 @@ pub(crate) const fn storage(name: &'static str, wgsl_type: &'static str) -> Bind
     Binding {
         writer: Writer::Gpu,
         ..buffer(name, wgsl_type, buffer_type, wgpu::ShaderStages::COMPUTE)
+    }
+}
+
+/// The Probe of each slot of the Probe update, which its schedule writes.
+const fn probe_slots(stages: wgpu::ShaderStages) -> Binding {
+    Binding {
+        writer: Writer::Gpu,
+        ..uniform(
+            "probe_slots",
+            "array<vec4<u32>, PROBES_PER_FRAME / 4u>",
+            stages,
+        )
+    }
+}
+
+/// Each Probe's state, which the Probe update's classification writes.
+const fn probe_states(stages: wgpu::ShaderStages) -> Binding {
+    Binding {
+        writer: Writer::Gpu,
+        ..read_only_storage("probe_states", "array<u32>", stages)
     }
 }
 

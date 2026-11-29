@@ -175,12 +175,11 @@ dl.reading dd { margin: 0 0 4px; color: var(--ink-soft); font-size: 16px; }
         self.uniform.cascade_offset = camera.offset;
         self.placed = true;
     }
-    self.uniform.first_level =
-        (self.updates % FRAMES_PER_CYCLE) as u32 * PROBE_LEVELS_PER_FRAME;
+    self.uniform.cycle = (self.updates / FRAMES_PER_CYCLE) as u32;
     (&amp;self.uniform_buffer, bytemuck::bytes_of(&amp;self.uniform))
 }</code></pre>
   <p class="code-source"><code>ProbeUpdatePass::frame_uploads</code>, <code>src/render/probe_update_pass.rs</code>, called by <code>Renderer::upload</code>, which writes the 32 bytes through frame staging with the frame's other uploads.</p>
-  <p>The place is the camera's own <span class="concept" data-term="Anchor" data-tip="The integer grid cell a World position is stored relative to, beside an f32 offset within it, so the GPU composes positions camera-relative (ADR 0014).">Anchor</span> and offset, as the camera uniform holds them, so it is never an f32 World position. <code>PROBE_LEVELS_PER_FRAME</code> divides the 16 levels, so a frame's first level is a multiple of it, which the blends read a Probe's rays by. With the Probes on, frame staging's bound grows by the uniform, and the load staging's share of the staging Budget gives up as much (<code>RenderCapacities::load_bytes_per_frame</code>).</p>
+  <p>The place is the camera's own <span class="concept" data-term="Anchor" data-tip="The integer grid cell a World position is stored relative to, beside an f32 offset within it, so the GPU composes positions camera-relative (ADR 0014).">Anchor</span> and offset, as the camera uniform holds them, so it is never an f32 World position. <code>PROBES_PER_FRAME</code> divides the Cascade's Probes, and <code>schedule_probes</code> gives each of a frame's slots a Probe, which the blends read a Probe's rays by. With the Probes on, frame staging's bound grows by the uniform, and the load staging's share of the staging Budget gives up as much (<code>RenderCapacities::load_bytes_per_frame</code>).</p>
 </section>
 
 <section class="part prose" id="trace">
@@ -191,12 +190,7 @@ dl.reading dd { margin: 0 0 4px; color: var(--ink-soft); font-size: 16px; }
 fn trace_probe_rays(@builtin(global_invocation_id) invocation: vec3&lt;u32&gt;) {
     let ray = invocation.x;
     let slot = invocation.y;
-    let probes_per_level = PROBE_COUNTS.x * PROBE_COUNTS.z;
-    let probe = vec3&lt;u32&gt;(
-        slot % PROBE_COUNTS.x,
-        probe_update.first_level + slot / probes_per_level,
-        slot / PROBE_COUNTS.x % PROBE_COUNTS.z
-    );
+    let probe = probe_at(probe_slots[slot / 4u][slot % 4u]);
     let centred = (vec3&lt;f32&gt;(probe) - 0.5 * vec3&lt;f32&gt;(PROBE_COUNTS - 1u)) * PROBE_SPACING_METRES;
     let origin = camera_relative_position(
         probe_update.cascade_anchor,
@@ -227,19 +221,18 @@ fn trace_probe_rays(@builtin(global_invocation_id) invocation: vec3&lt;u32&gt;) 
 moments(n) = &Sigma; w&#7522; (d&#7522;, d&#7522;&sup2;) / &Sigma; w&#7522;,&emsp;w&#7522; = max(0, n &middot; &omega;&#7522;)&sup1;&#8310;
 stored = (1 &minus; &alpha;) &middot; new + &alpha; &middot; old,&emsp;&alpha; = 0 in the first 8 frames, 0.5 after</div>
   <p class="note">n is the texel's direction, &omega;&#7522; ray i's, L&#7522; its radiance and d&#7522; its distance.</p>
-<pre class="code"><code>fn probe_texel(position: vec2&lt;f32&gt;, side_texels: u32) -&gt; ProbeTexel {
-    let texel = vec2&lt;u32&gt;(position);
-    let column = texel.x / side_texels;
-    let level = column / PROBE_COUNTS.x;
-    let slot = ((level % PROBE_LEVELS_PER_FRAME) * PROBE_COUNTS.z + texel.y / side_texels) * PROBE_COUNTS.x
-        + column % PROBE_COUNTS.x;
-    return ProbeTexel(slot * PROBE_RAYS, probe_map_direction(texel % side_texels, side_texels));
+<pre class="code"><code>fn probe_texel(in: ProbeMapVertex, side_texels: u32) -&gt; ProbeTexel {
+    return ProbeTexel(
+        in.first_ray,
+        probe_map_direction(vec2&lt;u32&gt;(in.position.xy) % side_texels, side_texels),
+        select(1.0, 1.0 - PROBE_HYSTERESIS_PER_UPDATE, in.state == PROBE_FILLED)
+    );
 }
 
 // Each ray weighs by its cosine to the texel's direction [ref:majercik-2019-ddgi-probe-update].
 @fragment
-fn blend_irradiance(@builtin(position) position: vec4&lt;f32&gt;) -&gt; @location(0) vec4&lt;f32&gt; {
-    let texel = probe_texel(position.xy, PROBE_IRRADIANCE_SIDE_TEXELS);
+fn blend_irradiance(in: ProbeMapVertex) -&gt; @location(0) vec4&lt;f32&gt; {
+    let texel = probe_texel(in, PROBE_IRRADIANCE_SIDE_TEXELS);
     var weighted = vec3&lt;f32&gt;(0.0);
     var weight_sum = 0.0;
     for (var ray = 0u; ray &lt; PROBE_RAYS; ray++) {
@@ -268,7 +261,7 @@ fn blend_irradiance(@builtin(position) position: vec4&lt;f32&gt;) -&gt; @locatio
       <tr><td><code>a_probe_holds_the_sky_from_above_in_the_open_and_less_under_the_roof</code></td><td><code>tests/house.rs</code></td><td>after 64 frames: a Probe 1.15 m above the yard holds 10,000 lx from above within 2% and under 2% of it from below; one at that height in room B holds under a tenth of that from above; the yard reads 1.15 m below the open Probe within 10%</td></tr>
       <tr><td><code>a_probe_maps_texels_to_directions_that_round_trip_with_the_axes_in_place</code></td><td><code>shader_function_tests.rs</code></td><td>every texel of an 8- and a 16-texel map gives a unit direction that encodes back to its centre; the texels around each map position of the six axes centre on that axis</td></tr>
       <tr><td><code>probe_rays_are_unit_directions_spread_over_the_sphere</code></td><td><code>probe_update_pass.rs</code></td><td>the 128 directions are unit vectors whose mean is within 1/128 of zero</td></tr>
-      <tr><td><code>the_probes_switch_counts_a_cascade_and_each_frame_updates_the_same_probes</code></td><td><code>tests/frame_stats.rs</code></td><td>the <code>probes</code> kind holds the Cascade, the uniform, the directions and the rays' results to the byte; every frame counts 2,048 Probes and 262,144 rays and times <code>probe_update</code>; with the switch off, none</td></tr>
+      <tr><td><code>the_probes_switch_counts_a_cascade_and_each_frame_updates_as_many_probes</code></td><td><code>tests/frame_stats.rs</code></td><td>the <code>probes</code> kind holds the Cascade, the uniform, the directions and the rays' results to the byte; every frame counts 2,048 Probes and 262,144 rays and times <code>probe_update</code>; with the switch off, none</td></tr>
       <tr><td><code>render_marks_the_passes_each_kind_of_frame_runs</code></td><td><code>readback.rs</code></td><td>a rendered frame with the Probes on marks <code>probe_update</code> as a span after the tonemapping pass</td></tr>
       <tr><td><code>only_the_passes_that_trace_and_the_dynamic_tlas_markers_declare_a_tlas</code></td><td><code>shader_tests.rs</code></td><td>the shadow mask pass, the Probe update's trace and the dynamic TLAS's markers, and no other module</td></tr>
       <tr><td><code>structs_shared_with_the_cpu_match_their_rust_twins</code></td><td><code>shader_tests.rs</code></td><td><code>ProbeUpdateUniform</code>'s fields and offsets match its WGSL twin</td></tr>

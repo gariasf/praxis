@@ -2202,7 +2202,8 @@ fn a_probes_visibility_is_chebyshevs_one_tailed_bound_on_its_depth_moments() {
 /// place in its cage, at its corners, centre and between; the surface's
 /// normal, along axes, a diagonal and an oblique one; and each Probe's depth
 /// moments toward the point, two to a test vector, that all eight see it,
-/// none does, or every other one does.
+/// none does, every other one does, or every other one is disabled and the
+/// rest see it.
 fn blend_cases(irradiance: [f32; 3]) -> Vec<[[f32; 4]; 7]> {
     let places = [
         [0.0; 3],
@@ -2223,6 +2224,7 @@ fn blend_cases(irradiance: [f32; 3]) -> Vec<[[f32; 4]; 7]> {
         [2.0, 4.1, 2.0, 4.1],
         [0.05, 0.0025, 0.05, 0.0025],
         [2.0, 4.1, 0.3, 0.1],
+        [2.0, 4.1, -1.0, 0.0],
     ];
     let [red, green, blue] = irradiance;
     let mut cases = Vec::new();
@@ -2263,13 +2265,17 @@ fn blend(context: &GpuContext, cases: &[[[f32; 4]; 7]], irradiance: [&str; 8]) -
 /// surface of normal `normal`, the Probe holding depth moments `moments`
 /// toward the point: its trilinear weight, plus 1e-5, times the square of a
 /// wrap of its height over the surface's plane, in spacings, times its
-/// visibility, held at 1e-6 or more and crushed below 0.2 to w³ / 0.2².
+/// visibility, held at 1e-6 or more and crushed below 0.2 to w³ / 0.2². A
+/// disabled Probe's is none.
 fn reference_probe_weight(
     corner: [f64; 3],
     from_first: glam::DVec3,
     normal: glam::DVec3,
     [mean, mean_square]: [f64; 2],
 ) -> f64 {
+    if mean < 0.0 {
+        return 0.0;
+    }
     let to_probe = glam::DVec3::from_array(corner) - from_first;
     let axis_weights = glam::DVec3::ONE - to_probe.abs();
     let trilinear = axis_weights.element_product().clamp(0.0, 1.0) + 1e-5;
@@ -2360,6 +2366,49 @@ fn a_uniform_field_of_probes_returns_its_irradiance_at_any_point_and_normal() {
                 );
             }
         }
+    }
+}
+
+/// A cage whose eight Probes are disabled lights nothing, whatever they hold.
+#[test]
+fn a_cage_of_disabled_probes_lights_nothing() {
+    let Some(context) = gpu_context() else {
+        return;
+    };
+    let mut cases = blend_cases([65504.0; 3]);
+    for case in &mut cases {
+        case[2..6].fill([-1.0, 0.0, -1.0, 0.0]);
+    }
+    let results = blend(&context, &cases, ["inputs[6].xyz"; 8]);
+    assert_eq!(results, vec![[0.0; 4]; cases.len()]);
+}
+
+/// Over a quarter of its sampled rays on back faces disable a Probe, whatever
+/// its state: the share Majercik et al. 2021 take for being inside geometry
+/// [ref:majercik-2021-ddgi-back-face-share] and their "off" of a Probe that
+/// stays there [ref:majercik-2021-ddgi-probe-off-state]. Its updates replace
+/// what it holds through the first that sampled its 128 rays; until then one
+/// that sampled fewer leaves its state.
+#[test]
+fn a_probes_state_follows_its_sampled_rays_and_their_share_on_back_faces() {
+    let Some(context) = gpu_context() else {
+        return;
+    };
+    let cases = [
+        ("PROBE_EMPTY", 128, 32, "PROBE_FILLING"),
+        ("PROBE_EMPTY", 127, 31, "PROBE_EMPTY"),
+        ("PROBE_FILLING", 128, 0, "PROBE_FILLED"),
+        ("PROBE_FILLED", 100, 25, "PROBE_FILLED"),
+        ("PROBE_FILLED", 100, 26, "PROBE_DISABLED"),
+        ("PROBE_DISABLED", 128, 32, "PROBE_FILLING"),
+        ("PROBE_DISABLED", 100, 0, "PROBE_DISABLED"),
+        ("PROBE_DISABLED", 0, 0, "PROBE_DISABLED"),
+    ];
+    for (state, sampled, back_faces, after) in cases {
+        let call = format!("probe_state_after({state}, {sampled}u, {back_faces}u)");
+        let matches = format!("vec4<f32>(f32({call} == {after}))");
+        let results = evaluate(&context, &matches, &[[0.0; 4]]);
+        assert_eq!(results[0][0], 1.0, "{call} is not {after}");
     }
 }
 

@@ -178,6 +178,9 @@ pub struct GpuFrameStats {
     /// their ray reached by more than their shadow rays' offset, as a static
     /// Instance moved in place does until its build is bound; 0 with it off.
     pub probe_hits_off_their_triangle: u32,
+    /// The Probes disabled as the frame's Probe update started; 0 in a frame
+    /// without one.
+    pub probes_disabled: u32,
     /// With the `count_point_lights` Render switch on, the pixels where the
     /// frame drew a surface at the first sample, and the point lights their
     /// Froxels list and whose range reaches that surface, summed over those

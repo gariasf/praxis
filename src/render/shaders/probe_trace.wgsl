@@ -1,15 +1,9 @@
-// Past a Cascade cell's diagonal, the farthest a point a Probe lights lies from it.
-const PROBE_DEPTH_LIMIT_METRES: f32 = 2.0 * PROBE_SPACING_METRES;
-
 // The share of the largest coordinate of a hit, rebuilt from its triangle,
 // of its ray's origin and of its triangle's corners about their Instance's
 // pivot, and of 1 m at least, that its shadow rays leave it by, past the few
 // 2^-24 of it that rebuilding and placing round by
 // [ref:wachter-binder-2019-offset-error].
 const HIT_OFFSET_SCALE: f32 = 1.52587890625e-5; // 2^-16
-
-// The distance a ray's result holds when its hit gives no sample.
-const NO_SAMPLE: f32 = -1.0;
 
 // The corner the index Arena holds at `index`, in mesh space, of a Mesh
 // whose vertices start at `first_vertex`.
@@ -40,12 +34,7 @@ fn shade_hit(colour: BounceColour, position: vec3<f32>, normal: vec3<f32>, offse
 fn trace_probe_rays(@builtin(global_invocation_id) invocation: vec3<u32>) {
     let ray = invocation.x;
     let slot = invocation.y;
-    let probes_per_level = PROBE_COUNTS.x * PROBE_COUNTS.z;
-    let probe = vec3<u32>(
-        slot % PROBE_COUNTS.x,
-        probe_update.first_level + slot / probes_per_level,
-        slot / PROBE_COUNTS.x % PROBE_COUNTS.z
-    );
+    let probe = probe_at(probe_slots[slot / 4u][slot % 4u]);
     let origin = camera_relative_position(
         probe_update.cascade_anchor,
         probe_update.cascade_offset,
@@ -64,10 +53,6 @@ fn trace_probe_rays(@builtin(global_invocation_id) invocation: vec3<u32>) {
     let instance = instances[hit.instance_custom_data];
     if instance.mesh == NO_MESH {
         probe_rays[result_index] = vec4<f32>(0.0, 0.0, 0.0, NO_SAMPLE);
-        let state = &probe_states[index_of_probe(probe)];
-        if atomicLoad(state) >= probe_update.cycle {
-            atomicStore(state, probe_update.cycle + 1u);
-        }
         return;
     }
     let first_vertex = meshes[instance.mesh].first_vertex;
@@ -85,9 +70,11 @@ fn trace_probe_rays(@builtin(global_invocation_id) invocation: vec3<u32>) {
     let extent = max(max(abs(origin), abs(position)), corners);
     let offset = HIT_OFFSET_SCALE * max(max(extent.x, extent.y), max(extent.z, 1.0));
     if distance(position, origin + direction * hit.t) > offset {
-        atomicAdd(&probe_hits_off_their_triangle, 1u);
+        atomicAdd(&probe_update_counts.hits_off_their_triangle, 1u);
     }
     let colour = unpack_bounce_colour(bounce_colours[hit.instance_custom_data]);
-    let radiance = shade_hit(colour, position, select(normal, -normal, dot(normal, direction) > 0.0), offset);
-    probe_rays[result_index] = vec4<f32>(radiance, min(hit.t, PROBE_DEPTH_LIMIT_METRES));
+    let back_face = dot(normal, direction) > 0.0;
+    let radiance = shade_hit(colour, position, select(normal, -normal, back_face), offset);
+    let distance = min(hit.t, PROBE_DEPTH_LIMIT_METRES);
+    probe_rays[result_index] = vec4<f32>(radiance, select(distance, -distance, back_face));
 }

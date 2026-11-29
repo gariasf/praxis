@@ -13844,6 +13844,13 @@ section = "Majercik, Marrs, Spjut and McGuire, Scaling Probe-Based Real-Time Dyn
 quote = '''We identify probes that remain inside static geometry and turn them “off” (never trace or update). As the optimizer only considers static geome [...] try, probes that happen to spawn inside dynamic geometry are unaffected and will correctly turn on when appropriate. [...] if (still in wall): [...] OFF'''
 checked = 2026-11-28
 
+["majercik-2021-ddgi-back-face-share"]
+url = "https://jcgt.org/published/0010/02/01/paper.pdf#page=15"
+section = "Majercik, Marrs, Spjut and McGuire, Scaling Probe-Based Real-Time Dynamic Global Illumination for Production, JCGT 10(2), 2021, Listing 4, p. 15"
+quote = '''// If there’s a close backface AND you see more than 25% backfaces, assume you’re inside something.
+if (backfaceCount / RAYS_PER_PROBE) > 0.25) {'''
+checked = 2026-11-29
+
 ["majercik-2021-ddgi-tracking-window"]
 url = "https://jcgt.org/published/0010/02/01/paper.pdf#page=21"
 section = "Majercik, Marrs, Spjut and McGuire, Scaling Probe-Based Real-Time Dynamic Global Illumination for Production, JCGT 10(2), 2021, §7.3, p. 21, and §7.4, p. 24, with Figure 13"

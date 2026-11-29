@@ -5,28 +5,44 @@ struct ProbeTexel {
     replaced: f32,
 }
 
-fn probe_texel(position: vec2<f32>, side_texels: u32) -> ProbeTexel {
-    let texel = vec2<u32>(position);
-    let column = texel.x / side_texels;
-    let probe = vec3<u32>(column % PROBE_COUNTS.x, column / PROBE_COUNTS.x, texel.y / side_texels);
-    let slot = index_of_probe(vec3<u32>(probe.x, probe.y % PROBE_LEVELS_PER_FRAME, probe.z));
-    let filled = probe_states[index_of_probe(probe)] < probe_update.cycle;
+struct ProbeMapVertex {
+    @builtin(position) position: vec4<f32>,
+    @location(0) @interpolate(flat) first_ray: u32,
+    @location(1) @interpolate(flat) state: u32,
+}
+
+@vertex
+fn vs_probe_map(@builtin(vertex_index) vertex: u32, @builtin(instance_index) slot: u32) -> ProbeMapVertex {
+    let index = probe_slots[slot / 4u][slot % 4u];
+    let probe = probe_at(index);
+    // Corners (0,0) (1,0) (1,1) then (0,0) (1,1) (0,1), a bit each in 0x16 and 0x34.
+    let corner = vec2<u32>((0x16u >> vertex) & 1u, (0x34u >> vertex) & 1u);
+    let map = vec2<f32>(vec2<u32>(probe.y * PROBE_COUNTS.x + probe.x, probe.z) + corner);
+    let maps = vec2<f32>(vec2<u32>(PROBE_COUNTS.x * PROBE_COUNTS.y, PROBE_COUNTS.z));
+    let clip = (map / maps * 2.0 - 1.0) * vec2<f32>(1.0, -1.0);
+    return ProbeMapVertex(vec4<f32>(clip, 0.0, 1.0), slot * PROBE_RAYS, probe_states[index]);
+}
+
+fn probe_texel(in: ProbeMapVertex, side_texels: u32) -> ProbeTexel {
     return ProbeTexel(
-        slot * PROBE_RAYS,
-        probe_map_direction(texel % side_texels, side_texels),
-        select(1.0, 1.0 - PROBE_HYSTERESIS_PER_UPDATE, filled)
+        in.first_ray,
+        probe_map_direction(vec2<u32>(in.position.xy) % side_texels, side_texels),
+        select(1.0, 1.0 - PROBE_HYSTERESIS_PER_UPDATE, in.state == PROBE_FILLED)
     );
 }
 
 // Each ray weighs by its cosine to the texel's direction [ref:majercik-2019-ddgi-probe-update].
 @fragment
-fn blend_irradiance(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
-    let texel = probe_texel(position.xy, PROBE_IRRADIANCE_SIDE_TEXELS);
+fn blend_irradiance(in: ProbeMapVertex) -> @location(0) vec4<f32> {
+    if in.state == PROBE_DISABLED {
+        return vec4<f32>(0.0, 0.0, 0.0, 1.0);
+    }
+    let texel = probe_texel(in, PROBE_IRRADIANCE_SIDE_TEXELS);
     var weighted = vec3<f32>(0.0);
     var weight_sum = 0.0;
     for (var ray = 0u; ray < PROBE_RAYS; ray++) {
         let found = probe_rays[texel.first_ray + ray];
-        let weight = select(max(dot(texel.direction, probe_ray_directions[ray].xyz), 0.0), 0.0, found.w < 0.0);
+        let weight = select(max(dot(texel.direction, probe_ray_directions[ray].xyz), 0.0), 0.0, found.w == NO_SAMPLE);
         weighted += weight * found.rgb;
         weight_sum += weight;
     }
@@ -39,8 +55,11 @@ fn blend_irradiance(@builtin(position) position: vec4<f32>) -> @location(0) vec4
 }
 
 @fragment
-fn blend_depth_moments(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
-    let texel = probe_texel(position.xy, PROBE_DEPTH_MOMENTS_SIDE_TEXELS);
+fn blend_depth_moments(in: ProbeMapVertex) -> @location(0) vec4<f32> {
+    if in.state == PROBE_DISABLED {
+        return vec4<f32>(DISABLED_PROBE_DEPTH, 0.0, 0.0, 1.0);
+    }
+    let texel = probe_texel(in, PROBE_DEPTH_MOMENTS_SIDE_TEXELS);
     var moments = vec2<f32>(0.0);
     var weight_sum = 0.0;
     for (var ray = 0u; ray < PROBE_RAYS; ray++) {
@@ -48,8 +67,8 @@ fn blend_depth_moments(@builtin(position) position: vec4<f32>) -> @location(0) v
         let facing = max(dot(texel.direction, probe_ray_directions[ray].xyz), 0.0);
         let squared = facing * facing;
         let fourth = squared * squared;
-        let distance = probe_rays[texel.first_ray + ray].w;
-        let weight = select(fourth * fourth * fourth * fourth, 0.0, distance < 0.0);
+        let distance = abs(probe_rays[texel.first_ray + ray].w);
+        let weight = select(fourth * fourth * fourth * fourth, 0.0, distance == NO_SAMPLE);
         moments += weight * vec2<f32>(distance, distance * distance);
         weight_sum += weight;
     }

@@ -22,9 +22,9 @@ pub enum GpuMemoryKind {
     /// The Instance and light buffers, the Mesh and Material tables, and the
     /// passes' own buffers and textures that no target size sets.
     SceneAndPassBuffers,
-    /// A Cascade's Probes: their irradiance, depth moments and state, and
-    /// their update's uniform, ray directions, what its rays found, its count
-    /// of hits off their triangle, and the Instance slots' Bounce colours.
+    /// A Cascade's Probes: their irradiance, depth moments and states, and
+    /// their update's uniform, ray directions, schedule, what its rays found,
+    /// its counts, and the Instance slots' Bounce colours.
     Probes,
 }
 
