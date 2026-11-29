@@ -65,13 +65,13 @@ fn capture_reports_the_pbr_sweep_frame_stats() {
     // slots in use, submits the static TLAS's build, which uploads their ten
     // entries, each as its backend's instance record, and streams the
     // Chunks: the sphere Mesh's bytes in the Arenas, which the cook's
-    // simplifier leaves a few apart between machines, its 220-byte Mesh
+    // simplifier leaves a few apart between machines, its 228-byte Mesh
     // table entry and ten 80-byte Materials.
     let entry_bytes = match context.backend() {
         wgpu::Backend::Metal => 72,
         _ => 64,
     };
-    let streamed_bytes = last.arena_bytes_in_use + 220 + 10 * 80;
+    let streamed_bytes = last.arena_bytes_in_use + 228 + 10 * 80;
     assert_eq!(
         frames[0].uploaded_bytes,
         10 * 128 + 144 + 32 + 5 * 48 + 4 + 10 * entry_bytes + streamed_bytes
@@ -154,7 +154,7 @@ fn capture_reports_the_pbr_sweep_frame_stats() {
     // Staging: three slots of the first frame's 1700 uploaded bytes rounded
     // up to 2048. The load's staging is gone.
     let staging = 3 * 2048;
-    // The scene and pass buffers: the Mesh table of 16,371 Meshes of 220
+    // The scene and pass buffers: the Mesh table of 16,371 Meshes of 228
     // bytes, 222 Materials of 80 bytes and 285 Far proxies' Materials
     // beside them, the camera and light uniforms, the
     // light buffer of 4,893 lights of 48 bytes, 488,448 Instances of 128
@@ -172,7 +172,7 @@ fn capture_reports_the_pbr_sweep_frame_stats() {
     // counts, the dynamic TLAS's markers' 4-byte result and its footprint's
     // 48-byte placement and grid of a bit for each of 1,024² cells, and the
     // bend pass's 4,096 bends of 20 bytes.
-    let scene_and_pass_buffers = 16_371 * 220
+    let scene_and_pass_buffers = 16_371 * 228
         + (222 + 285) * 80
         + 144
         + 32
@@ -350,8 +350,11 @@ fn capture_reports_the_pbr_sweep_frame_stats() {
 /// One Cascade of 32 × 16 × 32 Probes, under its own kind: a Probe's
 /// irradiance, 8 × 8 texels of RGBA16F, its depth moments, 16 × 16 of RG16F,
 /// and its u32 of state; and its update's 32-byte uniform, its 128 rays'
-/// directions and what the frame's 262,144 rays found, 16 bytes each. Every
-/// frame updates 2,048 Probes with those rays, timed; with the switch off,
+/// directions, what the frame's 262,144 rays found, 16 bytes each, and its
+/// u32 count of hits whose fetched triangle misses their point. Every frame
+/// updates 2,048 Probes with those rays, timed, and on house, whose walls are
+/// boxes scaled apart along each axis and whose door is a Moving Instance,
+/// no hit fetches a triangle that misses its point; with the switch off,
 /// none.
 #[test]
 fn the_probes_switch_counts_a_cascade_and_each_frame_updates_the_same_probes() {
@@ -368,14 +371,15 @@ fn the_probes_switch_counts_a_cascade_and_each_frame_updates_the_same_probes() {
             probes,
             ..praxis::RenderSwitches::default()
         };
-        let scene = ReferenceScene::PbrSweep;
+        let scene = ReferenceScene::House;
         let (_, frames) = praxis::capture(&context, scene, glam::DVec3::ZERO, 160, 90, switches)
             .expect("capture failed");
         frames
     };
     let (off, on) = (frames(false), frames(true));
     let (last_off, last_on) = (off.last().unwrap(), on.last().unwrap());
-    let probes_bytes = 32 * 16 * 32 * (8 * 8 * 8 + 16 * 16 * 4 + 4) + 32 + 128 * 16 + 262_144 * 16;
+    let probes_bytes =
+        32 * 16 * 32 * (8 * 8 * 8 + 16 * 16 * 4 + 4) + 32 + 128 * 16 + 262_144 * 16 + 4;
     let bytes_of = |stats: &praxis::FrameStats, kind: GpuMemoryKind| {
         stats.gpu_memory_bytes_by_kind[kind as usize]
     };
@@ -403,6 +407,8 @@ fn the_probes_switch_counts_a_cascade_and_each_frame_updates_the_same_probes() {
             (2_048, 262_144)
         );
         assert!(update_time(stats) > Duration::ZERO);
+        let gpu = stats.gpu.expect("every frame read back its GPU stats");
+        assert_eq!(gpu.probe_hits_off_their_triangle, 0, "frame {}", gpu.frame);
     }
     for stats in &off {
         assert_eq!((stats.probes_updated, stats.probe_rays_traced), (0, 0));

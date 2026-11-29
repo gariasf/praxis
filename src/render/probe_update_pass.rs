@@ -1,3 +1,4 @@
+use crate::assets::MeshPool;
 use crate::render::CameraUniform;
 use crate::render::bind_groups::{
     PROBE_BLEND_INPUTS, PROBE_TRACE_INPUTS, RAY_SCENE, compute_pipeline, pipeline_layout,
@@ -56,6 +57,9 @@ pub struct ProbeUpdatePass {
     trace_bind_group: wgpu::BindGroup,
     blend_bind_group: wgpu::BindGroup,
     uniform_buffer: Counted<wgpu::Buffer>,
+    /// How many of the frame's hits fetched a triangle that misses their
+    /// point, which the GPU stats read back.
+    hits_off_their_triangle: Counted<wgpu::Buffer>,
     /// Counted while the groups bind them.
     _buffers: [Counted<wgpu::Buffer>; 2],
     irradiance_view: wgpu::TextureView,
@@ -68,12 +72,14 @@ pub struct ProbeUpdatePass {
 
 impl ProbeUpdatePass {
     /// A Cascade and its update, tracing the Ray scene, whose group is of
-    /// `ray_scene_layout`, and reading `shared`'s camera and light uniform.
+    /// `ray_scene_layout`, reading `shared`'s buffers, and fetching each
+    /// hit's triangle from `mesh_pool`'s.
     pub fn new(
         device: &wgpu::Device,
         memory: &GpuMemory,
         ray_scene_layout: &wgpu::BindGroupLayout,
         shared: &SharedBuffers,
+        mesh_pool: &MeshPool,
     ) -> ProbeUpdatePass {
         let cascade = Cascade::new(device, memory);
         let buffer = |label, size, usage, mapped_at_creation| {
@@ -113,6 +119,14 @@ impl ProbeUpdatePass {
             wgpu::BufferUsages::STORAGE,
             false,
         );
+        let hits_off_their_triangle = buffer(
+            "Probe Hits Off Their Triangle",
+            size_of::<u32>() as u64,
+            wgpu::BufferUsages::STORAGE
+                | wgpu::BufferUsages::COPY_SRC
+                | wgpu::BufferUsages::COPY_DST,
+            false,
+        );
 
         let trace_layout = PROBE_TRACE_INPUTS.layout(device);
         let trace_shader = device.create_shader_module(shaders::PROBE_TRACE.descriptor());
@@ -136,9 +150,18 @@ impl ProbeUpdatePass {
             [
                 ("camera", shared.camera.as_entire_binding()),
                 ("light", shared.light.as_entire_binding()),
+                ("lights", shared.lights.as_entire_binding()),
+                ("instances", shared.instances.as_entire_binding()),
+                ("meshes", mesh_pool.mesh_table().as_entire_binding()),
+                ("vertices", mesh_pool.vertex_arena().as_entire_binding()),
+                ("indices", mesh_pool.index_arena().as_entire_binding()),
                 ("probe_update", uniform_buffer.as_entire_binding()),
                 ("probe_ray_directions", ray_directions.as_entire_binding()),
                 ("probe_rays", rays.as_entire_binding()),
+                (
+                    "probe_hits_off_their_triangle",
+                    hits_off_their_triangle.as_entire_binding(),
+                ),
             ],
         );
 
@@ -206,6 +229,7 @@ impl ProbeUpdatePass {
             trace_bind_group,
             blend_bind_group,
             uniform_buffer,
+            hits_off_their_triangle,
             _buffers: [ray_directions, rays],
             uniform: ProbeUpdateUniform::default(),
             placed: false,
@@ -215,6 +239,12 @@ impl ProbeUpdatePass {
 
     pub(crate) fn cascade(&self) -> &Cascade {
         &self.cascade
+    }
+
+    /// The count of the last update's hits whose fetched triangle misses
+    /// their point.
+    pub fn hits_off_their_triangle(&self) -> &wgpu::Buffer {
+        &self.hits_off_their_triangle
     }
 
     /// What `frame_upload` writes into, each frame.
@@ -250,6 +280,7 @@ impl ProbeUpdatePass {
             .as_mut()
             .map(|timestamps| timestamps.pass(PROBE_UPDATE_PASS).span())
             .unzip();
+        encoder.clear_buffer(&self.hits_off_their_triangle, 0, None);
         {
             let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
                 label: Some(PROBE_UPDATE_PASS),

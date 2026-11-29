@@ -215,8 +215,10 @@ struct InstanceData {
 // A Mesh as the Mesh table holds it, at its Handle's index: each LOD of its
 // chain at the LOD's index, LOD 0 first, as its Meshlets, whose triangles
 // follow one another in the Meshlet triangle Arena, its Thin Primitives'
-// last, with its LOD error; and the box that holds its vertices, its lowest
-// corner, then its highest.
+// last, with its LOD error; the box that holds its vertices, its lowest
+// corner, then its highest; and where its BLAS's triangles lie: LOD 0's
+// index stream from first_index of the index Arena, each counting from
+// first_vertex of the vertex Arena.
 struct MeshData {
     lod_count: u32,
     first_meshlets: array<u32, MESH_MAX_LODS>,
@@ -227,6 +229,8 @@ struct MeshData {
     lod_errors_metres: array<f32, MESH_MAX_LODS>,
     bounds_min: array<f32, 3>,
     bounds_max: array<f32, 3>,
+    first_vertex: u32,
+    first_index: u32,
 }
 
 // The LOD an Instance draws of a Mesh's `lod_count`: the coarsest whose LOD

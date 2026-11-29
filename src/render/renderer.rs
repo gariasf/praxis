@@ -424,6 +424,10 @@ pub struct Renderer {
     /// Set when a frame's uploads failed after it queued Instance writes,
     /// which then never landed: the next prepare must write every Instance.
     lost_instance_writes: bool,
+    /// Set when this frame's uploads lost its Instance writes: a pool's
+    /// upload may have landed while the Instances naming its entries did
+    /// not, so the frame updates no Probes.
+    instance_writes_lost_this_frame: bool,
     /// The Instance slot count the culling pass reads, as last uploaded.
     uploaded_instance_slot_count: u32,
     frame_staging: FrameStaging,
@@ -603,8 +607,15 @@ impl Renderer {
             switches,
             &capacities,
         );
-        let probe_update = (switches.probes)
-            .then(|| ProbeUpdatePass::new(&device, &memory, ray_scene.layout(), &shared_buffers));
+        let probe_update = (switches.probes).then(|| {
+            ProbeUpdatePass::new(
+                &device,
+                &memory,
+                ray_scene.layout(),
+                &shared_buffers,
+                &mesh_pool,
+            )
+        });
         let probe_view = (probe_update.as_ref())
             .filter(|_| switches.probe_view)
             .map(|probe_update| ProbeViewPass::new(&device, &shared_buffers, probe_update));
@@ -697,6 +708,7 @@ impl Renderer {
             capacities,
             memory,
             lost_instance_writes: false,
+            instance_writes_lost_this_frame: false,
             uploaded_instance_slot_count: 0,
             frame_staging,
             frame_encoder: None,
@@ -863,8 +875,9 @@ impl Renderer {
         recorder.counters.instance_slots_in_use = frame.instance_slot_count;
         // 0 bytes: the staging slot failed to map, as logged, and the
         // frame's writes never land.
+        self.instance_writes_lost_this_frame = uploaded_bytes == 0 && !frame.instances.is_empty();
         if uploaded_bytes == 0 {
-            self.lost_instance_writes |= !frame.instances.is_empty();
+            self.lost_instance_writes |= self.instance_writes_lost_this_frame;
         } else {
             recorder.counters.instances_written += frame.instances.len() as u32;
             self.uploaded_instance_slot_count = frame.instance_slot_count;
@@ -988,12 +1001,16 @@ impl Renderer {
             &mut timestamps,
         );
         if let Some(probe_update) = &mut self.probe_update {
-            probe_update.record(
-                &mut encoder,
-                self.ray_scene.bind_group(),
-                &mut timestamps,
-                recorder,
-            );
+            if self.instance_writes_lost_this_frame {
+                encoder.clear_buffer(probe_update.hits_off_their_triangle(), 0, None);
+            } else {
+                probe_update.record(
+                    &mut encoder,
+                    self.ray_scene.bind_group(),
+                    &mut timestamps,
+                    recorder,
+                );
+            }
         }
         // Untimed, after the passes the frame's GPU time spans.
         if let Some(light_count_pass) = &self.light_count_pass
@@ -1018,6 +1035,7 @@ impl Renderer {
             self.culling_pass.frame_draw(),
             self.froxel_pass.light_counts(),
             self.shadow_mask_pass.shadow_mask_lights_overflowed(),
+            (self.probe_update.as_ref()).map(ProbeUpdatePass::hits_off_their_triangle),
         );
 
         let command_buffer = encoder.finish();

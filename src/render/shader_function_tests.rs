@@ -1982,6 +1982,58 @@ fn a_probes_texel_facing_a_texels_direction_is_that_texel_in_the_probes_map() {
     }
 }
 
+/// A white surface facing a light sends back E/π along every direction; one
+/// of albedo ρ lit 60° off its normal, ρ E cos 60°/π; one the light reaches
+/// from behind or at grazing, nothing.
+#[test]
+fn a_lambertian_hit_sends_back_its_albedo_times_the_illuminance_times_the_cosine_over_pi() {
+    let Some(context) = gpu_context() else {
+        return;
+    };
+    let up = [0.0, 1.0, 0.0, 0.0];
+    let cases = [
+        (
+            [
+                [1.0, 1.0, 1.0, 0.0],
+                up,
+                up,
+                [100_000.0, 50_000.0, 25_000.0, 0.0],
+            ],
+            [31_830.988, 15_915.494, 7_957.747],
+        ),
+        (
+            [
+                [0.5, 0.25, 1.0, 0.0],
+                up,
+                [0.866_025_4, 0.5, 0.0, 0.0],
+                [1_000.0; 4],
+            ],
+            [79.577_47, 39.788_734, 159.154_94],
+        ),
+        (
+            [[1.0; 4], up, [0.0, -1.0, 0.0, 0.0], [1_000.0; 4]],
+            [0.0; 3],
+        ),
+        ([[1.0; 4], up, [1.0, 0.0, 0.0, 0.0], [1_000.0; 4]], [0.0; 3]),
+    ];
+    let inputs: Vec<[[f32; 4]; 4]> = cases.iter().map(|(inputs, _)| *inputs).collect();
+    let results = evaluate_cases::<4>(
+        &context,
+        "vec4<f32>(lambertian_radiance(inputs[0].xyz, inputs[1].xyz, inputs[2].xyz, inputs[3].xyz), 0.0)",
+        &inputs,
+        &[],
+    );
+    for ((_, expected), result) in cases.iter().zip(results) {
+        for (actual, expected) in result.iter().zip(expected) {
+            assert!(
+                (actual - expected).abs() <= TOLERANCE * expected.abs().max(1.0),
+                "{:?}, expected {expected:?}",
+                &result[..3]
+            );
+        }
+    }
+}
+
 /// ADR 0014's precision bar: 0.25 px at 1440p and a 45° vertical field of
 /// view, for a point 0.3 m from the camera, is 0.043 mm. WGSL floors of what
 /// the assertions measure against the f64 reference, the chain's roundings

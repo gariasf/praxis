@@ -46,6 +46,11 @@ pub struct MeshData {
     /// The box's lowest corner, then its highest, in mesh space.
     pub bounds_min: [f32; 3],
     pub bounds_max: [f32; 3],
+    /// Where its BLAS's triangles lie: LOD 0's index stream from
+    /// `first_index` of the index Arena, each counting from `first_vertex`
+    /// of the vertex Arena.
+    pub first_vertex: u32,
+    pub first_index: u32,
 }
 
 /// A Meshlet as the Meshlet Arena holds it: its vertices in the Meshlet
