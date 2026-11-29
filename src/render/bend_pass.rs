@@ -119,7 +119,7 @@ pub(crate) mod tests {
     use std::time::Duration;
 
     use super::*;
-    use crate::assets::pools::tests::read_storage;
+    use crate::assets::pools::tests::{load, read_storage};
     use crate::cooked::{
         CookedMesh, CookedMeshlet, CookedPrimitive, CookedVertex, MESHLET_MAX_VERTICES,
     };
@@ -228,7 +228,7 @@ pub(crate) mod tests {
         let rest_mesh = rest_mesh();
         let [rest, straight, forward, back, after] = [(); 5].map(|()| {
             let staging = &mut renderer.load_staging;
-            let handle = renderer.mesh_pool.load(staging, &rest_mesh, &[None]);
+            let handle = load(&mut renderer.mesh_pool, staging, &rest_mesh, &[None]);
             let mesh = renderer.mesh_pool.get(handle.expect("fits"));
             let vertices = &mesh.expect("loaded").vertices;
             vertices.start as usize..vertices.end as usize

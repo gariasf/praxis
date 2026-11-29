@@ -1330,7 +1330,7 @@ pub(crate) mod tests {
 
     use super::*;
     use crate::assets::pools::Generations;
-    use crate::assets::pools::tests::{logged, mesh, trace_down, triangle_about_x};
+    use crate::assets::pools::tests::{load, logged, mesh, trace_down, triangle_about_x};
     use crate::assets::{MaterialHandle, MeshHandle, MeshUse, PoolCapacities};
     use crate::camera::Camera;
     use crate::components::{MaterialRef, MeshRef, Transform};
@@ -1409,7 +1409,7 @@ pub(crate) mod tests {
                 &gpu_memory(&context),
                 &PoolCapacities::checked_in(),
             );
-            let mut load = |mesh| mesh_pool.load(&mut staging, &mesh, &[None]);
+            let mut load = |mesh| load(&mut mesh_pool, &mut staging, &mesh, &[None]);
             load(mesh(3, vec![0, 1, 2])).expect("a triangle fits");
             let mesh = load(triangle_about_x()).expect("a triangle fits");
             staging.submit(&context.queue);

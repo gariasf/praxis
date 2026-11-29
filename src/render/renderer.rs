@@ -1104,7 +1104,7 @@ pub(crate) mod tests {
 
     use super::*;
     use crate::assets::material::MaterialData;
-    use crate::assets::pools::tests::{ADR_0017, logged, read_storage};
+    use crate::assets::pools::tests::{ADR_0017, load, logged, read_storage};
     use crate::assets::{MaterialHandle, MeshHandle};
     use crate::bench::grouped;
     use crate::camera::{Camera, ev100_for_exposure, projection_matrix};
@@ -2296,10 +2296,13 @@ pub(crate) mod tests {
             let instances = meshes
                 .iter()
                 .map(|mesh| {
-                    let handle = renderer
-                        .mesh_pool
-                        .load(&mut renderer.load_staging, mesh, &[None])
-                        .expect("the Mesh fits");
+                    let handle = load(
+                        &mut renderer.mesh_pool,
+                        &mut renderer.load_staging,
+                        mesh,
+                        &[None],
+                    )
+                    .expect("the Mesh fits");
                     InstanceData {
                         rotation_scale: padded_columns(glam::Mat3::from_diagonal(glam::vec3(
                             INSTANCE_SCALE,
@@ -3229,10 +3232,13 @@ pub(crate) mod tests {
             let mut renderer = Renderer::new(&context, TARGET_FORMAT, SIZE, SIZE, switches);
             let red = emissive_material(&mut renderer, [1.0, 0.0, 0.0]);
             let green = emissive_material(&mut renderer, [0.0, 1.0, 0.0]);
-            let mesh = renderer
-                .mesh_pool
-                .load(&mut renderer.load_staging, &cooked, &[Some(green); 2])
-                .expect("the Mesh fits");
+            let mesh = load(
+                &mut renderer.mesh_pool,
+                &mut renderer.load_staging,
+                &cooked,
+                &[Some(green); 2],
+            )
+            .expect("the Mesh fits");
             let material_of = |slot: u32| {
                 if slot.is_multiple_of(2) {
                     red.index()
@@ -3395,10 +3401,13 @@ pub(crate) mod tests {
                 renderer.resize(2 * SIZE, SIZE);
             }
             let mut load = |cooked: &CookedMesh| {
-                renderer
-                    .mesh_pool
-                    .load(&mut renderer.load_staging, cooked, &[None])
-                    .expect("the Mesh fits")
+                load(
+                    &mut renderer.mesh_pool,
+                    &mut renderer.load_staging,
+                    cooked,
+                    &[None],
+                )
+                .expect("the Mesh fits")
             };
             let switching = load(&chain(0.0035));
             let holding = load(&chain(0.0045));
@@ -3503,14 +3512,13 @@ pub(crate) mod tests {
                     },
                 );
                 let floor = load_quad(&mut renderer);
-                let tube = renderer
-                    .mesh_pool
-                    .load(
-                        &mut renderer.load_staging,
-                        &tube_mesh(0.0975, thin_radius_metres, 0.0),
-                        &[None],
-                    )
-                    .expect("the tube fits");
+                let tube = load(
+                    &mut renderer.mesh_pool,
+                    &mut renderer.load_staging,
+                    &tube_mesh(0.0975, thin_radius_metres, 0.0),
+                    &[None],
+                )
+                .expect("the tube fits");
                 let lift_metres = 0.5 * floor_distance_metres;
                 let sun_angle_radians = 60.0_f32.to_radians();
                 let mut frame = FrameData {
@@ -3704,10 +3712,13 @@ pub(crate) mod tests {
         let pixel_metres = pixel_size_per_metre(SIDE) * DISTANCE_METRES;
         let radius_metres = 0.5 * width_pixels * pixel_metres;
         let mesh = tube_mesh(radius_metres, Some(radius_metres), roll_degrees);
-        let tube = renderer
-            .mesh_pool
-            .load(&mut renderer.load_staging, &mesh, &[None])
-            .expect("the tube fits");
+        let tube = load(
+            &mut renderer.mesh_pool,
+            &mut renderer.load_staging,
+            &mesh,
+            &[None],
+        )
+        .expect("the tube fits");
         let white = emissive_material(&mut renderer, [1.0; 3]);
         // Unrolled, the tube's face towards the camera draws a pixel high,
         // from two thirds of one above its centre line: a centre line 31.292
@@ -3875,10 +3886,13 @@ pub(crate) mod tests {
             coarser_lods: Vec::new(),
             bounds: TRIANGLE_BOUNDS,
         };
-        renderer
-            .mesh_pool
-            .load(&mut renderer.load_staging, &mesh, materials)
-            .expect("the triangles fit")
+        load(
+            &mut renderer.mesh_pool,
+            &mut renderer.load_staging,
+            &mesh,
+            materials,
+        )
+        .expect("the triangles fit")
     }
 
     /// Loads a Mesh of a 1 m square, its Material given by its Instances,
@@ -3908,10 +3922,13 @@ pub(crate) mod tests {
             coarser_lods: Vec::new(),
             bounds: [[-0.5, -0.5, 0.0], [0.5, 0.5, 0.0]],
         };
-        renderer
-            .mesh_pool
-            .load(&mut renderer.load_staging, &mesh, &[None])
-            .expect("the quad fits")
+        load(
+            &mut renderer.mesh_pool,
+            &mut renderer.load_staging,
+            &mesh,
+            &[None],
+        )
+        .expect("the quad fits")
     }
 
     /// Loads a Mesh of a 1-wide square about the origin, facing -Z at the
@@ -3943,10 +3960,13 @@ pub(crate) mod tests {
             coarser_lods: Vec::new(),
             bounds: [[-0.5, -0.5, 0.5], [0.5, 0.5, 0.5]],
         };
-        renderer
-            .mesh_pool
-            .load(&mut renderer.load_staging, &mesh, &[None])
-            .expect("the square fits")
+        load(
+            &mut renderer.mesh_pool,
+            &mut renderer.load_staging,
+            &mesh,
+            &[None],
+        )
+        .expect("the square fits")
     }
 
     /// The Material `mip_coloured_cache` holds.
