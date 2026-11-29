@@ -1864,6 +1864,36 @@ fn octahedral_coordinates_decode_to_the_unit_vector_they_encode() {
     }
 }
 
+/// A cage is filled where all eight of its Probes are, in a Cascade whose
+/// Probes are from the third along X and short of the last two along Z, and
+/// none is in one whose box is empty.
+#[test]
+fn a_cage_is_filled_where_its_eight_probes_are() {
+    let Some(context) = gpu_context() else {
+        return;
+    };
+    let cages = |filled_end: &str, points: &[[f32; 3]]| {
+        let cage = format!("probe_cage(input.xyz, vec3<u32>(2u, 0u, 0u), {filled_end})");
+        let expression = format!("vec4<f32>(vec3<f32>({cage}.first), f32({cage}.filled))");
+        let inputs: Vec<[f32; 4]> = points.iter().map(|&[x, y, z]| [x, y, z, 0.0]).collect();
+        evaluate(&context, &expression, &inputs)
+    };
+    let cases = [
+        ([0.0, 0.0, 0.0], [15.0, 7.0, 15.0, 1.0]),
+        ([-13.5, 0.0, 0.0], [2.0, 7.0, 15.0, 1.0]),
+        ([-13.75, 0.0, 0.0], [1.0, 7.0, 15.0, 0.0]),
+        ([15.25, 7.25, 0.0], [30.0, 14.0, 15.0, 1.0]),
+        ([0.0, 7.75, 0.0], [15.0, 14.0, 15.0, 0.0]),
+        ([0.0, 0.0, 13.25], [15.0, 7.0, 28.0, 1.0]),
+        ([0.0, 0.0, 13.5], [15.0, 7.0, 29.0, 0.0]),
+        ([-40.0, 0.0, 40.0], [0.0, 7.0, 30.0, 0.0]),
+    ];
+    let (points, expected) = (cases.map(|case| case.0), cases.map(|case| case.1));
+    assert_eq!(cages("vec3<u32>(32u, 16u, 30u)", &points), expected);
+    let in_an_empty_box = cages("vec3<u32>(0u)", &points);
+    assert!(in_an_empty_box.iter().all(|result| result[3] == 0.0));
+}
+
 /// Each texel of a Probe's 8- and 16-texel maps gives a unit direction that
 /// encodes back to its centre, and the axes lie where the octahedral map
 /// puts them: +Z at its centre, -Z at its four corners, ±X at the middles of

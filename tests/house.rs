@@ -113,36 +113,22 @@ fn the_sun_patch_and_the_wall_by_the_lamp_are_lit_and_the_floor_and_wall_beyond_
     );
 }
 
-/// The Cascade stands where the camera of the first frame stands, its 32 × 16
-/// × 32 Probes 1 m apart, centred on it.
-const CASCADE_CENTRE: DVec3 = DVec3::new(-1.6, 1.65, -1.3);
-const PROBE_COUNTS: [usize; 3] = [32, 16, 32];
+const HOUSE_CENTRE: DVec3 = DVec3::new(32.0, 0.0, 32.0);
 
-/// The index of the Probe at `point`, in the order a capture lists them: X,
-/// then Z, then Y.
-fn probe_at(point: DVec3) -> usize {
-    let [across, levels, deep] = PROBE_COUNTS;
-    let grid = point - CASCADE_CENTRE
-        + (DVec3::new(across as f64, levels as f64, deep as f64) - 1.0) / 2.0;
-    assert_eq!(grid, grid.round(), "no Probe stands at {point}");
-    (grid.y as usize * deep + grid.z as usize) * across + grid.x as usize
-}
-
-/// A Probe 1.15 m above the open yard holds the sky's 10,000 lx, within 2%,
+/// A Probe 1.5 m above the open yard holds the sky's 10,000 lx, within 2%,
 /// in the texels that face up, and in those that face down what the sunlit
 /// yard sends back: in each channel its grass's base colour times the sun's
 /// 100,000 lx times the cosine of its angle from the zenith, 0.6/√1.01,
-/// within 2%. One 0.3 m above the roof, a Placement that draws the box Mesh,
-/// which names no Material, with plaster, holds from below the plaster's, of
-/// which the roof covers all but a hundredth. One as high as the open one in room
+/// within 2%. One 0.65 m above the roof, a Placement that draws the box Mesh,
+/// which names no Material, with plaster, holds from below the plaster's,
+/// within 6%, as the roof covers all but a twentieth. One as high as the open one in room
 /// B, under the roof, holds under a tenth of the open one's from above, and
 /// one in room A, under the roof with its door shut, none from below, all
 /// the sky gives a floor no ray from outside reaches. The open Probe's depth
-/// moments put the yard 1.15 m below it, within 10%: a cos¹⁶ lobe reads a
+/// moments put the yard 1.5 m below it, within 10%: a cos¹⁶ lobe reads a
 /// plane at about 17/16 of its distance. The Probes disabled are those under
-/// the yard, in room A's end wall and in the yard's crate; either on the south
-/// wall's face and just under the house, whose blocks' undersides lie in the
-/// yard's plane.
+/// the yard, in room B's crate and in the yard's; either just under the house,
+/// whose blocks' undersides lie in the yard's plane.
 #[test]
 fn a_probe_holds_the_sky_from_above_in_the_open_and_less_under_the_roof() {
     let context = match pollster::block_on(GpuContext::headless()) {
@@ -153,10 +139,11 @@ fn a_probe_holds_the_sky_from_above_in_the_open_and_less_under_the_roof() {
         }
         Err(error) => panic!("headless GPU context failed: {error:#}"),
     };
-    let probes = praxis::capture_probes(&context, ReferenceScene::House, 64, 36, &[63])
-        .expect("capture failed")
-        .pop()
-        .expect("one frame");
+    let probes =
+        praxis::capture_probes(&context, ReferenceScene::House, DVec3::ZERO, 64, 36, &[63])
+            .expect("capture failed")
+            .pop()
+            .expect("one frame");
     // The texels either side of the middle of a map's bottom edge face +Y, of its top edge -Y.
     let colour_of = |texels: [usize; 2], probe: usize| {
         let [first, second] = texels.map(|texel| probes.irradiance[probe][texel]);
@@ -167,21 +154,22 @@ fn a_probe_holds_the_sky_from_above_in_the_open_and_less_under_the_roof() {
     let sky_lux = 10_000.0;
     let sunlit_ground_lux = 100_000.0 * 0.6 / 1.01f32.sqrt();
     let (grass, plaster) = ([0.10, 0.26, 0.06], [0.65, 0.62, 0.56]);
-    let open = probe_at(dvec3(-15.1, 1.15, 13.2));
-    let under_roof = probe_at(dvec3(1.9, 1.15, -0.8));
-    let shut_in = probe_at(dvec3(-2.1, 1.15, -0.8));
-    let over_roof = probe_at(dvec3(-0.1, 3.15, 0.2));
+    let probe_at = |point| (probes.probe_at(HOUSE_CENTRE + point)).expect("a Probe stands there");
+    let open = probe_at(dvec3(-15.5, 1.5, 13.5));
+    let under_roof = probe_at(dvec3(1.5, 1.5, -0.5));
+    let shut_in = probe_at(dvec3(-2.5, 1.5, -0.5));
+    let over_roof = probe_at(dvec3(-0.5, 3.5, 0.5));
 
     let open_up = mean_of(up, open);
     assert!(
         (open_up / sky_lux - 1.0).abs() < 0.02,
         "the open Probe holds {open_up} lx from above"
     );
-    for (probe, base_color) in [(open, grass), (over_roof, plaster)] {
+    for (probe, base_color, tolerance) in [(open, grass, 0.02), (over_roof, plaster, 0.06)] {
         let from_below = colour_of(down, probe);
         for (held, base_color) in from_below.iter().zip(base_color) {
             assert!(
-                (held / (base_color * sunlit_ground_lux) - 1.0).abs() < 0.02,
+                (held / (base_color * sunlit_ground_lux) - 1.0).abs() < tolerance,
                 "Probe {probe} holds {from_below:?} lx from below, over {base_color} of {sunlit_ground_lux}"
             );
         }
@@ -199,19 +187,18 @@ fn a_probe_holds_the_sky_from_above_in_the_open_and_less_under_the_roof() {
 
     let [distance, _] = probes.depth_moments[open][7];
     assert!(
-        (distance / 1.15 - 1.0).abs() < 0.1,
+        (distance / 1.5 - 1.0).abs() < 0.1,
         "the yard reads {distance} m below the open Probe"
     );
 
-    let first = CASCADE_CENTRE - (dvec3(32.0, 16.0, 32.0) - 1.0) / 2.0;
+    let first = probes.first_probe - HOUSE_CENTRE;
     for (probe, moments) in probes.depth_moments.iter().enumerate() {
         let place = [probe % 32, probe / 1_024, probe / 32 % 32].map(|index| index as f64);
         let point = first + DVec3::from_array(place);
         let within = |least: DVec3, most: DVec3| least.max(point) == most.min(point);
-        let either = within(dvec3(-4.25, 0.0, 2.19), dvec3(4.25, 2.85, 2.21))
-            || within(dvec3(-4.25, -2.0, -2.21), dvec3(4.25, 0.0, 2.21));
+        let either = within(dvec3(-4.25, -2.0, -2.21), dvec3(4.25, 0.0, 2.21));
         let inside = point.y < 0.0
-            || within(dvec3(-4.25, 0.0, -2.0), dvec3(-4.05, 2.65, 2.0))
+            || within(dvec3(0.25, 0.05, 1.25), dvec3(0.75, 0.55, 1.75))
             || within(dvec3(-3.6, 0.0, 6.1), dvec3(-2.8, 0.8, 6.9));
         let disabled = moments[0][0] < 0.0;
         assert!(

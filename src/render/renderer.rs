@@ -1007,12 +1007,7 @@ impl Renderer {
             if self.uploads_lost_this_frame {
                 encoder.clear_buffer(probe_update.counts(), 0, None);
             } else {
-                probe_update.record(
-                    &mut encoder,
-                    self.ray_scene.bind_group(),
-                    &mut timestamps,
-                    recorder,
-                );
+                probe_update.record(&mut encoder, &self.ray_scene, &mut timestamps, recorder);
             }
         }
         // Untimed, after the passes the frame's GPU time spans.
@@ -1132,7 +1127,9 @@ pub(crate) mod tests {
     };
     use crate::render::instance::{ANCHOR_CELL_SIZE, anchor_and_offset, padded_columns};
     use crate::render::prepare::{InstanceWrite, MovingInstance};
-    use crate::render::probes::{PROBE_COUNTS, depth_moments_by_probe, irradiance_by_probe};
+    use crate::render::probes::{
+        CascadePlace, PROBE_COUNTS, depth_moments_by_probe, irradiance_by_probe,
+    };
     use crate::render::ray_scene::tests::trace_down;
     use crate::render::shadow_mask_pass::SHADOW_MASK_LIGHTS;
     use crate::render::{DYNAMIC_TLAS_CAPACITY, FramePreparer, NO_MATERIAL, NO_MESH};
@@ -3995,7 +3992,7 @@ pub(crate) mod tests {
             }]);
             render_traced_frame(&context, &mut renderer, &mut frame, 8, 8);
             frame.instance_writes.clear();
-            for _ in 2..8 {
+            for _ in 2..9 {
                 render_frame(&context, &mut renderer, &frame, 8, 8);
             }
             let irradiance = renderer.probe_irradiance().expect("the Probes are on");
@@ -4004,7 +4001,7 @@ pub(crate) mod tests {
             // texels either side of the middle of its map's -Y edge.
             let [across, levels, deep] = PROBE_COUNTS.map(|count| count as usize);
             let probe = (levels / 2 * deep + deep / 2) * across + across / 2;
-            let from_below = &irradiance_by_probe(&texels)[probe][3..5];
+            let from_below = &irradiance_by_probe(&texels, CascadePlace::default())[probe][3..5];
             for (channel, luminance) in luminance.into_iter().enumerate() {
                 let held = (from_below[0][channel] + from_below[1][channel]) / 2.0;
                 let expected = std::f32::consts::PI * luminance;
@@ -4089,14 +4086,15 @@ pub(crate) mod tests {
             };
             let [irradiance, depth_moments] = probe_textures(&context, &renderer);
             let near = |held: f32, expected: f32| (held / expected - 1.0).abs() < 0.001;
+            let place = CascadePlace::default();
             let irradiance_lux = std::f32::consts::PI * luminance;
-            for texel in &irradiance_by_probe(&irradiance)[probe] {
+            for texel in &irradiance_by_probe(&irradiance, place)[probe] {
                 assert!(
                     texel.iter().all(|&held| near(held, irradiance_lux)),
                     "frame {frame_number}: {texel:?} lx of {irradiance_lux}"
                 );
             }
-            for &[mean, mean_square] in &depth_moments_by_probe(&depth_moments)[probe] {
+            for &[mean, mean_square] in &depth_moments_by_probe(&depth_moments, place)[probe] {
                 assert!(
                     near(mean, 2.0) && near(mean_square, 4.0),
                     "frame {frame_number}: {mean} m, {mean_square} m²"

@@ -2,6 +2,9 @@ struct ProbeUpdateUniform {
     cascade_anchor: vec3<i32>,
     cascade_offset: vec3<f32>,
     cycle: u32,
+    cascade_scroll: vec3<u32>,
+    filled_first: vec3<u32>,
+    filled_end: vec3<u32>,
 }
 
 // The Probe each slot of a frame's update traces, and the Probe the next frame's slots start at.
@@ -42,7 +45,7 @@ fn probe_state_after(state: u32, sampled: u32, back_faces: u32) -> u32 {
     return select(state, PROBE_FILLING, sampled == PROBE_RAYS);
 }
 
-// Where the Probe of `index` stands along X, up the levels and along Z.
+// Where the textures store the Probe of state `index`, along X, up the levels and along Z.
 fn probe_at(index: u32) -> vec3<u32> {
     return vec3<u32>(
         index % PROBE_COUNTS.x,
@@ -61,22 +64,38 @@ fn probe_offset(probe: vec3<u32>) -> vec3<f32> {
     return (vec3<f32>(probe) - 0.5 * vec3<f32>(PROBE_COUNTS - 1u)) * PROBE_SPACING_METRES;
 }
 
-// The texel of a Cascade's texture, of maps `side` texels wide, where `probe`'s map holds the
-// light from `direction`, a unit vector.
-fn probe_texel_facing(probe: vec3<u32>, direction: vec3<f32>, side: u32) -> vec2<u32> {
-    let map_texel = min(vec2<u32>((octahedral_encode(direction) + 1.0) * 0.5 * f32(side)), vec2<u32>(side - 1u));
-    return vec2<u32>((probe.y * PROBE_COUNTS.x + probe.x) * side, probe.z * side) + map_texel;
+// Where the textures store `probe`, which a step of its Cascade does not move: its cell of the Game world's
+// grid, wrapped at the Cascade's counts [ref:majercik-2021-ddgi-tracking-window]. `scroll` is where they
+// store the lowest Probe.
+fn stored_probe(probe: vec3<u32>, scroll: vec3<u32>) -> vec3<u32> {
+    return (probe + scroll) % PROBE_COUNTS;
 }
 
-// Half a texel or more inside `probe`'s map: the maps lie edge to edge, so a tap past one reads its neighbour.
-fn probe_map_coordinates(probe: vec3<u32>, direction: vec3<f32>, side: u32) -> vec2<f32> {
+fn probe_stored_at(stored: vec3<u32>, scroll: vec3<u32>) -> vec3<u32> {
+    return (stored + PROBE_COUNTS - scroll) % PROBE_COUNTS;
+}
+
+// Whether `probe` has been updated since it entered, `filled_end` being one past the last such along each axis.
+fn probe_filled(probe: vec3<u32>, filled_first: vec3<u32>, filled_end: vec3<u32>) -> bool {
+    return all(probe >= filled_first) && all(probe < filled_end);
+}
+
+// The texel of a Cascade's texture, of maps `side` texels wide, where the map of the Probe stored at
+// `stored` holds the light from `direction`, a unit vector.
+fn probe_texel_facing(stored: vec3<u32>, direction: vec3<f32>, side: u32) -> vec2<u32> {
+    let map_texel = min(vec2<u32>((octahedral_encode(direction) + 1.0) * 0.5 * f32(side)), vec2<u32>(side - 1u));
+    return vec2<u32>((stored.y * PROBE_COUNTS.x + stored.x) * side, stored.z * side) + map_texel;
+}
+
+// Half a texel or more inside the map: the maps lie edge to edge, so a tap past one reads its neighbour.
+fn probe_map_coordinates(stored: vec3<u32>, direction: vec3<f32>, side: u32) -> vec2<f32> {
     let side_texels = f32(side);
     let in_map = clamp(
         (octahedral_encode(direction) + 1.0) * 0.5 * side_texels,
         vec2<f32>(0.5),
         vec2<f32>(side_texels - 0.5)
     );
-    let map_origin = vec2<f32>(vec2<u32>((probe.y * PROBE_COUNTS.x + probe.x) * side, probe.z * side));
+    let map_origin = vec2<f32>(vec2<u32>((stored.y * PROBE_COUNTS.x + stored.x) * side, stored.z * side));
     let texture_size = vec2<f32>(vec2<u32>(PROBE_COUNTS.x * PROBE_COUNTS.y, PROBE_COUNTS.z) * side);
     return (map_origin + in_map) / texture_size;
 }
@@ -90,14 +109,15 @@ fn probe_sample_bias(normal: vec3<f32>, view_direction: vec3<f32>) -> vec3<f32> 
 struct ProbeCage {
     first: vec3<u32>,
     from_first: vec3<f32>,
-    inside: bool,
+    filled: bool,
 }
 
-fn probe_cage(from_centre: vec3<f32>) -> ProbeCage {
+fn probe_cage(from_centre: vec3<f32>, filled_first: vec3<u32>, filled_end: vec3<u32>) -> ProbeCage {
     let last = vec3<f32>(PROBE_COUNTS - 1u);
     let grid = from_centre / PROBE_SPACING_METRES + 0.5 * last;
     let first = clamp(floor(grid), vec3<f32>(0.0), last - 1.0);
-    return ProbeCage(vec3<u32>(first), grid - first, all(grid >= vec3<f32>(0.0)) && all(grid <= last));
+    let filled = all(grid >= vec3<f32>(filled_first)) && all(grid < vec3<f32>(filled_end) - 1.0);
+    return ProbeCage(vec3<u32>(first), grid - first, filled);
 }
 
 fn probe_cage_corner(corner: u32) -> vec3<u32> {

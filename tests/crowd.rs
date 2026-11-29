@@ -96,7 +96,8 @@ fn a_hit_on_a_shadow_proxy_bounces_its_figures_colour() {
     let Some(context) = gpu_context() else {
         return;
     };
-    let probes = praxis::capture_probes(&context, ReferenceScene::Crowd, 64, 36, &[31])
+    let crowd = ReferenceScene::Crowd;
+    let probes = praxis::capture_probes(&context, crowd, glam::DVec3::ZERO, 64, 36, &[31])
         .expect("capture failed")
         .pop()
         .expect("one frame");

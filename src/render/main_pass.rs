@@ -63,8 +63,8 @@ pub struct MainPass {
     probes: Option<ProbeInputs>,
 }
 
-/// The Cascade's place, its Probes' irradiance and depth moments, and the
-/// sampler that filters them.
+/// The Cascade's place and filled Probes, its Probes' irradiance and depth
+/// moments, and the sampler that filters them.
 struct ProbeInputs {
     uniform_buffer: wgpu::Buffer,
     irradiance: wgpu::TextureView,
@@ -452,21 +452,25 @@ mod tests {
     /// Two cycles of updates: the first fills every Probe.
     const FRAMES: u32 = 16;
 
-    /// `house` from the camera `camera` gives, held still over `FRAMES`
-    /// frames while its Ticks run, so the Cascade stands about it, with the
-    /// Probes on or off: the mean of the red, green and blue levels summed
-    /// over the 5 × 5 pixels at the middle of the last frame.
-    fn middle_of_house(context: &GpuContext, camera: &dyn Fn() -> Camera, probes: bool) -> f64 {
+    /// `house` from the camera `camera_at` gives each frame up to
+    /// `last_frame`, with the Probes on or off: the mean of the red, green and
+    /// blue levels summed over the 5 × 5 pixels at the middle of the last.
+    fn middle_of_house(
+        context: &GpuContext,
+        camera_at: &dyn Fn(u32) -> Camera,
+        last_frame: u32,
+        probes: bool,
+    ) -> f64 {
         let house = ReferenceScene::House;
         let (pixels, _, _) = render_frames(
             context,
             house,
             DVec3::ZERO,
-            &|_| camera(),
+            camera_at,
             WIDTH,
             HEIGHT,
-            0..FRAMES,
-            &[FRAMES - 1],
+            0..=last_frame,
+            &[last_frame],
             ReadBack::Target,
             house.frame_delta(),
             RenderSwitches {
@@ -497,13 +501,16 @@ mod tests {
         }
     }
 
+    /// From room B's view, the floor 0.6 m past the sun patch.
+    const ROOM_B_FLOOR: DVec3 = DVec3::new(2.2, -1.6, 1.9);
+
     /// Before the sun turns, two grounds lit by indirect light alone, both at
     /// the rooms' exposure: room B's floor, under the roof, 0.6 m past the sun
     /// patch, and the yard's grass in the ball's shadow, open to the sky but
     /// for the ball. With the Probes off both take the constant ambient: on
     /// the M4 Pro the floor reads 282, the grass 197. With them on, the floor
-    /// takes what comes through the window alone, 10, and the grass its sky
-    /// with the sunlit ground's bounce, 200.
+    /// takes what comes through the window alone, 21, and the grass its sky
+    /// with the sunlit ground's bounce, 199.
     #[test]
     fn with_the_probes_on_the_ground_under_the_roof_darkens_and_the_open_ground_does_not() {
         let Some(context) = gpu_context() else {
@@ -511,13 +518,8 @@ mod tests {
         };
         let house = ReferenceScene::House;
         // Room B's view stands at (0.7, 1.65, -1.6) from the house's centre, the yard's at (1, 1.65, 14).
-        let room = || {
-            looking(
-                house.camera_at(1320, DVec3::ZERO),
-                DVec3::new(2.2, -1.6, 1.9),
-            )
-        };
-        let yard = || {
+        let room = |_| looking(house.camera_at(1320, DVec3::ZERO), ROOM_B_FLOOR);
+        let yard = |_| {
             let view = house.camera_at(750, DVec3::ZERO);
             let position = view.position + DVec3::new(-4.0, 0.0, -6.0);
             let ev100 = house.camera_at(1320, DVec3::ZERO).ev100;
@@ -531,9 +533,9 @@ mod tests {
             )
         };
         let [roofed_off, roofed_on] =
-            [false, true].map(|probes| middle_of_house(&context, &room, probes));
+            [false, true].map(|probes| middle_of_house(&context, &room, FRAMES - 1, probes));
         let [open_off, open_on] =
-            [false, true].map(|probes| middle_of_house(&context, &yard, probes));
+            [false, true].map(|probes| middle_of_house(&context, &yard, FRAMES - 1, probes));
 
         assert!(
             roofed_on < 0.25 * roofed_off,
@@ -547,5 +549,40 @@ mod tests {
             roofed_on < open_on,
             "with the Probes the floor reads {roofed_on}, the grass {open_on}"
         );
+    }
+
+    /// A camera that stands 100 m from the house for two cycles of updates,
+    /// then in room B, whose Probes none of the earlier frames updated: the
+    /// floor takes the constant ambient, as with the Probes off, for the 8
+    /// frames that fill them, then theirs, and keeps taking theirs on the
+    /// frame the camera moves a metre toward it, which steps the Cascade up
+    /// along Z and down along Y.
+    #[test]
+    fn the_floor_takes_the_constant_ambient_until_the_probes_about_it_are_filled() {
+        let Some(context) = gpu_context() else {
+            return;
+        };
+        let camera_at = |frame| {
+            let room = ReferenceScene::House.camera_at(1320, DVec3::ZERO);
+            let moved = match frame {
+                0..FRAMES => DVec3::new(0.0, 0.0, 100.0),
+                _ if frame <= FRAMES + 8 => DVec3::ZERO,
+                _ => ROOM_B_FLOOR.normalize(),
+            };
+            let position = room.position + moved;
+            looking(Camera { position, ..room }, ROOM_B_FLOOR)
+        };
+        for (frame, filled) in [(0, false), (7, false), (8, true), (9, true)] {
+            let [off, on] = [false, true]
+                .map(|probes| middle_of_house(&context, &camera_at, FRAMES + frame, probes));
+            assert!(
+                if filled {
+                    on < 0.25 * off
+                } else {
+                    (on - off).abs() <= 1.0
+                },
+                "{frame} frames after the jump the floor reads {on} with the Probes, {off} without"
+            );
+        }
     }
 }

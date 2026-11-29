@@ -56,7 +56,7 @@ Dated note, 2026-11-14: the ladder was renumbered on 2026-11-05 ([decision](http
 
 **Modding.** Mods ship sources the runtime cannot read; the cooker sits behind a `cook` feature a shipping build turns off (ADR 0018), so modders need it as a separate tool, and override by mapping a vanilla Asset ID to their Blob in a cook index. Lua reacts to events and runs coroutines but never authors per-frame systems (ADR 0012), so mods that rewrite engine behaviour each frame need engine code. Cost: shipping and supporting the cooker; a mod API drawn at the event boundary.
 
-**Cutscenes and camera cuts.** Probe cascades are camera-centred and converge to 90% within 0.5 s (ADR 0020), about 30 frames at 60 fps (computed), so a cut to a new place shows lagging indirect light. Cutscenes know their next camera, so cascades can pre-warm around it inside the 2 ms probe Budget; a cut can also drop DDGI's hysteresis for its first frames, still class (b).
+**Cutscenes and camera cuts.** Probe cascades are camera-centred and converge to 90% within 0.5 s (ADR 0020), about 30 frames at 60 fps (computed), so a cut to a new place shows lagging indirect light. Cutscenes know their next camera, so cascades can pre-warm around it inside the 2 ms probe Budget; a cut can also drop DDGI's hysteresis for its first frames, still class (b). Since #1117 (2026-11-29) a Probe's first update where it stands drops it, so a cut to a place its Cascade shared none of shows the constant ambient for 8 frames, then Probes one update old.
 
 **Save compatibility.** An Asset ID hashes the glTF name, so a mesh renamed in Blender gets a new ID and every save referencing the old one breaks; the cooker only warns (ADR 0018). Escape: an alias table from old to new IDs in the manifest.
 

@@ -13854,8 +13854,8 @@ checked = 2026-11-29
 ["majercik-2021-ddgi-tracking-window"]
 url = "https://jcgt.org/published/0010/02/01/paper.pdf#page=21"
 section = "Majercik, Marrs, Spjut and McGuire, Scaling Probe-Based Real-Time Dynamic Global Illumination for Production, JCGT 10(2), 2021, §7.3, p. 21, and §7.4, p. 24, with Figure 13"
-quote = '''As the camera moves, if it moves further from the center than the distance between two probes in a cage (along any axis), a new plane of probes spawns in front of it (relative to its direction of motion), and the plane furthest behind it disappears. [...] the probes “leapfrog” over the camera in discrete steps [...] can cause popping in the GI when applied to camera-locked volumes. [...] we address this by tightening the transition region by one grid cell (along each axis) then centering it on the camera.'''
-checked = 2026-11-28
+quote = '''As the camera moves, if it moves further from the center than the distance between two probes in a cage (along any axis), a new plane of probes spawns in front of it (relative to its direction of motion), and the plane furthest behind it disappears. We implement this behavior using a 3D fixed-length circular buffer. [...] the probes “leapfrog” over the camera in discrete steps [...] can cause popping in the GI when applied to camera-locked volumes. [...] we address this by tightening the transition region by one grid cell (along each axis) then centering it on the camera.'''
+checked = 2026-11-29
 
 ["majercik-2021-ddgi-volume-blending"]
 url = "https://jcgt.org/published/0010/02/01/paper.pdf#page=22"
