@@ -824,6 +824,14 @@ mod tests {
         assert!(capacities.vertex_arena_bytes <= floor_limits().max_storage_buffer_binding_size);
     }
 
+    /// The Probe update fetches a hit's triangle through one storage binding
+    /// of the whole index Arena.
+    #[test]
+    fn the_index_arena_fits_one_storage_binding_of_the_floor() {
+        let capacities = crate::assets::PoolCapacities::checked_in();
+        assert!(capacities.index_arena_bytes <= floor_limits().max_storage_buffer_binding_size);
+    }
+
     /// The culling and main passes read the whole Instance buffer, and the
     /// Froxel and lit passes the whole light buffer, each through one storage
     /// binding, which the floor holds to 128 MiB as it does the vertex Arena's.

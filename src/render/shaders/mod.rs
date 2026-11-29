@@ -99,6 +99,9 @@ const RAY_SCENE_TRACING: Part = part!("ray_scene.wgsl");
 /// The Cascade's place, a Probe's place in it and its octahedral maps.
 const PROBES: Part = part!("probes.wgsl");
 
+/// The light a ray's hit sends back.
+const HIT_SHADING: Part = part!("hit_shading.wgsl");
+
 /// GT7's tone mapping, under Polyphony's MIT notice.
 const GT7: Part = part!("gt7.wgsl");
 
@@ -153,7 +156,13 @@ pub const PROBE_TRACE: ShaderModule = ShaderModule {
     // It traces rays against both TLAS.
     enables: &["wgpu_ray_query"],
     bind_groups: &[&RAY_SCENE, &PROBE_TRACE_INPUTS],
-    parts: &[COMMON, PROBES, RAY_SCENE_TRACING, part!("probe_trace.wgsl")],
+    parts: &[
+        COMMON,
+        PROBES,
+        RAY_SCENE_TRACING,
+        HIT_SHADING,
+        part!("probe_trace.wgsl"),
+    ],
     instance_capacity: None,
 };
 
@@ -272,7 +281,7 @@ pub const SHARED: ShaderModule = ShaderModule {
     name: "shared",
     enables: &[],
     bind_groups: &[],
-    parts: &[COMMON, SHADING, HDR, GT7, DISPLAY, PROBES],
+    parts: &[COMMON, SHADING, HDR, GT7, DISPLAY, PROBES, HIT_SHADING],
     instance_capacity: None,
 };
 

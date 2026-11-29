@@ -129,11 +129,14 @@ fn probe_at(point: DVec3) -> usize {
 }
 
 /// A Probe 1.15 m above the open yard holds the sky's 10,000 lx, within 2%,
-/// in the texels that face up, and none from the yard, within 2% of the sky,
-/// in those that face down; one as high in room B, under the roof, holds
-/// under a tenth of the open one's from above. The open Probe's depth
-/// moments put the yard 1.15 m below it, within 10%: a cos¹⁶ lobe reads a
-/// plane at about 17/16 of its distance.
+/// in the texels that face up, and in those that face down what the sunlit
+/// yard sends back as a white Lambertian surface: the sun's 100,000 lx times
+/// the cosine of its angle from the zenith, 0.6/√1.01, within 2%. One as
+/// high in room B, under the roof, holds under a tenth of the open one's
+/// from above, and one in room A, under the roof with its door shut, none
+/// from below, all the sky gives a floor no ray from outside reaches. The open Probe's depth moments put
+/// the yard 1.15 m below it, within 10%: a cos¹⁶ lobe reads a plane at about
+/// 17/16 of its distance.
 #[test]
 fn a_probe_holds_the_sky_from_above_in_the_open_and_less_under_the_roof() {
     let context = match pollster::block_on(GpuContext::headless()) {
@@ -158,8 +161,10 @@ fn a_probe_holds_the_sky_from_above_in_the_open_and_less_under_the_roof() {
     };
     let (up, down) = ([8 * 7 + 3, 8 * 7 + 4], [3, 4]);
     let sky_lux = 10_000.0;
-    let open = probe_at(dvec3(-0.1, 1.15, 13.2));
+    let sunlit_yard_lux = 100_000.0 * 0.6 / 1.01f32.sqrt();
+    let open = probe_at(dvec3(-15.1, 1.15, 13.2));
     let under_roof = probe_at(dvec3(1.9, 1.15, -0.8));
+    let shut_in = probe_at(dvec3(-2.1, 1.15, -0.8));
 
     let (open_up, open_down) = (mean_of(up, open), mean_of(down, open));
     assert!(
@@ -167,13 +172,18 @@ fn a_probe_holds_the_sky_from_above_in_the_open_and_less_under_the_roof() {
         "the open Probe holds {open_up} lx from above"
     );
     assert!(
-        open_down < 0.02 * sky_lux,
-        "the open Probe holds {open_down} lx from below"
+        (open_down / sunlit_yard_lux - 1.0).abs() < 0.02,
+        "the open Probe holds {open_down} lx from below, the sunlit yard {sunlit_yard_lux}"
     );
     let roofed_up = mean_of(up, under_roof);
     assert!(
         roofed_up < 0.1 * open_up,
         "under the roof a Probe holds {roofed_up} lx from above"
+    );
+    let shut_in_down = mean_of(down, shut_in);
+    assert!(
+        shut_in_down < 1.0,
+        "in room A a Probe holds {shut_in_down} lx from below"
     );
 
     let [distance, _] = probes.depth_moments[open][7];

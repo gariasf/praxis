@@ -19,11 +19,16 @@ fn blend_irradiance(@builtin(position) position: vec4<f32>) -> @location(0) vec4
     var weighted = vec3<f32>(0.0);
     var weight_sum = 0.0;
     for (var ray = 0u; ray < PROBE_RAYS; ray++) {
-        let weight = max(dot(texel.direction, probe_ray_directions[ray].xyz), 0.0);
-        weighted += weight * probe_rays[texel.first_ray + ray].rgb;
+        let found = probe_rays[texel.first_ray + ray];
+        let weight = select(max(dot(texel.direction, probe_ray_directions[ray].xyz), 0.0), 0.0, found.w < 0.0);
+        weighted += weight * found.rgb;
         weight_sum += weight;
     }
-    let irradiance = PI * PROBE_LIGHT_SCALE * weighted / max(weight_sum, 1e-6);
+    // A texel no sampled ray reaches keeps what earlier updates left.
+    if weight_sum == 0.0 {
+        discard;
+    }
+    let irradiance = PI * PROBE_LIGHT_SCALE * weighted / weight_sum;
     return vec4<f32>(min(irradiance, vec3<f32>(LARGEST_HALF)), 0.0);
 }
 
@@ -37,10 +42,13 @@ fn blend_depth_moments(@builtin(position) position: vec4<f32>) -> @location(0) v
         let facing = max(dot(texel.direction, probe_ray_directions[ray].xyz), 0.0);
         let squared = facing * facing;
         let fourth = squared * squared;
-        let weight = fourth * fourth * fourth * fourth;
         let distance = probe_rays[texel.first_ray + ray].w;
+        let weight = select(fourth * fourth * fourth * fourth, 0.0, distance < 0.0);
         moments += weight * vec2<f32>(distance, distance * distance);
         weight_sum += weight;
     }
-    return vec4<f32>(moments / max(weight_sum, 1e-6), 0.0, 0.0);
+    if weight_sum == 0.0 {
+        discard;
+    }
+    return vec4<f32>(moments / weight_sum, 0.0, 0.0);
 }
