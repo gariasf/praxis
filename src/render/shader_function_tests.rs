@@ -8,6 +8,7 @@ use crate::assets::material::{CLASSES_PER_CHANNEL, ClassAndSlice, ClassTable, Te
 use crate::assets::{MaterialChannel, MaterialPool};
 use crate::cooked::CookedVertex;
 use crate::gpu::GpuContext;
+use crate::render::BounceColour;
 use crate::render::instance::{ANCHOR_CELL_SIZE, anchor_and_offset};
 use crate::render::probes::PROBE_SPACING_METRES;
 use crate::render::shaders;
@@ -2279,6 +2280,58 @@ fn a_uniform_field_of_probes_returns_its_irradiance_at_any_point_and_normal() {
                     case,
                 );
             }
+        }
+    }
+}
+
+/// RGB9E5's 1 and its largest, 65,408, unpack from their known words, and
+/// Bounce colours to what Rust packed, within half a step of each channel,
+/// an emissive past the largest to it.
+#[test]
+fn a_bounce_colour_unpacks_to_what_rust_packed() {
+    let Some(context) = gpu_context() else {
+        return;
+    };
+    let largest = glam::Vec3::splat(65_408.0);
+    let packed = |base_color: [f32; 3], emissive: [f32; 3]| {
+        let mut colour = BounceColour::default();
+        (colour.base_color, colour.emissive) = (base_color.into(), emissive.into());
+        let emissive = colour.emissive.min(largest);
+        (colour.packed(), colour.base_color, emissive)
+    };
+    let cases = [
+        ([u32::MAX, u32::MAX], glam::Vec3::ONE, largest),
+        ([2047, 0x8402_0100], glam::Vec3::X, glam::Vec3::ONE),
+        ([0xffc0_0000, 0x8002_0000], glam::Vec3::Z, glam::Vec3::Y),
+        packed([0.65, 0.04, 0.2], [0.0; 3]),
+        packed([0.18; 3], [0.25, 0.5, 1.0]),
+        packed([0.0, 1.0, 0.5], [100.0, 12_000.0, 500.0]),
+        packed([1.0; 3], [511.9, 1.0, 0.0]),
+        packed([1.0; 3], [1e-9, 0.0, 0.0]),
+        packed([1.0; 3], [3e-5, 2e-5, 1e-5]),
+        packed([1.0; 3], [100_000.0, 70_000.0, 65_000.0]),
+    ];
+    // Each word as two 16-bit integers, which f32 holds exactly.
+    let halves = |word: u32| [(word & 0xffff) as f32, (word >> 16) as f32];
+    let inputs = cases.map(|([first, second], ..)| {
+        let ([first_low, first_high], [second_low, second_high]) = (halves(first), halves(second));
+        [[first_low, second_low, first_high, second_high]]
+    });
+    let unpacked = ["base_color", "emissive"].map(|field| {
+        let words = "vec2<u32>(inputs[0].xy) | (vec2<u32>(inputs[0].zw) << vec2<u32>(16u))";
+        let expression = format!("vec4<f32>(unpack_bounce_colour({words}).{field}, 0.0)");
+        evaluate_cases::<1>(&context, &expression, &inputs, &[])
+            .into_iter()
+            .map(|result| glam::Vec4::from(result).truncate())
+            .collect::<Vec<_>>()
+    });
+    for (case, ([_, emissive_word], base_color, emissive)) in cases.into_iter().enumerate() {
+        let base_steps = (unpacked[0][case] - base_color) * glam::vec3(2047.0, 2047.0, 1023.0);
+        let emissive_step = f32::exp2((emissive_word >> 27) as f32 - 24.0);
+        let emissive_steps = (unpacked[1][case] - emissive) / emissive_step;
+        for steps in [base_steps, emissive_steps] {
+            let colours = (unpacked[0][case], unpacked[1][case]);
+            assert!(steps.abs().max_element() < 0.51, "case {case}: {colours:?}");
         }
     }
 }

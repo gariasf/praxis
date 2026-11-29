@@ -1265,6 +1265,7 @@ mod tests {
                 bounds: [[0.0; 3]; 2],
                 texel_densities: Vec::new(),
                 materials: Vec::new(),
+                bounce_colour: Default::default(),
             });
             let mut world = World::new();
             world.insert_resource(Camera::new());
@@ -1828,6 +1829,7 @@ mod tests {
             bounds: [[0.0; 3]; 2],
             texel_densities: Vec::new(),
             materials: Vec::new(),
+            bounce_colour: Default::default(),
         });
         let first_mesh = frames.mesh;
         let entity = frames
@@ -2130,6 +2132,7 @@ mod tests {
             bounds: [[0.0; 3]; 2],
             texel_densities: Vec::new(),
             materials: Vec::new(),
+            bounce_colour: Default::default(),
         })
     }
 

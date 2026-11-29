@@ -503,7 +503,7 @@ mod tests {
     /// for the ball. With the Probes off both take the constant ambient: on
     /// the M4 Pro the floor reads 282, the grass 197. With them on, the floor
     /// takes what comes through the window alone, 10, and the grass its sky
-    /// with the sunlit ground's bounce, 218.
+    /// with the sunlit ground's bounce, 200.
     #[test]
     fn with_the_probes_on_the_ground_under_the_roof_darkens_and_the_open_ground_does_not() {
         let Some(context) = gpu_context() else {

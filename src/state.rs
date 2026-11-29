@@ -847,6 +847,44 @@ mod tests {
         );
     }
 
+    /// With a Load radius no Chunk lies within, `world` draws every Far proxy,
+    /// and rays meet nothing else below its Probes, which stand about a camera
+    /// 8 m over its settlement: over half hold light from below, where a black
+    /// Bounce colour sends none back, the others in or near the ground.
+    #[cfg(feature = "cook")]
+    #[test]
+    fn a_hit_on_a_far_proxy_bounces_its_colour() {
+        let Some(context) = crate::assets::pools::tests::gpu_context() else {
+            return;
+        };
+        let _world_states = one_world_test_at_a_time();
+        let switches = RenderSwitches {
+            probes: true,
+            wait_for_static_tlas: true,
+            ..RenderSwitches::default()
+        };
+        let (mut state, target) = world_state(&context, glam::DVec3::ZERO, switches);
+        state.streaming.set_load_radius(-1.0);
+        for frame in 0..16 {
+            let mut camera = ReferenceScene::World.camera_at(599, glam::DVec3::ZERO);
+            camera.position.y = 8.0;
+            draw_from(&context, &mut state, &target, camera, frame == 0);
+        }
+        let loaded_chunks = state.simulation.world.resource::<LoadedChunks>();
+        assert!(loaded_chunks.0.is_empty(), "a Chunk draws its Placements");
+        let irradiance = state.probe_irradiance().expect("the Probes are on");
+        let texels = crate::capture::read_back(&context, irradiance).expect("read back failed");
+        let probes = crate::render::probes::irradiance_by_probe(&texels);
+        // The map's middle top texel, which faces down.
+        let lit = |probe: &&Vec<[f32; 3]>| probe[3].iter().all(|&channel| channel > 0.0);
+        let lit = probes.iter().filter(lit).count();
+        assert!(
+            lit > probes.len() / 2,
+            "{lit} of {} Probes hold light from below",
+            probes.len()
+        );
+    }
+
     /// With the sun 34° up in the south, `world`'s camera hangs 250 m over
     /// the border of two Chunks of its settlement, a metre into the northern
     /// one, in two States: one of a Load radius of 0 m, where the southern

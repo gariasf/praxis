@@ -7,7 +7,7 @@ use sha2::{Digest, Sha256};
 use super::CookSettings;
 use crate::cooked::{
     AssetId, CookedTexture, MAX_TEXTURE_SIDE, MaterialChannel, TEXTURE_VERSION_KEY, hex,
-    level_bytes,
+    level_bytes, srgb_to_linear,
 };
 
 // intel_tex_2 0.5.0 links a prebuilt C++ library (its ASTC helpers) but not
@@ -349,16 +349,7 @@ struct Level {
 /// RGBA with sRGB decoded, a normal as a vector, roughness and metallic
 /// (glTF's G and B), occlusion (glTF's R).
 fn linearise(image: &LoadedImage, channel: MaterialChannel) -> Level {
-    let srgb_to_linear: Vec<f32> = (0..=255u8)
-        .map(|value| {
-            let encoded = value as f32 / 255.0;
-            if encoded <= 0.04045 {
-                encoded / 12.92
-            } else {
-                ((encoded + 0.055) / 1.055).powf(2.4)
-            }
-        })
-        .collect();
+    let srgb_to_linear: Vec<f32> = (0..=255).map(srgb_to_linear).collect();
     let unit = |value: u8| value as f32 / 255.0;
     let texels = image.pixels.as_chunks::<4>().0.iter();
     let (components, values): (usize, Vec<f32>) = match channel {
@@ -673,7 +664,10 @@ fn encode(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cooked::TEXTURE_FORMAT_VERSION;
+    use crate::assets::{MaterialPool, PoolCapacities};
+    use crate::cooked::{CookedCache, CookedMaterial, TEXTURE_FORMAT_VERSION};
+    use crate::render::LoadStaging;
+    use crate::stats::gpu_memory::tests::gpu_memory;
 
     #[test]
     fn a_texture_at_the_fastest_bc7_profile_has_blocks_and_a_cook_key_of_its_own() {
@@ -703,6 +697,60 @@ mod tests {
             source.cook(&settings, 1).unwrap(),
             fastest.cook(&settings, 1).unwrap()
         );
+    }
+
+    /// An albedo Texture half white and half black halves base colour 0.8, 0.4
+    /// and 0.2, and an emissive one of sRGB 188, 0.5029 in linear light, 100,
+    /// 200 and 400 cd/m², for both Materials that share the two; one without
+    /// Textures keeps its factors. Within 1%, the coarsest mip's 8 bits.
+    #[test]
+    fn a_materials_bounce_colour_is_its_factors_times_its_textures_means() {
+        let Some(context) = crate::assets::pools::tests::gpu_context() else {
+            return;
+        };
+        let directory =
+            std::env::temp_dir().join(format!("praxis-bounce-colour-{}", std::process::id()));
+        let cache = CookedCache::new(&directory);
+        let (albedo, emissive) = (AssetId(1), AssetId(2));
+        for (id, channel, texels) in [
+            (albedo, MaterialChannel::Albedo, [[0, 0, 0, 255], [255; 4]]),
+            (emissive, MaterialChannel::Emissive, [[188; 4]; 2]),
+        ] {
+            let image = move || LoadedImage {
+                pixels: texels.as_flattened().repeat(32),
+                width: 8,
+                height: 8,
+            };
+            let name = "stripes".into();
+            let source = TextureSource::generated(id, channel, name, std::sync::Arc::new(image));
+            let blob = source.cook(&CookSettings::default(), 1).unwrap();
+            cache.write(id, "key", &blob).unwrap();
+        }
+        let mut staging = LoadStaging::new(context.device.clone());
+        let (memory, capacities) = (gpu_memory(&context), PoolCapacities::checked_in());
+        let mut pool =
+            MaterialPool::new(&context.device, &memory, &mut staging, &capacities, false);
+        let textured = [Some(albedo), None, None, None, Some(emissive)];
+        for (id, textures, share) in [(3, textured, 0.5), (4, textured, 0.5), (5, [None; 5], 1.0)] {
+            let material = CookedMaterial {
+                base_color: [0.8, 0.4, 0.2, 1.0],
+                metallic: 0.0,
+                roughness: 1.0,
+                emissive: [100.0, 200.0, 400.0],
+                normal_scale: 1.0,
+                textures,
+            };
+            let id = AssetId(id);
+            cache.write(id, "key", &material.to_blob()).unwrap();
+            let handle = pool.load(&context.device, &mut staging, &cache, id);
+            let colour = pool.bounce_colour(handle.unwrap()).unwrap();
+            let base_color = colour.base_color / (glam::vec3(0.8, 0.4, 0.2) * share);
+            let emissive = colour.emissive / (glam::vec3(100.0, 200.0, 400.0) * share);
+            for ratio in [base_color, emissive] {
+                assert!((ratio - 1.0).abs().max_element() < 0.01, "{id}: {colour:?}");
+            }
+        }
+        std::fs::remove_dir_all(&directory).ok();
     }
 
     #[test]

@@ -20,7 +20,7 @@ use crate::render::light_count_pass::{LightCountPass, LightCountTargetGroups};
 use crate::render::main_pass::{
     DEPTH_PREPASS, LIT_PASS, MainPass, MainTargetGroups, PHASE_TWO_DEPTH_PASS,
 };
-use crate::render::probe_update_pass::{PROBE_UPDATE_PASS, ProbeUpdatePass, ProbeUpdateUniform};
+use crate::render::probe_update_pass::{PROBE_UPDATE_PASS, ProbeUpdatePass};
 use crate::render::probe_view_pass::ProbeViewPass;
 use crate::render::ray_scene::{RayScene, create_frame_encoder};
 use crate::render::readback::GpuStatsReadback;
@@ -307,12 +307,12 @@ impl RenderCapacities {
             + DYNAMIC_FOOTPRINT_BYTES
     }
 
-    /// These capacities with the Probes on, whose update's uniform each frame
-    /// also uploads: the load staging's share gives up its bytes.
+    /// These capacities with the Probes on, whose update each frame also
+    /// uploads to: the load staging's share gives up the most it uploads.
     fn with_probes(self) -> Self {
-        let uniform_bytes = size_of::<ProbeUpdateUniform>() as u64;
+        let uploaded_bytes = ProbeUpdatePass::most_uploaded_bytes(&self);
         Self {
-            load_bytes_per_frame: self.load_bytes_per_frame - uniform_bytes,
+            load_bytes_per_frame: self.load_bytes_per_frame - uploaded_bytes,
             ..self
         }
     }
@@ -603,6 +603,7 @@ impl Renderer {
                 &memory,
                 ray_scene.layout(),
                 &shared_buffers,
+                &capacities,
                 &mesh_pool,
             )
         });
@@ -633,10 +634,11 @@ impl Renderer {
         .chain([
             ray_scene.dynamic_footprint_placement(),
             ray_scene.dynamic_footprint_grid(),
-        ])
-        .chain(probe_update.as_ref().map(ProbeUpdatePass::uniform_buffer));
-        let frame_staging =
-            FrameStaging::new(&memory, uploaded_buffers.map(wgpu::Buffer::size).sum());
+        ]);
+        let most_probe_bytes = ProbeUpdatePass::most_uploaded_bytes(&capacities);
+        let probe_bytes = probe_update.as_ref().map_or(0, |_| most_probe_bytes);
+        let uploaded_bytes = uploaded_buffers.map(wgpu::Buffer::size).sum::<u64>() + probe_bytes;
+        let frame_staging = FrameStaging::new(&memory, uploaded_bytes);
         let scene_geometry_bind_group = SCENE_GEOMETRY.bind_group(
             &device,
             &scene_geometry_bind_group_layout,
@@ -850,9 +852,8 @@ impl Renderer {
                 bytemuck::cast_slice(&frame.bends),
             )
         });
-        let probe_upload = self.probe_update.as_mut().map(|probe_update| {
-            let (buffer, bytes) = probe_update.frame_upload(&frame.camera);
-            (buffer, 0, bytes)
+        let probe_uploads = self.probe_update.as_mut().map(|probe_update| {
+            probe_update.frame_uploads(frame, &self.mesh_pool, &self.material_pool)
         });
         let uploads = [
             (&*self.shared_buffers.camera, 0, bytemuck::bytes_of(&camera)),
@@ -867,7 +868,7 @@ impl Renderer {
         .chain(bend_upload)
         .chain(instance_uploads)
         .chain(slot_count_upload)
-        .chain(probe_upload)
+        .chain(probe_uploads.into_iter().flatten())
         .chain(self.ray_scene.footprint_uploads());
         let uploaded_bytes = self
             .frame_staging
@@ -1130,6 +1131,7 @@ pub(crate) mod tests {
     };
     use crate::render::instance::{ANCHOR_CELL_SIZE, anchor_and_offset, padded_columns};
     use crate::render::prepare::{InstanceWrite, MovingInstance};
+    use crate::render::probes::{PROBE_COUNTS, irradiance_by_probe};
     use crate::render::ray_scene::tests::trace_down;
     use crate::render::shadow_mask_pass::SHADOW_MASK_LIGHTS;
     use crate::render::{DYNAMIC_TLAS_CAPACITY, FramePreparer, NO_MATERIAL, NO_MESH};
@@ -3950,6 +3952,63 @@ pub(crate) mod tests {
                 kept_samples.is_empty(),
                 "{width_pixels} of a pixel wide"
             );
+        }
+    }
+
+    /// A black plane whose two Primitives emit 100, 200 and 400 cd/m² and 300
+    /// cd/m² of red, drawn under no light, and the same overridden by a
+    /// Material that emits 500, 8,000 and 3,000 cd/m²: the Probe 0.5 m above
+    /// it holds from below, in each channel, π times the mean of the two, 200,
+    /// 100 and 200 cd/m², and π times the override's, within 2%.
+    #[test]
+    fn a_probe_facing_an_emissive_plane_holds_pi_times_its_luminance() {
+        let Some(context) = gpu_context() else {
+            return;
+        };
+        let overriding = [500.0, 8_000.0, 3_000.0];
+        for (overriding, luminance) in [
+            (None, [200.0, 100.0, 200.0]),
+            (Some(overriding), overriding),
+        ] {
+            let switches = RenderSwitches {
+                probes: true,
+                wait_for_static_tlas: true,
+                ..RenderSwitches::default()
+            };
+            let mut renderer = Renderer::new(&context, TARGET_FORMAT, 8, 8, switches);
+            let halves = [[100.0, 200.0, 400.0], [300.0, 0.0, 0.0]]
+                .map(|emissive| Some(emissive_material(&mut renderer, emissive)));
+            let plane = load_triangles(&mut renderer, &[[0.0; 2]; 2], &halves);
+            let facing_up = glam::Mat3::from_rotation_x(-std::f32::consts::FRAC_PI_2);
+            let wide = glam::Mat3::from_diagonal(glam::vec3(1_000.0, 1_000.0, 1.0));
+            let material_id = overriding.map_or(NO_MATERIAL, |emissive| {
+                emissive_material(&mut renderer, emissive).index()
+            });
+            let mut frame = frame_of(vec![InstanceData {
+                rotation_scale: padded_columns(facing_up * wide),
+                normal_matrix: padded_columns(facing_up),
+                ..instance(plane, material_id, [0.0, -0.5])
+            }]);
+            render_traced_frame(&context, &mut renderer, &mut frame, 8, 8);
+            frame.instance_writes.clear();
+            for _ in 2..8 {
+                render_frame(&context, &mut renderer, &frame, 8, 8);
+            }
+            let irradiance = renderer.probe_irradiance().expect("the Probes are on");
+            let texels = read_back(&context, irradiance).expect("read back failed");
+            // The Probe half a metre past the middle along each axis, and the
+            // texels either side of the middle of its map's -Y edge.
+            let [across, levels, deep] = PROBE_COUNTS.map(|count| count as usize);
+            let probe = (levels / 2 * deep + deep / 2) * across + across / 2;
+            let from_below = &irradiance_by_probe(&texels)[probe][3..5];
+            for (channel, luminance) in luminance.into_iter().enumerate() {
+                let held = (from_below[0][channel] + from_below[1][channel]) / 2.0;
+                let expected = std::f32::consts::PI * luminance;
+                assert!(
+                    (held / expected - 1.0).abs() < 0.02,
+                    "{overriding:?}: {from_below:?} lx from below, channel {channel} of {expected}"
+                );
+            }
         }
     }
 
