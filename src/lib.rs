@@ -14,6 +14,7 @@ use crate::gpu::GpuContext;
 use crate::input::Input;
 use crate::state::State;
 use crate::time::clamp_frame_delta;
+use crate::window_title::{WindowTitle, scene_title};
 
 mod assets;
 pub mod bench;
@@ -36,6 +37,7 @@ mod streaming;
 mod threading;
 mod time;
 mod transform;
+mod window_title;
 
 pub use assets::cooked;
 pub use capture::{
@@ -53,8 +55,9 @@ const LOGICAL_PIXELS_PER_SCROLLED_LINE: f32 = 20.0;
 
 impl ApplicationHandler for App {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
-        let window_attributes =
-            Window::default_attributes().with_inner_size(winit::dpi::PhysicalSize::new(2560, 1440));
+        let window_attributes = Window::default_attributes()
+            .with_title(scene_title(self.scene))
+            .with_inner_size(winit::dpi::PhysicalSize::new(2560, 1440));
 
         let window = Arc::new(event_loop.create_window(window_attributes).unwrap());
         let size = window.inner_size();
@@ -161,6 +164,7 @@ struct WindowShell {
     config: wgpu::SurfaceConfiguration,
     is_surface_configured: bool,
     last_frame: Option<Instant>,
+    title: WindowTitle,
     state: State,
 }
 
@@ -206,6 +210,7 @@ impl WindowShell {
             config,
             is_surface_configured,
             last_frame: None,
+            title: WindowTitle::new(scene),
             state,
         })
     }
@@ -222,8 +227,8 @@ impl WindowShell {
     }
 
     /// Advances the State by the wall-clock time since the previous frame and
-    /// presents its render; a redraw that acquires no surface texture skips
-    /// both.
+    /// presents its render, then retitles the window when that is due; a
+    /// redraw that acquires no surface texture skips all three.
     fn redraw(&mut self) -> anyhow::Result<()> {
         self.window.request_redraw();
 
@@ -268,6 +273,16 @@ impl WindowShell {
             .create_view(&wgpu::TextureViewDescriptor::default());
         let _ = self.state.render(&view);
         self.queue.present(output);
+
+        let gpu_frames = self.state.gpu_frame_stats().iter();
+        let title = self.title.frame_presented(
+            now,
+            self.state.cpu_frame_time(),
+            gpu_frames.map(|stats| stats.frame_time),
+        );
+        if let Some(title) = title {
+            self.window.set_title(&title);
+        }
 
         // Only after presenting: wgpu rejects a reconfigure while a texture
         // acquired from the surface is alive.
