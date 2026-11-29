@@ -306,7 +306,12 @@ impl<'frame> Iterator for Batches<'frame> {
 #[derive(Default)]
 struct InstanceSlots {
     capacity: u32,
-    by_entity: bevy_ecs::entity::EntityHashMap<RenderableSlot>,
+    by_entity: bevy_ecs::entity::EntityHashMap<u32>,
+    /// The Mesh the Renderable in each slot last drew there, by slot, up to
+    /// the highest slot a Renderable took; None until it draws one. Beside
+    /// `by_entity`, not in it: a longer entry there costs every Renderable
+    /// visited a second cache line.
+    drew_by_slot: Vec<Option<MeshHandle>>,
     by_chunk: HashMap<AssetId, ChunkSlots>,
     free: Vec<u32>,
     /// Ranges unloaded Chunks gave back, less the slots Renderables took from
@@ -335,6 +340,7 @@ impl InstanceSlots {
     fn new(capacity: u32) -> Self {
         Self {
             capacity,
+            drew_by_slot: Vec::with_capacity(capacity as usize),
             ..Self::default()
         }
     }
@@ -361,12 +367,16 @@ impl InstanceSlots {
     /// free range; None when none is left, warned about the first time
     /// `entity` is refused.
     fn get_or_take(&mut self, entity: Entity, drawn_mesh: Option<MeshHandle>) -> Option<u32> {
-        if let Some(held) = self.by_entity.get_mut(&entity) {
-            if drawn_mesh.is_none() || held.drew.is_none() || held.drew == drawn_mesh {
-                held.drew = drawn_mesh.or(held.drew);
-                return Some(held.slot);
+        if let Some(&slot) = self.by_entity.get(&entity) {
+            let drew = &mut self.drew_by_slot[slot as usize];
+            if drawn_mesh.is_none() || *drew == drawn_mesh {
+                return Some(slot);
             }
-            self.freed.push(held.slot);
+            if drew.is_none() {
+                *drew = drawn_mesh;
+                return Some(slot);
+            }
+            self.freed.push(slot);
             self.by_entity.remove(&entity);
         }
         let fresh = (self.end < self.capacity).then_some(self.end);
@@ -390,8 +400,11 @@ impl InstanceSlots {
             return None;
         };
         self.end = self.end.max(slot + 1);
-        let drew = drawn_mesh;
-        self.by_entity.insert(entity, RenderableSlot { slot, drew });
+        self.by_entity.insert(entity, slot);
+        if slot as usize >= self.drew_by_slot.len() {
+            self.drew_by_slot.resize(slot as usize + 1, None);
+        }
+        self.drew_by_slot[slot as usize] = drawn_mesh;
         self.refused.remove(&entity);
         Some(slot)
     }
@@ -506,8 +519,8 @@ impl InstanceSlots {
 
     fn free(&mut self, entity: Entity) {
         self.refused.remove(&entity);
-        if let Some(held) = self.by_entity.remove(&entity) {
-            self.freed.push(held.slot);
+        if let Some(slot) = self.by_entity.remove(&entity) {
+            self.freed.push(slot);
         }
     }
 
@@ -528,12 +541,6 @@ impl InstanceSlots {
     fn end(&self) -> u32 {
         self.end
     }
-}
-
-/// A Renderable's slot, and the Mesh it last drew there, if it drew one.
-struct RenderableSlot {
-    slot: u32,
-    drew: Option<MeshHandle>,
 }
 
 /// A slot or a range of slots freed in the Frame data numbered `freed_in`,
@@ -2506,7 +2513,7 @@ mod tests {
             }
         }
         for (index, (entity, angle)) in renderables.into_iter().enumerate() {
-            let slot = frames.preparer.instance_slots.by_entity[&entity].slot;
+            let slot = frames.preparer.instance_slots.by_entity[&entity];
             let written = instance_by_slot[&slot];
             if index % 3 == 0 {
                 assert_eq!(written.mesh, NO_MESH, "skipped Renderable {index}");
