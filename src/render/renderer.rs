@@ -109,10 +109,10 @@ pub struct RenderSwitches {
     /// none so coarse, rather than the one the culling pass selects for it:
     /// `Some(0)` draws LOD 0 alone. `None`, as it ships, selects.
     pub forced_lod: Option<u32>,
-    /// Whether the Renderer creates a Cascade of Probes and updates it each
+    /// Whether the Renderer creates the Cascades of Probes and updates one each
     /// frame (ADR 0020). Off, as it ships, it creates none.
     pub probes: bool,
-    /// Whether the lit pass draws each Probe of the Cascade as a small
+    /// Whether the lit pass draws each Probe of the finest Cascade as a small
     /// sphere, a white Lambertian surface lit by the light the Probe holds
     /// from each direction, or magenta where it is disabled, with the Probes
     /// on. Off, as it ships, nothing is drawn or created for it.
@@ -1111,7 +1111,7 @@ pub(crate) mod tests {
     use crate::assets::{MaterialHandle, MeshHandle, MeshUse};
     use crate::bench::grouped;
     use crate::camera::{Camera, ev100_for_exposure, projection_matrix};
-    use crate::capture::read_back;
+    use crate::capture::{read_back, read_back_layer};
     use crate::components::{MeshRef, Transform};
     #[cfg(feature = "cook")]
     use crate::cooked::{AssetId, CookedCache, CookedMaterial, CookedTexture, level_bytes};
@@ -4036,10 +4036,10 @@ pub(crate) mod tests {
                     renderer.frame_staging.fail_next_map();
                     let (_, recorder, _) = render_frame(&context, &mut renderer, &frame, 8, 8);
                     assert_eq!(recorder.counters.uploaded_bytes, 0);
-                    assert_eq!(recorder.counters.probes_updated, 0);
+                    assert_eq!(recorder.counters.probes_updated, [0; 4]);
                 }
                 let (_, recorder, _) = render_frame(&context, &mut renderer, &frame, 8, 8);
-                assert_eq!(recorder.counters.probes_updated, 2_048);
+                assert_eq!(recorder.counters.probes_updated, [2_048, 0, 0, 0]);
             }
             probe_textures(&context, &renderer)
         };
@@ -4070,20 +4070,20 @@ pub(crate) mod tests {
             (0, planes(dim)),
             (3, freed),
             (4, planes(dim)),
-            (12, planes(bright)),
+            (37, planes(bright)),
         ]
         .into_iter()
         .peekable();
         let [across, levels, deep] = PROBE_COUNTS.map(|count| count as usize);
         let probe = ((levels / 2 - 1) * deep + deep / 2) * across + across / 2;
-        for frame_number in 0..20 {
+        for frame_number in 0..49 {
             let write = writes.next_if(|&(frame, _)| frame == frame_number);
             let mut frame = frame_of(write.map_or(Vec::new(), |(_, planes)| planes.to_vec()));
             frame.instance_slot_count = 2;
             render_frame(&context, &mut renderer, &frame, 8, 8);
             let luminance = match frame_number {
-                11 => 1_000.0,
-                19 => 2_000.0,
+                36 => 1_000.0,
+                48 => 2_000.0,
                 _ => continue,
             };
             let [irradiance, depth_moments] = probe_textures(&context, &renderer);
@@ -4175,7 +4175,7 @@ pub(crate) mod tests {
         };
         let first_lux = std::f32::consts::PI * 1_200.0 / 6.0;
         for (albedo, frames, expected_lux) in
-            [(0.0, 16, first_lux), (0.25, 72, first_lux / (1.0 - 0.25))]
+            [(0.0, 16, first_lux), (0.25, 129, first_lux / (1.0 - 0.25))]
         {
             let held_lux = mean_irradiance_lux(albedo, frames);
             assert!(
@@ -4256,7 +4256,7 @@ pub(crate) mod tests {
             frame.camera.exposure = 1.0 / 8_000.0;
             render_traced_frame(&context, &mut renderer, &mut frame, 8, 8);
             frame.instance_writes.clear();
-            for _ in 2..16 {
+            for _ in 2..34 {
                 render_frame(&context, &mut renderer, &frame, 8, 8);
             }
             let (image, _, gpu) = render_frame(&context, &mut renderer, &frame, 8, 8);
@@ -4268,6 +4268,154 @@ pub(crate) mod tests {
             with_box.abs_diff(without) <= 1,
             "the ground reads {with_box} beside the box, {without} without it"
         );
+    }
+
+    /// The Probe half a spacing above a camera 1.2 m over a floor, of each
+    /// Cascade, holds the floor at its distance in that Cascade's spacings,
+    /// within 10%: a cos¹⁶ lobe reads a plane at about 17/16 of its distance.
+    #[test]
+    fn each_cascades_probes_hold_a_floors_distance_in_its_spacings() {
+        let Some(context) = gpu_context() else {
+            return;
+        };
+        let mut renderer = renderer_with_probes(&context);
+        let quad = load_quad(&mut renderer);
+        let floor = flat_material(&mut renderer, [0.5; 3], [0.0; 3]);
+        let mut frame = frame_of(vec![wide_plane(quad, floor, -1.2)]);
+        render_traced_frame(&context, &mut renderer, &mut frame, 8, 8);
+        frame.instance_writes.clear();
+        for _ in 2..33 {
+            render_frame(&context, &mut renderer, &frame, 8, 8);
+        }
+        let [across, levels, deep] = PROBE_COUNTS.map(|count| count as usize);
+        let probe = (levels / 2 * deep + deep / 2) * across + across / 2;
+        let moments = renderer.probe_depth_moments().expect("the Probes are on");
+        for (cascade, spacing) in (0..).zip([1.0, 3.0, 8.0, 24.0]) {
+            let texels = read_back_layer(&context, moments, cascade).expect("read back failed");
+            let place = CascadePlace::about([0; 3], [0.0; 3], spacing);
+            // A texel beside the middle of its map's -Y edge.
+            let [distance, _] = depth_moments_by_probe(&texels, place)[probe][7];
+            let expected = (0.5 * spacing + 1.2) / spacing;
+            assert!(
+                (distance / expected - 1.0).abs() < 0.1,
+                "Cascade {cascade}: {distance} of {expected} spacings"
+            );
+        }
+    }
+
+    /// A row of 96 columns of a floor under the camera, across the edge of each
+    /// Cascade, from 8 of its spacings east of the camera to 20, evenly lit: by
+    /// an open sky, or by a ceiling, which the view sees through from behind,
+    /// that stands 0.8 spacings over the camera, the floor 1.2 under it. Under
+    /// the sky every Cascade holds its light, and no row steps by a level. Under
+    /// the ceiling none wider than the row's has Probes between it and the floor,
+    /// which so goes dark past that Cascade's edge, or past the last one's takes
+    /// the sky: the light changes over the 16 columns of the fade, and by no more
+    /// than an eighth of the change a column.
+    #[test]
+    fn an_evenly_lit_floor_takes_no_step_across_a_cascades_edge() {
+        const WIDTH: u32 = 96;
+        /// Enough to average the target's dither out of a column.
+        const HEIGHT: u32 = 16;
+        let Some(context) = gpu_context() else {
+            return;
+        };
+        let spacings = [1.0, 3.0, 8.0, 24.0];
+        let lit_by = |ceiling_illuminance: Option<f32>, spacing: f32| {
+            let switches = RenderSwitches {
+                probes: true,
+                wait_for_static_tlas: true,
+                ..RenderSwitches::default()
+            };
+            let mut renderer = Renderer::new(&context, TARGET_FORMAT, WIDTH, HEIGHT, switches);
+            let quad = load_quad(&mut renderer);
+            let floor = flat_material(&mut renderer, [0.5; 3], [1_500.0; 3]);
+            let mut instances = vec![wide_plane(quad, floor, -1.2 * spacing)];
+            if let Some(illuminance) = ceiling_illuminance {
+                let luminance = illuminance / std::f32::consts::PI;
+                let ceiling = emissive_material(&mut renderer, [luminance; 3]);
+                instances.push(wide_plane(quad, ceiling, 0.8 * spacing));
+            }
+            let mut frame = frame_of(instances);
+            frame.light.ambient_illuminance = [10_000.0; 4];
+            frame.camera.offset = [7.0, 0.0, 29.0];
+            frame.camera.exposure = 1.0 / 8_000.0;
+            render_traced_frame(&context, &mut renderer, &mut frame, WIDTH, HEIGHT);
+            frame.instance_writes.clear();
+            for _ in 2..34 {
+                render_frame(&context, &mut renderer, &frame, WIDTH, HEIGHT);
+            }
+            (renderer, frame)
+        };
+        let row = |renderer: &mut Renderer, frame: &mut FrameData, spacing: f32| {
+            // Looking down, +X to the right, with no perspective.
+            let downward = glam::Mat4::from_rotation_x(std::f32::consts::FRAC_PI_2);
+            let eastward = glam::Mat4::from_scale(glam::vec3(
+                1.0 / (6.0 * spacing),
+                1.0 / spacing,
+                0.1 / spacing,
+            )) * glam::Mat4::from_translation(glam::vec3(-14.0, 0.0, 5.0) * spacing);
+            frame.camera.view_proj = (eastward * downward).to_cols_array_2d();
+            let (image, _, _) = render_frame(&context, renderer, frame, WIDTH, HEIGHT);
+            let level = |column| {
+                let rows = (0..HEIGHT).map(|row| f32::from(image.get_pixel(column, row).0[1]));
+                rows.sum::<f32>() / HEIGHT as f32
+            };
+            (0..WIDTH).map(level).collect::<Vec<_>>()
+        };
+        let largest_step = |row: &[f32]| {
+            let steps = row.windows(2).map(|pair| (pair[0] - pair[1]).abs());
+            steps.fold(0.0, f32::max)
+        };
+        let (mut renderer, mut frame) = lit_by(None, 1.0);
+        for spacing in spacings {
+            let open = row(&mut renderer, &mut frame, spacing);
+            assert!(largest_step(&open) <= 1.0, "{spacing} m: {open:?}");
+        }
+        for spacing in spacings {
+            let (mut renderer, mut frame) = lit_by(Some(30_000.0), spacing);
+            let roofed = row(&mut renderer, &mut frame, spacing);
+            let change = (roofed[0] - roofed[WIDTH as usize - 1]).abs();
+            assert!(change >= 32.0, "{spacing} m: {roofed:?}");
+            assert!(
+                8.0 * largest_step(&roofed) <= change,
+                "{spacing} m: {roofed:?}"
+            );
+        }
+    }
+
+    /// The Cascades are filled in turn, finest first, 8 frames each: from the
+    /// first frame, again once a build has brought the first static Instance,
+    /// which rays passed through until then, and again after a jump.
+    #[test]
+    fn the_cascades_fill_again_after_the_first_static_instance_and_after_a_jump() {
+        let Some(context) = gpu_context() else {
+            return;
+        };
+        let mut renderer = renderer_with_probes(&context);
+        let quad = load_quad(&mut renderer);
+        let grey = flat_material(&mut renderer, [0.5; 3], [0.0; 3]);
+        let updated_in = |renderer: &mut Renderer, frame: &FrameData, frames: usize| {
+            let updated_cascade = |_| {
+                let (_, recorder, _) = render_frame(&context, renderer, frame, 8, 8);
+                let updated = recorder.counters.probes_updated;
+                updated.iter().position(|&probes| probes == 2_048)
+            };
+            (0..frames).map(updated_cascade).collect::<Vec<_>>()
+        };
+        let in_turn: Vec<_> = (0..32).map(|frame| Some(frame / 8)).collect();
+        assert_eq!(
+            updated_in(&mut renderer, &frame_of(Vec::new()), 32),
+            in_turn
+        );
+
+        let mut frame = frame_of(vec![wide_plane(quad, grey, -1.0)]);
+        updated_in(&mut renderer, &frame, 1);
+        frame.instance_writes.clear();
+        assert_eq!(updated_in(&mut renderer, &frame, 32), in_turn);
+
+        frame.camera.anchor = [1_000, 0, 0];
+        assert_eq!(updated_in(&mut renderer, &frame, 32), in_turn);
     }
 
     /// A Material that is black and unlit, so only its `emissive` colour

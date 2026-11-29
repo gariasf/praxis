@@ -1,4 +1,5 @@
-// Where a Cascade stands, and the Probes filled, short of `filled_end`.
+// Where a Cascade stands; the Probes filled, short of `filled_end`; the lowest Probe, from the camera; and
+// the box the lookup reads, in Probe indices.
 struct ProbeCascade {
     anchor: vec3<i32>,
     spacing_metres: f32,
@@ -6,6 +7,9 @@ struct ProbeCascade {
     scroll: vec3<u32>,
     filled_first: vec3<u32>,
     filled_end: vec3<u32>,
+    first_from_camera: vec3<f32>,
+    lookup_first: vec3<f32>,
+    lookup_last: vec3<f32>,
 }
 
 struct ProbeUpdateUniform {
@@ -113,20 +117,35 @@ fn probe_sample_bias(normal: vec3<f32>, view_direction: vec3<f32>) -> vec3<f32> 
     return (normal * 0.2 + view_direction * 0.8) * (0.75 * 0.3);
 }
 
-// `from_first` is in spacings from `first`, the cage's Probe below the point on every axis.
+// `from_first` is in spacings from `first`, the cage's Probe below the point on every axis; `share` is how
+// much of the light there the cage's Cascade gives, the next one giving the rest.
 struct ProbeCage {
     first: vec3<u32>,
     from_first: vec3<f32>,
-    filled: bool,
+    share: f32,
 }
 
-// The cage about a point `from_centre`, in spacings, from its Cascade's centre.
-fn probe_cage(from_centre: vec3<f32>, filled_first: vec3<u32>, filled_end: vec3<u32>) -> ProbeCage {
-    let last = vec3<f32>(PROBE_COUNTS - 1u);
-    let grid = from_centre + 0.5 * last;
-    let first = clamp(floor(grid), vec3<f32>(0.0), last - 1.0);
-    let filled = all(grid >= vec3<f32>(filled_first)) && all(grid < vec3<f32>(filled_end) - 1.0);
-    return ProbeCage(vec3<u32>(first), grid - first, filled);
+// The cage about `grid`, in Probe indices, of a Cascade the lookup reads from `lookup_first` to `lookup_last`.
+fn probe_cage(grid: vec3<f32>, lookup_first: vec3<f32>, lookup_last: vec3<f32>) -> ProbeCage {
+    let first = clamp(floor(grid), vec3<f32>(0.0), vec3<f32>(PROBE_COUNTS - 2u));
+    let inside = min(grid - lookup_first, lookup_last - grid);
+    let share = saturate(min(inside.x, min(inside.y, inside.z)) / CASCADE_FADE_SPACINGS);
+    return ProbeCage(vec3<u32>(first), grid - first, share);
+}
+
+// The light of the Cascades read so far, finest first, and how much of a point's the rest give.
+struct CascadeBlend {
+    illuminance: vec3<f32>,
+    remaining: f32,
+}
+
+// `blend` with the light of the next Cascade, which gives its `share` of what the finer ones leave
+// [ref:majercik-2021-ddgi-volume-blending].
+fn blend_cascade(blend: CascadeBlend, share: f32, illuminance: vec3<f32>) -> CascadeBlend {
+    return CascadeBlend(
+        blend.illuminance + blend.remaining * share * illuminance,
+        blend.remaining * (1.0 - share)
+    );
 }
 
 fn probe_cage_corner(corner: u32) -> vec3<u32> {

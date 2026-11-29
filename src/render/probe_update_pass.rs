@@ -26,10 +26,10 @@ pub(crate) const PROBES_PER_FRAME: u32 = 2_048;
 pub(crate) const PROBE_TRACE_WORKGROUP_SIZE: u32 = 64;
 
 /// The share of what a Probe held that an update keeps. With none disabled
-/// each is updated once in 8 frames and keeps 0.917 a frame, within DDGI's
-/// 0.85 to 0.98 [ref:majercik-2019-ddgi-hysteresis]; 32 frames take 15/16 of
-/// a step in the light its rays find, and each further bounce follows later. Disabled Probes have the rest updated sooner: with five in eight
-/// disabled they keep under 0.85 a frame, and at the least 0.71.
+/// the finest Cascade updates each of its own once in 12 frames, which keeps
+/// 0.944 a frame [ref:majercik-2019-ddgi-hysteresis]; 48 frames take 15/16 of a
+/// step in the light its rays find, and each further bounce follows later.
+/// Disabled Probes have the rest updated sooner.
 pub(crate) const PROBE_HYSTERESIS_PER_UPDATE: f32 = 0.5;
 
 const PROBE_RAYS_PER_FRAME: u32 = PROBES_PER_FRAME * PROBE_RAYS;
@@ -46,7 +46,8 @@ const SLOTS_BYTES: u64 = PROBES_PER_FRAME as u64 * size_of::<u32>() as u64;
 /// A Cascade's place, the Anchor and offset of its centre (ADR 0014), its
 /// spacing, and where its textures store its lowest Probe; the
 /// Probes that have been updated where they stand, from `filled_first` to
-/// short of `filled_end` along each axis.
+/// short of `filled_end` along each axis; the lowest Probe, in metres from the
+/// camera; and the box of them the lookup reads, in Probe indices.
 #[repr(C)]
 #[derive(Copy, Clone, Default, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct ProbeCascade {
@@ -60,6 +61,12 @@ pub struct ProbeCascade {
     pub _pad_filled_first: u32,
     pub filled_end: [u32; 3],
     pub _pad_filled_end: u32,
+    pub first_from_camera: [f32; 3],
+    pub _pad_first_from_camera: u32,
+    pub lookup_first: [f32; 3],
+    pub _pad_lookup_first: u32,
+    pub lookup_last: [f32; 3],
+    pub _pad_lookup_last: u32,
 }
 
 /// The Cascade the frame updates, and the cycles of updates it had before.
@@ -399,6 +406,9 @@ impl ProbeUpdatePass {
             updates.place = place;
             let (anchor, offset) = anchor_and_offset(place.centre());
             let (filled_first, filled_end) = place.probes_also_in(&updates.cycle_places);
+            let (lookup_first, lookup_last) =
+                place.lookup_box(camera_anchor, camera_offset, filled_first, filled_end);
+            let first_from_camera = place.first_from(camera_anchor, camera_offset).as_vec3();
             self.cascade_uniforms[cascade] = ProbeCascade {
                 anchor,
                 spacing_metres,
@@ -406,9 +416,14 @@ impl ProbeUpdatePass {
                 scroll: place.scroll(),
                 filled_first,
                 filled_end,
+                first_from_camera: first_from_camera.to_array(),
+                lookup_first,
+                lookup_last,
                 ..ProbeCascade::default()
             };
         }
+        let updates = self.cascade_updates.iter().map(|cascade| cascade.count);
+        self.updated_cascade = cascade_to_update(&self.cascade_uniforms, updates.sum());
         let cycle = self.cascade_updates[self.updated_cascade].count / UPDATES_PER_CYCLE;
         self.uniform = ProbeUpdateUniform {
             updated_cascade: self.updated_cascade as u32,
@@ -509,9 +524,25 @@ impl ProbeUpdatePass {
             }
         }
         recorder.counters.draw_calls += 2;
-        recorder.counters.probes_updated = PROBES_PER_FRAME;
+        recorder.counters.probes_updated[self.updated_cascade] = PROBES_PER_FRAME;
         recorder.counters.probe_rays_traced = PROBE_RAYS_PER_FRAME;
     }
+}
+
+/// The one of `cascades` the next frame updates, after `updates` of them all:
+/// the finest with no cage filled, as at the start and after a jump, or else
+/// the finest in two frames of three, the next in half of the others, and so
+/// on, the last two as often.
+fn cascade_to_update(cascades: &[ProbeCascade; CASCADE_COUNT], updates: u64) -> usize {
+    let no_cage_filled = |cascade: &ProbeCascade| {
+        (0..3).any(|axis| cascade.filled_first[axis] + 1 >= cascade.filled_end[axis])
+    };
+    let in_turn = match updates % 3 {
+        0 | 1 => 0,
+        _ => (updates / 3 + 1).trailing_zeros() as usize + 1,
+    };
+    let unfilled = cascades.iter().position(no_cage_filled);
+    unfilled.unwrap_or(in_turn.min(CASCADE_COUNT - 1))
 }
 
 const fn bounce_colours_bytes(instance_slots: u32) -> u64 {
@@ -635,30 +666,30 @@ mod tests {
     /// through its roof.
     const WALK_END: DVec3 = dvec3(34.4, 2.65, 26.7);
 
-    /// Still in room A up to frame 64, by when the light has bounced enough to
-    /// hold still, then to `WALK_END` over 16 frames, the last of the Cascade's
-    /// steps in frame 78.
+    /// Still in room A up to frame 160, by when the light has bounced enough to
+    /// hold still, then to `WALK_END` over 16 frames, the last of the finest
+    /// Cascade's steps in frame 174.
     fn walk(frame: u32) -> DVec3 {
         let start = ReferenceScene::House.camera_at(0, DVec3::ZERO).position;
-        start.lerp(WALK_END, f64::from(frame.clamp(64, 80) - 64) / 16.0)
+        start.lerp(WALK_END, f64::from(frame.clamp(160, 176) - 160) / 16.0)
     }
 
     /// As the camera walks, stepping the Cascade every 4 frames, each Probe it
     /// still holds keeps the light it held before the walk, and after the 8
-    /// updates from the last step's on each Probe holds what it does in a
-    /// Cascade that stood there from the start: within 200 lx, of the sky's
+    /// updates from the last step's on, 12 frames, each Probe holds what it does
+    /// in a Cascade that stood there from the start: within 200 lx, of the sky's
     /// 10,000 lx, and in all but 2 in 100 of the texels' channels within 10 lx,
-    /// as a hit past the Cascade takes the sky's light until a step brings the
-    /// Probes to it. On the M4 Pro the most is 93 lx.
+    /// as a hit past the finest Cascade takes a wider one's light until a step
+    /// brings the finest's Probes to it. On the M4 Pro the most is 80 lx.
     #[test]
-    fn a_probe_keeps_its_light_as_the_cascade_steps_and_one_that_enters_takes_its_own_in_8_frames()
+    fn a_probe_keeps_its_light_as_the_cascade_steps_and_one_that_enters_takes_its_own_in_12_frames()
     {
         let Some(context) = gpu_context() else {
             return;
         };
-        let frames = [63, 66, 70, 74, 78, 85];
+        let frames = [159, 162, 166, 170, 174, 185];
         let (walked, _) = still_house(&context, DVec3::ZERO, &walk, &frames);
-        let (stood, _) = still_house(&context, DVec3::ZERO, &|_| WALK_END, &[85]);
+        let (stood, _) = still_house(&context, DVec3::ZERO, &|_| WALK_END, &[185]);
 
         let kept = [15_376, 14_400, 13_456, 11_760, 11_760];
         for ((frame, capture), kept) in frames.iter().zip(&walked).skip(1).zip(kept) {
@@ -681,7 +712,7 @@ mod tests {
         let Some(context) = gpu_context() else {
             return;
         };
-        let frames = [85];
+        let frames = [185];
         let (near, _) = still_house(&context, DVec3::ZERO, &walk, &frames);
         let (far, _) = still_house(&context, FAR_SHIFT, &walk, &frames);
         let (shared, switched, largest, changed) = difference(&near[0], &far[0], FAR_SHIFT);
@@ -690,7 +721,7 @@ mod tests {
     }
 
     /// The camera starts five Anchor cells below the house's, moves up four,
-    /// a Chunk's edge, which re-anchors nothing, and in frame 64 the fifth,
+    /// a Chunk's edge, which re-anchors nothing, and in frame 160 the fifth,
     /// whose static TLAS, 320 m nearer its frame's origin, rays trace from
     /// the next frame on. Each Probe the Cascade still holds keeps the light
     /// it held before, over the frames that update each twice, but for the
@@ -698,7 +729,7 @@ mod tests {
     /// by metres' on the other: none changes a texel by over a twentieth of
     /// the 38,800 lx sunlit plaster sends back, and fewer than 1 in 100 of
     /// the texels' channels change by over 10 lx, those of a Probe one
-    /// disables among them. On the M4 Pro the most is 560 lx, and 54 in 10,000
+    /// disables among them. On the M4 Pro the most is 560 lx, and 36 in 10,000
     /// change so.
     #[test]
     fn the_probes_hold_their_light_across_the_frame_that_binds_a_re_anchored_static_tlas() {
@@ -708,16 +739,16 @@ mod tests {
         let room = ReferenceScene::House.camera_at(0, DVec3::ZERO).position;
         let height_at = |frame| match frame {
             0 => -300.0,
-            1..64 => -0.4,
+            1..160 => -0.4,
             _ => 0.6,
         };
         let position_at = |frame| room.with_y(height_at(frame));
-        let frames: Vec<u32> = (63..81).collect();
+        let frames: Vec<u32> = (159..185).collect();
         let (captures, stats) = still_house(&context, DVec3::ZERO, &position_at, &frames);
         let builds: Vec<usize> = (0..stats.len())
             .filter(|&frame| stats[frame].static_tlas_build_time > Duration::ZERO)
             .collect();
-        assert_eq!(builds, [0, 64]);
+        assert_eq!(builds, [0, 160]);
         for (frame, capture) in frames.iter().zip(&captures).skip(1) {
             let (shared, _, largest, changed) = difference(&captures[0], capture, DVec3::ZERO);
             assert_eq!(shared, 32 * 15 * 32, "frame {frame}");
@@ -728,7 +759,7 @@ mod tests {
 
     /// A Probe in the middle of room A's door, 4 cm thick, is disabled while
     /// the door is shut, and its sphere in the probe view magenta; within the
-    /// 40 frames after the door opens it is enabled.
+    /// 60 frames after the door opens it is enabled.
     #[test]
     fn a_probe_in_the_shut_door_is_disabled_until_the_door_opens() {
         let Some(context) = gpu_context() else {
@@ -753,8 +784,8 @@ mod tests {
                 &camera,
                 64,
                 36,
-                opening - 16..=opening + 40,
-                &[opening - 1, opening + 40],
+                opening - 40..=opening + 60,
+                &[opening - 1, opening + 60],
                 source,
                 house.frame_delta(),
                 RenderSwitches {

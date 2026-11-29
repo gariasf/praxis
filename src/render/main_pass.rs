@@ -445,8 +445,9 @@ mod tests {
 
     const WIDTH: u32 = 320;
     const HEIGHT: u32 = 180;
-    /// Two cycles of updates: the first fills every Probe.
-    const FRAMES: u32 = 16;
+    /// A cycle of updates of each Cascade, the first one frame longer, which
+    /// fills every Probe, and a frame that reads them.
+    const FRAMES: u32 = 34;
 
     /// `house` from the camera `camera_at` gives each frame up to
     /// `last_frame`, with the Probes on or off: the mean of the red, green and
@@ -505,8 +506,8 @@ mod tests {
     /// patch, and the yard's grass in the ball's shadow, open to the sky but
     /// for the ball. With the Probes off both take the constant ambient: on
     /// the M4 Pro the floor reads 282, the grass 197. With them on, the floor
-    /// takes what comes through the window and bounces about the room, 41, and
-    /// the grass its sky with the sunlit ground's bounce, 201.
+    /// takes what comes through the window and bounces about the room, 21, and
+    /// the grass its sky with the sunlit ground's bounce, 199.
     #[test]
     fn with_the_probes_on_the_ground_under_the_roof_darkens_and_the_open_ground_does_not() {
         let Some(context) = gpu_context() else {
@@ -547,12 +548,12 @@ mod tests {
         );
     }
 
-    /// A camera that stands 100 m from the house for two cycles of updates,
+    /// A camera that stands 1 km over the house until every Cascade is filled,
     /// then in room B, whose Probes none of the earlier frames updated: the
     /// floor takes the constant ambient, as with the Probes off, for the 8
-    /// frames that fill them, then theirs, and keeps taking theirs on the
-    /// frame the camera moves a metre toward it, which steps the Cascade up
-    /// along Z and down along Y.
+    /// frames that fill the finest Cascade, then its light, and keeps taking it
+    /// on the frame the camera moves a metre toward it, which steps that
+    /// Cascade up along Z and down along Y.
     #[test]
     fn the_floor_takes_the_constant_ambient_until_the_probes_about_it_are_filled() {
         let Some(context) = gpu_context() else {
@@ -561,7 +562,7 @@ mod tests {
         let camera_at = |frame| {
             let room = ReferenceScene::House.camera_at(1320, DVec3::ZERO);
             let moved = match frame {
-                0..FRAMES => DVec3::new(0.0, 0.0, 100.0),
+                0..FRAMES => DVec3::new(0.0, 1_000.0, 0.0),
                 _ if frame <= FRAMES + 8 => DVec3::ZERO,
                 _ => ROOM_B_FLOOR.normalize(),
             };

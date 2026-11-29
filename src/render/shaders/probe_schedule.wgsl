@@ -2,7 +2,7 @@ const PROBE_SCHEDULE_BLOCKS: u32 = 256u;
 const PROBES_PER_BLOCK: u32 = PROBE_COUNT / PROBE_SCHEDULE_BLOCKS;
 const_assert PROBE_COUNT % PROBE_SCHEDULE_BLOCKS == 0u;
 
-// A disabled Probe is traced in one cycle of this many, so within 39 frames of leaving geometry.
+// A disabled Probe is traced in one cycle of this many, so within 39 of its Cascade's updates of leaving geometry.
 const PROBE_RETEST_CLASSES: u32 = 4u;
 // A class alone gives each slot a Probe of its own.
 const_assert PROBE_COUNT / PROBE_RETEST_CLASSES >= PROBES_PER_FRAME;
