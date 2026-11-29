@@ -220,6 +220,12 @@ impl RayScene {
         self.dynamic_tlas.footprint_uploads()
     }
 
+    /// The number of the newest Frame data whose static changes rays in the
+    /// next frame trace, as `StaticTlas::traced_through` answers.
+    pub fn traced_through(&self) -> u64 {
+        self.static_tlas.traced_through()
+    }
+
     /// The group of the static TLAS rays trace this frame.
     pub fn bind_group(&self) -> &wgpu::BindGroup {
         &self.bind_groups[self.static_tlas.bound_index()]
@@ -238,7 +244,7 @@ pub(super) fn create_frame_encoder(device: &wgpu::Device) -> wgpu::CommandEncode
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::assets::pools::tests::read_storage;
     use crate::gpu::GpuContext;
@@ -265,7 +271,7 @@ mod tests {
     /// What a ray down -Z from 1 m above each of `points`, in the Ray
     /// scene's frame, hits within 2 m, in the static TLAS or else in the
     /// dynamic TLAS: the tag of the Instance it hits.
-    fn trace_down(
+    pub(crate) fn trace_down(
         context: &GpuContext,
         ray_scene: &RayScene,
         points: &[[f32; 3]],

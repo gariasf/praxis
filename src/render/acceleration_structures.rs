@@ -238,7 +238,7 @@ pub struct StaticTlas {
     /// The entry changes each TLAS's entries lack, by TLAS, oldest first;
     /// the bound one's are those its last build lacked.
     behind: [Vec<ChangeBatch>; 2],
-    /// Frames it has taken.
+    /// The number of the newest Frame data it took.
     frame: u64,
     capacity: u32,
     /// The entry each slot's static Instance holds, by slot, up to the
@@ -397,8 +397,9 @@ impl StaticTlas {
         }
     }
 
-    /// Takes `frame`'s Instance writes, each static one's BLAS from
-    /// `mesh_pool`; binds the spare if its build was submitted in the
+    /// Takes `frame`'s Instance writes as entry changes stamped with its
+    /// number, each static one's BLAS from `mesh_pool`; binds the spare if
+    /// its build was submitted in the
     /// frame before; collects the worker's result, submitting its build
     /// through `queue`; and hands the idle spare to a new worker on
     /// `device` when either TLAS lacks a change or the bound one is to
@@ -413,7 +414,7 @@ impl StaticTlas {
         queue: &wgpu::Queue,
         wait: bool,
     ) -> StaticTlasUpdate {
-        self.frame += 1;
+        self.frame = frame.number;
         self.follow_the_camera_while_empty(frame.camera.anchor);
         let (changes, starts_build) = self.entry_changes(frame, mesh_pool);
         if !changes.is_empty() {
@@ -723,6 +724,20 @@ impl StaticTlas {
     /// data until a static Instance takes an entry.
     pub fn anchor(&self) -> [i32; 3] {
         self.bound.anchor
+    }
+
+    /// The number of the newest Frame data whose static changes the TLAS
+    /// rays trace in the next frame holds, and every one's before it: the
+    /// spare, which the next update binds, once its build is submitted,
+    /// else the bound one. A slot freed in Frame data up to it is named by
+    /// no entry a ray can hit from then on.
+    pub fn traced_through(&self) -> u64 {
+        let traced_next = match self.spare {
+            Some(Spare::Submitted { .. }) => 1 - self.bound_index,
+            _ => self.bound_index,
+        };
+        let lacked = self.behind[traced_next].first();
+        lacked.map_or(self.frame, |batch| batch.frame.saturating_sub(1))
     }
 
     /// Static Instances it leaves out, as it is full.
@@ -1450,6 +1465,7 @@ pub(crate) mod tests {
             writes: Vec<(u32, InstanceData, bool)>,
         ) -> bool {
             let mut frame = FrameData {
+                number: tlas.frame + 1,
                 camera: CameraUniform {
                     anchor: camera_anchor,
                     ..CameraUniform::default()
@@ -1472,13 +1488,15 @@ pub(crate) mod tests {
         /// whether it rebuilt, after binding the build with an update that
         /// writes nothing, from the same camera.
         fn update_from(&self, tlas: &mut StaticTlas, frame: &FrameData) -> bool {
-            let rebuilt = self.update_once(tlas, frame, true).build_time.is_some();
+            let (device, queue) = (&self.context.device, &self.context.queue);
+            let update = tlas.update(frame, &self.mesh_pool, device, queue, true);
+            let rebuilt = update.build_time.is_some();
             let bound = tlas.bound_index();
             let unchanged = FrameData {
                 camera: frame.camera,
                 ..FrameData::default()
             };
-            let binding = self.update_once(tlas, &unchanged, true);
+            let binding = self.update_once(tlas, unchanged, true);
             let brought_change = !frame.instance_writes.is_empty();
             assert_eq!(
                 binding.frames_until_traced,
@@ -1489,15 +1507,18 @@ pub(crate) mod tests {
             rebuilt
         }
 
+        /// Updates `tlas` with `frame`, numbered as the Frame data after the
+        /// last it took.
         fn update_once(
             &self,
             tlas: &mut StaticTlas,
-            frame: &FrameData,
+            mut frame: FrameData,
             wait: bool,
         ) -> StaticTlasUpdate {
             let context = &self.context;
+            frame.number = tlas.frame + 1;
             tlas.update(
-                frame,
+                &frame,
                 &self.mesh_pool,
                 &context.device,
                 &context.queue,
@@ -1975,20 +1996,20 @@ pub(crate) mod tests {
         let points = [[0.8, 0.0, 0.0], [5.8, 0.0, 0.0]];
         let mut expected_index = 0;
         for (slot, x, traced) in [(0, 0.0, [Some(0), None]), (1, 5.0, [Some(0), Some(1)])] {
-            let mut update = triangle.update_once(&mut tlas, &frame(vec![(slot, at(x))]), false);
+            let mut update = triangle.update_once(&mut tlas, frame(vec![(slot, at(x))]), false);
             let mut frames = 1;
             while update.build_time.is_none() {
                 assert_eq!(update.frames_until_traced, None);
                 assert_eq!(tlas.bound_index(), expected_index);
                 std::thread::sleep(Duration::from_millis(1));
-                update = triangle.update_once(&mut tlas, &frame(Vec::new()), false);
+                update = triangle.update_once(&mut tlas, frame(Vec::new()), false);
                 frames += 1;
                 assert!(frames < 10_000, "the worker never finished");
             }
             assert_eq!(tlas.bound_index(), expected_index);
             let unbuilt = trace_down(context, &tlas.bound.tlas, &points);
             assert_eq!(unbuilt[slot as usize], None);
-            let binding = triangle.update_once(&mut tlas, &frame(Vec::new()), false);
+            let binding = triangle.update_once(&mut tlas, frame(Vec::new()), false);
             expected_index = 1 - expected_index;
             assert_eq!(tlas.bound_index(), expected_index);
             assert_eq!(binding.frames_until_traced, Some(frames));
@@ -1996,7 +2017,7 @@ pub(crate) mod tests {
             // The unbound TLAS takes the change on the worker, and records
             // no build: the bound one lacks none.
             while !matches!(tlas.spare, Some(Spare::Idle(_))) {
-                let update = triangle.update_once(&mut tlas, &frame(Vec::new()), false);
+                let update = triangle.update_once(&mut tlas, frame(Vec::new()), false);
                 assert_eq!(update, StaticTlasUpdate::default());
             }
         }
@@ -2053,7 +2074,7 @@ pub(crate) mod tests {
         };
         let update = |tlas: &mut StaticTlas, writes: Vec<(u32, InstanceData)>| {
             std::thread::sleep(Duration::from_millis(1));
-            triangle.update_once(tlas, &frame(writes), false)
+            triangle.update_once(tlas, frame(writes), false)
         };
         let building = |tlas: &StaticTlas| !matches!(tlas.spare, Some(Spare::Idle(_)));
         // The updates that write nothing until one submits a build, and what
@@ -2115,8 +2136,78 @@ pub(crate) mod tests {
         assert_eq!(binding.frames_until_traced, Some(frames + 1));
         assert_eq!(traced(&tlas), [Some(0), None, None]);
 
-        let waited = triangle.update_once(&mut tlas, &frame(vec![(1, far_proxy(5.0))]), true);
+        let waited = triangle.update_once(&mut tlas, frame(vec![(1, far_proxy(5.0))]), true);
         assert!(waited.build_time.is_some());
+    }
+
+    /// Waiting, it traces through each Frame data it takes. Without waiting,
+    /// it traces through the Frame data that frees an entry only once the
+    /// build that drops the entry is submitted, the update before the one
+    /// that binds it; a Far proxy's release alone first waits
+    /// `FAR_PROXY_BUILD_WAIT_FRAMES` for that build to start.
+    #[test]
+    fn it_traces_through_a_frame_once_the_build_that_holds_its_changes_is_submitted() {
+        let Some(mut triangle) = Triangle::new() else {
+            return;
+        };
+        let mut staging = LoadStaging::new(triangle.context.device.clone());
+        let (pool, mesh) = (&mut triangle.mesh_pool, triangle_about_x());
+        let far_proxy_mesh = pool
+            .load_for(&mut staging, &mesh, &[None], MeshUse::FarProxy)
+            .unwrap_or_else(|_| panic!("a triangle fits"));
+        staging.submit(&triangle.context.queue);
+        triangle.mesh_pool.compact_blases(&triangle.context.queue);
+        let context = &triangle.context;
+        let mut tlas = StaticTlas::new(&context.device, &gpu_memory(context), &context.queue, 8);
+        let ordinary = triangle.instance([0; 3], [0.0; 3], glam::Mat3::IDENTITY);
+        let far_proxy = InstanceData {
+            mesh: far_proxy_mesh.index,
+            ..ordinary
+        };
+        let update = |tlas: &mut StaticTlas, writes: &[(u32, InstanceData)], wait: bool| {
+            std::thread::sleep(Duration::from_millis(1));
+            let instance_writes = (0..writes.len()).map(|index| InstanceWrite {
+                first_slot: writes[index].0,
+                instances: index..index + 1,
+                moving: false,
+            });
+            let frame = FrameData {
+                instances: writes.iter().map(|write| write.1).collect(),
+                instance_writes: instance_writes.collect(),
+                ..FrameData::default()
+            };
+            triangle.update_once(tlas, frame, wait)
+        };
+        for writes in [&[(0, ordinary), (1, far_proxy)][..], &[]] {
+            update(&mut tlas, writes, true);
+            assert_eq!(tlas.traced_through(), tlas.frame);
+        }
+
+        // Frees `slot`'s entry; returns the updates after it that submit no
+        // build, each of which leaves the frame that freed it untraced.
+        let frames_until_submitted = |tlas: &mut StaticTlas, slot: u32| {
+            update(tlas, &[(slot, freed())], false);
+            let freed_in = tlas.frame;
+            let mut frames = 0;
+            loop {
+                assert_eq!(tlas.traced_through(), freed_in - 1);
+                if update(tlas, &[], false).build_time.is_some() {
+                    break;
+                }
+                frames += 1;
+                assert!(frames < 10_000, "no build was submitted");
+            }
+            let bound = tlas.bound_index();
+            assert_eq!(tlas.traced_through(), tlas.frame);
+            while !matches!(tlas.spare, Some(Spare::Idle(_))) {
+                update(tlas, &[], false);
+                assert_eq!(tlas.traced_through(), tlas.frame);
+            }
+            assert!(tlas.bound_index() != bound);
+            frames
+        };
+        frames_until_submitted(&mut tlas, 0);
+        assert!(frames_until_submitted(&mut tlas, 1) >= FAR_PROXY_BUILD_WAIT_FRAMES);
     }
 
     /// Its entries are not its Instances' slots: a static Instance in a slot
@@ -2187,7 +2278,7 @@ pub(crate) mod tests {
         let mut update = |world: &mut World, tlas: &mut StaticTlas| {
             propagation.run(world);
             let meshes = triangle.mesh_pool.meshes();
-            let frame = preparer.prepare(world, meshes, &material_generations, 1.0);
+            let frame = preparer.prepare(world, meshes, &material_generations, u64::MAX, 1.0);
             triangle.update_from(tlas, frame);
             let written = frame.instance_writes.iter().flat_map(|write| {
                 write.first_slot..write.first_slot + write.instances.len() as u32
