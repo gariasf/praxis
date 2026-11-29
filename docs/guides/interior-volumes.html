@@ -1,0 +1,452 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style>
+<title>Interior Volumes</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: a reference page of the Praxis engine reference. One reading column; code, tables and figures break out wider. The series' lab-notebook look, with the tutorial devices (You'll learn, Check yourself, a running Status) left out: a reference is consulted, not read through. */
+:root {
+  --paper: #f5f6f8;
+  --panel: #ffffff;
+  --ink: #18202b;
+  --ink-soft: #4a5566;
+  --rule: #d7dce4;
+  --accent: #2c56c9;
+  --accent-wash: rgba(44, 86, 201, 0.13);
+  --warm: #c9771a;
+  --warm-wash: rgba(201, 119, 26, 0.14);
+  --figure-bg: #eceff4;
+  --display: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --body: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #12161d; --panel: #1a2029; --ink: #e6e9ee; --ink-soft: #a5afbd;
+    --rule: #2e3643; --accent: #7a9bff; --accent-wash: rgba(122, 155, 255, 0.17); --warm: #e8a34a;
+    --warm-wash: rgba(232, 163, 74, 0.17); --figure-bg: #1f2631; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #12161d; --panel: #1a2029; --ink: #e6e9ee; --ink-soft: #a5afbd;
+  --rule: #2e3643; --accent: #7a9bff; --accent-wash: rgba(122, 155, 255, 0.17); --warm: #e8a34a;
+  --warm-wash: rgba(232, 163, 74, 0.17); --figure-bg: #1f2631; color-scheme: dark;
+}
+body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--body); font-size: 18px; line-height: 1.6; }
+.sheet { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 0 64px; }
+a { color: var(--accent); text-underline-offset: 2px; }
+a:focus-visible, summary:focus-visible { outline: 2px solid var(--warm); outline-offset: 2px; }
+.page { max-width: 1040px; margin: 0 auto; }
+.prose { max-width: 680px; margin: 0 auto; }
+header.intro { padding-block: 56px 8px; }
+.eyebrow { font-family: var(--mono); font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+h1 { font-family: var(--display); font-weight: 800; font-size: clamp(36px, 6vw, 58px); line-height: 1.05; margin: 12px 0 16px; text-wrap: balance; letter-spacing: -0.01em; }
+h2 { font-family: var(--display); font-weight: 700; font-size: clamp(26px, 3.6vw, 34px); line-height: 1.15; margin: 0 0 12px; text-wrap: balance; }
+h3 { font-family: var(--display); font-weight: 700; font-size: 20px; margin: 28px 0 8px; text-wrap: balance; }
+p { margin: 0 0 16px; }
+.definition { font-size: 21px; line-height: 1.5; color: var(--ink); }
+.describes { font-family: var(--mono); font-size: 14px; line-height: 1.55; color: var(--ink-soft); border-left: 3px solid var(--accent); padding: 4px 0 4px 14px; margin: 4px 0 20px; }
+.describes b { color: var(--ink); font-weight: 600; }
+code, .num { font-family: var(--mono); font-size: 0.84em; }
+sup, sub { line-height: 0; }
+section.part { padding-block: 44px 8px; border-top: 1px solid var(--rule); margin-top: 28px; }
+.part-mark { font-family: var(--mono); font-size: 13px; color: var(--ink-soft); margin-bottom: 6px; letter-spacing: 0.04em; }
+nav.toc { display: flex; flex-wrap: wrap; gap: 8px 20px; font-family: var(--mono); font-size: 14px; margin-top: 20px; }
+nav.toc a { text-decoration: none; border-bottom: 1px solid transparent; }
+nav.toc a:hover, nav.toc a:focus-visible { border-bottom-color: var(--accent); outline: none; }
+figure { margin: 24px 0 28px; background: var(--figure-bg); border-radius: 6px; padding: 18px; }
+figure.wide { margin-left: auto; margin-right: auto; max-width: 1040px; }
+figure img { display: block; width: 100%; height: auto; border-radius: 4px; }
+figcaption { font-size: 15px; color: var(--ink-soft); margin-top: 12px; line-height: 1.5; }
+figcaption b { color: var(--ink); }
+.prose code, figcaption code, .keypoints code, table code { overflow-wrap: anywhere; }
+.formula { font-family: var(--mono); font-size: 14.5px; line-height: 1.75; color: var(--ink); background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 10px 14px; margin: 0 0 16px; overflow-x: auto; white-space: pre; }
+.table-wrap { overflow-x: auto; }
+table.facts { border-collapse: collapse; font-size: 15px; width: 100%; }
+table.facts th, table.facts td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+table.facts th { font-family: var(--display); font-weight: 700; font-size: 14px; }
+table.facts td.n, table.facts th.n { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; font-size: 13.5px; }
+table.facts tr.focus td { background: var(--accent-wash); }
+table.compact { font-size: 14px; }
+table.compact th, table.compact td { padding: 5px 8px; }
+.prose.table-wrap { margin-bottom: 16px; }
+pre.code { background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 12px 14px; margin: 0 0 16px; font-family: var(--mono); font-size: 13px; line-height: 1.55; color: var(--ink); overflow-x: auto; tab-size: 4; }
+pre.code code { font-size: inherit; }
+pre.code .comment { color: var(--ink-soft); }
+.code-source { font-family: var(--mono); font-size: 13px; color: var(--ink-soft); margin: -10px 0 18px; }
+.key-idea { background: var(--accent-wash); border-radius: 6px; padding: 10px 14px; margin: 0 0 20px; }
+.interface { background: var(--panel); border: 1px solid var(--rule); border-left: 3px solid var(--accent); border-radius: 6px; padding: 16px 18px; margin: 4px 0 24px; }
+.interface h2 { font-family: var(--mono); font-size: 13px; font-weight: 600; line-height: 1.4; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); margin: 0 0 8px; }
+.interface dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 16px; margin: 0; font-size: 16px; }
+.interface dt { font-family: var(--mono); font-size: 13px; color: var(--ink-soft); padding-top: 3px; }
+.interface dd { margin: 0; min-width: 0; }
+@media (max-width: 560px) { .interface dl { grid-template-columns: minmax(0, 1fr); } .interface dt { padding-top: 8px; } }
+.order-label { font-family: var(--mono); font-size: 13px; color: var(--ink-soft); margin: 0 0 6px; }
+.pass-order { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; padding: 0; margin: 0 0 14px; font-family: var(--mono); font-size: 13px; }
+.pass-order li { border: 1.5px solid var(--rule); border-radius: 999px; padding: 2px 10px; background: var(--panel); }
+.pass-order li.focus { border-color: var(--accent); background: var(--accent-wash); font-weight: 600; }
+.pass-order li.warm { border-color: var(--warm); background: var(--warm-wash); }
+.bits { font-family: var(--mono); font-size: 13.5px; line-height: 1.7; background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 10px 14px; margin: 0 0 16px; overflow-x: auto; white-space: pre; }
+.concept { text-decoration: underline dotted var(--accent); text-decoration-thickness: 1.5px; text-underline-offset: 3px; cursor: help; border-radius: 2px; }
+.concept:hover, .concept:focus-visible, .concept[aria-describedby] { background: var(--accent-wash); outline: none; }
+.concept-tip { position: fixed; z-index: 50; max-width: min(320px, calc(100vw - 32px)); background: var(--panel); color: var(--ink); border: 1px solid var(--rule); border-radius: 6px; padding: 8px 11px; font-family: var(--body); font-size: 15px; line-height: 1.45; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16); pointer-events: none; }
+.concept-tip b { display: block; font-family: var(--display); font-weight: 700; font-size: 14px; margin-bottom: 2px; }
+.series-home { margin-bottom: 20px; font-family: var(--mono); font-size: 14px; }
+nav.series { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--rule); font-family: var(--mono); font-size: 14px; }
+.series-home a, nav.series a { color: var(--accent); text-underline-offset: 2px; }
+.sources { font-size: 15px; color: var(--ink-soft); line-height: 1.55; margin-top: 32px; }
+dl.reading { margin: 0; }
+dl.reading dt { font-weight: 600; margin-top: 10px; }
+dl.reading dd { margin: 0 0 4px; color: var(--ink-soft); font-size: 16px; }
+.note { font-size: 15px; color: var(--ink-soft); }
+.compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+.compare figure { margin: 0; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="sheet">
+<div class="page">
+<header class="intro prose">
+  <div class="series-home"><a href="index.html">&larr; Praxis engine reference</a></div>
+  <div class="eyebrow">Praxis &middot; the frame &middot; <code>src/render/interior_volumes.rs</code></div>
+  <h1>Interior volumes</h1>
+  <p class="definition">Boxes a scene authors to say which points of its Game world are the inside of one interior: each <span class="concept" data-term="Probe" data-tip="A point of a Cascade that holds the indirect light arriving there from every direction and how far the surfaces around it lie, refreshed from rays over frames (Temporal class b).">Probe</span> and each shaded point belongs to one <span class="concept" data-term="Interior volume" data-tip="Authored oriented boxes under one identity that mark one interior of a Game world. A point inside it takes indirect light only from Probes inside it, and a point outside every Interior volume only from Probes outside them all. A point's belonging is the Interior volume whose boxes hold it, the one of lowest identity where several do, or none.">Interior volume</span>, or to none, and a point reads only the Probes of its own, so a wall thinner than the Probes' spacing does not let the yard's light into a room, nor one room's into the next.</p>
+  <p class="describes"><b>Describes</b> <code>main</code> at 53d68c3f (2026-11-29), with the volumes' own change: <code>probes</code> on; it ships off. A change to the volumes rewrites this page and moves the commit; nothing is appended. <b>Read first:</b> <a href="probe-update.html">The Probe update</a> for the Cascade, its states and what fills them, <a href="probe-lookup.html">The probe lookup</a> for the cage and its weights, <a href="camera-relative-placement.html">Camera-relative placement</a> for the frame the boxes and the points are compared in.</p>
+  <aside class="interface" aria-labelledby="interface">
+    <h2 id="interface">Interface</h2>
+    <dl>
+      <dt>Runs</dt><dd>Prepare fills the boxes every frame, whatever the switches. With the <code>probes</code> Render switch on, the Probe update writes each Probe's belonging as it blends its rays, and the lit pass's and the Probe update's trace's lookups find the point's as they read their cage.</dd>
+      <dt>Reads</dt><dd>The <code>InteriorVolume</code> components and their entities' World transforms; on the GPU, the boxes and the alpha of the Cascade's irradiance.</dd>
+      <dt>Writes</dt><dd>Prepare, <code>FrameData</code>'s <code>interior_boxes</code>; the Probe update's irradiance pass, the belonging of each Probe it updates, into the alpha of every texel of its irradiance map.</dd>
+      <dt>Dispatches</dt><dd>None: a second draw of the irradiance's render pass, 2,048 quads, and a term in the trace's dispatch and the lit pass's fragments.</dd>
+      <dt>Bind groups</dt><dd>Group 3 of the Probe update's blends, of its trace and of the main pass, each with the boxes' uniform, and of the blends with the camera and the Cascades. The trace's stage binds eight storage buffers.</dd>
+      <dt>Shader</dt><dd><code>src/render/shaders/interior_volumes.wgsl</code> for a box and the belonging it gives a point, <code>src/render/shaders/interior_belonging.wgsl</code> for the loop over the frame's, parts of the <code>MAIN_WITH_PROBES</code>, <code>PROBE_TRACE</code> and <code>PROBE_BLEND</code> modules.</dd>
+      <dt>Counted</dt><dd>Frame stats count the volumes held, <code>interior_volumes</code>, and those the boxes had no room for, <code>interior_volumes_refused</code>; the uniform's 4,096 bytes count under the <code>probes</code> kind of GPU memory.</dd>
+      <dt>Files</dt><dd><code>src/render/interior_volumes.rs</code>, <code>src/render/shaders/interior_volumes.wgsl</code>, <code>src/render/shaders/interior_belonging.wgsl</code></dd>
+    </dl>
+  </aside>
+  <nav class="toc" aria-label="Sections">
+    <a href="#seen">1 &middot; What it shows</a>
+    <a href="#authored">2 &middot; What a scene authors</a>
+    <a href="#boxes">3 &middot; From components to boxes</a>
+    <a href="#point">4 &middot; A point's belonging</a>
+    <a href="#probe">5 &middot; A Probe's belonging</a>
+    <a href="#lookup">6 &middot; In the lookup</a>
+    <a href="#tests">7 &middot; How it is tested</a>
+    <a href="#cost">8 &middot; What it costs</a>
+    <a href="#why">9 &middot; Why this way</a>
+    <a href="#limits">10 &middot; Limits</a>
+    <a href="#sources">Sources</a>
+  </nav>
+</header>
+
+<section class="part prose" id="seen">
+  <div class="part-mark">1 &middot; <code>praxis capture house &lt;png&gt; --probes</code></div>
+  <h2>What it shows</h2>
+  <p class="key-idea">A room that no light reaches reads dark to its corners, where the Chebyshev test alone let the yard's light through its walls.</p>
+  <div class="compare">
+    <figure><img src="img/interior-volumes/house-frame-110-without.png" alt="Room A of the house, dark but for glowing edges of the corner, the floor's rim and the table's feet" width="640" height="360"><figcaption><b>Without.</b> Room A, frame 110 of <code>house</code>, its door shut and its lamp off: the yard's light comes through where its walls meet.</figcaption></figure>
+    <figure><img src="img/interior-volumes/house-frame-110.png" alt="The same view, entirely black" width="640" height="360"><figcaption><b>With the Interior volumes.</b> The same frame: no light reaches the room.</figcaption></figure>
+    <figure><img src="img/interior-volumes/house-frame-1320-without.png" alt="Room B of the house, its corners and the edge between floor and wall lit by a pale glow" width="640" height="360"><figcaption><b>Without.</b> Room B, frame 1320: the corners take light from beyond the walls.</figcaption></figure>
+    <figure><img src="img/interior-volumes/house-frame-1320.png" alt="The same room without the glow; the gap between the crate and the wall beside it is black" width="640" height="360"><figcaption><b>With.</b> The glow is gone; the black gap beside the crate is the <a href="#limits">fallback's</a>.</figcaption></figure>
+  </div>
+  <p class="note"><code>house</code> captured at 1280&times;720 on the Apple M4 Pro and shown at 640&times;360, with <code>--probes</code>, <code>--frame 110</code> and <code>--frame 1320</code>; the pictures without are of the commit above without the volumes' change.</p>
+</section>
+
+<section class="part prose" id="authored">
+  <div class="part-mark">2 &middot; <code>InteriorVolume</code></div>
+  <h2>What a scene authors</h2>
+  <p class="key-idea">A component of pure data: the boxes of one interior, about its entity's Transform. An author gives no identity: prepare gives each entity one.</p>
+<pre class="code"><code>/// One interior of the Game world: a point in any of its boxes, placed by its
+/// entity's `Transform`, takes indirect light only from Probes in one of them.
+#[derive(Component, Clone)]
+pub struct InteriorVolume {
+    pub boxes: Vec&lt;OrientedBox&gt;,
+}
+
+/// A box turned any way, in metres about its entity.
+#[derive(Clone, Copy)]
+pub struct OrientedBox {
+    pub centre: glam::Vec3,
+    pub rotation: glam::Quat,
+    pub half_extents: glam::Vec3,
+}</code></pre>
+  <p class="code-source"><code>src/components.rs</code>.</p>
+  <p><code>house</code> spawns one for room A and one for room B, a box each; no other scene has any. The boxes' faces run through the middles of the walls and the roof and 10 cm under the yard, so no surface lies on one: a point on a face rounds to either side of it as the camera moves. Each side of a wall takes its own side's light: its inner half the room's, its outer half the yard's.</p>
+<pre class="code"><code>fn interior_volumes() -&gt; [InteriorVolume; 2] {
+    let wall_x = (END_WALL_INNER_X + END_WALL_OUTER_X) / 2.0;
+    let wall_z = (SIDE_WALL_INNER_Z + SIDE_WALL_OUTER_Z) / 2.0;
+    let roof_y = (WALL_TOP_Y + ROOF_TOP_Y) / 2.0;
+    [-wall_x..0.0, 0.0..wall_x].map(|x| {
+        let start = DVec3::new(x.start, -0.1, -wall_z);
+        let end = DVec3::new(x.end, roof_y, wall_z);
+        InteriorVolume {
+            boxes: vec![OrientedBox {
+                centre: ((start + end) / 2.0).as_vec3(),
+                rotation: glam::Quat::IDENTITY,
+                half_extents: ((end - start) / 2.0).as_vec3(),
+            }],
+        }
+    })
+}</code></pre>
+  <p class="code-source"><code>src/scenes/house.rs</code>.</p>
+</section>
+
+<section class="part prose" id="boxes">
+  <div class="part-mark">3 &middot; <code>prepare_interior_boxes</code></div>
+  <h2>From components to boxes</h2>
+  <p class="key-idea">Prepare composes each volume's World transform with each of its boxes and stores the box as its centre and a matrix that takes an offset from it, in metres, to where its faces lie at &plusmn;1.</p>
+<pre class="code"><code>    for (entity, transform, volume) in query.iter(world) {
+        if volume.boxes.is_empty() {
+            continue;
+        }
+        if boxes.len() + volume.boxes.len() &gt; INTERIOR_BOX_CAPACITY as usize {
+            for identity in identities.iter_mut() {
+                identity.take_if(|holder| *holder == entity);
+            }
+            refused += 1;
+            continue;
+        }
+        held += 1;
+        let holding = |volume| identities.iter().position(|taken| *taken == volume);
+        let index = holding(Some(entity)).or_else(|| holding(None));
+        let index = index.unwrap_or(identities.len());
+        identities.resize(identities.len().max(index + 1), None);
+        identities[index] = Some(entity);
+        let identity = index as u32 + 1;
+        boxes.extend(volume.boxes.iter().filter_map(|authored| {
+            let place = transform.0
+                * glam::DAffine3::from_scale_rotation_translation(
+                    authored.half_extents.as_dvec3(),
+                    authored.rotation.as_dquat(),
+                    authored.centre.as_dvec3(),
+                );
+            // A box of no extent has no inverse and holds no point.
+            (place.matrix3.determinant() != 0.0).then(|| InteriorBox {
+                to_box: padded_columns(place.matrix3.inverse().as_mat3()),
+                from_camera: (place.translation - camera_position).as_vec3().to_array(),
+                identity,
+            })
+        }));
+    }
+    // The shader's loop ends at a box of identity 0.
+    if boxes.len() &lt; INTERIOR_BOX_CAPACITY as usize {
+        boxes.push(InteriorBox::default());
+    }</code></pre>
+  <p class="code-source"><code>src/render/interior_volumes.rs</code>.</p>
+  <p>The centre is relative to the camera, subtracted in f64 (ADR 0014), so the GPU compares a point already relative to the camera with it at 9 multiply-adds a box, and no World position reaches it in f32. Up to 64 boxes fit; a volume that would pass them is left out whole, since part of one would leak, and counted and warned about. A box of no extent holds no point and is left out. A volume keeps a place of its own in <code>interior_identities</code>, the lowest free one when it is first held and its identity less one, until it is gone or refused, so identities are small and steady while volumes come and go. A frame's last box is followed by one of identity 0, unless the uniform is full.</p>
+<pre class="code"><code>struct InteriorBox {
+    to_box: mat3x3&lt;f32&gt;,
+    from_camera: vec3&lt;f32&gt;,
+    identity: u32,
+}</code></pre>
+  <p class="code-source"><code>interior_volumes.wgsl</code>; a uniform holds 64 of them, the frame’s first and then one of identity 0, where the loop ends.</p>
+</section>
+
+<section class="part prose" id="point">
+  <div class="part-mark">4 &middot; <code>interior_belonging</code></div>
+  <h2>A point's belonging</h2>
+  <p class="key-idea">The volume whose box holds the point, faces included; on a face two volumes share, the one of lower identity, whichever comes first in the uniform; and none outside every box.</p>
+<pre class="code"><code>fn belonging_with(belonging: u32, box: InteriorBox, position: vec3&lt;f32&gt;) -&gt; u32 {
+    let in_box = all(abs(box.to_box * (position - box.from_camera)) &lt;= vec3&lt;f32&gt;(1.0));
+    let precedes = belonging == NO_INTERIOR || box.identity &lt; belonging;
+    return select(belonging, box.identity, in_box &amp;&amp; precedes);
+}</code></pre>
+  <p class="code-source"><code>belonging_with</code>, <code>interior_volumes.wgsl</code>; <code>position</code> is relative to the camera, as a fragment&rsquo;s is already; a hit&rsquo;s is taken there from the TLAS&rsquo;s frame, and a Probe&rsquo;s from its Cascade&rsquo;s.</p>
+<pre class="code"><code>fn interior_belonging(position: vec3&lt;f32&gt;) -&gt; u32 {
+    var belonging = NO_INTERIOR;
+    for (var index = 0u; index &lt; INTERIOR_BOX_CAPACITY; index++) {
+        if interior_boxes[index].identity == NO_INTERIOR {
+            break;
+        }
+        belonging = belonging_with(belonging, interior_boxes[index], position);
+    }
+    return belonging;
+}</code></pre>
+  <p class="code-source"><code>interior_belonging.wgsl</code>.</p>
+  <p>The boxes are closed, so a point two volumes hold could take either: taking the lower identity makes the result the same for a fragment, a Probe and a hit whatever the order prepare met the volumes in. The lit pass asks it once, before it reads any Cascade, and the trace as often at a hit.</p>
+</section>
+
+<section class="part prose" id="probe">
+  <div class="part-mark">5 &middot; <code>vs_probe_map</code>, <code>write_belonging</code></div>
+  <h2>A Probe's belonging</h2>
+  <p class="key-idea">The irradiance's alpha is free, so the update keeps a Probe's belonging there: a second draw over the map of each Probe it updates writes the identity, and the blend before it, whose alpha is the share it replaces, is overwritten.</p>
+<pre class="code"><code>fn vs_probe_map(@builtin(vertex_index) vertex: u32, @builtin(instance_index) slot: u32) -&gt; ProbeMapVertex {
+    let index = probe_slots[slot / 4u][slot % 4u];
+    let probe = probe_at(index);
+    // Corners (0,0) (1,0) (1,1) then (0,0) (1,1) (0,1), a bit each in 0x16 and 0x34.
+    let corner = vec2&lt;u32&gt;((0x16u &gt;&gt; vertex) &amp; 1u, (0x34u &gt;&gt; vertex) &amp; 1u);
+    let map = vec2&lt;f32&gt;(vec2&lt;u32&gt;(probe.y * PROBE_COUNTS.x + probe.x, probe.z) + corner);
+    let maps = vec2&lt;f32&gt;(vec2&lt;u32&gt;(PROBE_COUNTS.x * PROBE_COUNTS.y, PROBE_COUNTS.z));
+    let cascade = index / PROBE_COUNT;
+    let position = camera_relative_position(
+        probe_cascades[cascade].anchor,
+        probe_cascades[cascade].offset,
+        camera.anchor,
+        camera.offset,
+        probe_offset(probe_stored_at(probe, probe_cascades[cascade].scroll)) * probe_cascades[cascade].spacing_metres
+    );
+    let clip = (map / maps * 2.0 - 1.0) * vec2&lt;f32&gt;(1.0, -1.0);
+    return ProbeMapVertex(vec4&lt;f32&gt;(clip, 0.0, 1.0), slot * PROBE_RAYS, probe_states[index], interior_belonging(position));
+}</code></pre>
+  <p class="code-source"><code>probe_blend.wgsl</code>, which every blend of the update draws with.</p>
+<pre class="code"><code>// Into the irradiance's alpha, which the lookup's sample of it brings.
+@fragment
+fn write_belonging(in: ProbeMapVertex) -&gt; @location(0) vec4&lt;f32&gt; {
+    return vec4&lt;f32&gt;(0.0, 0.0, 0.0, f32(in.belonging));
+}</code></pre>
+  <p class="code-source"><code>probe_blend.wgsl</code>.</p>
+  <p>The vertex stage asks for the belonging of the Probe's place at each corner of a map's quad; the blends carry it and only this draw writes it. Every update takes it again, so a Probe that enters the Cascade takes it with its first update, one whose volume moves or ends takes the new one by its Cascade's next cycle of updates, a disabled one by the cycle that retests it, and none needs a reset of its own. A Probe inside a filled cage has been updated where it stands, so the lookup never reads the belonging an earlier place left.</p>
+</section>
+
+<section class="part prose" id="lookup">
+  <div class="part-mark">6 &middot; <code>probe_moments_toward</code></div>
+  <h2>In the lookup</h2>
+  <p class="key-idea">The irradiance sample the lookup takes anyway brings the Probe's belonging in its alpha. A Probe of another belonging is read with a disabled Probe's depth moments, so its weight is the zero a disabled Probe's is, and the other Probes of the <span class="concept" data-term="Cage" data-tip="The eight Probes of a Cascade around a shaded point or a ray's hit: the lit pass and the Probe update blend the light of those of the point's own belonging not disabled there, by weights that sum to one.">cage</span> share the whole light.</p>
+<pre class="code"><code>    let moments = textureSampleLevel(probe_depth_moments, probe_sampler, coordinates, cascade, 0.0).rg;
+    return select(vec2&lt;f32&gt;(DISABLED_PROBE_DEPTH, 0.0), moments, round(held) == f32(belonging));</code></pre>
+  <p class="code-source"><code>probe_moments_toward</code>, <code>probe_lookup.wgsl</code>; <code>belonging</code> is the point&rsquo;s and <code>held</code> the irradiance sample&rsquo;s alpha.</p>
+  <p>The bilinear taps of one Probe's map hold one alpha, so it comes back whole, and rounding it undoes the filter's error. Identities are small, from 1, and fp16 holds 2,048 of them exactly. The lit pass reads it, and so does the Probe update's trace for the light at a hit, with the same function: without it, hits on a wall read the Probes past it, and that light comes back into the room over the frames that follow. The belonging is of the point itself, not of the sample point its bias moves; it limits which Probes a point reads, not what a ray sees, so light through an open door arrives by rays.</p>
+</section>
+
+<section class="part prose" id="tests">
+  <div class="part-mark">7 &middot; <code>cargo test</code></div>
+  <h2>How it is tested</h2>
+  <p class="key-idea">The belonging against boxes and points by hand; the lookup against a wall that leaks without it; the whole against <code>house</code>'s shut room.</p>
+  <div class="table-wrap">
+  <table class="facts compact">
+    <thead><tr><th>Test</th><th>Where</th><th>What it pins</th></tr></thead>
+    <tbody>
+      <tr><td><code>a_point_belongs_to_the_volume_whose_box_holds_it</code></td><td><code>src/render/shader_function_tests.rs</code></td><td>the belonging function inside a box, on its faces and at its corner, past each, inside a turned box and beside one, and on the face two volumes share, in either order, a frame's boxes about a point of the camera's</td></tr>
+      <tr><td><code>an_interior_volumes_boxes_stand_where_its_transform_puts_them_under_one_identity</code></td><td><code>src/render/prepare.rs</code></td><td>a box's centre relative to a camera 3 m off, 100 km from the origin, and its matrix, one identity for a volume's boxes unlike the next volume's, which keeps its own when the first is gone, and the first's taken by the next to come</td></tr>
+      <tr><td><code>a_volume_past_the_box_capacity_is_left_out_whole_counted_and_warned_about_once</code></td><td><code>src/render/prepare.rs</code></td><td>what a volume with no room costs, and that its place comes back once another leaves</td></tr>
+      <tr><td><code>a_fragment_takes_no_light_from_a_probe_of_another_belonging</code></td><td><code>src/render/renderer.rs</code></td><td>a 4 cm wall whose one face emits: the ground beyond reads as with the face black where the point and the lit Probes differ in belonging, and leaks where they share one or have none</td></tr>
+      <tr><td><code>no_light_of_the_yard_reaches_room_a_with_its_door_shut_and_its_lamp_off</code></td><td><code>src/render/interior_volumes.rs</code></td><td><code>house</code> before its lamp comes on: room A's Probes hold at most 1/1,024 of what those of the shaded yard do, and more once the volumes are despawned</td></tr>
+      <tr><td><code>a_probe_holds_the_sky_from_above_in_the_open_and_less_under_the_roof</code></td><td><code>tests/house.rs</code></td><td>a Probe in the middle of room A holds under 1 lx from below</td></tr>
+      <tr><td><code>structs_shared_with_the_cpu_match_their_rust_twins</code>, <code>every_binding_is_visible_to_exactly_the_stages_that_use_it</code></td><td><code>src/render/shader_tests.rs</code></td><td>the box's layout, and the stages that read the boxes and the states</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="note">Test names at the commit above with the volumes' change; <code>cargo test</code> runs them all, the GPU ones on any adapter that meets the capability floor.</p>
+</section>
+
+<section class="part prose" id="cost">
+  <div class="part-mark">8</div>
+  <h2>What it costs</h2>
+  <p class="key-idea">Nothing as Praxis ships: with the <code>probes</code> switch off the lit pass runs the shader it ran before, and the boxes fill a vector on the CPU.</p>
+  <p>With it on, every fragment the Cascades light tests the frame's boxes once and compares the belonging of the Probes it reads, as a hit's lookup does; a Probe asks for its own in the blends. <code>town</code> holds no box, so its fragments take one test that ends the loop and the comparisons; <code>house</code> holds two boxes.</p>
+  <div class="table-wrap">
+  <table class="facts compact">
+    <thead><tr><th>Apple M4 Pro, 2560&times;1440, medians of three rounds, &micro;s</th><th class="n">Without the volumes</th><th class="n">With them</th><th class="n">Difference</th></tr></thead>
+    <tbody>
+      <tr><td><code>house</code>, <code>--probes</code>, GPU frame</td><td class="n">7,999.7</td><td class="n">8,201.8</td><td class="n">+202.1</td></tr>
+      <tr><td><code>house</code>, <code>--probes</code>, gate, rays off</td><td class="n">1,835.4</td><td class="n">1,991.4</td><td class="n">+156.0</td></tr>
+      <tr><td><code>house</code>, <code>--probes</code>, <code>lit_pass</code></td><td class="n">1,471.2</td><td class="n">1,626.5</td><td class="n">+155.3</td></tr>
+      <tr><td><code>house</code>, <code>--probes</code>, <code>probe_update</code></td><td class="n">2,789.0</td><td class="n">2,944.5</td><td class="n">+155.5</td></tr>
+      <tr><td><code>town</code>, <code>--probes</code>, GPU frame</td><td class="n">20,067.9</td><td class="n">20,176.2</td><td class="n">+108.3</td></tr>
+      <tr><td><code>town</code>, <code>--probes</code>, gate, rays off</td><td class="n">7,233.5</td><td class="n">7,288.5</td><td class="n">+55.0</td></tr>
+      <tr><td><code>town</code>, <code>--probes</code>, <code>lit_pass</code></td><td class="n">4,217.4</td><td class="n">4,276.4</td><td class="n">+59.0</td></tr>
+      <tr><td><code>town</code>, as shipped, gate, rays off</td><td class="n">6,729.9</td><td class="n">6,736.4</td><td class="n">+6.5</td></tr>
+      <tr><td><code>town</code>, as shipped, <code>lit_pass</code></td><td class="n">3,393.6</td><td class="n">3,395.4</td><td class="n">+1.8</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="note">Medians of GPU time over three interleaved rounds of <code>praxis bench</code>, from one build of the commit above and one with the volumes' change. The gate and the frame overlap with the update on Metal, so their differences are not a sum. An earlier form of <code>house</code> with five boxes took 147 &micro;s more of its frame than the two-box form did, about 49 &micro;s a box.</p>
+
+</section>
+
+<section class="part prose" id="why">
+  <div class="part-mark">9 &middot; ADRs 0014, 0020</div>
+  <h2>Why this way</h2>
+  <p><b>An identity per volume, not inside and outside.</b> Assassin's Creed Shadows classes probes and points as interior or exterior against planes, and Ghost of Y&#333;tei marks each probe by the surfaces it sees and each surface against its volume geometry, two states each; Ghost of Y&#333;tei finds &ldquo;no good way to prevent light leaking between adjacent interior areas&rdquo;. The same comparison with an identity closes the leak between two rooms.</p>
+  <p><b>No rule on a wall's thickness.</b> The volumes decide, so a thin wall under a volume holds the light, and one under none leaks, which <a href="#limits">Limits</a> measures.</p>
+  <p><b>The belonging at the point, not a ray toward each Probe.</b> A ray toward each of the eight Probes a pixel reads is 29.5 million a frame at 2560&times;1440 (ADR 0020).</p>
+  <p><b>Boxes, not a mask per surface.</b> Ghost of Tsushima and Ghost of Y&#333;tei author a fraction on each surface; a box names no surface, and needs no value per vertex or Material.</p>
+  <p><b>In the irradiance's alpha, not beside the state.</b> The Probes' states are a buffer the update's compute pass writes. With the lit pass reading it, Metal holds that whole pass until the lit pass ends, and the two no longer overlap: the GPU frame took 0.43 ms more on <code>house</code> and 0.47 ms more on <code>town</code>, with the Probes on, on the M4 Pro. The alpha the lit pass samples already costs no binding, and the passes that write it are the render passes that the lit pass already waits for.</p>
+</section>
+
+<section class="part prose" id="limits">
+  <div class="part-mark">10</div>
+  <h2>Limits</h2>
+  <p><b>A thin wall under no volume leaks.</b> <code>house</code>'s freestanding brick wall, 10 cm thick, stands in the open yard with no volume about it. The lookup's weights, evaluated on the CPU from the Probes read back at frame 119 on the M4 Pro with bilinear maps, give the light at points on the wall and on the ground beside it, from 190 viewing directions on each face and 288 on the ground, against what the Probes on the point's own side of the wall give alone. The shaded west face takes none measurable from beyond. The sunlit east face reads up to 12.8% too dark, 0.9% on average. The shaded ground 2 to 50 cm west of the wall reads up to 36% too bright, 11,211 lx against 8,226, 0.7% on average; the sunlit ground as far east of it up to 32% too dark, 4% on average. A volume that covers one side of the wall stops it.</p>
+  <p><b>A cage with no Probe of the point's belonging gives no light.</b> The whole cage is of another belonging, or disabled, and the sum of its weights is zero. <code>house</code> shows it: past 1.5 m south of the house's middle, the gap between room B's crate and the wall it shares with room A has in its cage one Probe of room B above the ground, the one in the crate, which is disabled, so the gap reads black there, with a hard edge, where it leaked before. The finest cage that holds the point takes its whole share, usable Probes or none; a coarser Cascade's may hold one of the point's belonging, and the point does not pass on to it yet.</p>
+  <p><b>A door in a box's face has the room on both its sides.</b> Room A's box ends in the middle of its wall, past the door leaf, so the yard's side of the shut door takes the room's light and not the yard's. No frame of <code>house</code>'s path sees it shut from the yard.</p>
+  <p><b>A loop over every box at every fragment.</b> Nothing culls the boxes to those near the fragment. On the M4 Pro each of <code>house</code>'s boxes costs its frame about 49 &micro;s at 2560&times;1440; a scene of many interiors needs them culled.</p>
+  <p><b>A volume moves with its Tick.</b> Prepare takes its entity's newest World transform, not the blend between two Ticks that a moving Instance is drawn at.</p>
+  <p><b>A moved volume lags its Probes.</b> Points read the frame's boxes at once and Probes take theirs at their Cascade's next cycle of updates, or at their next test for a disabled one, which weighs nothing meanwhile. Until then a point a volume left may find no Probe of its belonging and read black, and one a volume reached may read Probes of the belonging it had. A volume that takes an identity another just left can match the Probes that still hold it, for as long.</p>
+  <p><b>The switch is hard.</b> A point on one side of a volume's face reads one belonging and a point on the other the next, with nothing between, so an edge shows at an opening.</p>
+  <p><b>64 boxes.</b> Prepare fills no more, in the order the ECS World gives the volumes, so which volume is left out past them is not the farthest.</p>
+  <p><b>A volume is its entity.</b> Two entities cannot share one identity, so an interior larger than its entity is not split among Chunks.</p>
+</section>
+
+<section class="part prose" id="sources">
+  <div class="part-mark">Sources</div>
+  <h2>Sources</h2>
+  <p class="note">Primary sources the volumes rest on, each with what it settles here; the engine's registry, <code>docs/references.toml</code>, holds the section and the verbatim quote of each under the key named, which ADR 0020 or the survey cites.</p>
+  <dl class="reading">
+    <dt>Leblanc and Conte, Ray Tracing the World of Assassin's Creed Shadows, SIGGRAPH 2025 Advances</dt><dd>planes that class probes and points as interior or exterior; registry key leblanc-conte-2025-acs-interior-classification</dd>
+    <dt>Wohllaib, Ambient Diffuse Lighting in Ghost of Y&#333;tei, GDC 2026</dt><dd>two-state interior meshes, with leaks between adjacent interiors unsolved; registry key wohllaib-2026-yotei-probes-and-interiors; a fraction authored on each surface, as Ghost of Tsushima's, wohllaib-2026-yotei-interior-blend</dd>
+    <dt>Patry, Real-Time Samurai Cinema, SIGGRAPH 2021 Advances</dt><dd>a mask value per surface over probe sets, and its blend; registry keys patry-2021-got-interior-mask and patry-2021-got-interior-mask-blend</dd>
+  </dl>
+  <h3>History</h3>
+  <p class="note">The volumes came in the sixth milestone, once the Probes lit hits from earlier frames and rooms behind thin walls held what the walls let through.</p>
+  <footer class="sources">Written from <code>src/render/interior_volumes.rs</code>, <code>src/render/shaders/interior_volumes.wgsl</code>, <code>src/render/shaders/interior_belonging.wgsl</code>, <code>src/render/shaders/probe_lookup.wgsl</code>, <code>src/render/shaders/probe_blend.wgsl</code>, <code>src/render/shaders/probes.wgsl</code>, <code>src/components.rs</code>, <code>src/scenes/house.rs</code>, <code>src/render/prepare.rs</code>, <code>src/render/probe_update_pass.rs</code>, <code>src/render/main_pass.rs</code>, the tests named above, ADRs 0014 and 0020, <code>docs/research/probe-lookup-and-leaks.md</code> and the sources above, all at <code>main</code> 53d68c3f with the volumes' own change.</footer>
+</section>
+
+<nav class="series" aria-label="Praxis field guides"><a href="probe-lookup.html">Previous: The probe lookup</a><a href="index.html">All field guides</a><a href="buffer-view-pass.html">Next: The buffer view pass</a></nav>
+</div>
+</div>
+<div class="concept-tip" id="concept-tip" role="tooltip" hidden></div>
+<script>
+(function () {
+  "use strict";
+  const tip = document.getElementById("concept-tip");
+  let current = null;
+  let lastPointer = "mouse";
+  document.addEventListener("pointerdown", (event) => { lastPointer = event.pointerType || "mouse"; }, true);
+  function show(target) {
+    if (current && current !== target) current.removeAttribute("aria-describedby");
+    current = target;
+    tip.replaceChildren();
+    const heading = document.createElement("b");
+    heading.textContent = target.dataset.term || target.textContent.trim();
+    tip.append(heading, document.createTextNode(target.dataset.tip));
+    tip.hidden = false;
+    const box = target.getBoundingClientRect();
+    const width = tip.offsetWidth, height = tip.offsetHeight;
+    const left = Math.min(Math.max(box.left + box.width / 2 - width / 2, 12), window.innerWidth - width - 12);
+    let top = box.bottom + 8;
+    if (top + height > window.innerHeight - 12) top = box.top - height - 8;
+    tip.style.left = left + "px";
+    tip.style.top = Math.max(top, 12) + "px";
+    target.setAttribute("aria-describedby", "concept-tip");
+  }
+  function hide() {
+    if (current) current.removeAttribute("aria-describedby");
+    current = null;
+    tip.hidden = true;
+  }
+  document.querySelectorAll(".concept[data-tip]").forEach((node) => {
+    node.setAttribute("tabindex", "0");
+    node.addEventListener("pointerenter", (event) => { if (event.pointerType === "mouse") show(node); });
+    node.addEventListener("pointerleave", (event) => { if (event.pointerType === "mouse") hide(); });
+    node.addEventListener("focus", () => { if (node.matches(":focus-visible")) show(node); });
+    node.addEventListener("blur", hide);
+    node.addEventListener("click", (event) => {
+      event.stopPropagation();
+      if (current === node && lastPointer !== "mouse") hide(); else show(node);
+    });
+  });
+  document.addEventListener("click", hide);
+  document.addEventListener("keydown", (event) => { if (event.key === "Escape") hide(); });
+  window.addEventListener("scroll", hide, { passive: true });
+})();
+</script>
+</body>
+</html>

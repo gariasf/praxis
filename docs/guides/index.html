@@ -612,6 +612,8 @@ footer.project { border-top: 1px solid var(--rule); padding-top: 16px; display: 
       <span class="reads">Page: <a class="reference" href="probe-view-pass.html">The probe view</a></span></li>
     <li>With the <code>probes</code> Render switch on, which ships off: the probe lookup, by which the lit pass takes each fragment's indirect light from the cage of eight Probes around it, weighted by where each stands and whether it sees the point, in place of the constant ambient, which a fragment outside the Cascade keeps.
       <span class="reads">Page: <a class="reference" href="probe-lookup.html">The probe lookup</a></span></li>
+    <li>With the <code>probes</code> Render switch on, which ships off: the Interior volumes, whose boxes give each Probe and each shaded point a belonging, so a point reads only the Probes of its own room, or of the open.
+      <span class="reads">Page: <a class="reference" href="interior-volumes.html">Interior volumes</a></span></li>
     <li>With the <code>count_point_lights</code> Render switch on, which ships off: the light count pass, which counts each lit pixel's point lights for the GPU stats.
       <span class="reads">Page: <a class="reference" href="froxel-pass.html#light-count">The Froxel pass, its light count section</a></span></li>
     <li>With the <code>buffer_view</code> Render switch naming a buffer, which ships naming none: the buffer view pass, which draws that buffer over the target as an image, for a capture to read.

@@ -2506,6 +2506,64 @@ fn a_probes_state_follows_its_sampled_rays_and_their_share_on_back_faces() {
     }
 }
 
+/// A point belongs to the Interior volume whose box holds it, faces, edges and
+/// corners included, and where two volumes hold it, on the face they share, to
+/// the one of lower identity, whichever box comes first; outside every box it
+/// belongs to none. A turned box holds what its own axes do. The boxes stand
+/// about a point of the camera's.
+#[test]
+fn a_point_belongs_to_the_volume_whose_box_holds_it() {
+    let Some(context) = gpu_context() else {
+        return;
+    };
+    let interior_box = |axes: Mat3, identity: u32, centre_x: f32| {
+        let [x, y, z] = axes
+            .to_cols_array_2d()
+            .map(|[x, y, z]| format!("vec3<f32>({x:?}, {y:?}, {z:?})"));
+        format!(
+            "InteriorBox(mat3x3<f32>({x}, {y}, {z}), vec3<f32>({centre_x:?}, 2.0, 20.0), {identity}u)"
+        )
+    };
+    // Half as wide as (2, 1, 3) m, sharing a face, and one an eighth of a turn about Y, half as wide as
+    // (0.5, 4, 0.5) m.
+    let upright = Mat3::from_diagonal(glam::vec3(0.5, 1.0, 1.0 / 3.0));
+    let turned = Mat3::from_diagonal(glam::vec3(2.0, 0.25, 2.0))
+        * Mat3::from_rotation_y(-std::f32::consts::FRAC_PI_4);
+    let boxes = [
+        interior_box(upright, 7, 10.0),
+        interior_box(upright, 3, 14.0),
+        interior_box(turned, 5, 24.0),
+    ];
+    // From the first box's centre.
+    let cases = [
+        ("the first box's middle", [0.0, 0.0, 0.0], 7),
+        ("inside the first", [1.0, -0.5, -2.9], 7),
+        ("past its top", [0.0, 1.001, 0.0], 0),
+        ("on its top", [0.0, 1.0, 0.0], 7),
+        ("at its corner", [-2.0, -1.0, 3.0], 7),
+        ("on the face it shares", [2.0, 0.5, 1.0], 3),
+        ("inside the second", [5.0, 0.0, 0.0], 3),
+        ("near the turned box's corner", [14.706, 0.0, 0.0], 5),
+        ("beside the turned box", [14.45, 0.0, 0.45], 0),
+        ("outside every box", [-30.0, 60.0, 5.0], 0),
+    ];
+    let inputs = cases.map(|(_, [x, y, z], _)| [x, y, z, 0.0]);
+    let belonging = |order: [usize; 3]| {
+        let point = "input.xyz + vec3<f32>(10.0, 2.0, 20.0)";
+        let with = |belonging: String, index: usize| {
+            let interior_box = &boxes[index];
+            format!("belonging_with({belonging}, {interior_box}, {point})")
+        };
+        order.into_iter().fold("NO_INTERIOR".to_string(), with)
+    };
+    let (forward, backward) = (belonging([0, 1, 2]), belonging([2, 1, 0]));
+    let expression = format!("vec4<f32>(f32({forward}), f32({backward}), 0.0, 0.0)");
+    let results = evaluate(&context, &expression, &inputs);
+    for ((place, _, identity), [forward, backward, ..]) in cases.into_iter().zip(results) {
+        assert_eq!([forward, backward], [identity as f32; 2], "{place}");
+    }
+}
+
 /// RGB9E5's 1 and its largest, 65,408, unpack from their known words, and
 /// Bounce colours to what Rust packed, within half a step of each channel,
 /// an emissive past the largest to it.

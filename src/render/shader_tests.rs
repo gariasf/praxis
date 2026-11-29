@@ -20,6 +20,7 @@ use crate::render::bend_pass::BendData;
 use crate::render::bind_groups::{
     BindGroupDefinition, Binding, Writer, read_only_storage, uniform,
 };
+use crate::render::interior_volumes::InteriorBox;
 use crate::render::probe_update_pass::{ProbeCascade, ProbeUpdateUniform};
 use crate::render::shaders::{LOOPS_UNBOUNDED, Part, ShaderModule, modules};
 use crate::render::{CameraUniform, InstanceData, LightData, LightUniform};
@@ -434,6 +435,11 @@ fn structs_shared_with_the_cpu_match_their_rust_twins() {
         twin!(ProbeUpdateUniform {
             updated_cascade,
             cycle,
+        }),
+        twin!(InteriorBox {
+            to_box,
+            from_camera,
+            identity,
         }),
         twin!(FootprintPlacement {
             first_axis,

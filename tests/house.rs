@@ -128,9 +128,9 @@ const HOUSE_CENTRE: DVec3 = DVec3::new(32.0, 0.0, 32.0);
 /// that wall light that has bounced off the room before, over four times what
 /// one holds from the wall as far into room A. One in the middle of room A,
 /// under the roof with its door shut, which no ray from outside reaches, holds
-/// from below under a hundredth of the sky's, what its walls, thinner than a
-/// spacing, let through of the Probes beyond them (ADR 0020). The open Probe's depth
-/// moments put the yard 1.5 m below it, within 10%: a cos¹⁶ lobe reads a
+/// from below under 1 lx, as its hits read only the Probes of its own Interior
+/// volume, whose walls are thinner than a spacing (ADR 0020). The open Probe's
+/// depth moments put the yard 1.5 m below it, within 10%: a cos¹⁶ lobe reads a
 /// plane at about 17/16 of its distance. The Probes disabled are those under
 /// the yard, in room B's crate and in the yard's; either just under the house,
 /// whose blocks' undersides lie in the yard's plane.
@@ -195,7 +195,7 @@ fn a_probe_holds_the_sky_from_above_in_the_open_and_less_under_the_roof() {
     );
     let shut_in_down = mean_of(down, shut_in);
     assert!(
-        shut_in_down < 0.01 * sky_lux,
+        shut_in_down < 1.0,
         "in room A a Probe holds {shut_in_down} lx from below"
     );
 

@@ -164,7 +164,7 @@ One camera-centred grid of Probes at one spacing. It follows the camera in whole
 _Avoid_: Clipmap level, volume, shadow cascade
 
 **Cage**:
-The eight Probes of a Cascade around a shaded point or a ray's hit: the lit pass and the Probe update blend the light of those not disabled there, by weights that sum to one.
+The eight Probes of a Cascade around a shaded point or a ray's hit: the lit pass and the Probe update blend the light of those of the point's own belonging not disabled there, by weights that sum to one.
 _Avoid_: Cell, neighbourhood
 
 **Probe update**:
@@ -180,7 +180,7 @@ World-space cells around the camera, each listing the lights that reach it, read
 _Avoid_: World Froxels, light clusters
 
 **Interior volume**:
-Authored oriented boxes under one identity that mark one interior of a Game world. A point inside it takes indirect light only from Probes inside it, and a point outside every Interior volume only from Probes outside them all.
+Authored oriented boxes under one identity that mark one interior of a Game world. A point inside it takes indirect light only from Probes inside it, and a point outside every Interior volume only from Probes outside them all. A point's belonging is the Interior volume whose boxes hold it, the one of lowest identity where several do, or none.
 _Avoid_: Room, portal, light blocker
 
 **Input latency**:
@@ -279,7 +279,7 @@ One of a frame's buffers drawn over the target as an image, in one fixed mapping
 _Avoid_: Debug view, visualisation, G-buffer view; a wgpu texture view is a `TextureView`, and glTF's `bufferView` is a range of a glTF buffer
 
 **Frame stats**:
-What one frame cost, measured by the engine itself: CPU time per system and stage, GPU time per pass, of the dynamic TLAS's build and of the BLAS refit, the GPU frame total (that build, counted from the end of the frame before's last pass, which hides the rest of it, plus, for each submission of the frame's passes, the span from the earliest start of its passes to their latest end), ADR 0019's gate (from the start of culling phase one to the latest end of the passes up to the lit pass), the lit pass's wait (from the latest end of the passes before it, culling phase one's onward, to its start), draw calls, Instances and triangles drawn, Instances the draw had no room for, the Instance slots in use, Instances written, Renderables and Placements refused, lights the light buffer had no room for, lights the Froxel lists had no room for and lights the shadow mask had no bit for, the lit pixels and the point lights their Froxels list and whose range reaches them (where counted), static Instances left out of the static TLAS and Moving Instances left out of the dynamic TLAS, the static TLAS worker's time on a build the frame submitted and, in a frame that binds one, the frames its earliest change waited to be traced, bends the bend pass had no room for, the Probes of each Cascade the Probe update traced from, its rays, its hits whose fetched triangle misses their point and the Probes disabled in the Cascade it updated, bytes uploaded, heap allocations and of them the dynamic TLAS build's, GPU memory, Arena bytes in use, the streaming counters (Late Chunks and Late Far proxies, late mips, Chunks loaded, unloaded and not loaded, bytes read, pool entries freed, and Meshes, Materials and Textures refused) and a Fast travel's hold and Far field fill, dropped time and the readbacks of GPU stats it skipped.
+What one frame cost, measured by the engine itself: CPU time per system and stage, GPU time per pass, of the dynamic TLAS's build and of the BLAS refit, the GPU frame total (that build, counted from the end of the frame before's last pass, which hides the rest of it, plus, for each submission of the frame's passes, the span from the earliest start of its passes to their latest end), ADR 0019's gate (from the start of culling phase one to the latest end of the passes up to the lit pass), the lit pass's wait (from the latest end of the passes before it, culling phase one's onward, to its start), draw calls, Instances and triangles drawn, Instances the draw had no room for, the Instance slots in use, Instances written, Renderables and Placements refused, lights the light buffer had no room for, lights the Froxel lists had no room for and lights the shadow mask had no bit for, the lit pixels and the point lights their Froxels list and whose range reaches them (where counted), static Instances left out of the static TLAS and Moving Instances left out of the dynamic TLAS, the static TLAS worker's time on a build the frame submitted and, in a frame that binds one, the frames its earliest change waited to be traced, bends the bend pass had no room for, the Interior volumes held and those refused, the Probes of each Cascade the Probe update traced from, its rays, its hits whose fetched triangle misses their point and the Probes disabled in the Cascade it updated, bytes uploaded, heap allocations and of them the dynamic TLAS build's, GPU memory, Arena bytes in use, the streaming counters (Late Chunks and Late Far proxies, late mips, Chunks loaded, unloaded and not loaded, bytes read, pool entries freed, and Meshes, Materials and Textures refused) and a Fast travel's hold and Far field fill, dropped time and the readbacks of GPU stats it skipped.
 _Avoid_: Metrics, telemetry
 
 **Timed pass**:

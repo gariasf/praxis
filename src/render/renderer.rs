@@ -1126,6 +1126,7 @@ pub(crate) mod tests {
         FROXEL_SLICES, FROXEL_SLICES_PER_OCTAVE,
     };
     use crate::render::instance::{ANCHOR_CELL_SIZE, anchor_and_offset, padded_columns};
+    use crate::render::interior_volumes::InteriorBox;
     use crate::render::prepare::{InstanceWrite, MovingInstance};
     use crate::render::probes::{
         CascadePlace, PROBE_COUNTS, depth_moments_by_probe, irradiance_by_probe,
@@ -4418,6 +4419,74 @@ pub(crate) mod tests {
         assert_eq!(updated_in(&mut renderer, &frame, 32), in_turn);
     }
 
+    /// A wall 4 cm thick stands across the Cascade's middle, black towards +X,
+    /// on grey ground under no light. Once its other face emits, the Probes
+    /// beside that face leak onto the ground 10 cm beyond the wall, unless the
+    /// point and those Probes belong to different Interior volumes, or one of
+    /// them to none: it then reads as with the face black, to a level of 8 bits.
+    #[test]
+    fn a_fragment_takes_no_light_from_a_probe_of_another_belonging() {
+        let Some(context) = gpu_context() else {
+            return;
+        };
+        let side_box = |identity, centre_x: f32| InteriorBox {
+            to_box: padded_columns(glam::Mat3::from_diagonal(glam::Vec3::splat(1.0 / 50.0))),
+            identity,
+            from_camera: [centre_x, 0.0, 0.0],
+        };
+        let (lit_side, far_side) = (side_box(1, -50.0), |identity| side_box(identity, 50.0));
+        let ground_beyond = |luminance: f32, interior_boxes: Vec<InteriorBox>| {
+            let mut renderer = renderer_with_probes(&context);
+            let quad = load_quad(&mut renderer);
+            let grey = flat_material(&mut renderer, [0.5; 3], [0.0; 3]);
+            let black = flat_material(&mut renderer, [0.0; 3], [0.0; 3]).index();
+            let emitting = emissive_material(&mut renderer, [luminance; 3]).index();
+            let faces = [(glam::Vec3::NEG_X, emitting), (glam::Vec3::X, black)].map(
+                |(normal, material_id)| {
+                    let turn =
+                        glam::Mat3::from_quat(glam::Quat::from_rotation_arc(glam::Vec3::Z, normal));
+                    InstanceData {
+                        rotation_scale: padded_columns(turn * 4_000.0),
+                        normal_matrix: padded_columns(turn),
+                        offset: (normal * 0.02).to_array(),
+                        ..instance(quad, material_id, [0.0; 2])
+                    }
+                },
+            );
+            let mut frame = frame_of([&[wide_plane(quad, grey, -0.8)], &faces[..]].concat());
+            frame.interior_boxes = interior_boxes;
+            let down =
+                projection_matrix(1.0) * glam::Mat4::from_rotation_x(std::f32::consts::FRAC_PI_2);
+            let point = down.project_point3(glam::vec3(0.12, -0.8, 0.4));
+            let zoom = glam::Mat4::from_scale(glam::vec3(16.0, 16.0, 1.0))
+                * glam::Mat4::from_translation(glam::vec3(-point.x, -point.y, 0.0));
+            frame.camera.view_proj = (zoom * down).to_cols_array_2d();
+            frame.camera.exposure = 1.0 / 2_000.0;
+            render_traced_frame(&context, &mut renderer, &mut frame, 8, 8);
+            frame.instance_writes.clear();
+            for _ in 2..24 {
+                render_frame(&context, &mut renderer, &frame, 8, 8);
+            }
+            let (image, _, _) = render_frame(&context, &mut renderer, &frame, 8, 8);
+            image.get_pixel(4, 4).0[0]
+        };
+        let dark = ground_beyond(0.0, Vec::new());
+        for (boxes, leaks) in [
+            (vec![], true),
+            (vec![lit_side, far_side(1)], true),
+            (vec![lit_side], false),
+            (vec![far_side(1)], false),
+            (vec![lit_side, far_side(2)], false),
+        ] {
+            let sides = boxes.len();
+            let ground = ground_beyond(20_000.0, boxes);
+            assert!(
+                ground.abs_diff(dark) > 10 && leaks || ground.abs_diff(dark) <= 1 && !leaks,
+                "{sides} volumes: the ground reads {ground}, dark {dark}, leaking {leaks}"
+            );
+        }
+    }
+
     /// A Material that is black and unlit, so only its `emissive` colour
     /// reaches the target.
     fn emissive_material(renderer: &mut Renderer, emissive: [f32; 3]) -> MaterialHandle {
@@ -4659,6 +4728,7 @@ pub(crate) mod tests {
             }],
             moving_instances: Vec::new(),
             bends: Vec::new(),
+            interior_boxes: Vec::new(),
         }
     }
 

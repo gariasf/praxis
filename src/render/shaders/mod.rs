@@ -29,6 +29,7 @@ use crate::render::froxel_pass::{
     FROXEL_SLICES_PER_OCTAVE,
 };
 use crate::render::instance::{ANCHOR_CELL_SIZE, NO_MATERIAL, NO_MESH};
+use crate::render::interior_volumes::INTERIOR_BOX_CAPACITY;
 use crate::render::light_count_pass::LIGHT_COUNT_TILE_SIZE;
 use crate::render::probe_update_pass::{
     PROBE_HYSTERESIS_PER_UPDATE, PROBE_RAYS, PROBE_TRACE_WORKGROUP_SIZE, PROBES_PER_FRAME,
@@ -100,6 +101,12 @@ const RAY_SCENE_TRACING: Part = part!("ray_scene.wgsl");
 /// cage of Probes around a point with their weights.
 const PROBES: Part = part!("probes.wgsl");
 
+/// An Interior volume's box, and the belonging it gives a point.
+const INTERIOR_VOLUMES: Part = part!("interior_volumes.wgsl");
+
+/// The belonging of a point among the frame's Interior volumes.
+const INTERIOR_BELONGING: Part = part!("interior_belonging.wgsl");
+
 /// What the Cascades' Probes about a point light a surface there with, which
 /// the lit pass and the Probe update's trace read.
 const PROBE_LOOKUP: Part = part!("probe_lookup.wgsl");
@@ -142,6 +149,7 @@ pub const MAIN: ShaderModule = ShaderModule {
         HDR,
         FROXEL_GRID,
         PROBES,
+        INTERIOR_VOLUMES,
         part!("ambient_light.wgsl"),
         part!("main.wgsl"),
     ],
@@ -157,6 +165,8 @@ pub const MAIN_WITH_PROBES: ShaderModule = ShaderModule {
         HDR,
         FROXEL_GRID,
         PROBES,
+        INTERIOR_VOLUMES,
+        INTERIOR_BELONGING,
         PROBE_LOOKUP,
         part!("probe_light.wgsl"),
         part!("main.wgsl"),
@@ -197,6 +207,8 @@ pub const PROBE_TRACE: ShaderModule = ShaderModule {
     parts: &[
         COMMON,
         PROBES,
+        INTERIOR_VOLUMES,
+        INTERIOR_BELONGING,
         PROBE_LOOKUP,
         RAY_SCENE_TRACING,
         HIT_SHADING,
@@ -210,7 +222,14 @@ pub const PROBE_BLEND: ShaderModule = ShaderModule {
     name: "probe_blend",
     enables: &[],
     bind_groups: &[&PROBE_BLEND_INPUTS],
-    parts: &[COMMON, HDR, PROBES, part!("probe_blend.wgsl")],
+    parts: &[
+        COMMON,
+        HDR,
+        PROBES,
+        INTERIOR_VOLUMES,
+        INTERIOR_BELONGING,
+        part!("probe_blend.wgsl"),
+    ],
     instance_capacity: None,
 };
 
@@ -320,7 +339,16 @@ pub const SHARED: ShaderModule = ShaderModule {
     name: "shared",
     enables: &[],
     bind_groups: &[],
-    parts: &[COMMON, SHADING, HDR, GT7, DISPLAY, PROBES, HIT_SHADING],
+    parts: &[
+        COMMON,
+        SHADING,
+        HDR,
+        GT7,
+        DISPLAY,
+        PROBES,
+        INTERIOR_VOLUMES,
+        HIT_SHADING,
+    ],
     instance_capacity: None,
 };
 
@@ -474,7 +502,8 @@ impl ShaderModule {
              const PROBE_TRACE_WORKGROUP_SIZE: u32 = {PROBE_TRACE_WORKGROUP_SIZE}u;\n\
              const PROBE_SPHERE_SEGMENTS: u32 = {PROBE_SPHERE_SEGMENTS}u;\n\
              const PROBE_SPHERE_RINGS: u32 = {PROBE_SPHERE_RINGS}u;\n\
-             const PROBE_SPHERE_RADIUS_METRES: f32 = {PROBE_SPHERE_RADIUS_METRES:?};\n",
+             const PROBE_SPHERE_RADIUS_METRES: f32 = {PROBE_SPHERE_RADIUS_METRES:?};\n\
+             const INTERIOR_BOX_CAPACITY: u32 = {INTERIOR_BOX_CAPACITY}u;\n",
             ANCHOR_CELL_SIZE as f32,
             MESHLET_MAX_VERTICES.ilog2(),
             LUMINANCE_COEFFICIENTS[0],

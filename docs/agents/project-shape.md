@@ -172,7 +172,9 @@ src/
                                  (the Cascades' Probes: their irradiance,
                                  depth moments, sampler and states, where
                                  they stand, and how a read-back's bytes
-                                 split by Probe),
+                                 split by Probe), interior_volumes (the
+                                 boxes of the Interior volumes, as prepare
+                                 fills them),
                                  instance,
                                  uniforms, staging,
                                  shaders/ (WGSL parts and the modules
