@@ -13,6 +13,7 @@ world=(
   state::tests::a_far_proxy_casts_and_takes_its_chunks_shadows_and_a_swap_is_traced_within_ten_frames
   state::tests::a_far_proxy_draws_exactly_while_its_chunk_does_not
   state::tests::a_hit_on_a_far_proxy_bounces_its_colour
+  state::tests::a_street_250_m_off_takes_less_light_than_open_ground_and_one_past_the_cascades_the_skys
   state::tests::the_far_field_draws_alike_at_the_origin_and_at_the_worlds_far_corner
 )
 frame_stats=(

@@ -1,27 +1,40 @@
-// The cage of `cascade` a surface at `position` is read at, facing `normal` and seen from along
-// `view_direction`, a unit vector. `position` is relative to a point `frame_offset` from the corner of
-// `frame_anchor`.
-fn probe_cage_about(
-    cascade: u32,
-    position: vec3<f32>,
-    frame_anchor: vec3<i32>,
-    frame_offset: vec3<f32>,
-    normal: vec3<f32>,
-    view_direction: vec3<f32>
-) -> ProbeCage {
-    let centre = camera_relative_position(
-        probe_cascades[cascade].anchor,
-        probe_cascades[cascade].offset,
-        frame_anchor,
-        frame_offset,
-        vec3<f32>(0.0)
-    );
-    let spacing_metres = probe_cascades[cascade].spacing_metres;
+// The cage of `cascade` a surface at `position`, from the camera, is read at, `bias` spacings off it.
+fn probe_cage_about(cascade: u32, position: vec3<f32>, bias: vec3<f32>) -> ProbeCage {
+    let from_first = position - probe_cascades[cascade].first_from_camera;
     return probe_cage(
-        (position + probe_sample_bias(normal, view_direction) * spacing_metres - centre) / spacing_metres,
-        probe_cascades[cascade].filled_first,
-        probe_cascades[cascade].filled_end
+        from_first / probe_cascades[cascade].spacing_metres + bias,
+        probe_cascades[cascade].lookup_first,
+        probe_cascades[cascade].lookup_last
     );
+}
+
+// The illuminance a surface at `position`, from the camera, facing `normal` and seen from along
+// `view_direction`, a unit vector, has from the Probes: those of the finest Cascade that holds it, giving
+// way near its edge to the next, and past the last to `outside`.
+fn cascades_illuminance(
+    position: vec3<f32>,
+    normal: vec3<f32>,
+    view_direction: vec3<f32>,
+    outside: vec3<f32>
+) -> vec3<f32> {
+    let bias = probe_sample_bias(normal, view_direction);
+    // The bias, under a quarter of a spacing long, can bring the point into a Cascade that much nearer.
+    let reached = abs(position) / (LOOKUP_REACH_SPACINGS + 0.25);
+    let narrowest_metres = max(reached.x, max(reached.y, reached.z));
+    var blend = CascadeBlend(vec3<f32>(0.0), 1.0);
+    for (var cascade = 0u; cascade < CASCADE_COUNT; cascade++) {
+        if probe_cascades[cascade].spacing_metres <= narrowest_metres {
+            continue;
+        }
+        let cage = probe_cage_about(cascade, position, bias);
+        if cage.share > 0.0 {
+            blend = blend_cascade(blend, cage.share, probe_illuminance(cascade, cage, normal));
+            if blend.remaining == 0.0 {
+                return blend.illuminance;
+            }
+        }
+    }
+    return blend_cascade(blend, 1.0, outside).illuminance;
 }
 
 // The illuminance a surface facing `normal` takes from the Probes of `cage`, of `cascade`.

@@ -424,6 +424,12 @@ fn structs_shared_with_the_cpu_match_their_rust_twins() {
             _pad_filled_first,
             filled_end,
             _pad_filled_end,
+            first_from_camera,
+            _pad_first_from_camera,
+            lookup_first,
+            _pad_lookup_first,
+            lookup_last,
+            _pad_lookup_last,
         }),
         twin!(ProbeUpdateUniform {
             updated_cascade,

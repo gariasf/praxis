@@ -169,7 +169,7 @@ src/
                                  both TLAS, the BLAS refit, the order
                                  of their steps in a frame and the bind
                                  group a pass that traces sets), probes
-                                 (one Cascade's Probes: their irradiance,
+                                 (the Cascades' Probes: their irradiance,
                                  depth moments, sampler and states, where
                                  they stand, and how a read-back's bytes
                                  split by Probe),

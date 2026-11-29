@@ -893,6 +893,64 @@ mod tests {
         );
     }
 
+    /// 60 m over a street where it leaves `world`'s settlement, with the sun
+    /// out, so that all light is the sky's: the street 243 m back into the
+    /// settlement reads darker than the farmland as far the other way, by a
+    /// twentieth at the least of what each reads before any Probe is filled,
+    /// and the street 400 m back, past the last Cascade, reads as it did. On
+    /// the M4 Pro the three read 143, 156 and 157 of 157.
+    #[cfg(feature = "cook")]
+    #[test]
+    fn a_street_250_m_off_takes_less_light_than_open_ground_and_one_past_the_cascades_the_skys() {
+        let Some(context) = crate::assets::pools::tests::gpu_context() else {
+            return;
+        };
+        let _world_states = one_world_test_at_a_time();
+        let switches = RenderSwitches {
+            probes: true,
+            wait_for_static_tlas: true,
+            ..RenderSwitches::default()
+        };
+        let (mut state, target) = world_state(&context, glam::DVec3::ZERO, switches);
+        let world = &mut state.simulation.world;
+        let mut suns = world.query_filtered::<Entity, With<crate::components::DirectionalLight>>();
+        let sun = suns.single(world).expect("one sun");
+        world.despawn(sun);
+        let position = ReferenceScene::World
+            .camera_at(1265, glam::DVec3::ZERO)
+            .position;
+        let metres_south = [243.0, -243.0, 400.0];
+        let mut ground_levels = |settle_first: bool| {
+            metres_south.map(|metres| {
+                let seen = position + glam::dvec3(0.0, -position.y, metres);
+                let camera = crate::camera::Camera {
+                    ev100: 11.0,
+                    ..crate::camera::Camera::looking_at(position, seen)
+                };
+                let image = draw_from(&context, &mut state, &target, camera, settle_first);
+                let (width, height) = FAR_FIELD_SIZE;
+                let around = (height / 2 - 1..=height / 2 + 1).flat_map(|row| {
+                    (width / 2 - 1..=width / 2 + 1).map(move |column| (row, column))
+                });
+                let sum: u32 = around
+                    .map(|(row, column)| {
+                        u32::from(image[((row * width + column) * 4 + 1) as usize])
+                    })
+                    .sum();
+                f64::from(sum) / 9.0
+            })
+        };
+        let unfilled = ground_levels(true);
+        for _ in 0..11 {
+            ground_levels(false);
+        }
+        let filled = ground_levels(true);
+        let [street, farmland, past] = [0, 1, 2].map(|point| filled[point] / unfilled[point]);
+        assert!(street < 0.95 * farmland, "{unfilled:?} {filled:?}");
+        assert!((farmland - 1.0).abs() < 0.03, "{unfilled:?} {filled:?}");
+        assert!((past - 1.0).abs() < 0.005, "{unfilled:?} {filled:?}");
+    }
+
     /// With the sun 34° up in the south, `world`'s camera hangs 250 m over
     /// the border of two Chunks of its settlement, a metre into the northern
     /// one, in two States: one of a Load radius of 0 m, where the southern

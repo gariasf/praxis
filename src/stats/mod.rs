@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use crate::render::TIMED_PASSES;
+use crate::render::probes::CASCADE_COUNT;
 use crate::render::readback::PassLog;
 
 pub(crate) mod gpu_memory;
@@ -62,8 +63,9 @@ pub struct FrameStats {
     /// Bends the bend pass had no room for, so their Meshes kept the shape
     /// they last took.
     pub bends_left_out: u32,
-    /// Probes the frame's Probe update traced rays from, and the rays.
-    pub probes_updated: u32,
+    /// Probes of each Cascade, finest first, that the frame's Probe update
+    /// traced rays from, and the rays.
+    pub probes_updated: [u32; CASCADE_COUNT],
     pub probe_rays_traced: u32,
     /// Bytes of the GPU buffers and textures the State created, its Pools
     /// included, summed by the engine on every backend (ADR 0013), and of
@@ -178,8 +180,8 @@ pub struct GpuFrameStats {
     /// their ray reached by more than their shadow rays' offset, as a static
     /// Instance moved in place does until its build is bound; 0 with it off.
     pub probe_hits_off_their_triangle: u32,
-    /// The Probes disabled as the frame's Probe update started; 0 in a frame
-    /// without one.
+    /// The Probes disabled, as the frame's Probe update started, of the
+    /// Cascade it updated; 0 in a frame without one.
     pub probes_disabled: u32,
     /// With the `count_point_lights` Render switch on, the pixels where the
     /// frame drew a surface at the first sample, and the point lights their

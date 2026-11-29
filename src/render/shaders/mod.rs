@@ -37,8 +37,8 @@ use crate::render::probe_view_pass::{
     PROBE_SPHERE_RADIUS_METRES, PROBE_SPHERE_RINGS, PROBE_SPHERE_SEGMENTS,
 };
 use crate::render::probes::{
-    CASCADE_COUNT, DEPTH_MOMENTS_SIDE_TEXELS, IRRADIANCE_SIDE_TEXELS, PROBE_COUNT, PROBE_COUNTS,
-    PROBE_LIGHT_SCALE,
+    CASCADE_COUNT, CASCADE_FADE_SPACINGS, DEPTH_MOMENTS_SIDE_TEXELS, IRRADIANCE_SIDE_TEXELS,
+    LOOKUP_REACH_SPACINGS, PROBE_COUNT, PROBE_COUNTS, PROBE_LIGHT_SCALE,
 };
 #[cfg(test)]
 use crate::render::renderer::RenderCapacities;
@@ -463,6 +463,8 @@ impl ShaderModule {
              const PROBE_COUNTS: vec3<u32> = vec3<u32>({}u, {}u, {}u);\n\
              const PROBE_COUNT: u32 = {PROBE_COUNT}u;\n\
              const CASCADE_COUNT: u32 = {CASCADE_COUNT}u;\n\
+             const CASCADE_FADE_SPACINGS: f32 = {CASCADE_FADE_SPACINGS:?};\n\
+             const LOOKUP_REACH_SPACINGS: vec3<f32> = vec3<f32>({:?}, {:?}, {:?});\n\
              const PROBE_IRRADIANCE_SIDE_TEXELS: u32 = {IRRADIANCE_SIDE_TEXELS}u;\n\
              const PROBE_DEPTH_MOMENTS_SIDE_TEXELS: u32 = {DEPTH_MOMENTS_SIDE_TEXELS}u;\n\
              const PROBE_LIGHT_SCALE: f32 = {PROBE_LIGHT_SCALE:?};\n\
@@ -481,6 +483,9 @@ impl ShaderModule {
             PROBE_COUNTS[0],
             PROBE_COUNTS[1],
             PROBE_COUNTS[2],
+            LOOKUP_REACH_SPACINGS[0],
+            LOOKUP_REACH_SPACINGS[1],
+            LOOKUP_REACH_SPACINGS[2],
         ));
         let sample_offsets: Vec<String> = SAMPLE_OFFSETS
             .iter()
