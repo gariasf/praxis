@@ -555,7 +555,12 @@ impl MeshPool {
     /// loaded as `MeshUse::Refitted`, from what its Arena ranges hold then:
     /// what a refit must match.
     pub fn rebuild_refitted_blases(&self, encoder: &mut wgpu::CommandEncoder) {
-        self.mesh_blases.rebuild_refitted(encoder);
+        let entries: Vec<_> = self
+            .refitted_blases()
+            .iter()
+            .map(|blas| self.mesh_blases.blas_build_entry(blas))
+            .collect();
+        encoder.build_acceleration_structures(&entries, std::iter::empty());
     }
 
     /// The BLASes of the Meshes loaded as `MeshUse::Refitted`.
@@ -910,15 +915,6 @@ impl MeshBlases {
 
     fn refitted(&self) -> &[MeshBlas] {
         &self.refitted
-    }
-
-    fn rebuild_refitted(&self, encoder: &mut wgpu::CommandEncoder) {
-        let entries: Vec<_> = self
-            .refitted
-            .iter()
-            .map(|blas| self.blas_build_entry(blas))
-            .collect();
-        encoder.build_acceleration_structures(&entries, std::iter::empty());
     }
 
     fn poll_or_await(&mut self, settle: bool) {
