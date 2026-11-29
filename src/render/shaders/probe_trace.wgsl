@@ -1,17 +1,20 @@
 // Past a Cascade cell's diagonal, the farthest a point a Probe lights lies from it.
 const PROBE_DEPTH_LIMIT_METRES: f32 = 2.0 * PROBE_SPACING_METRES;
 
-// The share of the largest coordinate of a hit and its ray's origin, and of
-// 1 m at least, that its shadow rays leave it by, past the few 2^-24 of it
-// that placing and intersecting round by [ref:wachter-binder-2019-offset-error].
+// The share of the largest coordinate of a hit, rebuilt from its triangle,
+// of its ray's origin and of its triangle's corners about their Instance's
+// pivot, and of 1 m at least, that its shadow rays leave it by, past the few
+// 2^-24 of it that rebuilding and placing round by
+// [ref:wachter-binder-2019-offset-error].
 const HIT_OFFSET_SCALE: f32 = 1.52587890625e-5; // 2^-16
 
 // The distance a ray's result holds when its hit gives no sample.
 const NO_SAMPLE: f32 = -1.0;
 
-// Corner `corner` of a Mesh's BLAS's triangles, in mesh space.
-fn triangle_corner(mesh: u32, corner: u32) -> vec3<f32> {
-    let position = vertices[meshes[mesh].first_vertex + indices[meshes[mesh].first_index + corner]].position;
+// The corner the index Arena holds at `index`, in mesh space, of a Mesh
+// whose vertices start at `first_vertex`.
+fn triangle_corner(first_vertex: u32, index: u32) -> vec3<f32> {
+    let position = vertices[first_vertex + indices[index]].position;
     return vec3<f32>(position[0], position[1], position[2]);
 }
 
@@ -52,30 +55,34 @@ fn trace_probe_rays(@builtin(global_invocation_id) invocation: vec3<u32>) {
     );
     let direction = probe_ray_directions[ray].xyz;
     let hit = first_intersection(0u, 0xffu, origin, direction, 0.0, UNBOUNDED_RAY_DISTANCE);
-    let result = slot * PROBE_RAYS + ray;
+    let result_index = slot * PROBE_RAYS + ray;
     if hit.kind == RAY_QUERY_INTERSECTION_NONE {
-        probe_rays[result] = vec4<f32>(light.ambient_illuminance.rgb / PI, PROBE_DEPTH_LIMIT_METRES);
+        probe_rays[result_index] = vec4<f32>(light.ambient_illuminance.rgb / PI, PROBE_DEPTH_LIMIT_METRES);
         return;
     }
     // A TLAS entry's custom data is its Instance's slot.
     let instance = instances[hit.instance_custom_data];
     if instance.mesh == NO_MESH {
-        probe_rays[result] = vec4<f32>(0.0, 0.0, 0.0, NO_SAMPLE);
+        probe_rays[result_index] = vec4<f32>(0.0, 0.0, 0.0, NO_SAMPLE);
         return;
     }
-    let first_corner = 3u * hit.primitive_index;
-    let first = triangle_corner(instance.mesh, first_corner);
-    let second = triangle_corner(instance.mesh, first_corner + 1u);
-    let third = triangle_corner(instance.mesh, first_corner + 2u);
+    let first_vertex = meshes[instance.mesh].first_vertex;
+    let first_index = meshes[instance.mesh].first_index + 3u * hit.primitive_index;
+    let first = triangle_corner(first_vertex, first_index);
+    let second = triangle_corner(first_vertex, first_index + 1u);
+    let third = triangle_corner(first_vertex, first_index + 2u);
     let normal = normalize(instance.normal_matrix * cross(second - first, third - first));
-    let position = origin + direction * hit.t;
-    let extent = max(abs(origin), abs(position));
-    let offset = HIT_OFFSET_SCALE * max(max(extent.x, extent.y), max(extent.z, 1.0));
     let on_triangle = first + hit.barycentrics.x * (second - first) + hit.barycentrics.y * (third - first);
-    let placed = camera_relative_position(instance.anchor, instance.offset, camera.tlas_anchor, vec3<f32>(0.0), instance.rotation_scale * on_triangle);
-    if distance(placed, position) > offset {
+    let position = camera_relative_position(instance.anchor, instance.offset, camera.tlas_anchor, vec3<f32>(0.0), instance.rotation_scale * on_triangle);
+    let corners = max(
+        abs(instance.rotation_scale * first),
+        max(abs(instance.rotation_scale * second), abs(instance.rotation_scale * third))
+    );
+    let extent = max(max(abs(origin), abs(position)), corners);
+    let offset = HIT_OFFSET_SCALE * max(max(extent.x, extent.y), max(extent.z, 1.0));
+    if distance(position, origin + direction * hit.t) > offset {
         atomicAdd(&probe_hits_off_their_triangle, 1u);
     }
     let radiance = shade_hit(position, select(normal, -normal, dot(normal, direction) > 0.0), offset);
-    probe_rays[result] = vec4<f32>(radiance, min(hit.t, PROBE_DEPTH_LIMIT_METRES));
+    probe_rays[result_index] = vec4<f32>(radiance, min(hit.t, PROBE_DEPTH_LIMIT_METRES));
 }

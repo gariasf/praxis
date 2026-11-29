@@ -65,13 +65,13 @@ fn capture_reports_the_pbr_sweep_frame_stats() {
     // slots in use, submits the static TLAS's build, which uploads their ten
     // entries, each as its backend's instance record, and streams the
     // Chunks: the sphere Mesh's bytes in the Arenas, which the cook's
-    // simplifier leaves a few apart between machines, its 220-byte Mesh
+    // simplifier leaves a few apart between machines, its 228-byte Mesh
     // table entry and ten 80-byte Materials.
     let entry_bytes = match context.backend() {
         wgpu::Backend::Metal => 72,
         _ => 64,
     };
-    let streamed_bytes = last.arena_bytes_in_use + 220 + 10 * 80;
+    let streamed_bytes = last.arena_bytes_in_use + 228 + 10 * 80;
     assert_eq!(
         frames[0].uploaded_bytes,
         10 * 128 + 144 + 32 + 5 * 48 + 4 + 10 * entry_bytes + streamed_bytes
@@ -154,7 +154,7 @@ fn capture_reports_the_pbr_sweep_frame_stats() {
     // Staging: three slots of the first frame's 1700 uploaded bytes rounded
     // up to 2048. The load's staging is gone.
     let staging = 3 * 2048;
-    // The scene and pass buffers: the Mesh table of 16,371 Meshes of 220
+    // The scene and pass buffers: the Mesh table of 16,371 Meshes of 228
     // bytes, 222 Materials of 80 bytes and 285 Far proxies' Materials
     // beside them, the camera and light uniforms, the
     // light buffer of 4,893 lights of 48 bytes, 488,448 Instances of 128
@@ -172,7 +172,7 @@ fn capture_reports_the_pbr_sweep_frame_stats() {
     // counts, the dynamic TLAS's markers' 4-byte result and its footprint's
     // 48-byte placement and grid of a bit for each of 1,024² cells, and the
     // bend pass's 4,096 bends of 20 bytes.
-    let scene_and_pass_buffers = 16_371 * 220
+    let scene_and_pass_buffers = 16_371 * 228
         + (222 + 285) * 80
         + 144
         + 32

@@ -61,11 +61,12 @@ const SHADOW_MASK_OVERFLOW_OFFSET: u64 = LIGHT_COUNTS_OFFSET + size_of::<LightCo
 
 /// Where a slot holds the count of the frame's probe hits whose fetched
 /// triangle misses their point, after the shadow mask's.
-const PROBE_HITS_OFF_TRIANGLE_OFFSET: u64 = SHADOW_MASK_OVERFLOW_OFFSET + size_of::<u32>() as u64;
+const PROBE_HITS_OFF_THEIR_TRIANGLE_OFFSET: u64 =
+    SHADOW_MASK_OVERFLOW_OFFSET + size_of::<u32>() as u64;
 
 /// Where a slot holds the frame's timestamps, after its counts.
 const TIMESTAMP_OFFSET: u64 =
-    (PROBE_HITS_OFF_TRIANGLE_OFFSET + size_of::<u32>() as u64).next_multiple_of(8);
+    (PROBE_HITS_OFF_THEIR_TRIANGLE_OFFSET + size_of::<u32>() as u64).next_multiple_of(8);
 
 /// How far a slot's copy and map have come, as wgpu's callbacks report it.
 const COPY_PENDING: u8 = 0;
@@ -310,10 +311,13 @@ impl GpuStatsReadback {
                 ),
             ]
             .into_iter()
-            .chain(
-                probe_hits_off_their_triangle
-                    .map(|counts| (counts, PROBE_HITS_OFF_TRIANGLE_OFFSET, size_of::<u32>())),
-            ) {
+            .chain(probe_hits_off_their_triangle.map(|counts| {
+                (
+                    counts,
+                    PROBE_HITS_OFF_THEIR_TRIANGLE_OFFSET,
+                    size_of::<u32>(),
+                )
+            })) {
                 encoder.copy_buffer_to_buffer(counts, 0, &slot.buffer, offset, size as u64);
             }
         }
@@ -471,7 +475,8 @@ impl GpuStatsReadback {
                         }
                         self.warned_of_shadow_mask_overflow = shadow_mask_overflowed;
                         let probe_hits_off_their_triangle = bytemuck::pod_read_unaligned(
-                            &view[PROBE_HITS_OFF_TRIANGLE_OFFSET as usize..][..size_of::<u32>()],
+                            &view[PROBE_HITS_OFF_THEIR_TRIANGLE_OFFSET as usize..]
+                                [..size_of::<u32>()],
                         );
                         let ticks: [u64; QUERIES_PER_FRAME] = bytemuck::pod_read_unaligned(
                             &view[TIMESTAMP_OFFSET as usize..][..TIMESTAMP_BYTES as usize],

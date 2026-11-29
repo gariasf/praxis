@@ -427,7 +427,7 @@ pub struct Renderer {
     /// Set when this frame's uploads lost its Instance writes: a pool's
     /// upload may have landed while the Instances naming its entries did
     /// not, so the frame updates no Probes.
-    frame_lost_instance_writes: bool,
+    instance_writes_lost_this_frame: bool,
     /// The Instance slot count the culling pass reads, as last uploaded.
     uploaded_instance_slot_count: u32,
     frame_staging: FrameStaging,
@@ -708,7 +708,7 @@ impl Renderer {
             capacities,
             memory,
             lost_instance_writes: false,
-            frame_lost_instance_writes: false,
+            instance_writes_lost_this_frame: false,
             uploaded_instance_slot_count: 0,
             frame_staging,
             frame_encoder: None,
@@ -875,9 +875,9 @@ impl Renderer {
         recorder.counters.instance_slots_in_use = frame.instance_slot_count;
         // 0 bytes: the staging slot failed to map, as logged, and the
         // frame's writes never land.
-        self.frame_lost_instance_writes = uploaded_bytes == 0 && !frame.instances.is_empty();
+        self.instance_writes_lost_this_frame = uploaded_bytes == 0 && !frame.instances.is_empty();
         if uploaded_bytes == 0 {
-            self.lost_instance_writes |= self.frame_lost_instance_writes;
+            self.lost_instance_writes |= self.instance_writes_lost_this_frame;
         } else {
             recorder.counters.instances_written += frame.instances.len() as u32;
             self.uploaded_instance_slot_count = frame.instance_slot_count;
@@ -1000,15 +1000,17 @@ impl Renderer {
             target,
             &mut timestamps,
         );
-        if let Some(probe_update) = &mut self.probe_update
-            && !self.frame_lost_instance_writes
-        {
-            probe_update.record(
-                &mut encoder,
-                self.ray_scene.bind_group(),
-                &mut timestamps,
-                recorder,
-            );
+        if let Some(probe_update) = &mut self.probe_update {
+            if self.instance_writes_lost_this_frame {
+                encoder.clear_buffer(probe_update.hits_off_their_triangle(), 0, None);
+            } else {
+                probe_update.record(
+                    &mut encoder,
+                    self.ray_scene.bind_group(),
+                    &mut timestamps,
+                    recorder,
+                );
+            }
         }
         // Untimed, after the passes the frame's GPU time spans.
         if let Some(light_count_pass) = &self.light_count_pass

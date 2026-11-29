@@ -174,8 +174,9 @@ pub struct GpuFrameStats {
     /// over pixels: each casts no shadow at those pixels.
     pub shadow_mask_lights_overflowed: u32,
     /// With the `probes` Render switch on, the Probe update's hits whose
-    /// triangle, fetched through their Instance, misses their point by more
-    /// than their shadow rays' offset; 0 with it off.
+    /// triangle, fetched and placed through their Instance, misses the point
+    /// their ray reached by more than their shadow rays' offset, as a static
+    /// Instance moved in place does until its build is bound; 0 with it off.
     pub probe_hits_off_their_triangle: u32,
     /// With the `count_point_lights` Render switch on, the pixels where the
     /// frame drew a surface at the first sample, and the point lights their

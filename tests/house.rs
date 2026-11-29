@@ -133,8 +133,8 @@ fn probe_at(point: DVec3) -> usize {
 /// yard sends back as a white Lambertian surface: the sun's 100,000 lx times
 /// the cosine of its angle from the zenith, 0.6/√1.01, within 2%. One as
 /// high in room B, under the roof, holds under a tenth of the open one's
-/// from above, and one in room A, which its shut door closes to sun and sky,
-/// under 1% of the open one's from below. The open Probe's depth moments put
+/// from above, and one in room A, under the roof with its door shut, none
+/// from below, all the sky gives a floor no ray from outside reaches. The open Probe's depth moments put
 /// the yard 1.15 m below it, within 10%: a cos¹⁶ lobe reads a plane at about
 /// 17/16 of its distance.
 #[test]
@@ -182,7 +182,7 @@ fn a_probe_holds_the_sky_from_above_in_the_open_and_less_under_the_roof() {
     );
     let shut_in_down = mean_of(down, shut_in);
     assert!(
-        shut_in_down < 0.01 * open_down,
+        shut_in_down < 1.0,
         "in room A a Probe holds {shut_in_down} lx from below"
     );
 
