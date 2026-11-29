@@ -1,0 +1,10 @@
+{
+  "scene": "house",
+  "frame": 59,
+  "width": 2560,
+  "height": 1440,
+  "commit": "cf8eb3167fbc6a37b2b85c13033126588cfab0d5",
+  "blender": "5.2.3 LTS",
+  "mean_difference_steps": 122.048,
+  "linear_rmse": 0.24107
+}
