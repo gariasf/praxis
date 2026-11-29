@@ -337,7 +337,20 @@ fn probe_weight(corner: u32, from_first: vec3&lt;f32&gt;, normal: vec3&lt;f32&gt
   <div class="part-mark">8</div>
   <h2>What it costs</h2>
   <p class="key-idea">Nothing as Praxis ships: with the switch off the lit pass runs the shader it ran before, so no <span class="concept" data-term="Baseline" data-tip="The recorded measurements of a Reference scene on one adapter and backend: the reference machine, where Budgets are judged against it; CI's lavapipe, where only its counters are judged; or the RTX 2070 SUPER, the hardware floor benched for comparison, on Vulkan and on DX12.">Baseline</span> measures it and none moved when it landed.</p>
-<!-- cost -->
+  <p>With it on, the cost is the lit pass's: every fragment, inside the Cascade or out, takes the sixteen samples, since the choice between the Probes and the ambient is a <code>select</code>.</p>
+  <div class="table-wrap">
+  <table class="facts compact">
+    <thead><tr><th><code>town</code>, Apple M4 Pro, 2560&times;1440, median of three rounds, &micro;s</th><th class="n">Probes off</th><th class="n">Updating, lookup left out</th><th class="n">Updating, lookup on</th><th class="n">The lookup's own</th></tr></thead>
+    <tbody>
+      <tr><td>GPU frame</td><td class="n">18,269.8</td><td class="n">19,452.0</td><td class="n">20,870.3</td><td class="n">+1,418.3</td></tr>
+      <tr><td>Gate, rays off</td><td class="n">6,729.0</td><td class="n">6,845.7</td><td class="n">8,272.6</td><td class="n">+1,426.9</td></tr>
+      <tr><td><code>lit_pass</code>, shadow rays on</td><td class="n">3,395.3</td><td class="n">3,740.2</td><td class="n">5,205.1</td><td class="n">+1,464.9</td></tr>
+      <tr><td><code>lit_pass</code>, shadow rays off</td><td class="n">4,194.4</td><td class="n">4,481.2</td><td class="n">5,887.9</td><td class="n">+1,406.7</td></tr>
+      <tr><td><code>probe_update</code></td><td class="n">—</td><td class="n">4,977.5</td><td class="n">6,406.8</td><td class="n">+1,429.3</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="note">Medians of GPU time over three interleaved rounds of <code>praxis bench --probes</code>, from one build in which a patch, reverted after it, leaves the lookup out; the Probes' update runs in the last two columns, and <code>probe_update</code> is its Timed pass. The last column is the difference between the two before it. On Metal the update may run beside the frame's other passes, so its Timed pass and the lit pass overlap in time.</p>
 </section>
 
 <section class="part prose" id="why">
