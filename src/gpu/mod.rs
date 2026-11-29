@@ -26,10 +26,11 @@ const DEVICE_MEMORY_BLOCK_BYTES: u64 = 16 << 20;
 pub(crate) struct DeviceLoss(Arc<AtomicBool>);
 
 impl DeviceLoss {
-    /// The loss of `device`, which wgpu tells its device-lost callback of. A
-    /// call that meets a lost device either panics or drops the error, and an
-    /// acquire then gives `Validation` [ref:wgpu-30-device-lost-callback].
-    pub(crate) fn of(device: &wgpu::Device) -> Self {
+    /// Watches `device` through its device-lost callback: wgpu drops an error
+    /// that says the device is lost, so an acquire that meets one gives
+    /// `Validation`, and a poll that meets one panics
+    /// [ref:wgpu-30-device-lost-callback].
+    pub(crate) fn watch(device: &wgpu::Device) -> Self {
         let device_loss = Self::default();
         device.set_device_lost_callback({
             let device_loss = device_loss.clone();
@@ -117,7 +118,7 @@ impl GpuContext {
                 trace: wgpu::Trace::Off,
             })
             .await?;
-        let device_loss = DeviceLoss::of(&device);
+        let device_loss = DeviceLoss::watch(&device);
 
         Ok(Self {
             adapter,
@@ -623,7 +624,7 @@ fn instance_descriptor(backend: wgpu::Backend) -> wgpu::InstanceDescriptor {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::assets::pools::tests::logged;
+    use crate::assets::pools::tests::{gpu_context, logged};
     use std::io::Write;
 
     const MSAA_X4: wgpu::TextureFormatFeatureFlags =
@@ -996,20 +997,13 @@ mod tests {
 
     #[test]
     fn dropping_or_destroying_a_device_logs_no_error() {
-        let headless = || match pollster::block_on(GpuContext::headless()) {
-            Ok(context) => Some(context),
-            Err(error) if error.is::<wgpu::RequestAdapterError>() => {
-                // Not `eprintln!`, which libtest captures from passing tests.
-                writeln!(std::io::stderr(), "skipped: no GPU adapter: {error}").ok();
-                None
-            }
-            Err(error) => panic!("headless GPU context failed: {error:#}"),
-        };
-        let Some(dropped) = headless() else { return };
+        let Some(dropped) = gpu_context() else { return };
         let ((), log) = logged(|| drop(dropped));
         assert!(!log.contains("ERROR"), "{log}");
 
-        let Some(destroyed) = headless() else { return };
+        let Some(destroyed) = gpu_context() else {
+            return;
+        };
         let (polled, log) = logged(|| {
             destroyed.device.destroy();
             destroyed.device.poll(wgpu::PollType::wait_indefinitely())

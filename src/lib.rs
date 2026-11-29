@@ -238,6 +238,12 @@ impl WindowShell {
     fn redraw(&mut self) -> anyhow::Result<()> {
         self.window.request_redraw();
 
+        // Before the acquire too, as a configure that finds the device lost
+        // leaves the surface unconfigured
+        // [ref:wgpu-core-30-configure-takes-presentation], and the acquire
+        // would panic.
+        ensure_device(self.device_loss.is_lost())?;
+
         // We can't render unless the surface is configured
         if !self.is_surface_configured {
             return Ok(());
@@ -305,6 +311,12 @@ impl WindowShell {
     }
 }
 
+/// An error once the device is lost.
+fn ensure_device(device_is_lost: bool) -> anyhow::Result<()> {
+    anyhow::ensure!(!device_is_lost, "the GPU device was lost");
+    Ok(())
+}
+
 /// What a redraw does about the status its acquire gave.
 #[derive(Debug, PartialEq, Eq)]
 enum RedrawAction {
@@ -317,7 +329,7 @@ enum RedrawAction {
 }
 
 /// The redraws skipped since the last frame drawn, an episode, and what the
-/// log has said of them.
+/// log has said of them. A redraw that reconfigured the surface is not one.
 #[derive(Default)]
 struct SkippedRedraws {
     count: u64,
@@ -335,7 +347,7 @@ impl SkippedRedraws {
         status: wgpu::SurfaceStatus,
         device_is_lost: bool,
     ) -> anyhow::Result<RedrawAction> {
-        anyhow::ensure!(!device_is_lost, "the GPU device was lost");
+        ensure_device(device_is_lost)?;
         match status {
             wgpu::SurfaceStatus::Good | wgpu::SurfaceStatus::Suboptimal => {
                 let episode = std::mem::take(self);
@@ -368,10 +380,7 @@ impl SkippedRedraws {
                 tracing::warn!("surface outdated, reconfiguring");
                 Ok(RedrawAction::Reconfigure)
             }
-            wgpu::SurfaceStatus::Lost => {
-                tracing::error!("surface texture lost; bailing");
-                anyhow::bail!("Surface texture lost");
-            }
+            wgpu::SurfaceStatus::Lost => anyhow::bail!("the surface was lost"),
         }
     }
 }
@@ -387,7 +396,15 @@ pub fn run(scene: ReferenceScene) -> anyhow::Result<()> {
     };
     event_loop.run_app(&mut app)?;
 
-    app.error.map_or(Ok(()), Err)
+    let Some(error) = app.error else {
+        return Ok(());
+    };
+    // Left to the process's exit to free: wgpu-hal panics as it drops a
+    // Vulkan swapchain whose last frame a lost device never presented
+    // [ref:wgpu-hal-30-swapchain-semaphore-in-use], and the panic would
+    // replace the error.
+    std::mem::forget(app.shell);
+    Err(error)
 }
 
 #[cfg(test)]
@@ -431,7 +448,7 @@ mod tests {
     }
 
     #[test]
-    fn a_surface_texture_is_drawn_into_an_outdated_surface_reconfigured_a_lost_one_an_error() {
+    fn each_status_that_skips_nothing_draws_reconfigures_or_is_an_error() {
         let mut skipped = SkippedRedraws::default();
         for status in [SurfaceStatus::Good, SurfaceStatus::Suboptimal] {
             let (action, log) = redraw(&mut skipped, status, false);
@@ -443,8 +460,8 @@ mod tests {
         assert!(log.contains("WARN") && log.contains("outdated"), "{log}");
 
         let (action, log) = redraw(&mut skipped, SurfaceStatus::Lost, false);
-        assert_eq!(action.unwrap_err().to_string(), "Surface texture lost");
-        assert!(log.contains("ERROR") && log.contains("lost"), "{log}");
+        assert_eq!(action.unwrap_err().to_string(), "the surface was lost");
+        assert_eq!(log, "");
     }
 
     #[test]

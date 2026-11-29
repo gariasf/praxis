@@ -36,9 +36,10 @@ fn main() -> ExitCode {
     }
 }
 
-/// The level a run of `command` logs down to with `RUST_LOG` unset. The
-/// window warns of what it may draw on through; scripts read the output of
-/// the other commands, which stays at errors.
+/// The level a run of `command` logs down to where `RUST_LOG` names no
+/// filter. The window shows warnings, as it can keep running after what they
+/// report; scripts read what the other commands print, so those stay at
+/// errors.
 fn default_log_level(command: &anyhow::Result<Command>) -> LevelFilter {
     match command {
         Ok(Command::Window(_)) => LevelFilter::WARN,

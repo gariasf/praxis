@@ -583,7 +583,7 @@ fn coverage_context() -> Option<GpuContext> {
         .expect("the adapter gives a device");
     Some(GpuContext {
         adapter: context.adapter,
-        device_loss: DeviceLoss::of(&device),
+        device_loss: DeviceLoss::watch(&device),
         device,
         queue,
     })
