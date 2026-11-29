@@ -238,6 +238,12 @@ impl State {
         self.renderer.flush_gpu_frame_stats()
     }
 
+    /// The last frame's CPU frame, which `frame_stats` gives among copies of
+    /// every system's and stage's name.
+    pub(crate) fn cpu_frame_time(&self) -> Duration {
+        self.recorder.counters.cpu_frame_time
+    }
+
     /// The stats of the last frame, from `update` through `render`.
     pub fn frame_stats(&self) -> FrameStats {
         let gpu_memory_bytes_by_kind = self.renderer.gpu_memory_bytes_by_kind();
