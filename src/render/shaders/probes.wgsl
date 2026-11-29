@@ -20,3 +20,89 @@ fn probe_texel_facing(probe: vec3<u32>, direction: vec3<f32>, side: u32) -> vec2
     let map_texel = min(vec2<u32>((octahedral_encode(direction) + 1.0) * 0.5 * f32(side)), vec2<u32>(side - 1u));
     return vec2<u32>((probe.y * PROBE_COUNTS.x + probe.x) * side, probe.z * side) + map_texel;
 }
+
+// Half a texel or more inside `probe`'s map: the maps lie edge to edge, so a tap past one reads its neighbour.
+fn probe_map_coordinates(probe: vec3<u32>, direction: vec3<f32>, side: u32) -> vec2<f32> {
+    let side_texels = f32(side);
+    let in_map = clamp(
+        (octahedral_encode(direction) + 1.0) * 0.5 * side_texels,
+        vec2<f32>(0.5),
+        vec2<f32>(side_texels - 0.5)
+    );
+    let map_origin = vec2<f32>(vec2<u32>((probe.y * PROBE_COUNTS.x + probe.x) * side, probe.z * side));
+    let texture_size = vec2<f32>(vec2<u32>(PROBE_COUNTS.x * PROBE_COUNTS.y, PROBE_COUNTS.z) * side);
+    return (map_origin + in_map) / texture_size;
+}
+
+// DDGI 2021's self-shadow bias, eq. (2) [ref:majercik-2021-ddgi-self-shadow-bias].
+fn probe_sample_bias(normal: vec3<f32>, view_direction: vec3<f32>) -> vec3<f32> {
+    return (normal * 0.2 + view_direction * 0.8) * (0.75 * PROBE_SPACING_METRES * 0.3);
+}
+
+// `from_first` is in spacings from `first`, the cage's Probe below the point on every axis.
+struct ProbeCage {
+    first: vec3<u32>,
+    from_first: vec3<f32>,
+    inside: bool,
+}
+
+fn probe_cage(from_centre: vec3<f32>) -> ProbeCage {
+    let last = vec3<f32>(PROBE_COUNTS - 1u);
+    let grid = from_centre / PROBE_SPACING_METRES + 0.5 * last;
+    let first = clamp(floor(grid), vec3<f32>(0.0), last - 1.0);
+    return ProbeCage(vec3<u32>(first), grid - first, all(grid >= vec3<f32>(0.0)) && all(grid <= last));
+}
+
+fn probe_cage_corner(corner: u32) -> vec3<u32> {
+    return vec3<u32>(corner & 1u, (corner >> 1u) & 1u, corner >> 2u);
+}
+
+// Chebyshev's one-tailed bound [ref:lauritzen-2007-vsm-chebyshev]; fp16 moments can leave σ² below 0.
+fn probe_visibility(distance: f32, moments: vec2<f32>) -> f32 {
+    let variance = max(moments.y - moments.x * moments.x, 0.0);
+    let gap = distance - moments.x;
+    return select(variance / max(variance + gap * gap, 1e-30), 1.0, gap <= 0.0);
+}
+
+// [ref:leblanc-conte-2025-acs-probe-weights]
+const PROBE_CRUSH_THRESHOLD: f32 = 0.2;
+
+// Snowdrop's weight [ref:kuenlin-2024-snowdrop-probe-sampling].
+fn probe_weight(corner: u32, from_first: vec3<f32>, normal: vec3<f32>, moments: vec2<f32>) -> f32 {
+    let to_probe = vec3<f32>(probe_cage_corner(corner)) - from_first;
+    let axis_weights = 1.0 - abs(to_probe);
+    let trilinear = saturate(axis_weights.x * axis_weights.y * axis_weights.z) + 1e-5;
+    let wrap = saturate((dot(to_probe, normal) + 1.0) * 0.5);
+    let visibility = probe_visibility(length(to_probe) * PROBE_SPACING_METRES, moments);
+    let seen = max(wrap * wrap * visibility, 1e-6);
+    let crushed = select(
+        seen,
+        seen * seen * seen / (PROBE_CRUSH_THRESHOLD * PROBE_CRUSH_THRESHOLD),
+        seen < PROBE_CRUSH_THRESHOLD
+    );
+    return crushed * trilinear;
+}
+
+fn probe_blend(
+    from_first: vec3<f32>,
+    normal: vec3<f32>,
+    moments: array<vec2<f32>, 8>,
+    irradiance: array<vec3<f32>, 8>
+) -> vec3<f32> {
+    let weights = array<f32, 8>(
+        probe_weight(0u, from_first, normal, moments[0]),
+        probe_weight(1u, from_first, normal, moments[1]),
+        probe_weight(2u, from_first, normal, moments[2]),
+        probe_weight(3u, from_first, normal, moments[3]),
+        probe_weight(4u, from_first, normal, moments[4]),
+        probe_weight(5u, from_first, normal, moments[5]),
+        probe_weight(6u, from_first, normal, moments[6]),
+        probe_weight(7u, from_first, normal, moments[7])
+    );
+    let weighted = weights[0] * irradiance[0] + weights[1] * irradiance[1] + weights[2] * irradiance[2]
+        + weights[3] * irradiance[3] + weights[4] * irradiance[4] + weights[5] * irradiance[5]
+        + weights[6] * irradiance[6] + weights[7] * irradiance[7];
+    let weight_sum = weights[0] + weights[1] + weights[2] + weights[3] + weights[4] + weights[5]
+        + weights[6] + weights[7];
+    return weighted / weight_sum;
+}

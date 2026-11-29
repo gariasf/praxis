@@ -58,6 +58,8 @@ enum Command {
         forced_lod: Option<u32>,
         /// The buffer written in place of the frame's display colour.
         buffer_view: Option<BufferView>,
+        /// Whether the Probes light the frame.
+        probes: bool,
         /// Whether a sphere at each Probe shows the light it holds.
         probe_view: bool,
     },
@@ -87,6 +89,8 @@ enum Command {
         crowd_form: CrowdForm,
         /// The LOD every Instance draws, in place of the one selected.
         forced_lod: Option<u32>,
+        /// Whether the Probes light the frame.
+        probes: bool,
         publish: bool,
         /// The Experiment the results publish to, off every Series.
         experiment: Option<String>,
@@ -142,6 +146,7 @@ fn run_command(arguments: &[String]) -> anyhow::Result<()> {
             golden_frames,
             forced_lod,
             buffer_view,
+            probes,
             probe_view,
         } => capture(
             &scene,
@@ -153,7 +158,7 @@ fn run_command(arguments: &[String]) -> anyhow::Result<()> {
                 crowd_form,
                 forced_lod,
                 buffer_view,
-                probes: probe_view,
+                probes: probes || probe_view,
                 probe_view,
                 ..RenderSwitches::default()
             },
@@ -183,14 +188,19 @@ fn run_command(arguments: &[String]) -> anyhow::Result<()> {
             scenes,
             crowd_form,
             forced_lod,
+            probes,
             publish,
             experiment,
         } => bench(
             &output,
             configuration,
             &scenes,
-            crowd_form,
-            forced_lod,
+            RenderSwitches {
+                crowd_form,
+                forced_lod,
+                probes,
+                ..RenderSwitches::default()
+            },
             publish,
             experiment.as_deref(),
         ),
@@ -264,6 +274,7 @@ fn parse_command(arguments: &[String]) -> anyhow::Result<Command> {
         praxis::bench::check_experiment_name(name)?;
     }
     let skip_aliasing = take_flag(&mut arguments, "--skip-aliasing");
+    let probes = take_flag(&mut arguments, "--probes");
     let probe_view = take_flag(&mut arguments, "--probe-view");
     let no_publish = take_flag(&mut arguments, "--no-publish");
     let golden_frames = take_flag(&mut arguments, "--golden-frames");
@@ -329,6 +340,14 @@ fn parse_command(arguments: &[String]) -> anyhow::Result<Command> {
         "a bench with --lod joins no Series, so it takes --no-publish"
     );
     anyhow::ensure!(
+        !probes || matches!(command, Some("bench" | "capture")),
+        "only `bench` and `capture` take --probes"
+    );
+    anyhow::ensure!(
+        !probes || command != Some("bench") || no_publish,
+        "a bench with --probes joins no Series, so it takes --no-publish"
+    );
+    anyhow::ensure!(
         frames.len() <= 1 || command != Some("export-scene"),
         "`export-scene` takes one --frame"
     );
@@ -342,6 +361,7 @@ fn parse_command(arguments: &[String]) -> anyhow::Result<Command> {
         scenes: scenes.to_vec(),
         crowd_form,
         forced_lod,
+        probes,
         publish: !no_publish,
         experiment: experiment.clone(),
     };
@@ -368,6 +388,7 @@ fn parse_command(arguments: &[String]) -> anyhow::Result<Command> {
             golden_frames,
             forced_lod,
             buffer_view,
+            probes,
             probe_view,
         },
         #[cfg(feature = "cook")]
@@ -380,6 +401,7 @@ fn parse_command(arguments: &[String]) -> anyhow::Result<Command> {
             golden_frames,
             forced_lod,
             buffer_view,
+            probes,
             probe_view,
         },
         #[cfg(feature = "cook")]
@@ -477,7 +499,7 @@ fn parse_command(arguments: &[String]) -> anyhow::Result<Command> {
             // Like the commands, their usage exists only in a `cook` build.
             let (cook_commands, crowd_form_clause, buffer_clause) = if cfg!(feature = "cook") {
                 (
-                    "`cook [<scene>]`, `fetch`, `capture <scene> <png path> [<width>x<height>] [--frame <n>[,<n>...] | --golden-frames] [--lod <n>] [--buffer <name>] [--probe-view]`, \
+                    "`cook [<scene>]`, `fetch`, `capture <scene> <png path> [<width>x<height>] [--frame <n>[,<n>...] | --golden-frames] [--lod <n>] [--buffer <name>] [--probes] [--probe-view]`, \
                      `shadow-mask-difference <scene> <png path> [<width>x<height>] --frame <n>[,<n>...]`, \
                      `export-scene <scene> <directory> [--frame <n>]`, \
                      `difference <expected png> <actual png> <difference png>`, ",
@@ -489,7 +511,7 @@ fn parse_command(arguments: &[String]) -> anyhow::Result<Command> {
             };
             anyhow::bail!(
                 "unexpected arguments {arguments:?}: run `praxis [<scene>]`, `capabilities`, \
-             `preflight`, `scenes`, {cook_commands}`bench <output directory> [--ci | --counters | --ci-counters] [--skip-aliasing] [--no-publish [--lod <n>] | --experiment <name>] [<scene>...]`, \
+             `preflight`, `scenes`, {cook_commands}`bench <output directory> [--ci | --counters | --ci-counters] [--skip-aliasing] [--no-publish [--lod <n>] [--probes] | --experiment <name>] [<scene>...]`, \
              `publish <bench directory> [--release-build-seconds <seconds> | --experiment <name>]`, `history import`, `history unrecorded`, `history suspects`, `history bisect <night directory>`, `history publish-night <night directory>`, `history regressions`, `history rerecord <bench directory>`, `compare <bench directory> [--ci | --recording]`, `report <bench directory>`, or `traverse`; {crowd_form_clause} \
              `--crowd-form <proxies | refit | rebuild>`{buffer_clause}; scenes are {:?}",
                 ReferenceScene::ALL.map(ReferenceScene::name)
@@ -605,20 +627,21 @@ fn parse_scene(name: &str) -> anyhow::Result<ReferenceScene> {
 /// Benches the named Reference scenes, or with none every scene whose
 /// assets are present, prints one line per scene, and writes
 /// `<scene>.json` into `output`. A crowd form other than the default
-/// benches `crowd` alone, written as `crowd-<form>.json`. With `forced_lod`,
-/// every Instance draws that LOD, and a scene is written as
-/// `<scene>-lod-<n>.json`. With `publish`,
-/// the results then join the Bench history, as the `experiment` named; a
-/// publish that fails warns and fails no bench.
+/// benches `crowd` alone, written as `crowd-<form>.json`. Each renders as
+/// `switches` set: with a forced LOD, every Instance draws it, and a scene is
+/// written as `<scene>-lod-<n>.json`; with the Probes on, as
+/// `<scene>-probes.json`. With `publish`, the results then join the Bench
+/// history, as the `experiment` named; a publish that fails warns and fails
+/// no bench.
 fn bench(
     output: &str,
     configuration: Configuration,
     scene_names: &[String],
-    crowd_form: CrowdForm,
-    forced_lod: Option<u32>,
+    switches: RenderSwitches,
     publish: bool,
     experiment: Option<&str>,
 ) -> anyhow::Result<()> {
+    let crowd_form = switches.crowd_form;
     let crowd = ReferenceScene::Crowd.name();
     let other_form = crowd_form != CrowdForm::default();
     anyhow::ensure!(
@@ -648,17 +671,15 @@ fn bench(
     let context = pollster::block_on(GpuContext::headless())?;
     let mut results = Vec::new();
     for scene in scenes {
-        let switches = RenderSwitches {
-            crowd_form,
-            forced_lod,
-            ..RenderSwitches::default()
-        };
         let mut result = praxis::bench::run(&context, scene, configuration, switches, &start)?;
         if other_form {
             result.scene = format!("{crowd}-{}", crowd_form.name());
         }
-        if let Some(lod) = forced_lod {
+        if let Some(lod) = switches.forced_lod {
             result.scene = format!("{}-lod-{lod}", result.scene);
+        }
+        if switches.probes {
+            result.scene = format!("{}-probes", result.scene);
         }
         let path = Path::new(output).join(format!("{}.json", result.scene));
         std::fs::write(&path, serde_json::to_string_pretty(&result)? + "\n")?;
@@ -1218,6 +1239,7 @@ mod tests {
             scenes,
             crowd_form,
             forced_lod,
+            probes,
             publish,
             experiment,
         } = parse(&["bench", "out", "--ci", "town", "crowd"]).unwrap()
@@ -1229,7 +1251,7 @@ mod tests {
         assert_eq!(scenes, ["town", "crowd"]);
         assert_eq!(crowd_form, CrowdForm::default());
         assert_eq!(forced_lod, None);
-        assert!(publish);
+        assert!(publish && !probes);
         assert_eq!(experiment, None);
     }
 
@@ -1516,6 +1538,31 @@ mod tests {
         assert!(
             error.contains("only `capture` takes --probe-view"),
             "{error}"
+        );
+    }
+
+    #[cfg(feature = "cook")]
+    #[test]
+    fn capture_and_an_unpublished_bench_take_the_probes() {
+        let probes = |arguments: &[&str]| match parse(arguments) {
+            Ok(Command::Capture { probes, .. } | Command::Bench { probes, .. }) => Ok(probes),
+            Ok(_) => panic!("{arguments:?} parsed as another command"),
+            Err(error) => Err(error.to_string()),
+        };
+        assert_eq!(
+            probes(&["capture", "house", "out.png", "--probes"]),
+            Ok(true)
+        );
+        assert_eq!(
+            probes(&["bench", "out", "--no-publish", "--probes", "town"]),
+            Ok(true)
+        );
+        let unpublished = probes(&["bench", "out", "--probes", "town"]).unwrap_err();
+        assert!(unpublished.contains("joins no Series"), "{unpublished}");
+        let report = probes(&["report", "out", "--probes"]).unwrap_err();
+        assert!(
+            report.contains("only `bench` and `capture` take --probes"),
+            "{report}"
         );
     }
 

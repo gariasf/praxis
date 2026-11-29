@@ -9,6 +9,7 @@ use crate::assets::{MaterialChannel, MaterialPool};
 use crate::cooked::CookedVertex;
 use crate::gpu::GpuContext;
 use crate::render::instance::{ANCHOR_CELL_SIZE, anchor_and_offset};
+use crate::render::probes::PROBE_SPACING_METRES;
 use crate::render::shaders;
 use crate::scenes::TEXTURE_WALL_TEXTURES;
 
@@ -636,11 +637,10 @@ fn point_light_luminance_attenuates_the_intensity_it_reflects() {
     }
 }
 
-/// Ambient light reaches every surface as a stand-in for ADR 0020's
-/// irradiance probes, which light diffuse and rough specular reflection
-/// alike, and leaves as from a Lambertian surface of its base colour, E/π,
-/// darkened by occlusion: under an illuminance of π, the base colour times
-/// occlusion, whatever the metallic.
+/// Indirect light, the Probes' or the constant ambient, lights diffuse and
+/// rough specular reflection alike, and leaves as from a Lambertian surface
+/// of its base colour, E/π, darkened by occlusion: under an illuminance of
+/// π, the base colour times occlusion, whatever the metallic.
 #[test]
 fn ambient_luminance_is_the_base_colour_over_pi_darkened_by_occlusion() {
     let Some(context) = gpu_context() else {
@@ -2034,6 +2034,255 @@ fn a_lambertian_hit_sends_back_its_albedo_times_the_illuminance_times_the_cosine
     }
 }
 
+/// A Probe's map is sampled at the centre of the texel facing a direction,
+/// within a 1e-3 texel, and half a texel or more inside the map's edges, so a
+/// bilinear tap reads no neighbouring Probe's map.
+#[test]
+fn a_probes_map_is_sampled_at_the_texel_facing_a_direction_half_a_texel_inside_its_edges() {
+    let Some(context) = gpu_context() else {
+        return;
+    };
+    for ([across, level, deep], side) in [([0u32, 0, 0], 8u32), ([31, 15, 31], 16)] {
+        let origin = [(level * 32 + across) * side, deep * side].map(|texel| texel as f32);
+        let sampled = |direction: &str, inputs: &[[f32; 4]]| {
+            let probe = format!("vec3<u32>({across}u, {level}u, {deep}u)");
+            let size = format!("vec2<f32>({}.0, {}.0)", 32 * 16 * side, 32 * side);
+            let expression = format!(
+                "vec4<f32>(probe_map_coordinates({probe}, {direction}, {side}u) * {size}, 0.0, 0.0)"
+            );
+            evaluate(&context, &expression, inputs)
+        };
+        let texels: Vec<[f32; 4]> = (0..side * side)
+            .map(|texel| [(texel % side) as f32, (texel / side) as f32, 0.0, 0.0])
+            .collect();
+        let centres = sampled(
+            &format!("probe_map_direction(vec2<u32>(input.xy), {side}u)"),
+            &texels,
+        );
+        for (texel, centre) in texels.iter().zip(centres) {
+            for axis in 0..2 {
+                let expected = origin[axis] + texel[axis] + 0.5;
+                assert!(
+                    (centre[axis] - expected).abs() <= 1e-3,
+                    "texel {texel:?} of Probe {across}, {level}, {deep} is sampled at {centre:?}"
+                );
+            }
+        }
+        let edges = sampled("input.xyz", &[[0.0, 0.0, -1.0, 0.0], [1.0, 0.0, 0.0, 0.0]]);
+        let inside = origin.map(|start| start + side as f32 - 0.5);
+        assert_eq!(
+            edges[0][..2],
+            inside,
+            "-Z of Probe {across}, {level}, {deep}"
+        );
+        assert_eq!(
+            edges[1][0], inside[0],
+            "+X of Probe {across}, {level}, {deep}"
+        );
+    }
+}
+
+/// A Probe's visibility of a point t from it is Chebyshev's one-tailed bound
+/// on the depth moments it holds toward the point (Lauritzen 2007, Example
+/// 8-1 [ref:lauritzen-2007-vsm-chebyshev]): 1 up to the mean μ, σ² / (σ² +
+/// (t − μ)²) past it, σ² = E(x²) − μ² held at 0 where fp16 leaves it negative.
+#[test]
+fn a_probes_visibility_is_chebyshevs_one_tailed_bound_on_its_depth_moments() {
+    let Some(context) = gpu_context() else {
+        return;
+    };
+    let moment_sets = [[1.0, 1.25], [0.5, 0.5], [1.0, 1.0], [1.0, 0.99], [0.0, 0.0]];
+    let inputs: Vec<[f32; 4]> = moment_sets
+        .iter()
+        .flat_map(|&[mean, mean_square]| {
+            (0..=32).map(move |step| [step as f32 / 8.0, mean, mean_square, 0.0])
+        })
+        .collect();
+    let results = evaluate(
+        &context,
+        "vec4<f32>(probe_visibility(input.x, input.yz))",
+        &inputs,
+    );
+
+    for (input, result) in inputs.iter().zip(results) {
+        let [distance, mean, mean_square] = [input[0], input[1], input[2]].map(f64::from);
+        let variance = (mean_square - mean * mean).max(0.0);
+        let gap = distance - mean;
+        let expected = if gap <= 0.0 {
+            1.0
+        } else {
+            variance / (variance + gap * gap)
+        };
+        let case = format_args!("at {distance} m, depth moments {mean}, {mean_square}");
+        assert_close(result[0], expected, TOLERANCE.into(), case);
+    }
+}
+
+/// A blend's cases, each Probe's field holding `irradiance`: a sample point's
+/// place in its cage, at its corners, centre and between; the surface's
+/// normal, along axes, a diagonal and an oblique one; and each Probe's depth
+/// moments toward the point, two to a test vector, that all eight see it,
+/// none does, or every other one does.
+fn blend_cases(irradiance: [f32; 3]) -> Vec<[[f32; 4]; 7]> {
+    let places = [
+        [0.0; 3],
+        [0.5; 3],
+        [0.25, 0.75, 0.1],
+        [1.0; 3],
+        [0.9, 0.05, 0.6],
+    ];
+    let oblique = glam::vec3(0.3, -0.8, 0.52).normalize();
+    let normals = [
+        glam::Vec3::Y,
+        glam::Vec3::NEG_Y,
+        glam::Vec3::ONE.normalize(),
+        glam::Vec3::NEG_X,
+        oblique,
+    ];
+    let moment_pairs = [
+        [2.0, 4.1, 2.0, 4.1],
+        [0.05, 0.0025, 0.05, 0.0025],
+        [2.0, 4.1, 0.3, 0.1],
+    ];
+    let [red, green, blue] = irradiance;
+    let mut cases = Vec::new();
+    for [x, y, z] in places {
+        for normal in normals {
+            for pair in moment_pairs {
+                let normal = normal.extend(0.0).to_array();
+                cases.push([
+                    [x, y, z, 0.0],
+                    normal,
+                    pair,
+                    pair,
+                    pair,
+                    pair,
+                    [red, green, blue, 0.0],
+                ]);
+            }
+        }
+    }
+    cases
+}
+
+/// What `probe_blend` gives each of `cases` from each Probe's `irradiance`,
+/// WGSL that may read the case's test vectors.
+fn blend(context: &GpuContext, cases: &[[[f32; 4]; 7]], irradiance: [&str; 8]) -> Vec<[f32; 4]> {
+    let moments = "array<vec2<f32>, 8>(inputs[2].xy, inputs[2].zw, inputs[3].xy, inputs[3].zw, \
+                   inputs[4].xy, inputs[4].zw, inputs[5].xy, inputs[5].zw)";
+    let expression = format!(
+        "vec4<f32>(probe_blend(inputs[0].xyz, inputs[1].xyz, {moments}, array<vec3<f32>, 8>({})), 0.0)",
+        irradiance.join(", ")
+    );
+    evaluate_cases(context, &expression, cases, &[])
+}
+
+/// Snowdrop's weight of a Probe of a cage (Kuenlin 2024, Volume Sampling
+/// [ref:kuenlin-2024-snowdrop-probe-sampling]), at `corner` of the cage, from
+/// a sample point `from_first` from its first Probe, in spacings, on a
+/// surface of normal `normal`, the Probe holding depth moments `moments`
+/// toward the point: its trilinear weight, plus 1e-5, times the square of a
+/// wrap of its height over the surface's plane, in spacings, times its
+/// visibility, held at 1e-6 or more and crushed below 0.2 to w³ / 0.2².
+fn reference_probe_weight(
+    corner: [f64; 3],
+    from_first: glam::DVec3,
+    normal: glam::DVec3,
+    [mean, mean_square]: [f64; 2],
+) -> f64 {
+    let to_probe = glam::DVec3::from_array(corner) - from_first;
+    let axis_weights = glam::DVec3::ONE - to_probe.abs();
+    let trilinear = axis_weights.element_product().clamp(0.0, 1.0) + 1e-5;
+    let wrap = ((to_probe.dot(normal) + 1.0) / 2.0).clamp(0.0, 1.0);
+    let distance = to_probe.length() * f64::from(PROBE_SPACING_METRES);
+    let variance = (mean_square - mean * mean).max(0.0);
+    let visibility = if distance <= mean {
+        1.0
+    } else {
+        variance / (variance + (distance - mean).powi(2))
+    };
+    let seen = (wrap * wrap * visibility).max(1e-6);
+    let crushed = if seen < 0.2 {
+        seen.powi(3) / 0.04
+    } else {
+        seen
+    };
+    crushed * trilinear
+}
+
+/// Each Probe of a cage takes Snowdrop's weight over the eight's sum, so the
+/// weights sum to one wherever the point lies, whatever its normal and
+/// whether or not any Probe sees it. Each weight is read as the blend of a
+/// field lit at that Probe alone. The weights land within 3.2e-7 of their
+/// f64 reference on the M4 Pro, and their sum as near one.
+#[test]
+fn a_cages_weights_are_snowdrops_over_their_sum_and_sum_to_one() {
+    let Some(context) = gpu_context() else {
+        return;
+    };
+    let cases = blend_cases([0.0; 3]);
+    let weights_by_probe: Vec<Vec<[f32; 4]>> = (0..8)
+        .map(|lit_probe| {
+            let lit = |probe| {
+                if probe == lit_probe {
+                    "vec3<f32>(1.0, 0.0, 0.0)"
+                } else {
+                    "vec3<f32>(0.0)"
+                }
+            };
+            let field = std::array::from_fn(lit);
+            blend(&context, &cases, field)
+        })
+        .collect();
+
+    for (index, case) in cases.iter().enumerate() {
+        let [place, normal] = [case[0], case[1]].map(|vector| glam::Vec4::from(vector).truncate());
+        let references: Vec<f64> = (0..8)
+            .map(|probe| {
+                let corner = [probe & 1, (probe >> 1) & 1, probe >> 2].map(|bit| bit as f64);
+                let pair = case[2 + probe / 2];
+                let moments = [pair[probe % 2 * 2], pair[probe % 2 * 2 + 1]].map(f64::from);
+                reference_probe_weight(corner, place.as_dvec3(), normal.as_dvec3(), moments)
+            })
+            .collect();
+        let reference_sum: f64 = references.iter().sum();
+        let mut sum = 0.0;
+        for (probe, reference) in references.iter().enumerate() {
+            let weight = weights_by_probe[probe][index][0];
+            let case = format_args!("Probe {probe} at {place}, normal {normal}, case {index}");
+            assert_close(weight, reference / reference_sum, 1e-6, case);
+            sum += f64::from(weight);
+        }
+        let case = format_args!("the weights' sum at {place}, normal {normal}, case {index}");
+        assert_close(sum as f32, 1.0, 1e-6, case);
+    }
+}
+
+/// A field whose Probes all hold one irradiance returns it at any point and
+/// normal, whichever Probes see the point: of a few lux, of the sky's
+/// 10,000 lx as a Probe stores it, and up to fp16's largest. On the M4 Pro
+/// each returns exactly.
+#[test]
+fn a_uniform_field_of_probes_returns_its_irradiance_at_any_point_and_normal() {
+    let Some(context) = gpu_context() else {
+        return;
+    };
+    for value in [[1.0, 0.5, 0.25], [625.0; 3], [4096.0, 1e-3, 65504.0]] {
+        let results = blend(&context, &blend_cases(value), ["inputs[6].xyz"; 8]);
+        for (index, result) in results.iter().enumerate() {
+            for (channel, expected) in value.map(f64::from).into_iter().enumerate() {
+                let case = format_args!("case {index}, channel {channel} of {value:?}");
+                assert_close(
+                    result[channel],
+                    expected,
+                    RELATIVE_TOLERANCE * expected,
+                    case,
+                );
+            }
+        }
+    }
+}
+
 /// ADR 0014's precision bar: 0.25 px at 1440p and a 45° vertical field of
 /// view, for a point 0.3 m from the camera, is 0.043 mm. WGSL floors of what
 /// the assertions measure against the f64 reference, the chain's roundings
@@ -2955,8 +3204,8 @@ fn every_layer_of_texture_wall_decodes_to_the_class_and_slice_it_was_placed_in()
 }
 
 /// A headless context, or `None` after saying so on a machine without a GPU
-/// adapter, where these tests skip.
-fn gpu_context() -> Option<GpuContext> {
+/// adapter, where GPU tests skip.
+pub(super) fn gpu_context() -> Option<GpuContext> {
     match pollster::block_on(GpuContext::headless()) {
         Ok(context) => Some(context),
         Err(error) if error.is::<wgpu::RequestAdapterError>() => {

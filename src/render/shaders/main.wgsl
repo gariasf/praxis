@@ -460,7 +460,7 @@ fn lit(in: VertexOutput, covered_samples: u32) -> vec4<f32> {
         );
     }
 
-    let luminance = ambient_luminance(surface, light.ambient_illuminance.rgb) + outgoing_luminance
+    let luminance = ambient_luminance(surface, indirect_illuminance(in.camera_relative_position, normal, view_direction)) + outgoing_luminance
         + surface.emissive;
     // Pre-exposed in f32 and clamped to fp16's range before the HDR target
     // stores it (ADR 0023), weighted for the resolve.

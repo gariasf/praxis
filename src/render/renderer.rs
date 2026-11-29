@@ -563,16 +563,6 @@ impl Renderer {
             &capacities,
             switches,
         );
-        let main_pass = MainPass::new(
-            &device,
-            &[
-                (&FRAME, &frame_bind_group_layout),
-                (&MATERIALS, &material_pool.bind_group_layout),
-                (&SCENE_GEOMETRY, &scene_geometry_bind_group_layout),
-            ],
-            &culling_pass,
-            switches,
-        );
 
         let shared_buffers = SharedBuffers::new(&device, &memory, &capacities);
         let froxel_pass = FroxelPass::new(&device, &memory, &shared_buffers);
@@ -619,6 +609,17 @@ impl Renderer {
         let probe_view = (probe_update.as_ref())
             .filter(|_| switches.probe_view)
             .map(|probe_update| ProbeViewPass::new(&device, &shared_buffers, probe_update));
+        let main_pass = MainPass::new(
+            &device,
+            &[
+                (&FRAME, &frame_bind_group_layout),
+                (&MATERIALS, &material_pool.bind_group_layout),
+                (&SCENE_GEOMETRY, &scene_geometry_bind_group_layout),
+            ],
+            &culling_pass,
+            probe_update.as_ref(),
+            switches,
+        );
         // The most a frame uploads: every buffer `upload` writes, in full.
         let uploaded_buffers = [
             &*shared_buffers.camera,

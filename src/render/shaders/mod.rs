@@ -96,7 +96,8 @@ const HDR: Part = part!("hdr.wgsl");
 /// Tracing the Ray scene, which every pass that traces shares.
 const RAY_SCENE_TRACING: Part = part!("ray_scene.wgsl");
 
-/// The Cascade's place, a Probe's place in it and its octahedral maps.
+/// The Cascade's place, a Probe's place in it, its octahedral maps, and the
+/// cage of Probes around a point with their weights.
 const PROBES: Part = part!("probes.wgsl");
 
 /// The light a ray's hit sends back.
@@ -131,8 +132,31 @@ pub const MAIN: ShaderModule = ShaderModule {
     // Each Channel is a binding array of Texture classes (ADR 0017).
     enables: &["wgpu_binding_array"],
     bind_groups: &[&FRAME, &MATERIALS, &SCENE_GEOMETRY, &MAIN_PASS_INPUTS],
-    parts: &[COMMON, SHADING, HDR, FROXEL_GRID, part!("main.wgsl")],
+    parts: &[
+        COMMON,
+        SHADING,
+        HDR,
+        FROXEL_GRID,
+        PROBES,
+        part!("ambient_light.wgsl"),
+        part!("main.wgsl"),
+    ],
     instance_capacity: None,
+};
+
+/// The main pass with the `probes` Render switch on.
+pub const MAIN_WITH_PROBES: ShaderModule = ShaderModule {
+    name: "main_with_probes",
+    parts: &[
+        COMMON,
+        SHADING,
+        HDR,
+        FROXEL_GRID,
+        PROBES,
+        part!("probe_lookup.wgsl"),
+        part!("main.wgsl"),
+    ],
+    ..MAIN
 };
 
 /// The shadow mask pass.
@@ -287,15 +311,16 @@ pub const SHARED: ShaderModule = ShaderModule {
 
 /// The modules wgpu compiles without bounding their loops: every loop of
 /// their parts ends whatever its buffers hold, which `shader_tests` checks.
-pub const LOOPS_UNBOUNDED: [ShaderModule; 2] = [MAIN, CULLING];
+pub const LOOPS_UNBOUNDED: [ShaderModule; 3] = [MAIN, MAIN_WITH_PROBES, CULLING];
 
 /// Every module, the culling pass's with the checked-in Instance capacity,
 /// which `shader_tests` validates.
 #[cfg(test)]
-pub fn modules() -> [ShaderModule; 15] {
+pub fn modules() -> [ShaderModule; 16] {
     [
         SHARED,
         MAIN,
+        MAIN_WITH_PROBES,
         SHADOW_MASK,
         PROBE_TRACE,
         PROBE_BLEND,

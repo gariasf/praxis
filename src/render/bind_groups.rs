@@ -384,7 +384,8 @@ pub const PROBE_VIEW_INPUTS: BindGroupDefinition = BindGroupDefinition {
 
 /// Group 3 of the main pass: the Meshlet records of the frame's draw, which
 /// the culling pass writes, and the shadow mask and which samples show its
-/// second surface, which the shadow mask pass writes.
+/// second surface, which the shadow mask pass writes; with the Probes on,
+/// the Probe update's uniform and the Probes it writes, with their sampler.
 pub const MAIN_PASS_INPUTS: BindGroupDefinition = BindGroupDefinition {
     index: 3,
     label: "Main Pass Inputs Bind Group",
@@ -416,8 +417,28 @@ pub const MAIN_PASS_INPUTS: BindGroupDefinition = BindGroupDefinition {
             false,
             wgpu::ShaderStages::FRAGMENT,
         ),
+        uniform(
+            "probe_update",
+            "ProbeUpdateUniform",
+            wgpu::ShaderStages::FRAGMENT,
+        ),
+        filtered_texture("probe_irradiance"),
+        filtered_texture("probe_depth_moments"),
+        Binding {
+            name: "probe_sampler",
+            wgsl_type: "sampler",
+            binding_type: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+            stages: wgpu::ShaderStages::FRAGMENT,
+            count: None,
+            writer: Writer::Cpu,
+        },
     ],
 };
+
+/// The bindings of `MAIN_PASS_INPUTS` that a lit pass without the Probes
+/// reads.
+pub const MAIN_PASS_INPUTS_WITHOUT_PROBES: [&str; 3] =
+    ["meshlet_records", "shadow_mask", "shadow_mask_samples"];
 
 /// Group 3 of the light count pass, which runs with the
 /// `count_point_lights` Render switch on: the camera and the lights, which
@@ -811,6 +832,23 @@ const fn loaded_texture(
             multisampled,
         },
         stages,
+        count: None,
+        writer: Writer::Gpu,
+    }
+}
+
+/// A texture the fragment shader samples with filtering, which only the GPU
+/// writes.
+const fn filtered_texture(name: &'static str) -> Binding {
+    Binding {
+        name,
+        wgsl_type: "texture_2d<f32>",
+        binding_type: wgpu::BindingType::Texture {
+            sample_type: wgpu::TextureSampleType::Float { filterable: true },
+            view_dimension: wgpu::TextureViewDimension::D2,
+            multisampled: false,
+        },
+        stages: wgpu::ShaderStages::FRAGMENT,
         count: None,
         writer: Writer::Gpu,
     }

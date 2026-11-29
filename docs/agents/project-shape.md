@@ -116,7 +116,9 @@ src/
                                  draw; main_pass: the depth pre-pass,
                                  phase two's depth pass and the lit pass
                                  that draw it, their pipelines and
-                                 recording; shadow_mask_pass: the compute
+                                 recording, the lit pass reading the
+                                 Probes with the probes Render switch;
+                                 shadow_mask_pass: the compute
                                  pass that traces each pixel's shadow
                                  rays from the depth target into the
                                  shadow mask the lit pass reads, and
