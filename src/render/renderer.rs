@@ -2630,8 +2630,16 @@ pub(crate) mod tests {
             let load = |renderer: &mut Renderer, id: u128, mesh_use| {
                 let (pool, staging) = (&mut renderer.mesh_pool, &mut renderer.load_staging);
                 let (id, mesh) = (crate::cooked::AssetId(id), triangle_about_x());
-                pool.load_asset(staging, id, &mesh, &[material], mesh_use, &mut Vec::new())
-                    .expect("a triangle fits")
+                pool.load_asset(
+                    staging,
+                    id,
+                    &mesh,
+                    &[material],
+                    mesh_use,
+                    false,
+                    &mut Vec::new(),
+                )
+                .expect("a triangle fits")
             };
             let old_use = match far_proxy {
                 true => MeshUse::FarProxy,

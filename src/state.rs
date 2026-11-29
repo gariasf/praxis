@@ -73,6 +73,7 @@ impl State {
             reader: &reader,
             mesh_pool,
             material_pool,
+            defers_blases: false,
         };
         // A dev launch cooks each Asset it loads that is missing or stale, as
         // it loads it (ADR 0018); a load that then fails names the sources it

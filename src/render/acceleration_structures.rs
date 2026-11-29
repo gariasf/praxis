@@ -2036,6 +2036,7 @@ pub(crate) mod tests {
                 &triangle_about_x(),
                 &[None],
                 MeshUse::FarProxy,
+                false,
             )
             .unwrap_or_else(|_| panic!("a triangle fits"));
         staging.submit(&triangle.context.queue);
@@ -2142,7 +2143,7 @@ pub(crate) mod tests {
         let mut staging = LoadStaging::new(triangle.context.device.clone());
         let (pool, mesh) = (&mut triangle.mesh_pool, triangle_about_x());
         let far_proxy_mesh = pool
-            .load_for(&mut staging, &mesh, &[None], MeshUse::FarProxy)
+            .load_for(&mut staging, &mesh, &[None], MeshUse::FarProxy, false)
             .unwrap_or_else(|_| panic!("a triangle fits"));
         staging.submit(&triangle.context.queue);
         triangle.mesh_pool.compact_blases(&triangle.context.queue);

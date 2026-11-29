@@ -293,6 +293,7 @@ mod tests {
             reader: &cache,
             mesh_pool: &mut mesh_pool,
             material_pool: &mut material_pool,
+            defers_blases: false,
         };
         let first = load_chunk(&mut loader, AssetId(10), [0, 0]).unwrap();
         let second = load_chunk(&mut loader, AssetId(11), [1, 0]).unwrap();
@@ -405,6 +406,7 @@ mod tests {
             reader: &cache,
             mesh_pool: &mut mesh_pool,
             material_pool: &mut material_pool,
+            defers_blases: false,
         };
         loader.material(AssetId(2)).unwrap();
 
