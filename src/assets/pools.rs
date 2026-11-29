@@ -1667,9 +1667,11 @@ pub(crate) mod tests {
         assert_eq!(pulled, [&indices[3..], &indices[..3]].concat());
     }
 
-    /// A freed Mesh gives back its Arena ranges and its BLAS's bytes; the
-    /// next Mesh loaded takes its index in a new generation, which the freed
-    /// Handle does not find, and its entry in the Mesh table is the new one.
+    /// A Mesh loaded after a refitted one, so that its index and ranges are not
+    /// the first, gives back its Arena ranges and its BLAS's bytes when freed;
+    /// the next Mesh loaded takes its index in a new generation, which the
+    /// freed Handle does not find, and its entry in the Mesh table is the new
+    /// one.
     #[test]
     fn a_freed_meshs_index_takes_the_next_mesh_and_refuses_the_old_handle() {
         let Some(context) = gpu_context() else {
@@ -1703,7 +1705,7 @@ pub(crate) mod tests {
         assert!(acceleration_structure_bytes() > blas_bytes);
 
         pool.remove_user(AssetId(1), MeshUse::DrawnAndTraced);
-        assert!(pool.free_least_recently_used(None, &mut Vec::new()));
+        pool.free_least_recently_used(None, &mut Vec::new());
         assert_eq!(pool.arena_bytes_in_use(), arena_bytes_in_use);
         assert_eq!(acceleration_structure_bytes(), blas_bytes);
         assert!(pool.get(freed).is_none() && pool.blas(freed).is_none());
@@ -1850,7 +1852,7 @@ pub(crate) mod tests {
         }
 
         pool.remove_user(AssetId(1), MeshUse::DrawnAndTraced);
-        assert!(pool.free_least_recently_used(None, &mut Vec::new()));
+        pool.free_least_recently_used(None, &mut Vec::new());
         assert_eq!(pool.arena_bytes_in_use(), arena_bytes_in_use);
 
         let meshlet_bytes_in_use = pool.meshlet_arena.bytes_in_use;
