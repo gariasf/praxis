@@ -1,5 +1,5 @@
-// The cage about a point at `position`, its place from `frame_offset` past the corner of `frame_anchor`, as a
-// surface facing `normal` is read along `view_direction`, the unit vector to what sees it.
+// The cage a surface at `position` is read at, facing `normal` and seen from along `view_direction`, a unit
+// vector. `position` is relative to a point `frame_offset` from the corner of `frame_anchor`.
 fn probe_cage_about(
     position: vec3<f32>,
     frame_anchor: vec3<i32>,

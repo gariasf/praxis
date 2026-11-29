@@ -26,7 +26,7 @@ pub(crate) const PROBE_TRACE_WORKGROUP_SIZE: u32 = 64;
 /// The share of what a Probe held that an update keeps. With none disabled
 /// each is updated once in 8 frames and keeps 0.917 a frame, within DDGI's
 /// 0.85 to 0.98 [ref:majercik-2019-ddgi-hysteresis]; 32 frames take 15/16 of
-/// a step. Disabled Probes have the rest updated sooner: with five in eight
+/// a step in the light its rays find, and each further bounce follows later. Disabled Probes have the rest updated sooner: with five in eight
 /// disabled they keep under 0.85 a frame, and at the least 0.71.
 pub(crate) const PROBE_HYSTERESIS_PER_UPDATE: f32 = 0.5;
 
@@ -526,12 +526,16 @@ mod tests {
     }
 
     /// How many Probes of `first` and of `second`, moved by `shift`, stand at
-    /// one place, the largest difference between the light two such hold, in
-    /// lux, if neither is disabled or both are, and the share of their texels'
-    /// channels that differ by over 10 lx.
-    fn difference(first: &ProbeCapture, second: &ProbeCapture, shift: DVec3) -> (usize, f32, f64) {
+    /// one place, how many of them one alone disables, the largest difference
+    /// between the light the others hold, in lux, and the share of the texels'
+    /// channels of all that differ by over 10 lx.
+    fn difference(
+        first: &ProbeCapture,
+        second: &ProbeCapture,
+        shift: DVec3,
+    ) -> (usize, usize, f32, f64) {
         let [across, _, deep] = PROBE_COUNTS.map(|count| count as usize);
-        let mut shared = 0;
+        let (mut shared, mut switched) = (0, 0);
         let mut largest: f32 = 0.0;
         let (mut channels, mut changed) = (0, 0);
         for (probe, texels) in first.irradiance.iter().enumerate() {
@@ -549,6 +553,7 @@ mod tests {
             let disabled =
                 |capture: &ProbeCapture, probe: usize| capture.depth_moments[probe][0][0] < 0.0;
             let same_state = disabled(first, probe) == disabled(second, of_second);
+            switched += usize::from(!same_state);
             let texels = texels.iter().zip(&second.irradiance[of_second]);
             for (held, expected) in texels.flat_map(|(held, expected)| held.iter().zip(expected)) {
                 let difference = (held - expected).abs();
@@ -557,15 +562,17 @@ mod tests {
                 changed += usize::from(difference > 10.0);
             }
         }
-        (shared, largest, changed as f64 / f64::from(channels))
+        let changed = changed as f64 / f64::from(channels);
+        (shared, switched, largest, changed)
     }
 
     /// Where `walk` leads: 4 m east and north and 1 m up of `house`'s room A,
     /// through its roof.
     const WALK_END: DVec3 = dvec3(34.4, 2.65, 26.7);
 
-    /// Still in room A up to frame 64, as light bounces ever less, then to
-    /// `WALK_END` over 16 frames, the last of the Cascade's steps in frame 78.
+    /// Still in room A up to frame 64, by when the light has bounced enough to
+    /// hold still, then to `WALK_END` over 16 frames, the last of the Cascade's
+    /// steps in frame 78.
     fn walk(frame: u32) -> DVec3 {
         let start = ReferenceScene::House.camera_at(0, DVec3::ZERO).position;
         start.lerp(WALK_END, f64::from(frame.clamp(64, 80) - 64) / 16.0)
@@ -590,13 +597,13 @@ mod tests {
 
         let kept = [15_376, 14_400, 13_456, 11_760, 11_760];
         for ((frame, capture), kept) in frames.iter().zip(&walked).skip(1).zip(kept) {
-            let (shared, largest, changed) = difference(&walked[0], capture, DVec3::ZERO);
-            assert_eq!(shared, kept, "frame {frame}");
+            let (shared, switched, largest, changed) = difference(&walked[0], capture, DVec3::ZERO);
+            assert_eq!((shared, switched), (kept, 0), "frame {frame}");
             assert!(largest <= 200.0, "frame {frame}: {largest} lx");
             assert!(changed < 0.02, "frame {frame}: {changed} of the channels");
         }
-        let (shared, largest, changed) = difference(&walked[5], &stood[0], DVec3::ZERO);
-        assert_eq!(shared, 32 * 16 * 32);
+        let (shared, switched, largest, changed) = difference(&walked[5], &stood[0], DVec3::ZERO);
+        assert_eq!((shared, switched), (32 * 16 * 32, 0));
         assert!(largest <= 200.0, "filled: {largest} lx");
         assert!(changed < 0.02, "filled: {changed} of the channels");
     }
@@ -612,8 +619,8 @@ mod tests {
         let frames = [85];
         let (near, _) = still_house(&context, DVec3::ZERO, &walk, &frames);
         let (far, _) = still_house(&context, FAR_SHIFT, &walk, &frames);
-        let (shared, largest, changed) = difference(&near[0], &far[0], FAR_SHIFT);
-        assert_eq!((shared, changed), (32 * 16 * 32, 0.0));
+        let (shared, switched, largest, changed) = difference(&near[0], &far[0], FAR_SHIFT);
+        assert_eq!((shared, switched, changed), (32 * 16 * 32, 0, 0.0));
         assert!(largest <= 1.0, "{largest} lx");
     }
 
@@ -647,7 +654,7 @@ mod tests {
             .collect();
         assert_eq!(builds, [0, 64]);
         for (frame, capture) in frames.iter().zip(&captures).skip(1) {
-            let (shared, largest, changed) = difference(&captures[0], capture, DVec3::ZERO);
+            let (shared, _, largest, changed) = difference(&captures[0], capture, DVec3::ZERO);
             assert_eq!(shared, 32 * 15 * 32, "frame {frame}");
             assert!(largest < 1_940.0, "frame {frame}: {largest} lx");
             assert!(changed < 0.01, "frame {frame}: {changed} of the channels");

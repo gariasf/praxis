@@ -125,10 +125,11 @@ const HOUSE_CENTRE: DVec3 = DVec3::new(32.0, 0.0, 32.0);
 /// One as high as the open one in room B, under the roof, holds under a
 /// fifth of the open one's from above. One half a metre from room B's end
 /// wall, which neither the sun nor the sky reaches from its side, holds from
-/// that wall light that has bounced off the room before. One in room A,
+/// that wall light that has bounced off the room before, over four times what
+/// one holds from the wall as far into room A. One in the middle of room A,
 /// under the roof with its door shut, which no ray from outside reaches, holds
 /// from below under a hundredth of the sky's, what its walls, thinner than a
-/// spacing, let through of the Probes beyond them. The open Probe's depth
+/// spacing, let through of the Probes beyond them (ADR 0020). The open Probe's depth
 /// moments put the yard 1.5 m below it, within 10%: a cos¹⁶ lobe reads a
 /// plane at about 17/16 of its distance. The Probes disabled are those under
 /// the yard, in room B's crate and in the yard's; either just under the house,
@@ -155,7 +156,8 @@ fn a_probe_holds_the_sky_from_above_in_the_open_and_less_under_the_roof() {
         [0, 1, 2].map(|channel| (first[channel] + second[channel]) / 2.0)
     };
     let mean_of = |texels, probe| colour_of(texels, probe)[1];
-    let (up, down, east) = ([8 * 7 + 3, 8 * 7 + 4], [3, 4], [8 * 3 + 7, 8 * 4 + 7]);
+    let (up, down) = ([8 * 7 + 3, 8 * 7 + 4], [3, 4]);
+    let (east, west) = ([8 * 3 + 7, 8 * 4 + 7], [8 * 3, 8 * 4]);
     let sky_lux = 10_000.0;
     let sunlit_ground_lux = sky_lux + 100_000.0 * 0.6 / 1.01f32.sqrt();
     let (grass, plaster) = ([0.10, 0.26, 0.06], [0.65, 0.62, 0.56]);
@@ -164,7 +166,7 @@ fn a_probe_holds_the_sky_from_above_in_the_open_and_less_under_the_roof() {
     let under_roof = probe_at(dvec3(1.5, 1.5, -0.5));
     let shut_in = probe_at(dvec3(-2.5, 1.5, -0.5));
     let over_roof = probe_at(dvec3(-0.5, 3.5, 0.5));
-    let by_end_wall = probe_at(dvec3(3.5, 1.5, -0.5));
+    let [by_end_wall_of_a, by_end_wall] = [-3.5, 3.5].map(|x| probe_at(dvec3(x, 1.5, -0.5)));
 
     let open_up = mean_of(up, open);
     assert!(
@@ -186,9 +188,10 @@ fn a_probe_holds_the_sky_from_above_in_the_open_and_less_under_the_roof() {
         "under the roof a Probe holds {roofed_up} lx from above"
     );
     let from_end_wall = mean_of(east, by_end_wall);
+    let from_end_wall_of_a = mean_of(west, by_end_wall_of_a);
     assert!(
-        from_end_wall > 100.0,
-        "from room B's end wall a Probe holds {from_end_wall} lx"
+        from_end_wall > 4.0 * from_end_wall_of_a,
+        "from room B's end wall a Probe holds {from_end_wall} lx, from room A's {from_end_wall_of_a}"
     );
     let shut_in_down = mean_of(down, shut_in);
     assert!(

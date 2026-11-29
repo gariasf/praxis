@@ -13740,8 +13740,8 @@ checked = 2026-11-28
 
 ["majercik-2019-ddgi-multiple-bounces"]
 url = "https://jcgt.org/published/0008/02/01/paper-lowres.pdf#page=15"
-section = "Majercik, Guertin, Nowrouzezahrai and McGuire, Dynamic Diffuse Global Illumination with Ray-Traced Irradiance Fields, JCGT 8(2), 2019, §5.3 Multiple Bounces of Global Illumination (p. 15)"
-quote = '''We compute multiple bounces of indirect illumination recursively, across frames, by seeding the radiance buffers with the previous bounce of light'''
+section = "Majercik, Guertin, Nowrouzezahrai and McGuire, Dynamic Diffuse Global Illumination with Ray-Traced Irradiance Fields, JCGT 8(2), 2019, §5.3 Multiple Bounces of Global Illumination (p. 15) and §4 (p. 8)"
+quote = '''We compute multiple bounces of indirect illumination recursively, across frames, by seeding the radiance buffers with the previous bounce of light [...] Shading the probe-intersected surfels (Section 4.3) relies on lighting and probe data from the previous frame'''
 checked = 2026-11-29
 
 ["olsson-2012-clustered-shading"]

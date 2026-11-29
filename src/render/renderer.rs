@@ -4108,7 +4108,9 @@ pub(crate) mod tests {
     /// also emits 1,200 cd/m². By the cube's symmetry the ceiling fills a sixth
     /// of what all its Probes see, so with black walls they hold π × 1,200 / 6 lx
     /// on average; each bounce brings a quarter of the one before, and the series
-    /// sums to that over 1 - 1/4. Both within 1%, and every value finite.
+    /// sums to that over 1 - 1/4: 628 and 838 lx. Both within 2%, as the 128 rays
+    /// and the cages only sample the walls, and every value finite. On the M4 Pro
+    /// they read 626 and 842.
     #[test]
     fn the_probes_of_a_closed_room_hold_its_first_bounce_over_one_minus_its_albedo() {
         let Some(context) = gpu_context() else {
@@ -4117,7 +4119,7 @@ pub(crate) mod tests {
         let mean_irradiance_lux = |albedo: f32, frames: u32| {
             let mut renderer = renderer_with_probes(&context);
             let wall = load_quad(&mut renderer);
-            let [unlit, emissive] = [0.0, 1_200.0]
+            let [plain, emissive] = [0.0, 1_200.0]
                 .map(|emissive| flat_material(&mut renderer, [albedo; 3], [emissive; 3]).index());
             let turns = [
                 (
@@ -4126,18 +4128,18 @@ pub(crate) mod tests {
                 ),
                 (
                     glam::Mat3::from_rotation_x(-std::f32::consts::FRAC_PI_2),
-                    unlit,
+                    plain,
                 ),
                 (
                     glam::Mat3::from_rotation_y(std::f32::consts::FRAC_PI_2),
-                    unlit,
+                    plain,
                 ),
                 (
                     glam::Mat3::from_rotation_y(-std::f32::consts::FRAC_PI_2),
-                    unlit,
+                    plain,
                 ),
-                (glam::Mat3::from_rotation_y(std::f32::consts::PI), unlit),
-                (glam::Mat3::IDENTITY, unlit),
+                (glam::Mat3::from_rotation_y(std::f32::consts::PI), plain),
+                (glam::Mat3::IDENTITY, plain),
             ];
             let walls = turns.map(|(turn, material_id)| InstanceData {
                 rotation_scale: padded_columns(turn * 8.0),
@@ -4168,15 +4170,14 @@ pub(crate) mod tests {
             assert!(room.iter().all(|lux| lux.is_finite()));
             room.iter().sum::<f32>() / room.len() as f32
         };
-        let first_bounce = std::f32::consts::PI * 1_200.0 / 6.0;
-        for (albedo, frames, expected) in [
-            (0.0, 16, first_bounce),
-            (0.25, 72, first_bounce / (1.0 - 0.25)),
-        ] {
-            let held = mean_irradiance_lux(albedo, frames);
+        let first_lux = std::f32::consts::PI * 1_200.0 / 6.0;
+        for (albedo, frames, expected_lux) in
+            [(0.0, 16, first_lux), (0.25, 72, first_lux / (1.0 - 0.25))]
+        {
+            let held_lux = mean_irradiance_lux(albedo, frames);
             assert!(
-                (held / expected - 1.0).abs() < 0.01,
-                "walls of albedo {albedo}: {held} lx of {expected}"
+                (held_lux / expected_lux - 1.0).abs() < 0.02,
+                "walls of albedo {albedo}: {held_lux} lx of {expected_lux}"
             );
         }
     }

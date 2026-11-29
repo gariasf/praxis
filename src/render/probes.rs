@@ -168,7 +168,6 @@ impl Cascade {
         &self.depth_moments
     }
 
-    /// What filters its textures.
     pub(crate) fn sampler(&self) -> &wgpu::Sampler {
         &self.sampler
     }

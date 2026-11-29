@@ -164,7 +164,7 @@ One camera-centred grid of Probes at one spacing. It follows the camera in whole
 _Avoid_: Clipmap level, volume, shadow cascade
 
 **Cage**:
-The eight Probes of a Cascade around a shaded point: the lit pass blends the light of those not disabled there, by weights that sum to one.
+The eight Probes of a Cascade around a shaded point or a ray's hit: the lit pass and the Probe update blend the light of those not disabled there, by weights that sum to one.
 _Avoid_: Cell, neighbourhood
 
 **Probe update**:
