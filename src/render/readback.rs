@@ -45,7 +45,7 @@ const MAP_LAG: u64 = FRAMES_IN_FLIGHT as u64;
 /// the copy may be seen complete as late as `MAP_LAG` frames after it; its map is
 /// then requested in the next frame and done by that frame's submissions,
 /// and the slot is read, and reused, in the frame after.
-const SLOT_COUNT: u64 = COMPLETION_LAG + MAP_LAG + 2;
+pub(crate) const SLOT_COUNT: u64 = COMPLETION_LAG + MAP_LAG + 2;
 
 /// A timestamp at the start and one at the end of each timed pass.
 const QUERIES_PER_FRAME: usize = 2 * TIMED_PASSES.len();
@@ -371,6 +371,11 @@ impl GpuStatsReadback {
     #[cfg(test)]
     pub(crate) fn frames_completed(&self) -> u64 {
         self.frames_completed.load(Ordering::Acquire)
+    }
+
+    /// How many frames it has recorded: one past the number of the last.
+    pub(crate) fn frames_recorded(&self) -> u64 {
+        self.frame
     }
 
     /// The stats the last `begin_frame` or `flush` read back, by frame.

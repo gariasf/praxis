@@ -310,6 +310,10 @@ _Avoid_: Metric (unqualified), statistic
 A measured frame of a bench run whose CPU frame, or whose GPU frame, took over twice the run's median of it. A Bench record counts each kind; neither count is judged.
 _Avoid_: Stutter, spike, slow frame
 
+**Late frame**:
+A frame the window presented whose interval, since the present before its own, was over two refresh periods of the display and over 1.5 times the median interval of the last 128 frames. The window judges it once its GPU stats are read back or were skipped, a few frames later, and logs one line of it a second at most: what bound it (the GPU, the CPU, both, the present or unknown) and the systems, stages and passes that most exceeded their own medians. Frames after startup, a resize or reconfigure, or an occluded or minimised window are not judged.
+_Avoid_: Hitch (the bench's, over twice its run's median), jank, missed frame
+
 **Bench history**:
 Every Bench record kept, from sessions, CI and the machines' own runs, including those kept off a Series.
 _Avoid_: Metrics database, telemetry
