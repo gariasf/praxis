@@ -168,6 +168,7 @@ impl State {
             &mut self.simulation.world,
             self.renderer.mesh_pool.meshes(),
             self.renderer.material_pool.generations(),
+            self.renderer.traced_through(),
             self.renderer.aspect_ratio(),
         );
         self.recorder.stage("prepare_frame", started);

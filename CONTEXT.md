@@ -112,7 +112,7 @@ _Avoid_: Spawn, instance (an Instance is a Placement's data on the GPU)
 ### Frame
 
 **Instance**:
-One Renderable's or Placement's data on the GPU: its World transform, as an Anchor plus an f32 offset, its Mesh, and the Material ID that overrides its Mesh's Materials, if any, in a slot of the Instance buffer that the Renderable keeps while it is one, or in its Chunk's range of slots while the Chunk is loaded.
+One Renderable's or Placement's data on the GPU: its World transform, as an Anchor plus an f32 offset, its Mesh, and the Material ID that overrides its Mesh's Materials, if any, in a slot of the Instance buffer that the Renderable keeps while it is one and draws the same Mesh, or in its Chunk's range of slots while the Chunk is loaded. A freed slot waits, with no Mesh, until the static TLAS that rays trace no longer names it.
 _Avoid_: Object
 
 **Moving Instance**:

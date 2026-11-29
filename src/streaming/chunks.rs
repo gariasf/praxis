@@ -317,8 +317,13 @@ mod tests {
         propagation.add_systems(propagate_world_transforms);
         let mut prepare = |world: &mut World| {
             propagation.run(world);
-            let frame =
-                preparer.prepare(world, mesh_pool.meshes(), material_pool.generations(), 1.0);
+            let frame = preparer.prepare(
+                world,
+                mesh_pool.meshes(),
+                material_pool.generations(),
+                u64::MAX,
+                1.0,
+            );
             (
                 written_x(frame),
                 frame.instance_slot_count,

@@ -1073,6 +1073,11 @@ impl Renderer {
         self.gpu_stats.flush(&self.device, &self.queue)
     }
 
+    /// The newest Frame data whose static changes rays trace next frame.
+    pub fn traced_through(&self) -> u64 {
+        self.ray_scene.traced_through()
+    }
+
     /// Whether Instance writes were lost since the last call; if so, the
     /// next prepare must write every Instance again.
     pub fn take_lost_instance_writes(&mut self) -> bool {
@@ -1105,8 +1110,8 @@ pub(crate) mod tests {
 
     use super::*;
     use crate::assets::material::MaterialData;
-    use crate::assets::pools::tests::{ADR_0017, load, logged, read_storage};
-    use crate::assets::{MaterialHandle, MeshHandle};
+    use crate::assets::pools::tests::{ADR_0017, load, logged, read_storage, triangle_about_x};
+    use crate::assets::{MaterialHandle, MeshHandle, MeshUse};
     use crate::bench::grouped;
     use crate::camera::{Camera, ev100_for_exposure, projection_matrix};
     use crate::capture::read_back;
@@ -1125,8 +1130,11 @@ pub(crate) mod tests {
     };
     use crate::render::instance::{ANCHOR_CELL_SIZE, anchor_and_offset, padded_columns};
     use crate::render::prepare::{InstanceWrite, MovingInstance};
+    use crate::render::ray_scene::tests::trace_down;
     use crate::render::shadow_mask_pass::SHADOW_MASK_LIGHTS;
     use crate::render::{DYNAMIC_TLAS_CAPACITY, FramePreparer, NO_MATERIAL, NO_MESH};
+    use crate::streaming::chunks::ChunkPlacement;
+    use crate::streaming::{LoadedChunk, ResidentFarProxies};
     use crate::time::FixedTime;
     use crate::transform::propagate_world_transforms;
 
@@ -2568,6 +2576,7 @@ pub(crate) mod tests {
                 world,
                 renderer.mesh_pool.meshes(),
                 renderer.material_pool.generations(),
+                renderer.traced_through(),
                 1.0,
             );
             let (image, ..) = render_frame(&context, renderer, frame, SIZE, SIZE);
@@ -2583,6 +2592,125 @@ pub(crate) mod tests {
         assert!(left > 0 && before > 0, "{left} and {before} red pixels");
         world.despawn(right);
         assert_eq!(red_pixels(&mut world, &mut renderer), [left, 0]);
+    }
+
+    /// The Mesh a ray's hit reads through the entry it meets, None on a miss.
+    fn mesh_read_at_the_origin(
+        context: &GpuContext,
+        renderer: &mut Renderer,
+        preparer: &mut FramePreparer,
+        world: &mut World,
+    ) -> Option<u32> {
+        world.run_system_once(propagate_world_transforms).unwrap();
+        let frame = preparer.prepare(
+            world,
+            renderer.mesh_pool.meshes(),
+            renderer.material_pool.generations(),
+            renderer.traced_through(),
+            1.0,
+        );
+        render_frame(context, renderer, frame, SIZE, SIZE);
+        let slot = trace_down(context, &renderer.ray_scene, &[[0.8, 0.0, 0.0]])[0]? as usize;
+        let instances = &renderer.shared_buffers.instances;
+        Some(read_storage::<InstanceData>(context, instances, slot + 1)[slot].mesh)
+    }
+
+    #[test]
+    fn a_ray_through_a_freed_instances_entry_reads_no_mesh_until_the_entry_is_dropped() {
+        let Some(context) = gpu_context() else {
+            return;
+        };
+        for (far_proxy, frees_mesh) in [(false, false), (false, true), (true, false)] {
+            let case = format!("far proxy {far_proxy}, frees its Mesh {frees_mesh}");
+            let switches = RenderSwitches::default();
+            let mut renderer = Renderer::new(&context, TARGET_FORMAT, SIZE, SIZE, switches);
+            let material = Some(emissive_material(&mut renderer, [1.0, 0.0, 0.0]));
+            let load = |renderer: &mut Renderer, id: u128, mesh_use| {
+                let (pool, staging) = (&mut renderer.mesh_pool, &mut renderer.load_staging);
+                let (id, mesh) = (crate::cooked::AssetId(id), triangle_about_x());
+                pool.load_asset(staging, id, &mesh, &[material], mesh_use, &mut Vec::new())
+                    .expect("a triangle fits")
+            };
+            let old_use = match far_proxy {
+                true => MeshUse::FarProxy,
+                false => MeshUse::DrawnAndTraced,
+            };
+            let old_mesh = load(&mut renderer, 1, old_use);
+            let mut world = World::new();
+            world.insert_resource(Camera::new());
+            world.insert_resource(FixedTime::default());
+            world.insert_resource(Environment::default());
+            world.insert_resource(ResidentFarProxies::default());
+            let mut preparer = FramePreparer::new(&mut world, renderer.capacities());
+            let at = |x: f64| Transform::from_translation(glam::dvec3(x, 0.0, 0.0));
+            let chunk = |mesh, x: f64| LoadedChunk {
+                id: crate::cooked::AssetId(x as u128),
+                coordinates: [0, 0],
+                placements: vec![ChunkPlacement {
+                    transform: at(x),
+                    mesh,
+                    material,
+                }],
+                lights: Vec::new(),
+                meshes: Vec::new(),
+                materials: Vec::new(),
+                held: false,
+            };
+            let place = |world: &mut World, mesh, x: f64| {
+                if far_proxy {
+                    let mut far_proxies = world.resource_mut::<ResidentFarProxies>();
+                    far_proxies.0.push(chunk(mesh, x));
+                    return None;
+                }
+                Some(world.spawn((at(x), MeshRef(mesh))).id())
+            };
+            let old = place(&mut world, old_mesh, 0.0);
+            let read =
+                |world: &mut World, renderer: &mut Renderer, preparer: &mut FramePreparer| {
+                    mesh_read_at_the_origin(&context, renderer, preparer, world)
+                };
+            let mut frames = 0;
+            while read(&mut world, &mut renderer, &mut preparer) != Some(old_mesh.index) {
+                frames += 1;
+                assert!(frames < 1_000, "{case}: its entry was never traced");
+            }
+
+            let vertices = |renderer: &Renderer, mesh| {
+                let mesh = renderer.mesh_pool.meshes().get(mesh);
+                mesh.map(|mesh| mesh.vertices.clone())
+            };
+            let old_vertices = vertices(&renderer, old_mesh);
+            world.resource_mut::<ResidentFarProxies>().0.clear();
+            if frees_mesh {
+                let pool = &mut renderer.mesh_pool;
+                pool.remove_user(crate::cooked::AssetId(1), old_use);
+                assert!(pool.free_least_recently_used(None, &mut Vec::new()));
+            } else if let Some(old) = old {
+                world.despawn(old);
+            }
+            let read_in_the_frame_that_freed_it = read(&mut world, &mut renderer, &mut preparer);
+            assert_eq!(read_in_the_frame_that_freed_it, Some(NO_MESH), "{case}");
+            let other_mesh = load(&mut renderer, 2, old_use);
+            assert_eq!(other_mesh.index == old_mesh.index, frees_mesh, "{case}");
+            if frees_mesh {
+                assert_eq!(vertices(&renderer, other_mesh), old_vertices);
+                let mut renderable = world.entity_mut(old.expect("a Renderable"));
+                renderable.insert((MeshRef(other_mesh), at(5.0)));
+            } else {
+                place(&mut world, other_mesh, 5.0);
+            }
+            let mut frames = 0;
+            while let Some(mesh) = read(&mut world, &mut renderer, &mut preparer) {
+                assert_eq!(mesh, NO_MESH, "{case}: {frames} frames after another");
+                frames += 1;
+                assert!(frames < 1_000, "{case}: its entry was never dropped");
+            }
+
+            let slots = preparer.frame().instance_slot_count;
+            place(&mut world, other_mesh, 10.0);
+            read(&mut world, &mut renderer, &mut preparer);
+            assert_eq!(preparer.frame().instance_slot_count, slots, "{case}");
+        }
     }
 
     /// Nine point lights over a white matte quad that fills the view, each
@@ -4034,6 +4162,7 @@ pub(crate) mod tests {
     fn frame_of(instances: Vec<InstanceData>) -> FrameData {
         let slots = instances.len();
         FrameData {
+            number: 0,
             camera: CameraUniform {
                 view_proj: glam::Mat4::IDENTITY.to_cols_array_2d(),
                 exposure: 1.0,
