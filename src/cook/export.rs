@@ -1220,6 +1220,78 @@ mod tests {
         assert_eq!(birds, 10_000);
     }
 
+    /// house at each Golden frame: the sun turned west half a degree a second
+    /// from (-0.4, -0.6, -0.7), as drawn a Tick behind the frame's time; room
+    /// A's door shut and its lamp dark at frame 59, and from frame 300 the
+    /// door a quarter turn open and the lamp lit.
+    #[test]
+    fn house_exports_its_sun_door_and_lamp_as_each_golden_frame_shows_them() {
+        let door_translation = [30.45, 0.05, 34.0];
+        let half_turn_component = std::f64::consts::FRAC_1_SQRT_2;
+        for (frame, lit_and_open) in [(59, false), (300, true), (750, true), (1320, true)] {
+            let directory = scratch(&format!("house-{frame}"));
+            export_scene(ReferenceScene::House, Some(frame), &assets(), &directory).unwrap();
+            let scene = read_scene(&directory);
+            check_references(&directory, &scene);
+            let what = |item: &str| format!("{item} at frame {frame}");
+
+            let drawn_seconds = f64::from(frame + 1) / 60.0 - 1.0 / 64.0;
+            let turn_radians = -std::f64::consts::PI / 360.0 * drawn_seconds;
+            let direction = glam::DQuat::from_rotation_y(turn_radians)
+                * glam::dvec3(-0.4, -0.6, -0.7).normalize();
+            let suns = scene["directional_lights"].as_array().unwrap();
+            assert_eq!(suns.len(), 1, "{}", what("suns"));
+            assert_near(
+                &floats(&suns[0]["direction"]),
+                &direction.to_array(),
+                1e-4,
+                &what("sun direction"),
+            );
+
+            let doors: Vec<_> = (scene["renderables"].as_array().unwrap().iter())
+                .filter(|renderable| renderable["mesh"] == "door")
+                .collect();
+            assert_eq!(doors.len(), 1, "{}", what("doors"));
+            assert_near(
+                &floats(&doors[0]["translation"]),
+                &door_translation,
+                1e-9,
+                &what("door hinge"),
+            );
+            let rotation = if lit_and_open {
+                [0.0, -half_turn_component, 0.0, half_turn_component]
+            } else {
+                [0.0, 0.0, 0.0, 1.0]
+            };
+            assert_near(
+                &floats(&doors[0]["rotation"]),
+                &rotation,
+                1e-6,
+                &what("door"),
+            );
+
+            let lamps = scene["point_lights"].as_array().unwrap();
+            assert_eq!(lamps.len(), usize::from(lit_and_open), "{}", what("lamps"));
+            if let Some(lamp) = lamps.first() {
+                assert_near(
+                    &floats(&lamp["position"]),
+                    &[28.7, 2.25, 33.4],
+                    1e-9,
+                    &what("lamp"),
+                );
+                assert_near(
+                    &floats(&lamp["color"]),
+                    &[1.0, 0.85, 0.65],
+                    1e-7,
+                    &what("lamp colour"),
+                );
+                assert_eq!(lamp["intensity"], 10_000.0, "{}", what("lamp"));
+                assert_eq!(lamp["range"], 8.0, "{}", what("lamp"));
+            }
+            std::fs::remove_dir_all(&directory).ok();
+        }
+    }
+
     #[test]
     fn crowd_is_refused_with_why() {
         let directory = scratch("crowd");
