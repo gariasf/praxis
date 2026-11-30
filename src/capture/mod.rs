@@ -920,8 +920,8 @@ mod tests {
     }
 
     /// `house`'s Golden frame in room B, lit by the sun through its window, with
-    /// the Probes on: after the 320 frames before it, in which the camera came
-    /// in from the yard and the sun turned, they lag its light; alone, after
+    /// the Probes on: after the 160 frames before it, in which the camera walked
+    /// in from the window and the sun turned, they lag its light; alone, after
     /// frame 0 and the frame before it, they start with almost none.
     #[test]
     fn a_golden_frame_of_house_alone_equals_it_after_the_frames_before_it() {
@@ -947,7 +947,7 @@ mod tests {
             &|frame| house.camera_at(frame, shift),
             WIDTH,
             HEIGHT,
-            golden_frame - 320..=golden_frame,
+            golden_frame - 160..=golden_frame,
             &frames,
             ReadBack::Target,
             house.frame_delta(),
