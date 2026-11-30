@@ -140,6 +140,9 @@ src/
                                  that blend the rays into the Probes;
                                  bounce_colour: what those
                                  rays' hits read for each Instance slot;
+                                 light_grid: the Light grid's cells and
+                                 the fill, in the same compute pass,
+                                 that lists each cell's point lights;
                                  probe_view_pass: with the
                                  probes and probe_view Render switches,
                                  the sphere at each Probe that the lit

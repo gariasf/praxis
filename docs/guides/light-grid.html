@@ -1,0 +1,431 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style>
+<title>Light Grid</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: a reference page of the Praxis engine reference. One reading column; code, tables and figures break out wider. The series' lab-notebook look, with the tutorial devices (You'll learn, Check yourself, a running Status) left out: a reference is consulted, not read through. */
+:root {
+  --paper: #f5f6f8;
+  --panel: #ffffff;
+  --ink: #18202b;
+  --ink-soft: #4a5566;
+  --rule: #d7dce4;
+  --accent: #2c56c9;
+  --accent-wash: rgba(44, 86, 201, 0.13);
+  --warm: #c9771a;
+  --warm-wash: rgba(201, 119, 26, 0.14);
+  --figure-bg: #eceff4;
+  --display: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --body: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #12161d; --panel: #1a2029; --ink: #e6e9ee; --ink-soft: #a5afbd;
+    --rule: #2e3643; --accent: #7a9bff; --accent-wash: rgba(122, 155, 255, 0.17); --warm: #e8a34a;
+    --warm-wash: rgba(232, 163, 74, 0.17); --figure-bg: #1f2631; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #12161d; --panel: #1a2029; --ink: #e6e9ee; --ink-soft: #a5afbd;
+  --rule: #2e3643; --accent: #7a9bff; --accent-wash: rgba(122, 155, 255, 0.17); --warm: #e8a34a;
+  --warm-wash: rgba(232, 163, 74, 0.17); --figure-bg: #1f2631; color-scheme: dark;
+}
+body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--body); font-size: 18px; line-height: 1.6; }
+.sheet { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 0 64px; }
+a { color: var(--accent); text-underline-offset: 2px; }
+a:focus-visible, summary:focus-visible { outline: 2px solid var(--warm); outline-offset: 2px; }
+.page { max-width: 1040px; margin: 0 auto; }
+.prose { max-width: 680px; margin: 0 auto; }
+header.intro { padding-block: 56px 8px; }
+.eyebrow { font-family: var(--mono); font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+h1 { font-family: var(--display); font-weight: 800; font-size: clamp(36px, 6vw, 58px); line-height: 1.05; margin: 12px 0 16px; text-wrap: balance; letter-spacing: -0.01em; }
+h2 { font-family: var(--display); font-weight: 700; font-size: clamp(26px, 3.6vw, 34px); line-height: 1.15; margin: 0 0 12px; text-wrap: balance; }
+h3 { font-family: var(--display); font-weight: 700; font-size: 20px; margin: 28px 0 8px; text-wrap: balance; }
+p { margin: 0 0 16px; }
+.definition { font-size: 21px; line-height: 1.5; color: var(--ink); }
+.describes { font-family: var(--mono); font-size: 14px; line-height: 1.55; color: var(--ink-soft); border-left: 3px solid var(--accent); padding: 4px 0 4px 14px; margin: 4px 0 20px; }
+.describes b { color: var(--ink); font-weight: 600; }
+code, .num { font-family: var(--mono); font-size: 0.84em; }
+sup, sub { line-height: 0; }
+section.part { padding-block: 44px 8px; border-top: 1px solid var(--rule); margin-top: 28px; }
+.part-mark { font-family: var(--mono); font-size: 13px; color: var(--ink-soft); margin-bottom: 6px; letter-spacing: 0.04em; }
+nav.toc { display: flex; flex-wrap: wrap; gap: 8px 20px; font-family: var(--mono); font-size: 14px; margin-top: 20px; }
+nav.toc a { text-decoration: none; border-bottom: 1px solid transparent; }
+nav.toc a:hover, nav.toc a:focus-visible { border-bottom-color: var(--accent); outline: none; }
+figure { margin: 24px 0 28px; background: var(--figure-bg); border-radius: 6px; padding: 18px; }
+figure.wide { margin-left: auto; margin-right: auto; max-width: 1040px; }
+figure img { display: block; width: 100%; height: auto; border-radius: 4px; }
+figcaption { font-size: 15px; color: var(--ink-soft); margin-top: 12px; line-height: 1.5; }
+figcaption b { color: var(--ink); }
+.prose code, figcaption code, .keypoints code, table code { overflow-wrap: anywhere; }
+.formula { font-family: var(--mono); font-size: 14.5px; line-height: 1.75; color: var(--ink); background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 10px 14px; margin: 0 0 16px; overflow-x: auto; white-space: pre; }
+.table-wrap { overflow-x: auto; }
+table.facts { border-collapse: collapse; font-size: 15px; width: 100%; }
+table.facts th, table.facts td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+table.facts th { font-family: var(--display); font-weight: 700; font-size: 14px; }
+table.facts td.n, table.facts th.n { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; font-size: 13.5px; }
+table.facts tr.focus td { background: var(--accent-wash); }
+table.compact { font-size: 14px; }
+table.compact th, table.compact td { padding: 5px 8px; }
+.prose.table-wrap { margin-bottom: 16px; }
+pre.code { background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 12px 14px; margin: 0 0 16px; font-family: var(--mono); font-size: 13px; line-height: 1.55; color: var(--ink); overflow-x: auto; tab-size: 4; }
+pre.code code { font-size: inherit; }
+pre.code .comment { color: var(--ink-soft); }
+.code-source { font-family: var(--mono); font-size: 13px; color: var(--ink-soft); margin: -10px 0 18px; }
+.key-idea { background: var(--accent-wash); border-radius: 6px; padding: 10px 14px; margin: 0 0 20px; }
+.interface { background: var(--panel); border: 1px solid var(--rule); border-left: 3px solid var(--accent); border-radius: 6px; padding: 16px 18px; margin: 4px 0 24px; }
+.interface h2 { font-family: var(--mono); font-size: 13px; font-weight: 600; line-height: 1.4; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); margin: 0 0 8px; }
+.interface dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 16px; margin: 0; font-size: 16px; }
+.interface dt { font-family: var(--mono); font-size: 13px; color: var(--ink-soft); padding-top: 3px; }
+.interface dd { margin: 0; min-width: 0; }
+@media (max-width: 560px) { .interface dl { grid-template-columns: minmax(0, 1fr); } .interface dt { padding-top: 8px; } }
+.order-label { font-family: var(--mono); font-size: 13px; color: var(--ink-soft); margin: 0 0 6px; }
+.pass-order { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; padding: 0; margin: 0 0 14px; font-family: var(--mono); font-size: 13px; }
+.pass-order li { border: 1.5px solid var(--rule); border-radius: 999px; padding: 2px 10px; background: var(--panel); }
+.pass-order li.focus { border-color: var(--accent); background: var(--accent-wash); font-weight: 600; }
+.pass-order li.warm { border-color: var(--warm); background: var(--warm-wash); }
+.bits { font-family: var(--mono); font-size: 13.5px; line-height: 1.7; background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 10px 14px; margin: 0 0 16px; overflow-x: auto; white-space: pre; }
+.concept { text-decoration: underline dotted var(--accent); text-decoration-thickness: 1.5px; text-underline-offset: 3px; cursor: help; border-radius: 2px; }
+.concept:hover, .concept:focus-visible, .concept[aria-describedby] { background: var(--accent-wash); outline: none; }
+.concept-tip { position: fixed; z-index: 50; max-width: min(320px, calc(100vw - 32px)); background: var(--panel); color: var(--ink); border: 1px solid var(--rule); border-radius: 6px; padding: 8px 11px; font-family: var(--body); font-size: 15px; line-height: 1.45; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16); pointer-events: none; }
+.concept-tip b { display: block; font-family: var(--display); font-weight: 700; font-size: 14px; margin-bottom: 2px; }
+.series-home { margin-bottom: 20px; font-family: var(--mono); font-size: 14px; }
+nav.series { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--rule); font-family: var(--mono); font-size: 14px; }
+.series-home a, nav.series a { color: var(--accent); text-underline-offset: 2px; }
+.sources { font-size: 15px; color: var(--ink-soft); line-height: 1.55; margin-top: 32px; }
+dl.reading { margin: 0; }
+dl.reading dt { font-weight: 600; margin-top: 10px; }
+dl.reading dd { margin: 0 0 4px; color: var(--ink-soft); font-size: 16px; }
+.note { font-size: 15px; color: var(--ink-soft); }
+.compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+.compare figure { margin: 0; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="sheet">
+<div class="page">
+<header class="intro prose">
+  <div class="series-home"><a href="index.html">&larr; Praxis engine reference</a></div>
+  <div class="eyebrow">Praxis &middot; the frame &middot; <code>src/render/light_grid.rs</code></div>
+  <h1>The Light grid</h1>
+  <p class="definition">World-space cells around the camera, 16 &times; 8 &times; 16 over each <span class="concept" data-term="Cascade" data-tip="One camera-centred grid of Probes at one spacing. It follows the camera in whole spacings, and a Probe keeps its place in the Game world for as long as the Cascade holds it. Cascades nest, each coarser and wider than the one inside it: a point takes the finest that holds it, whose light gives way to the next one&#x27;s near its edge, and past the last the sky&#x27;s.">Cascade</span> of <span class="concept" data-term="Probe" data-tip="A point of a Cascade that holds the indirect light arriving there from every direction and how far the surfaces around it lie, refreshed from rays over frames (Temporal class b). One whose own rays put it inside geometry is disabled: it lights nothing, and the Probe update passes it over but to find that it has left.">Probe</span>s, each listing in light order the point lights whose range reaches into it, so that a probe ray's hit, which may lie behind the camera where no <span class="concept" data-term="Froxel" data-tip="A cell of the view frustum, bounded in screen space and depth, that holds the list of lights reaching it.">Froxel</span> is, finds the lamps that light it and a lamp's light bounces.</p>
+  <p class="describes"><b>Describes</b> <code>main</code> at e9a713c8 (2026-11-30), with the grid's own change: <code>probes</code> on; it ships off. A change to the grid rewrites this page and moves the commit; nothing is appended. <b>Read first:</b> <a href="probe-update.html">The Probe update</a> for the rays whose hits read the grid, <a href="froxel-pass.html">The Froxel pass</a> for the light buffer and the lists it is modelled on, <a href="light-units.html">Light units</a> for a lamp's intensity.</p>
+  <aside class="interface" aria-labelledby="interface">
+    <h2 id="interface">Interface</h2>
+    <dl>
+      <dt>Runs</dt><dd>With the <code>probes</code> Render switch on, every frame, in the <span class="concept" data-term="Probe update" data-tip="A frame&#x27;s work that traces rays from a share of one Cascade&#x27;s Probes, shades their hits and blends the result into what those Probes hold.">Probe update</span>'s compute pass, between its schedule and its trace.</dd>
+      <dt>Reads</dt><dd>The camera uniform, the light uniform and the light buffer; the Cascades' places and spacings.</dd>
+      <dt>Writes</dt><dd>Each cell's list, a count and up to 31 indices into the light buffer, 1 MiB for the 8,192 cells of the four Cascades; the lights the lists had no room for, in the update's counts.</dd>
+      <dt>Dispatches</dt><dd>One, <code>fill_light_grid</code>: a workgroup per block of 4 &times; 4 &times; 4 cells, 4 &times; 2 &times; 4 a Cascade, 128 in all, and an invocation per cell.</dd>
+      <dt>Bind groups</dt><dd>Group 3, <code>LIGHT_GRID_INPUTS</code>; the trace reads the lists through its own group 3, <code>PROBE_TRACE_INPUTS</code>, whose stage then binds nine storage buffers.</dd>
+      <dt>Shader</dt><dd><code>src/render/shaders/light_grid_fill.wgsl</code>, in the <code>LIGHT_GRID_FILL</code> module; <code>src/render/shaders/light_grid.wgsl</code>, the cells and the function that finds a point's, which <code>PROBE_TRACE</code> shares.</dd>
+      <dt>Counted</dt><dd>In the <code>probe_update</code> Timed pass; Frame stats count the lights the cells had no room for, <code>light_grid_lights_overflowed</code>, and those a hit had none for, <code>probe_hit_lights_overflowed</code>; the cells count under the <code>probes</code> kind of GPU memory.</dd>
+      <dt>Files</dt><dd><code>src/render/light_grid.rs</code>, <code>src/render/shaders/light_grid.wgsl</code>, <code>src/render/shaders/light_grid_fill.wgsl</code></dd>
+    </dl>
+  </aside>
+  <nav class="toc" aria-label="Sections">
+    <a href="#seen">1 &middot; What it shows</a>
+    <a href="#cells">2 &middot; The cells</a>
+    <a href="#fill">3 &middot; The fill</a>
+    <a href="#hit">4 &middot; At a hit</a>
+    <a href="#flag">5 &middot; A light that does not bounce</a>
+    <a href="#tests">6 &middot; How it is tested</a>
+    <a href="#cost">7 &middot; What it costs</a>
+    <a href="#why">8 &middot; Why this way</a>
+    <a href="#limits">9 &middot; Limits</a>
+    <a href="#sources">Sources</a>
+  </nav>
+</header>
+
+<section class="part prose" id="seen">
+  <div class="part-mark">1 &middot; <code>praxis capture house &lt;png&gt; --probes --frame 200</code></div>
+  <h2>What it shows</h2>
+  <p class="key-idea">A lamp lights more than what it sees: the light its surfaces send on reaches the corners and the undersides it does not.</p>
+  <div class="compare">
+    <figure><img src="img/light-grid/house-frame-200-without.png" alt="Room A of the house under its lamp: the table top and the walls near the lamp lit, everything the lamp does not see black" width="640" height="360"><figcaption><b>Without.</b> Room A, frame 200 of <code>house</code>, its door shut: the lamp, on from Tick 128, lights what it sees.</figcaption></figure>
+    <figure><img src="img/light-grid/house-frame-200.png" alt="The same view: the table's legs, the crate's sides and the wall in shade show, lit from the surfaces around them" width="640" height="360"><figcaption><b>With the Light grid.</b> The same frame: the walls, the floor and the table top light the rest.</figcaption></figure>
+  </div>
+  <p class="note"><code>house</code> captured at 1280&times;720 on the Apple M4 Pro and shown at 640&times;360; the picture without is of the commit above without the grid's change.</p>
+</section>
+
+<section class="part prose" id="cells">
+  <div class="part-mark">2 &middot; <code>light_grid_cell</code> &middot; <code>light_grid.wgsl</code></div>
+  <h2>The cells</h2>
+  <p class="key-idea">A cell is two of its Cascade's spacings wide, so near the camera cells are 2 m across and at the outermost Cascade 48 m, and a point takes the finest cell that holds it, whose list is shortest.</p>
+  <p>Cascade by Cascade the cells are 2, 6, 16 and 48 m wide, over 32, 96, 256 and 768 m along X and Z, half that along Y. A Cascade's first cell begins half a spacing below its lowest Probe, so a cell holds eight Probes. The cells follow the Cascade, which steps in whole spacings, so a step of one moves the cells' faces by half a cell and no list is kept from a frame to the next.</p>
+<pre class="code"><code>struct LightGridCell {
+    light_count: u32,
+    lights: array&lt;u32, LIGHT_GRID_CELL_LIGHTS&gt;,
+}</code></pre>
+  <p class="code-source"><code>src/render/shaders/light_grid.wgsl</code>; <code>LIGHT_GRID_CELL_LIGHTS</code> is 31, so a cell is 128 bytes.</p>
+<pre class="code"><code>fn light_grid_cell(cascade: u32, from_first: vec3&lt;f32&gt;, spacing_metres: f32) -&gt; u32 {
+    let cell = floor((from_first / spacing_metres + 0.5) / f32(LIGHT_GRID_CELL_SPACINGS));
+    if any(cell &lt; vec3&lt;f32&gt;(0.0)) || any(cell &gt;= vec3&lt;f32&gt;(LIGHT_GRID_COUNTS)) {
+        return NO_LIGHT_GRID_CELL;
+    }
+    return light_grid_cell_index(cascade, vec3&lt;u32&gt;(cell));
+}</code></pre>
+  <p class="code-source"><code>src/render/shaders/light_grid.wgsl</code>. A cell holds its lower faces; a hit that rounding puts in the cell beside its own finds no light the nearest cell lacks but one at the end of its range, where the range window is zero.</p>
+</section>
+
+<section class="part prose" id="fill">
+  <div class="part-mark">3 &middot; <code>fill_light_grid</code> &middot; <code>light_grid_fill.wgsl</code></div>
+  <h2>The fill</h2>
+  <p class="key-idea">A block of 64 cells tests every light once, together, then each cell tests only the lights that reach into the block: 131,072 tests for <code>town</code>'s 1,024 lamps where every cell testing every lamp takes 8.4 million.</p>
+  <p>A workgroup is a block and an invocation a cell. The workgroup takes the lights 2,048 at a time, 32 an invocation, each writing one word, a bit set where the light bounces and its sphere meets the block's box, the squared distance from its centre to the nearest point of the box under its range's square. After a barrier each invocation reads all 64 words, tests the lights whose bits are set against its own cell the same way, and appends those that reach. A block that no lamp reaches writes empty lists and tests nothing more.</p>
+<pre class="code"><code>        var word = 0u;
+        for (var bit = 0u; bit &lt; LIGHTS_PER_WORD; bit++) {
+            let index = batch + invocation * LIGHTS_PER_WORD + bit;
+            if index &lt; end
+                &amp;&amp; lights[index].bounces != 0u
+                &amp;&amp; reaches_box(lights[index], block_corner, f32(LIGHT_GRID_BLOCK_SIDE) * cell_side) {
+                word |= 1u &lt;&lt; bit;
+            }
+        }
+        block_lights[invocation] = word;
+        workgroupBarrier();</code></pre>
+  <p class="code-source"><code>src/render/shaders/light_grid_fill.wgsl</code>, the loop over a batch of lights; the fields of <code>lights</code> are the light buffer's.</p>
+<pre class="code"><code>        for (var word_index = 0u; word_index &lt; LIGHT_GRID_BLOCK_CELLS; word_index++) {
+            for (var remaining = block_lights[word_index]; remaining != 0u; remaining &amp;= remaining - 1u) {
+                let index = batch + word_index * LIGHTS_PER_WORD + firstTrailingBit(remaining);
+                if reaches_box(lights[index], cell_corner, cell_side) {
+                    if count &lt; LIGHT_GRID_CELL_LIGHTS {
+                        light_grid[cell_index].lights[count] = index;
+                    }
+                    count++;
+                }
+            }
+        }
+        workgroupBarrier();
+    }</code></pre>
+  <p class="code-source"><code>src/render/shaders/light_grid_fill.wgsl</code>, after the workgroup's barrier.</p>
+  <p>Each invocation owns one cell and walks the words and their bits in order, so the lists need no atomics and come out in light order, and a frame's lists do not depend on which thread ran first. A cell keeps counting past its 31, keeps the first 31, and adds the rest to a count, which the CPU reads back a few frames later and warns of once until a frame has room for all.</p>
+<pre class="code"><code>    light_grid[cell_index].light_count = min(count, LIGHT_GRID_CELL_LIGHTS);
+    if count &gt; LIGHT_GRID_CELL_LIGHTS {
+        atomicAdd(&amp;probe_update_counts.light_grid_lights_overflowed, count - LIGHT_GRID_CELL_LIGHTS);
+    }</code></pre>
+  <p class="code-source"><code>src/render/shaders/light_grid_fill.wgsl</code>, after the last batch.</p>
+</section>
+
+<section class="part prose" id="hit">
+  <div class="part-mark">4 &middot; <code>shade_hit</code> &middot; <code>probe_trace.wgsl</code></div>
+  <h2>At a hit</h2>
+  <p class="key-idea">A hit takes light from each listed lamp whose range reaches it and that it faces, each through one shadow ray that ends at the lamp, up to four; the hit's one loop traces its directional lights' rays through the same call.</p>
+<pre class="code"><code>fn finest_light_grid_cell(from_camera: vec3&lt;f32&gt;) -&gt; u32 {
+    for (var cascade = 0u; cascade &lt; CASCADE_COUNT; cascade++) {
+        let from_first = from_camera - probe_cascades[cascade].first_from_camera;
+        let cell = light_grid_cell(cascade, from_first, probe_cascades[cascade].spacing_metres);
+        if cell != NO_LIGHT_GRID_CELL {
+            return cell;
+        }
+    }
+    return NO_LIGHT_GRID_CELL;
+}</code></pre>
+  <p class="code-source"><code>src/render/shaders/probe_trace.wgsl</code>. A hit past every Cascade has no cell and no lamp lights it.</p>
+<pre class="code"><code>    let cell = finest_light_grid_cell(from_camera);
+    var entry_count = light.directional_light_count;
+    if cell != NO_LIGHT_GRID_CELL {
+        entry_count += light_grid[cell].light_count;
+    }
+    var reaching = 0u;
+    for (var entry = 0u; entry &lt; entry_count; entry++) {
+        var to_light: vec3&lt;f32&gt;;
+        var illuminance: vec3&lt;f32&gt;;
+        var ray_end = UNBOUNDED_RAY_DISTANCE;
+        if entry &lt; light.directional_light_count {
+            to_light = normalize(-lights[entry].offset);
+            illuminance = lights[entry].intensity;
+        } else {
+            let point = lights[light_grid[cell].lights[entry - light.directional_light_count]];
+            let light_offset = point_light_position(point, camera.tlas_anchor, vec3&lt;f32&gt;(0.0)) - origin;
+            let distance_squared = dot(light_offset, light_offset);
+            if distance_squared &gt;= point.range * point.range || dot(normal, light_offset) &lt;= 0.0 {
+                continue;
+            }
+            reaching++;
+            if reaching &gt; HIT_POINT_LIGHTS {
+                continue;
+            }
+            let held_squared = max(distance_squared, MINIMUM_LIGHT_DISTANCE_SQUARED);
+            ray_end = sqrt(held_squared);
+            to_light = light_offset / ray_end;
+            illuminance = point.intensity * point_light_attenuation(held_squared, point.range);
+        }
+        if dot(normal, to_light) &gt; 0.0 {
+            let blocker = first_intersection(RAY_FLAG_TERMINATE_ON_FIRST_HIT, 0xffu, origin, to_light, 0.0, ray_end);
+            if blocker.kind == RAY_QUERY_INTERSECTION_NONE {
+                radiance += lambertian_radiance(colour.base_color, normal, to_light, illuminance);
+            }
+        }
+    }
+    if reaching &gt; HIT_POINT_LIGHTS {
+        atomicAdd(&amp;probe_update_counts.hit_lights_overflowed, reaching - HIT_POINT_LIGHTS);
+    }</code></pre>
+  <p class="code-source"><code>src/render/shaders/probe_trace.wgsl</code>, <code>shade_hit</code>. A lamp in range lights the hit by <code>point_light_attenuation</code>, the same function the lit pass uses, with the distance floored at 1 cm.</p>
+  <p>A lamp behind the hit's surface is skipped before it counts, so lamps on a wall's far side take none of a hit's four places. Of the lamps that reach and face a hit the first four in light order are traced; the rest are counted in <code>probe_hit_lights_overflowed</code>. The hit leaves its surface by the offset its sun ray uses, and the ray's end is the distance to the lamp, so nothing past the lamp casts a shadow. A lamp has no geometry of its own.</p>
+</section>
+
+<section class="part prose" id="flag">
+  <div class="part-mark">5 &middot; <code>PointLight::bounces</code></div>
+  <h2>A light that does not bounce</h2>
+  <p class="key-idea">A point light the scene sets <code>bounces</code> off lights what it sees and nothing else, and costs no ray.</p>
+<pre class="code"><code>/// A point light at its entity's `Transform`.
+#[derive(Component, Clone, Copy)]
+pub struct PointLight {
+    pub color: glam::Vec3,
+    /// Luminous intensity, in candela (ADR 0023).
+    pub intensity: f32,
+    /// Metres from the light past which it adds nothing (KHR_lights_punctual's
+    /// `range`, which must be positive and here finite).
+    pub range: f32,
+    /// Whether the hits of the Probe update's rays are lit by it.
+    pub bounces: bool,
+}</code></pre>
+  <p class="code-source"><code>src/components.rs</code>.</p>
+  <p>Prepare carries the flag in the light buffer's entry, and the fill lists no light without it. The lights of a cooked Chunk all bounce: a Chunk Blob holds no such flag.</p>
+</section>
+
+<section class="part prose" id="tests">
+  <div class="part-mark">6 &middot; <code>cargo test</code></div>
+  <h2>How it is tested</h2>
+  <p class="key-idea">The cell function against points by hand, the fill against a brute force in f64, a hit's light against a closed form, and a lamp in <code>house</code>.</p>
+  <div class="table-wrap">
+  <table class="facts compact">
+    <thead><tr><th>Test</th><th>Where</th><th>What it pins</th></tr></thead>
+    <tbody>
+      <tr><td><code>a_point_lies_in_the_cell_of_the_light_grid_that_holds_it</code></td><td><code>src/render/shader_function_tests.rs</code></td><td>the cell function inside, on each lower face and past each upper one of the finest Cascade, and points of the others</td></tr>
+      <tr><td><code>each_light_grid_cell_lists_the_bouncing_lights_whose_range_reaches_into_it</code></td><td><code>src/render/renderer.rs</code></td><td>all 8,192 lists of about 2,300 lights, some kept out, against the spheres and boxes in f64, 100 km from the origin; light order; the lights past a cell's capacity counted and warned about</td></tr>
+      <tr><td><code>a_probe_holds_the_light_a_floor_reflects_of_the_lamps_that_reach_it</code></td><td><code>src/render/renderer.rs</code></td><td>a Probe's light from a floor under a lamp against its closed form, in the finest Cascade and the third; the cap of four and what it counts; a lamp behind the hit, out of range, out of the update, or past an opaque ceiling, and a ceiling past the lamp</td></tr>
+      <tr><td><code>room_as_lamp_lights_room_as_probes_in_proportion_and_leaves_room_bs</code></td><td><code>src/render/light_grid.rs</code></td><td><code>house</code> with its door shut: twice the lamp gives twice the light to 1 in 1,000, and room B's Probes change by at most 1/1,024 of room A's</td></tr>
+      <tr><td><code>a_lamp_that_does_not_bounce_lights_room_a_directly_alone</code></td><td><code>src/render/light_grid.rs</code></td><td>the frame a lamp out of the update draws, equal to one it bounces in the same frame, and room A's Probes as dark as with no lamp</td></tr>
+      <tr><td><code>every_light_is_drawn_directional_lights_first_point_lights_anchored</code></td><td><code>src/render/prepare.rs</code></td><td>the flag in the light buffer's entry</td></tr>
+      <tr><td><code>the_probes_switch_counts_four_cascades_and_each_frame_updates_as_many_probes_of_one</code></td><td><code>tests/frame_stats.rs</code></td><td>the grid's bytes in the <code>probes</code> kind</td></tr>
+      <tr><td><code>structs_shared_with_the_cpu_match_their_rust_twins</code>, <code>every_binding_is_visible_to_exactly_the_stages_that_use_it</code></td><td><code>src/render/shader_tests.rs</code></td><td>the light buffer's layout with the flag, and the stages that read and write the grid</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="note">Test names at the commit above with the grid's change; <code>cargo test</code> runs them all, the GPU ones on any adapter that meets the capability floor.</p>
+</section>
+
+<section class="part prose" id="cost">
+  <div class="part-mark">7</div>
+  <h2>What it costs</h2>
+  <p class="key-idea">Nothing as Praxis ships. With the <code>probes</code> switch on, the lamps' rays are what costs, on <code>town</code>'s street about a tenth of what the update adds to the frame; the fill and the test at a hit add less than the rounds' spread to it.</p>
+  <p>The fill writes its lists and a hit tests the cell it stands in, and with no lamp to list on <code>town</code>'s street the frame takes the same time as without the grid, within the rounds' spread; what the lamps add is the rays. On the street 161,041 hits a frame trace 0.48 lamp rays each, 77,360 rays; on the orbit that fills most of the scene's path none do, as its hits lie past the Cascades' reach along Y.</p>
+  <div class="table-wrap">
+  <table class="facts compact">
+    <thead><tr><th>Apple M4 Pro, 2560&times;1440, <code>--probes</code>, medians of three rounds, &micro;s</th><th class="n">Without the grid</th><th class="n">Lamps kept out</th><th class="n">With the grid</th><th class="n">Grid &minus; without</th></tr></thead>
+    <tbody>
+      <tr><td><code>town</code>'s street, GPU frame</td><td class="n">9,949.7</td><td class="n">9,953.8</td><td class="n">10,170.5</td><td class="n">+220.8</td></tr>
+      <tr><td><code>town</code>'s street, <code>probe_update</code></td><td class="n">3,947.3</td><td class="n">3,969.8</td><td class="n">4,262.2</td><td class="n">+314.9</td></tr>
+      <tr><td><code>town</code>'s street, gate, rays off</td><td class="n">3,664.9</td><td class="n">3,698.0</td><td class="n">3,957.5</td><td class="n">+292.6</td></tr>
+      <tr><td><code>town</code>'s street, <code>lit_pass</code></td><td class="n">2,591.5</td><td class="n">2,602.1</td><td class="n">2,871.8</td><td class="n">+280.3</td></tr>
+      <tr><td><code>town</code>, its whole path, GPU frame</td><td class="n">19,583.1</td><td class="n">&ndash;</td><td class="n">19,607.2</td><td class="n">+24.1</td></tr>
+      <tr><td><code>town</code>, its whole path, <code>probe_update</code></td><td class="n">5,751.9</td><td class="n">&ndash;</td><td class="n">5,794.8</td><td class="n">+42.9</td></tr>
+      <tr><td><code>house</code>, GPU frame</td><td class="n">8,148.0</td><td class="n">&ndash;</td><td class="n">8,171.9</td><td class="n">+23.9</td></tr>
+      <tr><td><code>house</code>, <code>probe_update</code></td><td class="n">3,073.3</td><td class="n">&ndash;</td><td class="n">3,109.1</td><td class="n">+35.8</td></tr>
+      <tr><td><code>town</code>, its whole path, GPU frame with the update against without</td><td class="n">+1,461.3</td><td class="n">&ndash;</td><td class="n">+1,485.4</td><td class="n">+24.1</td></tr>
+      <tr><td><code>town</code>'s street, GPU frame with the update against without</td><td class="n">+1,899.7</td><td class="n">+1,903.8</td><td class="n">+2,120.5</td><td class="n">+220.8</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="note">Medians of GPU time over three interleaved rounds of <code>praxis bench</code>, from one build of the commit above and one with the grid's change. <code>town</code>'s street is its path's first 420 frames, walked forth and back over 1,800; the lamps kept out are the same build with no lamp bouncing. The update and the lit pass overlap on Metal, so their differences are not a sum, and only the frame's says what the lamps cost; the last two rows are that frame with the update running less that with it stopped once the Cascades were full, whose GPU frame reads 18,121.8 on the whole path and 8,050.0 on the street. The counts of hits and rays are from the same scene at frames 60 to 419.</p>
+
+</section>
+
+<section class="part prose" id="why">
+  <div class="part-mark">8 &middot; ADR 0020</div>
+  <h2>Why this way</h2>
+  <p><b>World-space cells.</b> A Froxel is a cell of the view frustum, and a hit behind the camera has none. A light tree finds lights anywhere with nothing to overflow but walks a stack in the kernel that traces; a hash of sparse cells saves memory where most of a lamp-lit town's cells hold lamps anyway.</p>
+  <p><b>Two spacings a cell.</b> By <code>town</code>'s definition a cell standing on the ground, sampled every 4 m over its square kilometre, lists 1.1, 1.5, 2.4 and 6.6 lamps on average in the four Cascades, finest first, and 14 at most; cells a spacing wide would list 1.0, 1.2, 1.7 and 3.3, and 7 at most, in eight times as many cells. A hit tests a listed lamp's distance before it traces, so a longer list costs a test, not a ray.</p>
+  <p><b>A cull by block first.</b> Every cell testing every lamp, as the Froxel pass does, tests in proportion to cells and lamps (<a href="froxel-pass.html#cost">The Froxel pass</a> for what that takes); the block's cull tests each lamp once for 64 cells, as id Tech 8's does.</p>
+  <p><b>Every reaching lamp, not one by resampling.</b> A lamp traced through one shadow ray is complete each frame and adds no noise to a Probe that keeps half of what it held; one lamp drawn at random by weight traces fewer rays and adds a variance to blend away. ADR 0020 asks for a ray to each lamp up to a cap.</p>
+  <p><b>The walk over the lights that reach a point is not shared.</b> Six shaders walk lights: the Froxel pass and the fill build lists from the light buffer, and the lit pass, the shadow mask pass, the light count pass and a hit walk one, each doing something else with each light. They share what they have in common, a light's position and its range window; the loop itself is a few lines, and WGSL takes no function as an argument.</p>
+  <p><b>In the update's own pass.</b> The fill is a dispatch between the schedule and the trace, so it costs no pass of its own and the trace waits for nothing but its result.</p>
+</section>
+
+<section class="part prose" id="limits">
+  <div class="part-mark">9</div>
+  <h2>Limits</h2>
+  <p><b>Four lamps at a hit, in light order.</b> A fifth lights no hit, whatever it gives; which are first follows the light buffer, not the hit.</p>
+  <p><b>31 lights a cell.</b> Where many lamps share a 48 m cell past the third Cascade's reach, the 32nd and later light nothing there; the count says so.</p>
+  <p><b>Past the Cascades no lamp bounces.</b> A hit past the last Cascade, 384 m away along X and Z and 192 m along Y, has no cell, as a surface there takes sky light alone.</p>
+  <p><b>Only the light's point reaches.</b> A lamp is a point light with a range; a spot cone, an area light or an emissive surface is none, and an emissive surface bounces through its Bounce colour.</p>
+  <p><b>A small surface close to a lamp leaves spots.</b> A Probe's 128 rays are fixed, each standing for a patch of its sphere some 20&deg; across. <code>town</code>'s lamps hang their light 15 cm under their heads, and a ray that meets such a head holds its light, tens of millions of lux, for its whole patch, where the head fills a tenth of it or less. The few Probes that meet one light a soft bright spot on the road, at frame 300 two in view; with the hits within half a metre of a lamp left out, the spots are gone, and the road keeps the light the rest of the lamps' bounces give it.</p>
+  <p><b>No flag in a Chunk Blob.</b> A light a Chunk cooks always bounces.</p>
+</section>
+
+<section class="part prose" id="sources">
+  <div class="part-mark">Sources</div>
+  <h2>Sources</h2>
+  <p class="note">Primary sources the grid's choices rest on; the survey, <code>docs/research/light-lists-for-ray-hits.md</code>, holds the options and their prices, and the registry, <code>docs/references.toml</code>, the section and the verbatim quote of each under the key named.</p>
+  <dl class="reading">
+    <dt>Sousa, id Tech 8's Cascaded Light Grid, SIGGRAPH 2025 Advances</dt><dd>nested cascades of world-space cells filled through a coarse level first; registry key sousa-2025-idtech8-cascaded-light-grid</dd>
+    <dt>Enhanced Metro Exodus, 4A Games</dt><dd>a world-space grid of the lights in range, read at a ray's hit; registry key 4a-2021-metro-exodus-enhanced-light-clusters</dd>
+    <dt>KHR_lights_punctual, Range Property</dt><dd>the window a light's range ends at; registry key khr-lights-punctual-range</dd>
+    <dt>Godot 4.7.2</dt><dd>a voxel traces a distance field toward each light of its cascade's list; registry key godot-4.7.2-sdfgi-light-trace</dd>
+  </dl>
+  <h3>History</h3>
+  <p class="note">The Froxel pass came first and the grid follows its form: a list in light order, a fixed capacity, a count of what it drops. The grid came in the sixth milestone, once a hit could be lit by the sun and by the Probes.</p>
+  <footer class="sources">Written from <code>src/render/light_grid.rs</code>, <code>src/render/shaders/light_grid.wgsl</code>, <code>src/render/shaders/light_grid_fill.wgsl</code>, <code>src/render/shaders/probe_trace.wgsl</code>, <code>src/render/probe_update_pass.rs</code>, <code>src/components.rs</code>, <code>src/render/prepare.rs</code>, the tests named above, ADR 0020 and <code>docs/research/light-lists-for-ray-hits.md</code>, at <code>main</code> e9a713c8 with the grid's own change.</footer>
+</section>
+
+<nav class="series" aria-label="Praxis field guides"><a href="interior-volumes.html">Previous: Interior volumes</a><a href="index.html">All field guides</a><a href="buffer-view-pass.html">Next: The buffer view pass</a></nav>
+</div>
+</div>
+<div class="concept-tip" id="concept-tip" role="tooltip" hidden></div>
+<script>
+(function () {
+  "use strict";
+  const tip = document.getElementById("concept-tip");
+  let current = null;
+  let lastPointer = "mouse";
+  document.addEventListener("pointerdown", (event) => { lastPointer = event.pointerType || "mouse"; }, true);
+  function show(target) {
+    if (current && current !== target) current.removeAttribute("aria-describedby");
+    current = target;
+    tip.replaceChildren();
+    const heading = document.createElement("b");
+    heading.textContent = target.dataset.term || target.textContent.trim();
+    tip.append(heading, document.createTextNode(target.dataset.tip));
+    tip.hidden = false;
+    const box = target.getBoundingClientRect();
+    const width = tip.offsetWidth, height = tip.offsetHeight;
+    const left = Math.min(Math.max(box.left + box.width / 2 - width / 2, 12), window.innerWidth - width - 12);
+    let top = box.bottom + 8;
+    if (top + height > window.innerHeight - 12) top = box.top - height - 8;
+    tip.style.left = left + "px";
+    tip.style.top = Math.max(top, 12) + "px";
+    target.setAttribute("aria-describedby", "concept-tip");
+  }
+  function hide() {
+    if (current) current.removeAttribute("aria-describedby");
+    current = null;
+    tip.hidden = true;
+  }
+  document.querySelectorAll(".concept[data-tip]").forEach((node) => {
+    node.setAttribute("tabindex", "0");
+    node.addEventListener("pointerenter", (event) => { if (event.pointerType === "mouse") show(node); });
+    node.addEventListener("pointerleave", (event) => { if (event.pointerType === "mouse") hide(); });
+    node.addEventListener("focus", () => { if (node.matches(":focus-visible")) show(node); });
+    node.addEventListener("blur", hide);
+    node.addEventListener("click", (event) => {
+      event.stopPropagation();
+      if (current === node && lastPointer !== "mouse") hide(); else show(node);
+    });
+  });
+  document.addEventListener("click", hide);
+  document.addEventListener("keydown", (event) => { if (event.key === "Escape") hide(); });
+  window.addEventListener("scroll", hide, { passive: true });
+})();
+</script>
+</body>
+</html>

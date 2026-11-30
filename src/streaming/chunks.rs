@@ -100,6 +100,7 @@ pub(crate) fn load_cooked_chunk(
                 color: light.color,
                 intensity: light.intensity,
                 range: light.range,
+                bounces: true,
             };
             (origin + light.translation, point_light)
         })

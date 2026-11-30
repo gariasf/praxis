@@ -391,7 +391,8 @@ fn the_probes_switch_counts_four_cascades_and_each_frame_updates_as_many_probes_
         + 128 * 16
         + (2_048 + 4) * 4
         + 262_144 * 16
-        + 2 * 4
+        + 4 * 4
+        + 4 * 16 * 8 * 16 * (31 + 1) * 4
         + 488_448 * 8
         + 64 * 64
         + 64 * 80;

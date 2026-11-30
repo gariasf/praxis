@@ -2473,6 +2473,8 @@ mod tests {
                         shadow_mask_lights_overflowed: refused(7),
                         probe_hits_off_their_triangle: 0,
                         probes_disabled: 0,
+                        light_grid_lights_overflowed: 0,
+                        probe_hit_lights_overflowed: 0,
                         lit_pixels: 0,
                         listed_point_lights: 0,
                         reaching_point_lights: 0,

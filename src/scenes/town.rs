@@ -185,7 +185,9 @@ const LAMP_LIGHT: PointLight = PointLight {
     color: glam::Vec3::new(1.0, 0.85, 0.65),
     intensity: 20.0 * super::SUN_ILLUMINANCE,
     range: 18.0,
+    bounces: true,
 };
+const _: () = assert!(LAMP_LIGHT.bounces, "a Chunk Blob holds no flag for it");
 
 /// Flocks of birds, `FLOCKS_PER_SIDE` a side on a grid, each of
 /// `BIRDS_PER_FLOCK` circling its centre in the fixed schedule: 10,000

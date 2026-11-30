@@ -323,13 +323,34 @@ pub const PROBE_SCHEDULE_INPUTS: BindGroupDefinition = BindGroupDefinition {
     ],
 };
 
+/// Group 3 of the Light grid's fill: the camera, the light uniform and the
+/// lights, which `FRAME` holds, the Cascades, and what it writes: each cell's
+/// list, and how many lights they had no room for, which the CPU reads back.
+pub const LIGHT_GRID_INPUTS: BindGroupDefinition = BindGroupDefinition {
+    index: 3,
+    label: "Light Grid Fill Bind Group",
+    bindings: &[
+        uniform("camera", "CameraUniform", wgpu::ShaderStages::COMPUTE),
+        uniform("light", "LightUniform", wgpu::ShaderStages::COMPUTE),
+        read_only_storage("lights", "array<LightData>", wgpu::ShaderStages::COMPUTE),
+        uniform(
+            "probe_cascades",
+            "array<ProbeCascade, CASCADE_COUNT>",
+            wgpu::ShaderStages::COMPUTE,
+        ),
+        storage("light_grid", "array<LightGridCell>"),
+        storage("probe_update_counts", "ProbeUpdateCounts"),
+    ],
+};
+
 /// Group 3 of the Probe update's trace: the camera, the light uniform and
 /// the lights, which `FRAME` holds, the Instances, the Mesh table and the
 /// vertex Arena, which `SCENE_GEOMETRY` holds, each Instance slot's Bounce
 /// colour, the index Arena, which a hit's triangle is fetched from, the
-/// Cascades, the Probe of each slot, its rays' directions, and
-/// what each ray found, which the blends read, with the count of hits whose
-/// fetched triangle misses their point, which the CPU reads back, and the
+/// Cascades, the Probe of each slot, its rays' directions, the Light grid's
+/// cells, which its fill writes, and what each ray found, which the blends
+/// read, with the counts of hits whose fetched triangle misses their point and
+/// of the lights hits had no room for, which the CPU reads back, and the
 /// Probes as the frame before left them, with their sampler, and the boxes
 /// and Openings of the frame's Interior volumes.
 pub const PROBE_TRACE_INPUTS: BindGroupDefinition = BindGroupDefinition {
@@ -367,6 +388,14 @@ pub const PROBE_TRACE_INPUTS: BindGroupDefinition = BindGroupDefinition {
             wgpu::ShaderStages::COMPUTE,
         ),
         probe_slots(wgpu::ShaderStages::COMPUTE),
+        Binding {
+            writer: Writer::Gpu,
+            ..read_only_storage(
+                "light_grid",
+                "array<LightGridCell>",
+                wgpu::ShaderStages::COMPUTE,
+            )
+        },
         storage("probe_rays", "array<vec4<f32>>"),
         storage("probe_update_counts", "ProbeUpdateCounts"),
         probe_texture("probe_irradiance", wgpu::ShaderStages::COMPUTE),

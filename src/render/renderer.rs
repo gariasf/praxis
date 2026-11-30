@@ -1127,6 +1127,7 @@ pub(crate) mod tests {
     };
     use crate::render::instance::{ANCHOR_CELL_SIZE, anchor_and_offset, padded_columns};
     use crate::render::interior_volumes::InteriorBox;
+    use crate::render::light_grid::{LIGHT_GRID_CELL_LIGHTS, LIGHT_GRID_COUNTS};
     use crate::render::prepare::{InstanceWrite, MovingInstance};
     use crate::render::probes::{
         CascadePlace, PROBE_COUNTS, depth_moments_by_probe, irradiance_by_probe,
@@ -2160,7 +2161,7 @@ pub(crate) mod tests {
         anchor: [0; 3],
         range: 0.0,
         offset: [0.0, 0.0, -1.0],
-        _pad_offset: 0,
+        bounces: 0,
         intensity: [1.0; 3],
         _pad_intensity: 0,
     };
@@ -3129,6 +3130,124 @@ pub(crate) mod tests {
         assert_eq!(gpu.froxel_lights_overflowed as usize, overflowed);
         assert!(log.contains("The Froxel lists are full"), "{log}");
         assert_eq!(unstaged_bytes(&renderer), created_bytes);
+    }
+
+    /// Of the lights around a camera 100 km out, more than one batch of the
+    /// fill's, each cell of each Cascade lists exactly the point lights whose
+    /// range reaches into it and that bounce, in light order, up to its
+    /// capacity; Frame stats count those past it, with a warning.
+    #[test]
+    fn each_light_grid_cell_lists_the_bouncing_lights_whose_range_reaches_into_it() {
+        let Some(context) = gpu_context() else {
+            return;
+        };
+        let camera = glam::dvec3(100_000.3, 20.0, -70_000.6);
+        let (anchor, offset) = anchor_and_offset(camera);
+        let cell_count = LIGHT_GRID_COUNTS.map(|count| count as usize);
+        let cascade_cells: usize = cell_count.iter().product();
+        // Each cell's lowest corner from the camera, and its side.
+        let cells: Vec<(glam::DVec3, f64)> = [1.0, 3.0, 8.0, 24.0]
+            .into_iter()
+            .flat_map(|spacing: f64| {
+                let first_probe = (camera / spacing).round() - glam::dvec3(15.5, 7.5, 15.5);
+                let corner = (first_probe - 0.5) * spacing - camera;
+                (0..cascade_cells).map(move |cell| {
+                    let [across, levels] = [cell_count[0], cell_count[1]];
+                    let place = [
+                        cell % across,
+                        cell / across % levels,
+                        cell / across / levels,
+                    ];
+                    let side = 2.0 * spacing;
+                    let place = glam::DVec3::from_array(place.map(|index| index as f64));
+                    (corner + place * side, side)
+                })
+            })
+            .collect();
+        // The cells a light reaches; none where f32's rounding could tell.
+        let reached = |centre: glam::DVec3, range: f64| -> Option<Vec<usize>> {
+            let mut reached = Vec::new();
+            for (index, &(corner, side)) in cells.iter().enumerate() {
+                let distance = centre.distance(centre.clamp(corner, corner + side));
+                if (distance - range).abs() < 1e-3 {
+                    return None;
+                }
+                if distance < range {
+                    reached.push(index);
+                }
+            }
+            Some(reached)
+        };
+        let mut seed: u64 = 0x119d;
+        let mut random = move || {
+            seed = seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            (seed >> 11) as f64 / (1u64 << 53) as f64
+        };
+        let scattered = std::iter::from_fn(|| {
+            let reach = [20.0, 60.0, 160.0, 420.0][(4.0 * random()) as usize];
+            let [x, y, z] = [(); 3].map(|_| reach * (2.0 * random() - 1.0));
+            Some((glam::dvec3(x, y / 2.0, z), 0.2 + 0.06 * reach * random()))
+        });
+        let overflowing = std::iter::repeat_n(
+            (glam::dvec3(3.1, -2.2, 5.3), 0.4),
+            LIGHT_GRID_CELL_LIGHTS as usize + 5,
+        );
+        let placed: Vec<_> = scattered
+            .filter_map(|(centre, range)| Some((centre, range, reached(centre, range)?)))
+            .take(2_300)
+            .chain(overflowing.map(|(centre, range)| {
+                let cells = reached(centre, range).expect("the lights at one spot are no tie");
+                (centre, range, cells)
+            }))
+            .collect();
+        let bounces = |index: usize| !index.is_multiple_of(7);
+        let mut expected = vec![Vec::new(); cells.len()];
+        for (index, (_, _, reached)) in placed.iter().enumerate() {
+            for &cell in reached.iter().filter(|_| bounces(index)) {
+                expected[cell].push(index as u32 + 1);
+            }
+        }
+        let capacity = LIGHT_GRID_CELL_LIGHTS as usize;
+        let past_capacity = expected
+            .iter()
+            .map(|lights| lights.len().saturating_sub(capacity))
+            .sum::<usize>();
+        assert!(past_capacity > 0, "the lights at one spot overflow no cell");
+
+        let mut frame = frame_of(Vec::new());
+        (frame.camera.anchor, frame.camera.offset) = (anchor, offset);
+        frame.light.directional_light_count = 1;
+        frame.light.point_light_count = placed.len() as u32;
+        frame.lights.push(SUN);
+        let lights = placed
+            .iter()
+            .enumerate()
+            .map(|(index, &(centre, range, _))| {
+                let (anchor, offset) = anchor_and_offset(camera + centre);
+                LightData {
+                    anchor,
+                    range: range as f32,
+                    offset,
+                    bounces: bounces(index).into(),
+                    ..SUN
+                }
+            });
+        frame.lights.extend(lights);
+        let mut renderer = renderer_with_probes(&context);
+        let ((_, _, gpu), log) = logged(|| render_frame(&context, &mut renderer, &frame, 8, 8));
+
+        let stride = capacity + 1;
+        let probe_update = renderer.probe_update.as_ref().expect("the Probes are on");
+        let lists = read_storage::<u32>(&context, probe_update.light_grid(), cells.len() * stride);
+        for (cell, (list, lights)) in lists.chunks(stride).zip(&expected).enumerate() {
+            let held = &lights[..lights.len().min(capacity)];
+            let listed = &list[1..][..(list[0] as usize).min(capacity)];
+            assert_eq!(listed, held, "cell {cell}");
+        }
+        assert_eq!(gpu.light_grid_lights_overflowed as usize, past_capacity);
+        assert!(log.contains("The Light grid is full"), "{log}");
     }
 
     /// The cooked bounds of every Mesh `load_triangles` loads: a box that
@@ -4269,6 +4388,100 @@ pub(crate) mod tests {
             with_box.abs_diff(without) <= 1,
             "the ground reads {with_box} beside the box, {without} without it"
         );
+    }
+
+    /// A lamp at a Probe, h over a floor of albedo ρ, lights it, and the floor
+    /// gives the Probe ρI / h² ∫ 2 cos⁴θ sinθ dθ = 2ρI / 5h² from straight down,
+    /// within 3%, of any Cascade; its texels there face 8° off it, which takes the
+    /// cosine of that. A hit takes light from the first 4 lamps that reach it and
+    /// that it faces, and Frame stats count those past them. The shadow rays end at
+    /// the lamp, under a black ceiling; a lamp over the ceiling gives nothing, nor
+    /// does one whose range ends short of the floor, or that does not bounce.
+    #[test]
+    fn a_probe_holds_the_light_a_floor_reflects_of_the_lamps_that_reach_it() {
+        let Some(context) = gpu_context() else {
+            return;
+        };
+        let (albedo, candela) = (0.5, 1_000.0);
+        let lamp = |place: glam::Vec3| LightData {
+            range: 300.0,
+            offset: place.to_array(),
+            bounces: 1,
+            intensity: [candela; 3],
+            ..SUN
+        };
+        // Straight down's irradiance at the Probe at `place` of `cascade`, and the
+        // lights the hits of every frame had no room for.
+        let held = |cascade: usize, place: glam::Vec3, lamps: &[LightData]| {
+            let mut renderer = renderer_with_probes(&context);
+            let quad = load_quad(&mut renderer);
+            let grey = flat_material(&mut renderer, [albedo; 3], [0.0; 3]);
+            let black = flat_material(&mut renderer, [0.0; 3], [0.0; 3]);
+            let mut frame = frame_of(vec![
+                wide_plane(quad, grey, -1.5),
+                wide_plane(quad, black, 9.0),
+            ]);
+            frame.lights = lamps.to_vec();
+            frame.light.point_light_count = lamps.len() as u32;
+            render_traced_frame(&context, &mut renderer, &mut frame, 8, 8);
+            frame.instance_writes.clear();
+            let overflowed = (2..8 * cascade + 12).map(|_| {
+                let (_, _, gpu) = render_frame(&context, &mut renderer, &frame, 8, 8);
+                gpu.probe_hit_lights_overflowed
+            });
+            let overflowed = overflowed.sum::<u32>();
+            let irradiance = renderer.probe_irradiance().expect("the Probes are on");
+            let texels = read_back_layer(&context, irradiance, cascade as u32);
+            let spacing = [1.0, 3.0, 8.0, 24.0][cascade];
+            let probes = irradiance_by_probe(
+                &texels.expect("read back failed"),
+                CascadePlace::about([0; 3], [0.0; 3], spacing),
+            );
+            let grid = (place / spacing + glam::vec3(15.5, 7.5, 15.5)).as_uvec3();
+            let probe = (grid.y * PROBE_COUNTS[2] + grid.z) * PROBE_COUNTS[0] + grid.x;
+            (probes[probe as usize][3][1], overflowed)
+        };
+        let near = glam::vec3(0.5, 0.5, 0.5);
+        let behind = glam::vec3(0.5, -3.0, 0.5);
+        let past_two_cascades = glam::vec3(60.0, 4.0, 4.0);
+        for (cascade, place, lamps, lit) in [
+            (0, near, vec![lamp(near)], 1.0),
+            (0, near, vec![lamp(near); 4], 4.0),
+            (0, near, vec![lamp(near); 5], 4.0),
+            (
+                0,
+                near,
+                [vec![lamp(behind); 4], vec![lamp(near)]].concat(),
+                1.0,
+            ),
+            (2, past_two_cascades, vec![lamp(past_two_cascades)], 1.0),
+        ] {
+            let height = place.y + 1.5;
+            let tilt_cosine = 0.989_95;
+            let expected = lit * 0.4 * albedo * candela / (height * height) * tilt_cosine;
+            let (lux, overflowed) = held(cascade, place, &lamps);
+            let figures = format!(
+                "{} lamps, Cascade {cascade}: {lux} lx of {expected}, {overflowed} past the cap",
+                lamps.len()
+            );
+            assert!((lux / expected - 1.0).abs() < 0.03, "{figures}");
+        }
+        let past_the_cap = |lamps| held(0, near, &vec![lamp(near); lamps]).1;
+        let [four, five, six] = [4, 5, 6].map(past_the_cap);
+        assert!(four == 0 && five > 0 && six == 2 * five);
+        let short = LightData {
+            range: 1.5,
+            ..lamp(near)
+        };
+        let unbouncing = LightData {
+            bounces: 0,
+            ..lamp(near)
+        };
+        let over_the_ceiling = lamp(glam::vec3(0.5, 10.0, 0.5));
+        for dark in [short, unbouncing, over_the_ceiling] {
+            assert_eq!(held(0, near, &[dark]).0, 0.0);
+        }
+        assert_eq!(held(0, near, &[short; 5]).1, 0);
     }
 
     /// The Probe half a spacing above a camera 1.2 m over a floor, of each

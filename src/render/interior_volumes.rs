@@ -168,7 +168,7 @@ pub(crate) fn prepare_interior_boxes(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use glam::{DVec3, dvec3};
 
     use super::*;
@@ -190,7 +190,7 @@ mod tests {
     const SILL_Y: f64 = 0.95;
     const WALL_Z: f64 = 2.1;
 
-    fn house_state(context: &GpuContext, size: (u32, u32)) -> (State, wgpu::Texture) {
+    pub(crate) fn house_state(context: &GpuContext, size: (u32, u32)) -> (State, wgpu::Texture) {
         let (width, height) = size;
         let switches = RenderSwitches {
             probes: true,
@@ -372,7 +372,7 @@ mod tests {
 
     /// The mean of what the Probes hold from every direction between `first`
     /// and `last`, two corners of their grid about the house's centre, in lux.
-    fn mean_lux(probes: &ProbeCapture, first: DVec3, last: DVec3) -> f64 {
+    pub(crate) fn mean_lux(probes: &ProbeCapture, first: DVec3, last: DVec3) -> f64 {
         let spans = (last - first + 1.0).as_uvec3();
         let places = (0..spans.element_product()).map(|index| {
             glam::uvec3(
