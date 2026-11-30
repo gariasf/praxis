@@ -291,8 +291,8 @@ pub struct ProbeCapture {
 }
 
 impl ProbeCapture {
-    /// What `texels`, read back as `ReadBack::Probes`, hold in a frame seen
-    /// from `camera`.
+    /// What `texels`, read back as `ReadBack::Probes` of one Cascade, hold in a
+    /// frame seen from `camera`.
     pub(crate) fn new(texels: &[u8], camera: Camera) -> ProbeCapture {
         let (anchor, offset) = anchor_and_offset(camera.position);
         let place = CascadePlace::about(anchor, offset, CASCADE_SPACINGS_METRES[0]);
@@ -336,7 +336,7 @@ pub fn capture_probes(
         height,
         0..=last,
         frames,
-        ReadBack::Probes,
+        ReadBack::Probes { cascade_count: 1 },
         scene.frame_delta(),
         RenderSwitches {
             probes: true,
@@ -392,7 +392,7 @@ fn read_frames(
         ..,
         match source {
             ReadBack::Target => ProbeHold::UntilConverged,
-            ReadBack::ShadowMask | ReadBack::Probes => ProbeHold::Never,
+            ReadBack::ShadowMask | ReadBack::Probes { .. } => ProbeHold::Never,
         },
     )?;
     Ok(pixels)
@@ -524,14 +524,18 @@ pub(crate) fn render_frames(
             let texels = match source {
                 ReadBack::Target => self::read_back(context, &target)?,
                 ReadBack::ShadowMask => self::read_back(context, state.shadow_mask())?,
-                ReadBack::Probes => {
+                ReadBack::Probes { cascade_count } => {
                     let (Some(irradiance), Some(depth_moments)) =
                         (state.probe_irradiance(), state.probe_depth_moments())
                     else {
                         anyhow::bail!("the Probes are off");
                     };
-                    let irradiance = self::read_back(context, irradiance)?;
-                    [irradiance, self::read_back(context, depth_moments)?].concat()
+                    let mut texels = Vec::new();
+                    for cascade in 0..cascade_count {
+                        texels.extend(read_back_layer(context, irradiance, cascade)?);
+                        texels.extend(read_back_layer(context, depth_moments, cascade)?);
+                    }
+                    texels
                 }
             };
             pixels.push(texels);
@@ -564,9 +568,10 @@ pub(crate) enum ReadBack {
     Target,
     /// The shadow mask's first layer, each pixel's nearest surface's word.
     ShadowMask,
-    /// The irradiance the finest Cascade's Probes hold, then their depth
-    /// moments, with the `probes` Render switch on.
-    Probes,
+    /// Of each of the `cascade_count` finest Cascades, finest first, the
+    /// irradiance its Probes hold, then their depth moments, with the `probes`
+    /// Render switch on.
+    Probes { cascade_count: u32 },
 }
 
 /// Whether `render_frames` holds a frame it reads back for the Probes.

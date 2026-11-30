@@ -436,7 +436,8 @@ impl FastTravelSpan {
 /// What `traverse` measured of the world's traversal: the CPU and GPU
 /// frames after the reference warm-up, and over every frame its Late
 /// Chunks, Late Far proxies, late mips, peak GPU memory in all and of each kind, refusals,
-/// Chunks not loaded and Fast travel's hold and fill.
+/// Chunks not loaded, Fast travel's hold and fill, and the most frames a newly loaded
+/// Chunk's Instances waited to be traced.
 #[derive(Debug)]
 pub struct Traversal {
     pub frames: usize,
@@ -459,6 +460,7 @@ pub struct Traversal {
     pub chunks_not_loaded: u64,
     pub fast_travel_hold: Option<FastTravelSpan>,
     pub far_field_fill: Option<FastTravelSpan>,
+    pub frames_until_traced: Option<u32>,
 }
 
 impl Traversal {
@@ -507,8 +509,16 @@ impl Traversal {
             chunks_not_loaded: total(|stats| stats.chunks_not_loaded),
             fast_travel_hold: FastTravelSpan::hold(frames),
             far_field_fill: FastTravelSpan::fill(frames),
+            frames_until_traced: most_frames_until_traced(frames),
         }
     }
+}
+
+/// The most frames a newly loaded Chunk's Instances waited to be traced in
+/// `frames`, when a static TLAS build brought one.
+fn most_frames_until_traced(frames: &[FrameStats]) -> Option<u32> {
+    let waits = frames.iter().filter_map(|stats| stats.frames_until_traced);
+    waits.max()
 }
 
 /// A time's median, p95, p99 and maximum over frames, by nearest rank; the
@@ -1025,9 +1035,7 @@ fn measure(
         },
         fast_travel_hold: FastTravelSpan::hold(measured),
         far_field_fill: FastTravelSpan::fill(measured),
-        frames_until_traced: (measured.iter())
-            .filter_map(|stats| stats.frames_until_traced)
-            .max(),
+        frames_until_traced: most_frames_until_traced(measured),
         blas_compaction_microseconds: {
             let waits: Vec<f64> = (measured.iter())
                 .flat_map(|stats| &stats.cpu_times)
@@ -2884,6 +2892,8 @@ mod tests {
         frames[400].renderables_refused = 4;
         frames[7].chunks_not_loaded = 2;
         frames[1004].chunks_not_loaded = 1;
+        frames[8].frames_until_traced = Some(7);
+        frames[1500].frames_until_traced = Some(3);
         let traversal = Traversal::of(&frames, configuration.warm_up_frames as usize);
         assert_eq!(traversal.frames, 2048);
         assert_eq!(traversal.cpu_frame_microseconds.maximum, Some(5000.0));
@@ -2926,6 +2936,12 @@ mod tests {
             traversal
                 .to_string()
                 .contains("| Far-field fill, ms | 40.0 |")
+        );
+        assert_eq!(traversal.frames_until_traced, Some(7));
+        assert!(
+            traversal
+                .to_string()
+                .contains("| Frames until traced, most | 7 |")
         );
     }
 

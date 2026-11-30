@@ -396,6 +396,11 @@ impl std::fmt::Display for Traversal {
                 fill.map(|fill| f64::from(fill.frames)),
                 0,
             ),
+            (
+                "Frames until traced, most",
+                self.frames_until_traced.map(f64::from),
+                0,
+            ),
         ];
         for (name, value, decimals) in rows {
             let value = value.map_or("—".to_owned(), |value| grouped(value, decimals));

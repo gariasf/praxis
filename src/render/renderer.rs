@@ -4177,7 +4177,7 @@ pub(crate) mod tests {
     /// 2 m a depth is held to: no ray gives it a sample on its first update,
     /// in the frame that frees the planes' slots, so its second holds π times
     /// the luminance and the moments of 2 m, 2 and 4, as a first one would.
-    /// Once the planes emit 3,000 cd/m², its third moves it half way.
+    /// Once the planes emit 3,000 cd/m², its third moves it nine tenths of the way.
     #[test]
     fn a_probe_no_ray_gave_a_sample_takes_its_first_sampled_update_whole() {
         let Some(context) = gpu_context() else {
@@ -4209,7 +4209,7 @@ pub(crate) mod tests {
             render_frame(&context, &mut renderer, &frame, 8, 8);
             let luminance = match frame_number {
                 36 => 1_000.0,
-                48 => 2_000.0,
+                48 => 2_800.0,
                 _ => continue,
             };
             let [irradiance, depth_moments] = probe_textures(&context, &renderer);
@@ -4238,7 +4238,7 @@ pub(crate) mod tests {
     /// on average; each bounce brings a quarter of the one before, and the series
     /// sums to that over 1 - 1/4: 628 and 838 lx. Both within 2%, as the 128 rays
     /// and the cages only sample the walls, and every value finite. On the M4 Pro
-    /// they read 626 and 842.
+    /// they read 626 and 846.
     #[test]
     fn the_probes_of_a_closed_room_hold_its_first_bounce_over_one_minus_its_albedo() {
         let Some(context) = gpu_context() else {
