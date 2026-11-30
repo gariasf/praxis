@@ -2584,7 +2584,7 @@ fn a_point_near_an_opening_takes_a_share_of_the_probes_past_it() {
         .to_cols_array_2d()
         .map(|[x, y, z]| format!("vec3<f32>({x:?}, {y:?}, {z:?})"));
     let opening = format!(
-        "InteriorOpeningData(mat3x3<f32>({x}, {y}, {z}), vec3<f32>(3.0, 1.0, -7.0), 4u, vec2<f32>(2.0, 4.0), 0u)"
+        "InteriorOpeningData(mat3x3<f32>({x}, {y}, {z}), vec3<f32>(3.0, 1.0, -7.0), 4u, vec2<f32>(2.0, 4.0), 0u, 25.0)"
     );
     let on_the_rectangle = glam::vec3(0.9, -1.5, 0.0);
     let past_its_side = |metres: f32| glam::vec3(1.0 + metres, -1.5, 0.0);
@@ -2597,8 +2597,8 @@ fn a_point_near_an_opening_takes_a_share_of_the_probes_past_it() {
         (across(-0.25), 4, 5.0 / 32.0),
         (across(0.5), 0, 0.0),
         (across(-0.7), 4, 0.0),
-        (past_its_side(0.25), 4, 5.0 / 32.0),
-        (past_its_side(0.6), 4, 0.0),
+        (past_its_side(0.0625), 4, 5.0 / 32.0),
+        (past_its_side(0.125), 4, 0.0),
         (across(0.0), 9, 0.0),
     ];
     for (place, belonging, share) in cases {
@@ -2625,7 +2625,7 @@ fn a_point_blends_at_the_nearest_opening() {
     let opening = |centre_z: f32, beyond: u32| {
         format!(
             "InteriorOpeningData(mat3x3<f32>(vec3<f32>(1.0, 0.0, 0.0), vec3<f32>(0.0, 1.0, 0.0), \
-             vec3<f32>(0.0, 0.0, 1.0)), vec3<f32>(0.0, 0.0, {centre_z:?}), 1u, vec2<f32>(1.0), {beyond}u)"
+             vec3<f32>(0.0, 0.0, 1.0)), vec3<f32>(0.0, 0.0, {centre_z:?}), 1u, vec2<f32>(1.0), {beyond}u, 25.0)"
         )
     };
     let nearest = |first: String, second: String| {
@@ -2633,7 +2633,7 @@ fn a_point_blends_at_the_nearest_opening() {
         let blend = format!(
             "blend_at_opening(blend_at_opening({start}, {first}, input.xyz), {second}, input.xyz)"
         );
-        let expression = format!("vec4<f32>(f32({blend}.beyond))");
+        let expression = format!("vec4<f32>(f32({blend}.beyond_belonging))");
         evaluate(&context, &expression, &[[0.0; 4]])[0][0]
     };
     let (near, far) = (opening(0.2, 5), opening(-0.4, 6));

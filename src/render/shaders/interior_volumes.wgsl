@@ -17,27 +17,34 @@ fn belonging_with(belonging: u32, box: InteriorBox, position: vec3<f32>) -> u32 
     return select(belonging, box.identity, in_box && precedes);
 }
 
-// `to_opening` takes an offset from its centre, in metres, to its rectangle's axes, in reaches, as
-// `half_extents` is.
 struct InteriorOpeningData {
     to_opening: mat3x3<f32>,
     from_camera: vec3<f32>,
     first_belonging: u32,
     half_extents: vec2<f32>,
     second_belonging: u32,
+    // Past it in metres, squared, from the rectangle's centre, the blend takes nothing.
+    reached_squared: f32,
 }
 
-// A point's belonging, and the share it takes of the Probes of the one past an opening.
+// A point's belonging, and the share it takes of the Probes of the one past an Opening.
 struct BelongingBlend {
     belonging: u32,
-    beyond: u32,
+    beyond_belonging: u32,
     beyond_share: f32,
 }
 
+// A quarter of the reach past the rectangle's edges, so the blend keeps off the closed wall beside it.
+const OPENING_EDGE_STEEPNESS: f32 = 4.0;
+
 // Half of each side's at the rectangle, so a point takes no step through it.
 fn blend_at_opening(blend: BelongingBlend, opening: InteriorOpeningData, position: vec3<f32>) -> BelongingBlend {
-    let offset = opening.to_opening * (position - opening.from_camera);
-    let past_edge = max(abs(offset.xy) - opening.half_extents, vec2<f32>(0.0));
+    let from_centre = position - opening.from_camera;
+    if dot(from_centre, from_centre) > opening.reached_squared {
+        return blend;
+    }
+    let offset = opening.to_opening * from_centre;
+    let past_edge = OPENING_EDGE_STEEPNESS * max(abs(offset.xy) - opening.half_extents, vec2<f32>(0.0));
     let share = 1.0 - smoothstep(-1.0, 1.0, length(vec3<f32>(past_edge, offset.z)));
     let on_a_side = blend.belonging == opening.first_belonging || blend.belonging == opening.second_belonging;
     let beyond = select(opening.first_belonging, opening.second_belonging, blend.belonging == opening.first_belonging);
@@ -47,8 +54,8 @@ fn blend_at_opening(blend: BelongingBlend, opening: InteriorOpeningData, positio
     return blend;
 }
 
-// [ref:patry-2021-got-interior-mask-blend], its mask here the point's distance from an opening.
+// [ref:patry-2021-got-interior-mask-blend]
 fn belonging_share(blend: BelongingBlend, held: u32) -> f32 {
-    let beyond_share = select(0.0, blend.beyond_share, held == blend.beyond);
+    let beyond_share = select(0.0, blend.beyond_share, held == blend.beyond_belonging);
     return select(beyond_share, 1.0 - blend.beyond_share, held == blend.belonging);
 }

@@ -442,7 +442,7 @@ impl ProbeUpdatePass {
 
     /// What `frame` writes, the buffer, offset and bytes of each: the Cascade
     /// it updates, the Cascades, which stand about its camera, the boxes of
-    /// its Interior volumes, their openings, and its Instances' Bounce colours,
+    /// its Interior volumes, their Openings, and its Instances' Bounce colours,
     /// read from the pools.
     pub fn frame_uploads<'frame>(
         &'frame mut self,

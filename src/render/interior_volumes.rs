@@ -35,11 +35,19 @@ pub struct InteriorOpeningData {
     pub first_belonging: u32,
     pub half_extents: [f32; 2],
     pub second_belonging: u32,
-    pub _pad_second_belonging: u32,
+    pub reached_squared: f32,
 }
 
 pub(crate) type InteriorOpeningQuery =
     QueryState<(&'static WorldTransform, &'static InteriorOpening)>;
+
+/// Past every point the blend can reach, whose nearest rectangle point is `reach` off.
+fn reached_squared(transform: &WorldTransform, opening: &InteriorOpening) -> f32 {
+    let half_extents = opening.half_extents.extend(0.0).as_dvec3();
+    let corner = (transform.0.matrix3 * half_extents).length();
+    let reach = f64::from(opening.reach_metres) * transform.0.matrix3.col(2).length();
+    (corner + reach).powi(2) as f32
+}
 
 fn belonging(boxes: &[InteriorBox], from_camera: glam::DVec3) -> u32 {
     let holds = |interior_box: &&InteriorBox| {
@@ -55,7 +63,7 @@ fn belonging(boxes: &[InteriorBox], from_camera: glam::DVec3) -> u32 {
     identities.min().unwrap_or(0)
 }
 
-/// Returns how many openings whose sides differ in belonging among `boxes` it had
+/// Returns how many Openings whose sides differ in belonging among `boxes` it had
 /// no room for.
 pub(crate) fn prepare_interior_openings(
     world: &World,
@@ -67,10 +75,8 @@ pub(crate) fn prepare_interior_openings(
     openings.clear();
     let mut refused = 0;
     for (transform, opening) in query.iter(world) {
-        let reach = f64::from(opening.reach_metres);
-        let to_opening =
-            transform.0.matrix3 * glam::DMat3::from_diagonal(glam::DVec3::splat(reach));
-        if to_opening.determinant() == 0.0 {
+        let opening_axes = transform.0.matrix3 * f64::from(opening.reach_metres);
+        if opening.reach_metres <= 0.0 || opening_axes.determinant() == 0.0 {
             continue;
         }
         let centre = transform.0.translation - camera_position;
@@ -85,15 +91,15 @@ pub(crate) fn prepare_interior_openings(
             continue;
         }
         openings.push(InteriorOpeningData {
-            to_opening: padded_columns(to_opening.inverse().as_mat3()),
+            to_opening: padded_columns(opening_axes.inverse().as_mat3()),
             from_camera: centre.as_vec3().to_array(),
             first_belonging,
             half_extents: (opening.half_extents / opening.reach_metres).to_array(),
             second_belonging,
-            ..InteriorOpeningData::default()
+            reached_squared: reached_squared(transform, opening),
         });
     }
-    // The shader's loop ends at an opening of one belonging.
+    // The shader's loop ends at an Opening of one belonging.
     if openings.len() < INTERIOR_OPENING_CAPACITY as usize {
         openings.push(InteriorOpeningData::default());
     }
@@ -178,9 +184,8 @@ mod tests {
     use crate::time::FixedTime;
 
     /// Columns enough to average the target's dither out of a row.
-    const ACROSS_OPENINGS_SIZE: (u32, u32) = (32, 256);
+    const VIEW_SIZE: (u32, u32) = (32, 256);
 
-    /// From the house's centre.
     const FLOOR_Y: f64 = 0.05;
     const SILL_Y: f64 = 0.95;
     const WALL_Z: f64 = 2.1;
@@ -220,19 +225,35 @@ mod tests {
         (state, target)
     }
 
-    /// Seen at the foot of the shut leaf.
+    /// Seen from inside room A, the boards before the shut leaf.
     #[test]
     fn no_light_of_the_yard_crosses_the_foot_of_the_shut_door() {
         let Some(context) = gpu_context() else {
             return;
         };
+        let view = (dvec3(-2.2, 1.65, 0.6), dvec3(-2.2, FLOOR_Y, 1.85));
         for (door_open, lit) in [(true, true), (false, false)] {
-            let [doorway, _] = rows_across_the_openings(&context, true, door_open);
-            // The 26 cm of boards before the shut leaf.
-            let boards = doorway[50..100].iter().copied().fold(0.0, f64::max);
+            let [rows] = rows_seen(&context, true, door_open, [view]);
+            let boards = rows[112..140].iter().copied().fold(0.0, f64::max);
             assert_eq!(boards > 60.0, lit, "{boards}");
             assert!(lit || boards < 0.5, "{boards}");
         }
+    }
+
+    /// The floor behind the closed wall beside the doorway, its open leaf between:
+    /// the Openings add no level to it.
+    #[test]
+    fn an_opening_lights_no_floor_behind_the_closed_wall_beside_it() {
+        let Some(context) = gpu_context() else {
+            return;
+        };
+        let view = (dvec3(-1.45, 1.65, 1.0), dvec3(-1.45, FLOOR_Y, 1.85));
+        let [with, without] = [true, false]
+            .map(|with_openings| rows_seen(&context, with_openings, true, [view])[0].clone());
+        let apart = (with[100..156].iter().zip(&without[100..156]))
+            .map(|(with, without)| (with - without).abs())
+            .fold(0.0, f64::max);
+        assert!(apart <= 1.0, "{apart}");
     }
 
     /// What the Probes hold in the last frame before room A's lamp comes on,
@@ -260,19 +281,21 @@ mod tests {
         ProbeCapture::new(&texels.concat(), house.camera_at(0, DVec3::ZERO))
     }
 
-    /// The rows' levels of frames 1.3 m and 0.5 m across, seen from straight above
-    /// the doorway's floor and the window's sill, with no sun so all light is the
+    /// The rows' levels of a frame seen from each view's first point, looking at
+    /// its second, both from the house's centre, with no sun so all light is the
     /// Probes'.
-    fn rows_across_the_openings(
+    fn rows_seen<const VIEWS: usize>(
         context: &GpuContext,
         with_openings: bool,
         door_open: bool,
-    ) -> [Vec<f64>; 2] {
+        views: [(DVec3, DVec3); VIEWS],
+    ) -> [Vec<f64>; VIEWS] {
         let house = ReferenceScene::House;
-        let (mut state, target) = house_state(context, ACROSS_OPENINGS_SIZE);
+        let (width, height) = VIEW_SIZE;
+        let (mut state, target) = house_state(context, VIEW_SIZE);
         let world = &mut state.simulation.world;
-        let mut despawned = world.query_filtered::<Entity, With<DirectionalLight>>();
-        let sun = despawned.single(world).expect("one sun");
+        let mut suns = world.query_filtered::<Entity, With<DirectionalLight>>();
+        let sun = suns.single(world).expect("one sun");
         world.despawn(sun);
         if !with_openings {
             let mut openings = world.query_filtered::<Entity, With<InteriorOpening>>();
@@ -285,16 +308,12 @@ mod tests {
         if door_open {
             world.resource_mut::<FixedTime>().tick = DOOR_OPENS_AT_TICK;
         }
-        let view = target.create_view(&Default::default());
-        [
-            (dvec3(-2.2, FLOOR_Y, WALL_Z), 1.6),
-            (dvec3(2.6, SILL_Y, WALL_Z), 0.6),
-        ]
-        .map(|(seen, height_over)| {
-            let seen = dvec3(32.0, 0.0, 32.0) + seen;
+        let target_view = target.create_view(&Default::default());
+        let house_centre = dvec3(32.0, 0.0, 32.0);
+        views.map(|(eye, seen)| {
             let camera = || Camera {
                 ev100: 10.0,
-                ..Camera::looking_at(seen + dvec3(0.0, height_over, 1e-4), seen)
+                ..Camera::looking_at(house_centre + eye, house_centre + seen)
             };
             for frame in 0..34 {
                 state.simulation.world.insert_resource(camera());
@@ -303,11 +322,10 @@ mod tests {
                 } else {
                     state.update(house.frame_delta());
                 }
-                state.render(&view);
+                state.render(&target_view);
                 (context.device.poll(wgpu::PollType::wait_indefinitely())).expect("the frame ends");
             }
             let image = read_back(context, &target).expect("read back failed");
-            let (width, height) = ACROSS_OPENINGS_SIZE;
             (0..height)
                 .map(|row| {
                     let levels =
@@ -319,14 +337,24 @@ mod tests {
     }
 
     /// Over 5 mm pixels on the floor and 2 mm on the sill, at most 2 8-bit levels a
-    /// step; over 64 without the openings.
+    /// step; without the Openings at least 64 on the grass and the sill.
     #[test]
     fn no_step_crosses_houses_doorway_or_its_windows_sill() {
         let Some(context) = gpu_context() else {
             return;
         };
         for with_openings in [true, false] {
-            let [doorway, sill] = rows_across_the_openings(&context, with_openings, true);
+            let views = [
+                (
+                    dvec3(-2.2, FLOOR_Y + 1.6, WALL_Z + 0.02),
+                    dvec3(-2.2, FLOOR_Y, WALL_Z),
+                ),
+                (
+                    dvec3(2.6, SILL_Y + 0.6, WALL_Z + 0.02),
+                    dvec3(2.6, SILL_Y, WALL_Z),
+                ),
+            ];
+            let [doorway, sill] = rows_seen(&context, with_openings, true, views);
             // The boards, then the grass past their front; the sill.
             let spans = [&doorway[0..106], &doorway[112..256], &sill[78..177]];
             let largest_step = |span: &&[f64]| {

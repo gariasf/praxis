@@ -210,27 +210,25 @@ fn interior_volumes() -> [InteriorVolume; 2] {
     })
 }
 
-fn opening_transform(x: Range<f64>, y: Range<f64>) -> Transform {
-    Transform::from_translation(
-        HOUSE_CENTRE
-            + DVec3::new(
-                (x.start + x.end) / 2.0,
-                (y.start + y.end) / 2.0,
-                (SIDE_WALL_INNER_Z + SIDE_WALL_OUTER_Z) / 2.0,
-            ),
+fn opening(x: Range<f64>, y: Range<f64>, reach_metres: f32) -> (Transform, InteriorOpening) {
+    let wall_middle_z = (SIDE_WALL_INNER_Z + SIDE_WALL_OUTER_Z) / 2.0;
+    let centre = DVec3::new(
+        (x.start + x.end) / 2.0,
+        (y.start + y.end) / 2.0,
+        wall_middle_z,
+    );
+    let size = DVec3::new(x.end - x.start, y.end - y.start, 0.0).as_vec3();
+    (
+        Transform::from_translation(HOUSE_CENTRE + centre),
+        InteriorOpening {
+            half_extents: size.truncate() / 2.0,
+            reach_metres,
+        },
     )
 }
 
-fn opening(x: Range<f64>, y: Range<f64>, reach_metres: f32) -> InteriorOpening {
-    let half_extents = DVec3::new(x.end - x.start, y.end - y.start, 0.0).as_vec3() / 2.0;
-    InteriorOpening {
-        half_extents: half_extents.truncate(),
-        reach_metres,
-    }
-}
-
 /// Spawns the door, shut, the lamp, dark, the rooms' Interior volumes and
-/// their openings, and makes the scene's sun, spawned before, turn.
+/// their Openings, and makes the scene's sun, spawned before, turn.
 pub(super) fn spawn_house(world: &mut World, loader: &mut dyn AssetLoader) -> anyhow::Result<()> {
     let door = loader.mesh(ReferenceScene::House.mesh_id("door"))?;
     world.spawn((
@@ -246,16 +244,8 @@ pub(super) fn spawn_house(world: &mut World, loader: &mut dyn AssetLoader) -> an
     for volume in interior_volumes() {
         world.spawn((Transform::from_translation(HOUSE_CENTRE), volume));
     }
-    let doorway_y = 0.0..DOORWAY_TOP_Y;
-    world.spawn((
-        opening_transform(DOORWAY_X, doorway_y.clone()),
-        opening(DOORWAY_X, doorway_y, 0.0),
-        Doorway,
-    ));
-    world.spawn((
-        opening_transform(WINDOW_X, WINDOW_Y),
-        opening(WINDOW_X, WINDOW_Y, OPENING_REACH_METRES),
-    ));
+    world.spawn((opening(DOORWAY_X, 0.0..DOORWAY_TOP_Y, 0.0), Doorway));
+    world.spawn(opening(WINDOW_X, WINDOW_Y, OPENING_REACH_METRES));
     let mut suns = world.query_filtered::<Entity, With<DirectionalLight>>();
     let sun = (suns.single(world)).map_err(|error| anyhow::anyhow!("house's sun: {error}"))?;
     world

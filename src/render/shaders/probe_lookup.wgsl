@@ -21,7 +21,7 @@ fn interior_blend(position: vec3<f32>) -> BelongingBlend {
 }
 
 // The illuminance a surface at `position`, from the camera, facing `normal` and seen from along
-// `view_direction`, a unit vector, has from the Probes of its own belonging and, near an opening, of the one
+// `view_direction`, a unit vector, has from the Probes of its own belonging and, near an Opening, of the one
 // past it: those of the finest Cascade that holds it, giving way near its edge to the next, and past the last to
 // `outside`.
 fn cascades_illuminance(
@@ -31,7 +31,7 @@ fn cascades_illuminance(
     outside: vec3<f32>
 ) -> vec3<f32> {
     let bias = probe_sample_bias(normal, view_direction);
-    let belonging = interior_blend(position);
+    let belongings = interior_blend(position);
     // The bias, under a quarter of a spacing long, can bring the point into a Cascade that much nearer.
     let reached = abs(position) / (LOOKUP_REACH_SPACINGS + 0.25);
     let narrowest_metres = max(reached.x, max(reached.y, reached.z));
@@ -42,7 +42,7 @@ fn cascades_illuminance(
         }
         let cage = probe_cage_about(cascade, position, bias);
         if cage.share > 0.0 {
-            blend = blend_cascade(blend, cage.share, probe_illuminance(cascade, cage, belonging, normal));
+            blend = blend_cascade(blend, cage.share, probe_illuminance(cascade, cage, belongings, normal));
             if blend.remaining == 0.0 {
                 return blend.illuminance;
             }
@@ -52,7 +52,7 @@ fn cascades_illuminance(
 }
 
 // The illuminance a surface facing `normal` takes from the Probes of `cage`, of `cascade`, by their belonging.
-fn probe_illuminance(cascade: u32, cage: ProbeCage, belonging: BelongingBlend, normal: vec3<f32>) -> vec3<f32> {
+fn probe_illuminance(cascade: u32, cage: ProbeCage, belongings: BelongingBlend, normal: vec3<f32>) -> vec3<f32> {
     let held = array<vec4<f32>, 8>(
         probe_irradiance_along(cascade, cage, 0u, normal),
         probe_irradiance_along(cascade, cage, 1u, normal),
@@ -74,14 +74,14 @@ fn probe_illuminance(cascade: u32, cage: ProbeCage, belonging: BelongingBlend, n
         probe_moments_toward(cascade, cage, 7u)
     );
     let shares = array<f32, 8>(
-        belonging_share(belonging, u32(round(held[0].a))),
-        belonging_share(belonging, u32(round(held[1].a))),
-        belonging_share(belonging, u32(round(held[2].a))),
-        belonging_share(belonging, u32(round(held[3].a))),
-        belonging_share(belonging, u32(round(held[4].a))),
-        belonging_share(belonging, u32(round(held[5].a))),
-        belonging_share(belonging, u32(round(held[6].a))),
-        belonging_share(belonging, u32(round(held[7].a)))
+        belonging_share(belongings, u32(round(held[0].a))),
+        belonging_share(belongings, u32(round(held[1].a))),
+        belonging_share(belongings, u32(round(held[2].a))),
+        belonging_share(belongings, u32(round(held[3].a))),
+        belonging_share(belongings, u32(round(held[4].a))),
+        belonging_share(belongings, u32(round(held[5].a))),
+        belonging_share(belongings, u32(round(held[6].a))),
+        belonging_share(belongings, u32(round(held[7].a)))
     );
     let irradiance = array<vec3<f32>, 8>(
         held[0].rgb, held[1].rgb, held[2].rgb, held[3].rgb, held[4].rgb, held[5].rgb, held[6].rgb, held[7].rgb

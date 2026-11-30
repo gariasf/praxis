@@ -102,7 +102,7 @@ const RAY_SCENE_TRACING: Part = part!("ray_scene.wgsl");
 const PROBES: Part = part!("probes.wgsl");
 
 /// An Interior volume's box, the belonging it gives a point, and what an
-/// opening blends it with.
+/// Opening blends it with.
 const INTERIOR_VOLUMES: Part = part!("interior_volumes.wgsl");
 
 /// The belonging of a point among the frame's Interior volumes.

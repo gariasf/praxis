@@ -447,7 +447,7 @@ fn structs_shared_with_the_cpu_match_their_rust_twins() {
             first_belonging,
             half_extents,
             second_belonging,
-            _pad_second_belonging,
+            reached_squared,
         }),
         twin!(FootprintPlacement {
             first_axis,

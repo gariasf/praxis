@@ -331,7 +331,7 @@ pub const PROBE_SCHEDULE_INPUTS: BindGroupDefinition = BindGroupDefinition {
 /// what each ray found, which the blends read, with the count of hits whose
 /// fetched triangle misses their point, which the CPU reads back, and the
 /// Probes as the frame before left them, with their sampler, and the boxes
-/// and openings of the frame's Interior volumes.
+/// and Openings of the frame's Interior volumes.
 pub const PROBE_TRACE_INPUTS: BindGroupDefinition = BindGroupDefinition {
     index: 3,
     label: "Probe Trace Bind Group",

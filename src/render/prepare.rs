@@ -621,7 +621,6 @@ pub struct FramePreparer {
     /// Set while Interior volumes are refused, which was warned about when it
     /// was set.
     warned_of_interior_volumes_refused: bool,
-    /// Set while openings are left out, which was warned about when it was set.
     warned_of_interior_openings_refused: bool,
     /// Never shared between States (ADR 0016): its queue's place decides
     /// which frames allocate [ref:concurrent-queue-2.5.0-push-allocates-block].
@@ -847,7 +846,7 @@ impl FramePreparer {
             tracing::warn!(
                 interior_openings_refused,
                 capacity = INTERIOR_OPENING_CAPACITY,
-                "Interior openings past the capacity blend no light"
+                "Openings past the capacity blend no light"
             );
         }
         *warned_of_interior_openings_refused = interior_openings_refused > 0;
@@ -2571,6 +2570,12 @@ mod tests {
 
         let placed = &openings[0];
         assert_eq!(placed.half_extents, [2.0, 4.0]);
+        let reached = (0.5_f32.hypot(1.0) + 0.25).powi(2);
+        assert!(
+            (placed.reached_squared - reached).abs() < 1e-4,
+            "{}",
+            placed.reached_squared
+        );
         let camera_position = frames.world.resource::<Camera>().position;
         let centre = glam::Vec3::from_array(placed.from_camera).as_dvec3() + camera_position;
         assert!(centre.distance(place) < 1e-3, "{centre}");
@@ -2591,7 +2596,7 @@ mod tests {
                 assert_eq!(frames.preparer.frame().interior_openings.len(), 64);
             }
         });
-        assert_eq!(log.matches("openings past").count(), 1, "{log:?}");
+        assert_eq!(log.matches("Openings past").count(), 1, "{log:?}");
     }
 
     /// Volumes of 1, 60 and 5 boxes: the last, which the 64 have no room for, is

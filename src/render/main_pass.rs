@@ -65,7 +65,7 @@ pub struct MainPass {
 }
 
 /// The Cascades, their Probes' irradiance and depth moments, the sampler that
-/// filters them, and the boxes and openings of the frame's Interior volumes.
+/// filters them, and the boxes and Openings of the frame's Interior volumes.
 struct ProbeInputs {
     cascades_buffer: wgpu::Buffer,
     irradiance: wgpu::TextureView,
