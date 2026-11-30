@@ -2,6 +2,32 @@
 //! Reference scene into Blobs in the Cooked cache, cooking only the Assets
 //! whose Cook key changed.
 
+pub mod launch_probe {
+    use std::collections::BTreeMap;
+    use std::sync::Mutex;
+    use std::time::{Duration, Instant};
+    static TOTALS: Mutex<BTreeMap<&'static str, (Duration, u64)>> = Mutex::new(BTreeMap::new());
+    pub fn time<T>(name: &'static str, work: impl FnOnce() -> T) -> T {
+        let start = Instant::now();
+        let value = work();
+        let mut totals = TOTALS.lock().unwrap();
+        let total = totals.entry(name).or_default();
+        total.0 += start.elapsed();
+        total.1 += 1;
+        value
+    }
+    pub fn add(name: &'static str, spent: Duration) {
+        let mut totals = TOTALS.lock().unwrap();
+        let total = totals.entry(name).or_default();
+        total.0 += spent;
+        total.1 += 1;
+    }
+    pub fn dump() {
+        for (name, (total, count)) in std::mem::take(&mut *TOTALS.lock().unwrap()) {
+            tracing::info!(probe = name, seconds = total.as_secs_f64(), count, "launch probe");
+        }
+    }
+}
 mod chunk;
 mod export;
 mod far_proxy;
@@ -232,10 +258,11 @@ impl Sources {
         coordinates: [i32; 2],
     ) -> anyhow::Result<GeneratedChunk> {
         let referrer = Referrer::Chunk(scene, coordinates);
-        let chunk = match scene.chunk_content(coordinates) {
-            Some((placements, lights)) => {
+        let content = launch_probe::time("chunk content", || scene.chunk_content(coordinates));
+        let chunk = match content {
+            Some((placements, lights)) => launch_probe::time("chunk cut", || {
                 chunk::chunks(placements, lights, &self.mesh_bounds).remove(&coordinates)
-            }
+            }),
             None => {
                 let cut_scene =
                     (self.cut_chunks.iter()).position(|(cut_scene, _)| *cut_scene == scene);
@@ -257,7 +284,7 @@ impl Sources {
             tracing::warn!(chunk = %referrer, mesh = %placement.mesh, "a Placement's Mesh is not among the sources this cook reads; the Chunk's Blob, if any, stays as it is");
         }
         let kept = unread.is_some();
-        let (id, cook_key) = (scene.chunk_id(coordinates), chunk::cook_key(&chunk));
+        let (id, cook_key) = (scene.chunk_id(coordinates), launch_probe::time("chunk cook key", || chunk::cook_key(&chunk)));
         let mut meshes: Vec<_> = (chunk.placements.iter())
             .map(|placement| placement.mesh)
             .collect();
@@ -373,7 +400,7 @@ impl Sources {
     fn texture_cook_key(&mut self, id: AssetId, settings: &CookSettings) -> Option<String> {
         if !self.texture_cook_keys.contains_key(&id) {
             let texture = self.textures.iter().find(|texture| texture.id == id)?;
-            let cook_key = texture.cook_key(settings, TEXTURE_FORMAT_VERSION);
+            let cook_key = launch_probe::time("texture cook key", || texture.cook_key(settings, TEXTURE_FORMAT_VERSION));
             self.texture_cook_keys.insert(id, cook_key);
         }
         self.texture_cook_keys.get(&id).cloned()
@@ -861,7 +888,7 @@ fn read_sources(
                 })
                 .collect();
             let name = format!("{} {name}", scene.name());
-            let cook_key = mesh::cook_key(&primitives);
+            let cook_key = launch_probe::time("source mesh cook key", || mesh::cook_key(&primitives));
             sources.meshes.push((id, name, cook_key, primitives));
         }
     }
@@ -901,9 +928,9 @@ fn mesh_blob(
 
 /// Whether the index holds `id` under `cook_key`, its Blob present.
 fn is_fresh(cache: &CookedCache, id: AssetId, cook_key: &str) -> bool {
-    cache
+    launch_probe::time("is_fresh", || cache
         .entry(id)
-        .is_some_and(|entry| entry.cook_key == cook_key)
+        .is_some_and(|entry| entry.cook_key == cook_key))
 }
 
 /// The references to an Asset this cook did not make, each warned of. The

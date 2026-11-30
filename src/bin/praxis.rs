@@ -1026,6 +1026,7 @@ fn capture(
         ..switches
     };
     let context = || pollster::block_on(GpuContext::headless());
+    let launched = std::time::Instant::now();
     let (captures, last_frame) = if golden_frames {
         let pixels = praxis::golden_captures(scene, glam::DVec3::ZERO, width, height, switches)?;
         let paths = frame_paths(output, scene.golden_frames());
@@ -1052,6 +1053,8 @@ fn capture(
         )?;
         (frame_paths(output, frames).zip(pixels).collect(), None)
     };
+    praxis::cook::launch_probe::add("capture total", launched.elapsed());
+    praxis::cook::launch_probe::dump();
     for (path, pixels) in &captures {
         image::save_buffer_with_format(
             path,

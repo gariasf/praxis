@@ -54,7 +54,9 @@ impl<'a> CookingLoader<'a> {
         loader: &'a mut dyn AssetLoader,
     ) -> anyhow::Result<Self> {
         fetch::fetch_for_launch(assets, scene.source_files());
-        let sources = read_sources(assets, &[scene], Some(scene.source_files()))?;
+        let sources = super::launch_probe::time("read_sources", || {
+            read_sources(assets, &[scene], Some(scene.source_files()))
+        })?;
         Ok(Self::from_sources(scene, sources, cache, settings, loader))
     }
 
@@ -127,7 +129,7 @@ impl LaunchCook {
         cache: &CookedCache,
         id: AssetId,
     ) -> anyhow::Result<()> {
-        self.cook_on_miss(cache, Referrer::Scene(self.scene), id)
+        super::launch_probe::time("cook_for_scene", || self.cook_on_miss(cache, Referrer::Scene(self.scene), id))
     }
 
     /// Cooks `id`, which `referrer` names, and each Asset it names, into
@@ -171,7 +173,7 @@ impl LaunchCook {
             }
             SourceEntry::Chunk(index) => {
                 let (scene, coordinates) = sources.chunks[index];
-                let generated = self.sources.chunk(scene, coordinates)?;
+                let generated = super::launch_probe::time("chunk entry", || self.sources.chunk(scene, coordinates))?;
                 let named: Vec<_> = generated.references().collect();
                 if generated.kept {
                     self.sources.kept_chunks.push(id);
@@ -187,7 +189,7 @@ impl LaunchCook {
             SourceEntry::FarProxy(index) => {
                 let (scene, coordinates) = sources.chunks[index];
                 let settings = self.settings;
-                let proxy = self.sources.far_proxy(scene, coordinates, &settings)?;
+                let proxy = super::launch_probe::time("far proxy key", || self.sources.far_proxy(scene, coordinates, &settings))?;
                 if proxy.kept {
                     return Ok(());
                 }
@@ -196,7 +198,7 @@ impl LaunchCook {
                 for (referrer, named) in proxy.references.clone() {
                     self.cook_on_miss(cache, referrer, named)?;
                 }
-                if !proxy.is_fresh(cache) {
+                if !super::launch_probe::time("far proxy is_fresh", || proxy.is_fresh(cache)) {
                     (self.sources).cook_far_proxy(cache, &settings, scene, coordinates, &proxy)?;
                     tracing::debug!(asset = %proxy.id, "cooked on a miss");
                 }
@@ -231,7 +233,8 @@ impl LaunchCook {
         if is_fresh(cache, id, cook_key) {
             return Ok(());
         }
-        cache.write(id, cook_key, &blob(&mut self.sources)?)?;
+        let written = super::launch_probe::time("cook blob", || blob(&mut self.sources))?;
+        cache.write(id, cook_key, &written)?;
         tracing::debug!(asset = %id, "cooked on a miss");
         Ok(())
     }

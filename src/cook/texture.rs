@@ -180,10 +180,14 @@ impl TextureSource {
                 {
                     return cook_key.clone();
                 }
-                let image = generate();
+                let image = super::launch_probe::time("texture generate", || generate());
+                let hashing = std::time::Instant::now();
                 hasher.update(image.width.to_le_bytes());
                 hasher.update(image.height.to_le_bytes());
                 hasher.update(&image.pixels);
+                let spent = hashing.elapsed();
+                super::launch_probe::time("texture hash (count)", || ());
+                super::launch_probe::add("texture hash", spent);
                 let cook_key = hex(&hasher.finalize());
                 if self.image_fixed_by_build {
                     held_cook_keys().insert(identity, cook_key.clone());

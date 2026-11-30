@@ -79,13 +79,13 @@ impl State {
         // it loads it (ADR 0018); a load that then fails names the sources it
         // found absent.
         #[cfg(feature = "cook")]
-        let mut loader = crate::cook::CookingLoader::new(
+        let mut loader = crate::cook::launch_probe::time("loader new", || crate::cook::CookingLoader::new(
             scene,
             std::path::Path::new(crate::cook::ASSETS_DIRECTORY),
             &cache,
             crate::cook::CookSettings::default(),
             &mut loader,
-        )
+        ))
         .with_context(|| format!("reading {}'s sources", scene.name()))?;
         #[cfg(feature = "cook")]
         let absent_sources = loader.absent_sources().to_vec();
