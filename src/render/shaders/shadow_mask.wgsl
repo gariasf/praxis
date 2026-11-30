@@ -283,7 +283,7 @@ fn surface_word(pixel: vec2<i32>, sample: u32, depth: f32, size: vec2<f32>, othe
                 // Facing first, so a light at the surface, at no distance, is
                 // tested without dividing by it.
                 distance = sqrt(distance_squared);
-                if dot(interpolated_normal, to_light) <= -INTERPOLATED_TURN_MARGIN * distance {
+                if distance <= 0.0 || dot(interpolated_normal, to_light) <= -INTERPOLATED_TURN_MARGIN * distance {
                     // The surface's one bit for a point light shades every
                     // fragment of it, and a fragment whose shading normal
                     // turns from the light reflects none of it whatever the
@@ -300,7 +300,7 @@ fn surface_word(pixel: vec2<i32>, sample: u32, depth: f32, size: vec2<f32>, othe
                         let other_surface = sample_surface(pixel, other_sample, textureLoad(depth_target, pixel, other_sample), size);
                         let other_to_light = light_position - other_surface.position;
                         let other_distance = length(other_to_light);
-                        if dot(other_surface.interpolated_normal, other_to_light) > -INTERPOLATED_TURN_MARGIN * other_distance {
+                        if other_distance > 0.0 && dot(other_surface.interpolated_normal, other_to_light) > -INTERPOLATED_TURN_MARGIN * other_distance {
                             facing = true;
                             traced_surface = other_surface;
                             distance = other_distance;

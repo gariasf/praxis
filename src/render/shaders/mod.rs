@@ -357,6 +357,10 @@ pub const SHARED: ShaderModule = ShaderModule {
 /// their parts ends whatever its buffers hold, which `shader_tests` checks.
 pub const LOOPS_UNBOUNDED: [ShaderModule; 3] = [MAIN, MAIN_WITH_PROBES, CULLING];
 
+/// The modules wgpu compiles without tracking their ray queries: each of
+/// their queries keeps wgpu's rules for one, which `shader_tests` checks.
+pub const QUERIES_UNTRACKED: [ShaderModule; 2] = [SHADOW_MASK, PROBE_TRACE];
+
 /// Every module, the culling pass's with the checked-in Instance capacity,
 /// which `shader_tests` validates.
 #[cfg(test)]
@@ -392,8 +396,24 @@ impl ShaderModule {
         }
     }
 
-    /// The descriptor that compiles the module, labelled with its name.
+    /// The descriptor that compiles the module, labelled with its name,
+    /// under wgpu's tracking of its ray queries.
     pub fn descriptor(&self) -> wgpu::ShaderModuleDescriptor<'static> {
+        assert!(
+            !self.queries_untracked(),
+            "{}: its ray queries trace on DX12 only untracked",
+            self.name
+        );
+        self.labelled_descriptor()
+    }
+
+    fn queries_untracked(&self) -> bool {
+        QUERIES_UNTRACKED
+            .iter()
+            .any(|module| module.name == self.name)
+    }
+
+    fn labelled_descriptor(&self) -> wgpu::ShaderModuleDescriptor<'static> {
         wgpu::ShaderModuleDescriptor {
             label: Some(self.name),
             source: wgpu::ShaderSource::Wgsl(self.source().into()),
@@ -419,6 +439,32 @@ impl ShaderModule {
         // so the module holds none: each loop of its parts ends whatever its
         // buffers hold, which `shader_tests` checks.
         unsafe { device.create_shader_module_trusted(self.descriptor(), runtime_checks) }
+    }
+
+    /// The module compiled under every runtime check of wgpu's but the
+    /// tracking of its ray queries, under which naga's HLSL never proceeds a
+    /// query initialized a second time (gfx-rs/wgpu#11156
+    /// [ref:wgpu-issue-11156]). Only a module of `QUERIES_UNTRACKED` is.
+    pub fn create_with_untracked_queries(&self, device: &wgpu::Device) -> wgpu::ShaderModule {
+        assert!(
+            self.queries_untracked(),
+            "{}: no test checks its ray queries",
+            self.name
+        );
+        let runtime_checks = wgpu::ShaderRuntimeChecks {
+            ray_query_initialization_tracking: false,
+            ..wgpu::ShaderRuntimeChecks::checked()
+        };
+        // SAFETY: untracked, a query's rules are the shader's to keep
+        // [ref:wgpu-types-30-ray-query-tracking]. `first_intersection`, the
+        // modules' one tracing function, proceeds each query it initializes
+        // once, which ends a traversal of opaque triangles, and reads it only
+        // then, which `shader_tests` checks. A ray's direction is a Probe
+        // ray's constant or leads to a light, whose direction or place
+        // `prepare_lights` draws only if it is finite, and never from the
+        // light's own place; its origin is a Probe's, a drawn surface's or a
+        // hit's, all finite, and its start is 0 or past a hit.
+        unsafe { device.create_shader_module_trusted(self.labelled_descriptor(), runtime_checks) }
     }
 
     /// The module's WGSL.
