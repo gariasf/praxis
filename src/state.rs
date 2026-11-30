@@ -200,6 +200,12 @@ impl State {
         submission
     }
 
+    /// Holds the next frame as `ProbeUpdatePass::hold_next_frame` does; never
+    /// with the Probes off.
+    pub(crate) fn hold_for_probes(&mut self) -> bool {
+        self.renderer.hold_for_probes()
+    }
+
     /// The shadow mask the last frame rendered wrote.
     pub(crate) fn shadow_mask(&self) -> &wgpu::Texture {
         self.renderer.shadow_mask()

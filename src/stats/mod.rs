@@ -71,6 +71,9 @@ pub struct FrameStats {
     /// traced rays from, and the rays.
     pub probes_updated: [u32; CASCADE_COUNT],
     pub probe_rays_traced: u32,
+    /// In a frame held for the Probes, drawn with nothing moving, the frames
+    /// its hold has updated them in, this one included; 0 in any other.
+    pub probe_hold_frames: u32,
     /// Bytes of the GPU buffers and textures the State created, its Pools
     /// included, summed by the engine on every backend (ADR 0013), and of
     /// its acceleration structures. The render target and

@@ -17,6 +17,7 @@ world=(
   state::tests::the_far_field_draws_alike_at_the_origin_and_at_the_worlds_far_corner
 )
 frame_stats=(
+  capture::tests::a_golden_frame_of_house_alone_equals_it_after_the_frames_before_it
   each_reference_scene_draws_its_closed_form_instances_and_triangles
 )
 

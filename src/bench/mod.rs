@@ -23,7 +23,7 @@ pub use counters::{Counter, Counters};
 
 use counters::CounterRule;
 
-use crate::capture::{FrameWait, ReadBack, capture, render_frames};
+use crate::capture::{FrameWait, ProbeHold, ReadBack, capture, render_frames};
 use crate::gpu::GpuContext;
 use crate::render::acceleration_structures::DYNAMIC_TLAS_BUILD;
 use crate::render::culling_pass::CullingPhase;
@@ -818,6 +818,7 @@ pub fn traverse(context: &GpuContext) -> anyhow::Result<Traversal> {
         RenderSwitches::default(),
         frame_wait(context),
         SETTLED_FRAMES,
+        ProbeHold::Never,
     )?;
     let unread = frames.iter().filter(|stats| stats.gpu.is_none()).count();
     anyhow::ensure!(
@@ -864,6 +865,7 @@ fn render_run(
         switches,
         wait,
         SETTLED_FRAMES,
+        ProbeHold::Never,
     )?;
     Ok((frames, scene_content_hash))
 }

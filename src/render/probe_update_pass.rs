@@ -36,6 +36,12 @@ pub(crate) const PROBE_TRACE_WORKGROUP_SIZE: u32 = 64;
 /// Disabled Probes have the rest updated sooner.
 pub(crate) const PROBE_HYSTERESIS_PER_UPDATE: f32 = 0.5;
 
+/// The updates of each Cascade that end a Settled frame's hold, at least 14 of
+/// each Probe not disabled in it: the fewest that leave `house`'s Golden frames
+/// well within the Golden tolerance of where a longer one leaves them
+/// (measured: `docs/performance.md`, Measurements behind the code).
+pub(crate) const SETTLED_UPDATES: u32 = 112;
+
 const PROBE_RAYS_PER_FRAME: u32 = PROBES_PER_FRAME * PROBE_RAYS;
 
 /// Updates of a Cascade, one a frame, that update every Probe of it that is
@@ -135,6 +141,8 @@ pub struct ProbeUpdatePass {
     cascade_updates: [CascadeUpdates; CASCADE_COUNT],
     /// The frame's.
     updated_cascade: usize,
+    /// In a hold, each Cascade's updates since it began.
+    held_updates: Option<[u32; CASCADE_COUNT]>,
 }
 
 impl ProbeUpdatePass {
@@ -414,7 +422,19 @@ impl ProbeUpdatePass {
                 count: 0,
             }),
             updated_cascade: 0,
+            held_updates: None,
         }
+    }
+
+    /// Holds the next frame, which the caller draws with nothing moving, in
+    /// the hold the first call begins; or, once each Cascade has had
+    /// `SETTLED_UPDATES` updates in it, ends it. Returns whether it holds.
+    pub(crate) fn hold_next_frame(&mut self) -> bool {
+        let held_updates = self.held_updates.get_or_insert_default();
+        if *held_updates.iter().min().unwrap_or(&0) >= SETTLED_UPDATES {
+            self.held_updates = None;
+        }
+        self.held_updates.is_some()
     }
 
     pub(crate) fn cascades(&self) -> &Cascades {
@@ -489,7 +509,12 @@ impl ProbeUpdatePass {
             };
         }
         let updates = self.cascade_updates.iter().map(|cascade| cascade.count);
-        self.updated_cascade = cascade_to_update(&self.cascade_uniforms, updates.sum());
+        self.updated_cascade = first_unfilled(&self.cascade_uniforms)
+            .or_else(|| {
+                let held_updates = self.held_updates?;
+                (0..CASCADE_COUNT).min_by_key(|&cascade| held_updates[cascade])
+            })
+            .unwrap_or_else(|| cascade_in_turn(updates.sum()));
         let cycle = self.cascade_updates[self.updated_cascade].count / UPDATES_PER_CYCLE;
         self.uniform = ProbeUpdateUniform {
             updated_cascade: self.updated_cascade as u32,
@@ -603,6 +628,10 @@ impl ProbeUpdatePass {
         let updates = &mut self.cascade_updates[self.updated_cascade];
         updates.cycle_places[(updates.count % UPDATES_PER_CYCLE) as usize] = Some(updates.place);
         updates.count += 1;
+        if let Some(held_updates) = &mut self.held_updates {
+            held_updates[self.updated_cascade] += 1;
+            recorder.counters.probe_hold_frames = held_updates.iter().sum();
+        }
         if ray_scene.awaits_its_first_static_build() {
             for updates in &mut self.cascade_updates {
                 updates.cycle_places.fill(None);
@@ -614,20 +643,24 @@ impl ProbeUpdatePass {
     }
 }
 
-/// The one of `cascades` the next frame updates, after `updates` of them all:
-/// the finest with no cage filled, as at the start and after a jump, or else
-/// the finest in two frames of three, the next in half of the others, and so
-/// on, the last two as often.
-fn cascade_to_update(cascades: &[ProbeCascade; CASCADE_COUNT], updates: u64) -> usize {
+/// The finest of `cascades` with no cage filled, as at the start and after a
+/// jump, which a frame updates before any other.
+fn first_unfilled(cascades: &[ProbeCascade; CASCADE_COUNT]) -> Option<usize> {
     let no_cage_filled = |cascade: &ProbeCascade| {
         (0..3).any(|axis| cascade.filled_first[axis] + 1 >= cascade.filled_end[axis])
     };
-    let in_turn = match updates % 3 {
+    cascades.iter().position(no_cage_filled)
+}
+
+/// The Cascade whose turn it is after `updates` of them all: the finest in two
+/// frames of three, the next in half of the others, and so on, the last two
+/// as often.
+fn cascade_in_turn(updates: u64) -> usize {
+    let cascade = match updates % 3 {
         0 | 1 => 0,
         _ => (updates / 3 + 1).trailing_zeros() as usize + 1,
     };
-    let unfilled = cascades.iter().position(no_cage_filled);
-    unfilled.unwrap_or(in_turn.min(CASCADE_COUNT - 1))
+    cascade.min(CASCADE_COUNT - 1)
 }
 
 const INTERIOR_BOXES_BYTES: u64 = INTERIOR_BOX_CAPACITY as u64 * size_of::<InteriorBox>() as u64;
@@ -659,7 +692,7 @@ mod tests {
 
     use super::*;
     use crate::camera::Camera;
-    use crate::capture::{FrameWait, ProbeCapture, ReadBack, render_frames};
+    use crate::capture::{FrameWait, ProbeCapture, ProbeHold, ReadBack, render_frames};
     use crate::gpu::GpuContext;
     use crate::render::RenderSwitches;
     use crate::render::probes::PROBE_COUNTS;
@@ -703,6 +736,7 @@ mod tests {
             },
             FrameWait::Block,
             ..,
+            ProbeHold::Never,
         )
         .expect("capture failed");
         let captures = (frames.iter().zip(&texels))
@@ -885,6 +919,7 @@ mod tests {
                 },
                 FrameWait::Block,
                 ..,
+                ProbeHold::Never,
             )
             .expect("capture failed");
             <[Vec<u8>; 2]>::try_from(frames).expect("two frames")

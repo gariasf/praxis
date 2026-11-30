@@ -755,6 +755,12 @@ impl Renderer {
         Some(self.probe_update.as_ref()?.cascades().irradiance())
     }
 
+    /// Holds the next frame as `ProbeUpdatePass::hold_next_frame` does; never
+    /// with the `probes` Render switch off.
+    pub(crate) fn hold_for_probes(&mut self) -> bool {
+        (self.probe_update.as_mut()).is_some_and(ProbeUpdatePass::hold_next_frame)
+    }
+
     /// The depth moments its Cascades' Probes hold, with the `probes` Render
     /// switch on.
     pub(crate) fn probe_depth_moments(&self) -> Option<&wgpu::Texture> {

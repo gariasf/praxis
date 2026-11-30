@@ -446,7 +446,7 @@ mod tests {
     use glam::{DVec3, Vec3Swizzles};
 
     use crate::camera::Camera;
-    use crate::capture::{FrameWait, ReadBack, render_frames};
+    use crate::capture::{FrameWait, ProbeHold, ReadBack, render_frames};
     use crate::gpu::GpuContext;
     use crate::render::RenderSwitches;
     use crate::render::shader_function_tests::gpu_context;
@@ -486,6 +486,7 @@ mod tests {
             },
             FrameWait::Block,
             ..,
+            ProbeHold::Never,
         )
         .expect("capture failed");
         let (middle_x, middle_y) = (WIDTH / 2, HEIGHT / 2);
