@@ -358,9 +358,9 @@ fn capture_reports_the_pbr_sweep_frame_stats() {
 /// 64 boxes of Interior volumes. Every frame holds house's two volumes and updates
 /// 2,048 Probes of one Cascade with those rays, timed: first each Cascade's
 /// cycle of 8 in turn, the finest's one longer, as its first traces the static
-/// TLAS before its first build, then of every 12 frames the finest's in 8, the
+/// TLAS before its first build, then of every 16 frames the finest's in 12, the
 /// next one's in 2 and each wider one's in 1. The last frame is then held, its
-/// frames counted, one update each, until each Cascade has had 112, and no Tick
+/// frames counted, one update each, until each Cascade has had 64, and no Tick
 /// runs in them: room A, whose lamp would come on, stays dark. On house,
 /// whose walls are boxes scaled apart along each axis and whose door is a
 /// Moving Instance, no hit fetches a triangle that misses its point; with the
@@ -435,15 +435,15 @@ fn the_probes_switch_counts_four_cascades_and_each_frame_updates_as_many_probes_
         [9, 8, 8, 8]
     );
     assert_eq!(
-        [0, 1, 2, 3].map(|cascade| updates_of(&on[33..57], cascade)),
-        [16, 4, 2, 2]
+        [0, 1, 2, 3].map(|cascade| updates_of(&on[33..49], cascade)),
+        [12, 2, 1, 1]
     );
     let hold_counts: Vec<u32> = on.iter().map(|stats| stats.probe_hold_frames).collect();
     assert_eq!(hold_counts[..60], [0; 60]);
-    assert_eq!(hold_counts[60..], (1..=448).collect::<Vec<_>>());
+    assert_eq!(hold_counts[60..], (1..=256).collect::<Vec<_>>());
     assert_eq!(
         [0, 1, 2, 3].map(|cascade| updates_of(&on[60..], cascade)),
-        [112; 4]
+        [64; 4]
     );
     let brightest = (held_pixels
         .as_chunks::<4>()

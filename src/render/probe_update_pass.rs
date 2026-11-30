@@ -29,18 +29,17 @@ pub(crate) const PROBES_PER_FRAME: u32 = 2_048;
 
 pub(crate) const PROBE_TRACE_WORKGROUP_SIZE: u32 = 64;
 
-/// The share of what a Probe held that an update keeps. With none disabled
-/// the finest Cascade updates each of its own once in 12 frames, which keeps
-/// 0.944 a frame [ref:majercik-2019-ddgi-hysteresis]; 48 frames take 15/16 of a
-/// step in the light its rays find, and each further bounce follows later.
-/// Disabled Probes have the rest updated sooner.
-pub(crate) const PROBE_HYSTERESIS_PER_UPDATE: f32 = 0.5;
+/// The share of what a Probe held that an update keeps, in every Cascade
+/// [ref:majercik-2019-ddgi-hysteresis]: with the finest's share of the frames,
+/// low enough that a room's bounces converge in 0.5 s (ADR 0020; measured:
+/// `docs/performance.md`, Measurements behind the code).
+pub(crate) const PROBE_HYSTERESIS_PER_UPDATE: f32 = 0.1;
 
-/// The updates of each Cascade that end a Settled frame's hold, at least 14 of
-/// each Probe not disabled in it: the fewest that leave `house`'s Golden frames
-/// well within the Golden tolerance of where a longer one leaves them
+/// The updates of each Cascade that end a Settled frame's hold, at least 8 of
+/// each Probe not disabled in it: enough to leave `house`'s Golden frames well
+/// within the Golden tolerance of where a longer one leaves them
 /// (measured: `docs/performance.md`, Measurements behind the code).
-pub(crate) const SETTLED_UPDATES: u32 = 112;
+pub(crate) const SETTLED_UPDATES: u32 = 64;
 
 const PROBE_RAYS_PER_FRAME: u32 = PROBES_PER_FRAME * PROBE_RAYS;
 
@@ -652,13 +651,13 @@ fn first_unfilled(cascades: &[ProbeCascade; CASCADE_COUNT]) -> Option<usize> {
     cascades.iter().position(no_cage_filled)
 }
 
-/// The Cascade whose turn it is after `updates` of them all: the finest in two
-/// frames of three, the next in half of the others, and so on, the last two
+/// The Cascade whose turn it is after `updates` of them all: the finest in three
+/// frames of four, the next in half of the others, and so on, the last two
 /// as often.
 fn cascade_in_turn(updates: u64) -> usize {
-    let cascade = match updates % 3 {
-        0 | 1 => 0,
-        _ => (updates / 3 + 1).trailing_zeros() as usize + 1,
+    let cascade = match updates % 4 {
+        0..3 => 0,
+        _ => (updates / 4 + 1).trailing_zeros() as usize + 1,
     };
     cascade.min(CASCADE_COUNT - 1)
 }
@@ -686,6 +685,7 @@ fn probe_ray_directions() -> [[f32; 4]; PROBE_RAYS as usize] {
 
 #[cfg(test)]
 mod tests {
+    use std::io::Write;
     use std::time::Duration;
 
     use glam::{DVec3, dvec3};
@@ -695,10 +695,10 @@ mod tests {
     use crate::capture::{FrameWait, ProbeCapture, ProbeHold, ReadBack, render_frames};
     use crate::gpu::GpuContext;
     use crate::render::RenderSwitches;
-    use crate::render::probes::PROBE_COUNTS;
+    use crate::render::probes::{IRRADIANCE_BYTES, PROBE_COUNTS, irradiance_by_probe};
     use crate::render::shader_function_tests::gpu_context;
     use crate::scenes::ReferenceScene;
-    use crate::scenes::house::DOOR_OPENS_AT_TICK;
+    use crate::scenes::house::{DOOR_OPENS_AT_TICK, LAMP_SWITCHES_ON_AT_TICK, SUN_STEPS_AT_TICK};
     use crate::stats::FrameStats;
 
     /// The Goldens test's, 1563 whole Anchor cells on X and Z.
@@ -727,7 +727,7 @@ mod tests {
             36,
             0..=frames[frames.len() - 1],
             frames,
-            ReadBack::Probes,
+            ReadBack::Probes { cascade_count: 1 },
             Duration::ZERO,
             RenderSwitches {
                 probes: true,
@@ -744,6 +744,18 @@ mod tests {
         (captures.collect(), stats)
     }
 
+    /// Where the Probe of index `probe` stands in its Cascade, in spacings from
+    /// its lowest.
+    fn spacings_to(probe: usize) -> DVec3 {
+        let [across, _, deep] = PROBE_COUNTS.map(|count| count as usize);
+        let grid = [
+            probe % across,
+            probe / (across * deep),
+            probe / across % deep,
+        ];
+        DVec3::from_array(grid.map(|index| index as f64))
+    }
+
     /// How many Probes of `first` and of `second`, moved by `shift`, stand at
     /// one place, how many of them one alone disables, the largest difference
     /// between the light the others hold, in lux, and the share of the texels'
@@ -753,18 +765,12 @@ mod tests {
         second: &ProbeCapture,
         shift: DVec3,
     ) -> (usize, usize, f32, f64) {
-        let [across, _, deep] = PROBE_COUNTS.map(|count| count as usize);
         let (mut shared, mut switched) = (0, 0);
         let mut largest: f32 = 0.0;
         let (mut channels, mut changed) = (0, 0);
         for (probe, texels) in first.irradiance.iter().enumerate() {
-            let grid = [
-                probe % across,
-                probe / (across * deep),
-                probe / across % deep,
-            ];
-            let spacings = DVec3::from_array(grid.map(|index| index as f64));
-            let place = first.first_probe + spacings * f64::from(CASCADE_SPACINGS_METRES[0]);
+            let spacing_metres = f64::from(CASCADE_SPACINGS_METRES[0]);
+            let place = first.first_probe + spacings_to(probe) * spacing_metres;
             let Some(of_second) = second.probe_at(place + shift) else {
                 continue;
             };
@@ -799,20 +805,20 @@ mod tests {
 
     /// As the camera walks, stepping the Cascade every 4 frames, each Probe it
     /// still holds keeps the light it held before the walk, and after the 8
-    /// updates from the last step's on, 12 frames, each Probe holds what it does
+    /// updates from the last step's on, 11 frames, each Probe holds what it does
     /// in a Cascade that stood there from the start: within 200 lx, of the sky's
     /// 10,000 lx, and in all but 2 in 100 of the texels' channels within 10 lx,
     /// as a hit past the finest Cascade takes a wider one's light until a step
-    /// brings the finest's Probes to it. On the M4 Pro the most is 80 lx.
+    /// brings the finest's Probes to it. On the M4 Pro the most is 128 lx.
     #[test]
-    fn a_probe_keeps_its_light_as_the_cascade_steps_and_one_that_enters_takes_its_own_in_12_frames()
+    fn a_probe_keeps_its_light_as_the_cascade_steps_and_one_that_enters_takes_its_own_in_11_frames()
     {
         let Some(context) = gpu_context() else {
             return;
         };
-        let frames = [159, 162, 166, 170, 174, 185];
+        let frames = [159, 162, 166, 170, 174, 184];
         let (walked, _) = still_house(&context, DVec3::ZERO, &walk, &frames);
-        let (stood, _) = still_house(&context, DVec3::ZERO, &|_| WALK_END, &[185]);
+        let (stood, _) = still_house(&context, DVec3::ZERO, &|_| WALK_END, &[184]);
 
         let kept = [15_376, 14_400, 13_456, 11_760, 11_760];
         for ((frame, capture), kept) in frames.iter().zip(&walked).skip(1).zip(kept) {
@@ -852,7 +858,7 @@ mod tests {
     /// by metres' on the other: none changes a texel by over a twentieth of
     /// the 38,800 lx sunlit plaster sends back, and fewer than 1 in 100 of
     /// the texels' channels change by over 10 lx, those of a Probe one
-    /// disables among them. On the M4 Pro the most is 560 lx, and 36 in 10,000
+    /// disables among them. On the M4 Pro the most is 648 lx, and 34 in 10,000
     /// change so.
     #[test]
     fn the_probes_hold_their_light_across_the_frame_that_binds_a_re_anchored_static_tlas() {
@@ -924,7 +930,7 @@ mod tests {
             .expect("capture failed");
             <[Vec<u8>; 2]>::try_from(frames).expect("two frames")
         };
-        let disabled = capture(ReadBack::Probes).map(|texels| {
+        let disabled = capture(ReadBack::Probes { cascade_count: 1 }).map(|texels| {
             let probes = ProbeCapture::new(&texels, camera(0));
             let probe = probes.probe_at(place).expect("a Probe stands there");
             probes.depth_moments[probe][0][0] < 0.0
@@ -936,6 +942,126 @@ mod tests {
             green < red / 2 && green < blue / 2
         });
         assert_eq!(magenta, [true, false]);
+    }
+
+    /// `house`'s rooms, two corners of each from the house's centre.
+    const ROOM_A: [DVec3; 2] = [dvec3(-4.0, 0.05, -2.0), dvec3(0.0, 2.65, 2.0)];
+    const ROOM_B: [DVec3; 2] = [dvec3(0.0, 0.05, -2.0), dvec3(4.0, 2.65, 2.0)];
+
+    /// What the Probes of `cascade` inside `room` hold in every direction and
+    /// channel, in lux, of `texels`, read back as `ReadBack::Probes` of every
+    /// Cascade in a frame seen from `camera`.
+    fn held_in(room: [DVec3; 2], cascade: usize, texels: &[u8], camera: &Camera) -> Vec<f64> {
+        let spacing_metres = CASCADE_SPACINGS_METRES[cascade];
+        let (anchor, offset) = anchor_and_offset(camera.position);
+        let place = CascadePlace::about(anchor, offset, spacing_metres);
+        let cascade_bytes = texels.len() / CASCADE_COUNT;
+        let irradiance = &texels[cascade * cascade_bytes..][..IRRADIANCE_BYTES];
+        let room = room.map(|corner| corner + dvec3(32.0, 0.0, 32.0));
+        let stands_inside = |probe: usize| {
+            let position = place.first_probe() + spacings_to(probe) * f64::from(spacing_metres);
+            position.clamp(room[0], room[1]) == position
+        };
+        (irradiance_by_probe(irradiance, place).iter().enumerate())
+            .filter(|&(probe, _)| stands_inside(probe))
+            .flat_map(|(_, texels)| texels.iter().flatten())
+            .map(|&lux| f64::from(lux))
+            .collect()
+    }
+
+    /// Fails unless, 32 Ticks after the step at the end of Tick `tick`, the light
+    /// the finest Cascade's Probes in `room` hold has made nine tenths of its
+    /// change from the frame before the step to what it converges to, held from
+    /// there with nothing moving: the mean of every texel they hold, and the sum
+    /// of how far each texel is from its end. Prints both shares for each Cascade.
+    fn assert_converges_in_32_ticks(step: &str, tick: u64, room: [DVec3; 2]) {
+        let Some(context) = gpu_context() else {
+            return;
+        };
+        // A software rasterizer would take minutes over the frames.
+        if context.adapter.get_info().device_type == wgpu::DeviceType::Cpu {
+            writeln!(std::io::stderr(), "skipped: needs a hardware adapter").ok();
+            return;
+        }
+        let house = ReferenceScene::House;
+        let first = house.frame_running_tick(tick);
+        let last = house.frame_running_tick(tick + 32);
+        let camera_at = |frame| house.camera_at(frame, DVec3::ZERO);
+        let probes_after = |frames: &[u32], probe_hold| {
+            let (texels, _, _) = render_frames(
+                &context,
+                house,
+                DVec3::ZERO,
+                &camera_at,
+                64,
+                36,
+                first - 120..=last,
+                frames,
+                ReadBack::Probes {
+                    cascade_count: CASCADE_COUNT as u32,
+                },
+                house.frame_delta(),
+                RenderSwitches {
+                    probes: true,
+                    wait_for_static_tlas: true,
+                    ..RenderSwitches::default()
+                },
+                FrameWait::Block,
+                ..,
+                probe_hold,
+            )
+            .expect("capture failed");
+            texels
+        };
+        let lagging = probes_after(&[first - 1, last], ProbeHold::Never);
+        let held = probes_after(&[last], ProbeHold::UntilConverged);
+        for cascade in 0..CASCADE_COUNT {
+            let [before, reached, converged] = [
+                (&lagging[0], first - 1),
+                (&lagging[1], last),
+                (&held[0], last),
+            ]
+            .map(|(texels, frame)| held_in(room, cascade, texels, &camera_at(frame)));
+            if before.is_empty() {
+                assert!(cascade > 0, "{step}: no Probe of the finest Cascade");
+                writeln!(std::io::stderr(), "{step}, Cascade {cascade}: no Probe").ok();
+                continue;
+            }
+            let mean = |texels: &[f64]| texels.iter().sum::<f64>() / texels.len() as f64;
+            let departure = |texels: &[f64]| {
+                let pairs = texels.iter().zip(&converged);
+                pairs.map(|(lux, end)| (lux - end).abs()).sum::<f64>()
+            };
+            let [mean_before, mean_reached, mean_end] =
+                [&before, &reached, &converged].map(|texels| mean(texels));
+            let share_of_mean = (mean_reached - mean_before) / (mean_end - mean_before);
+            let share_of_texels = 1.0 - departure(&reached) / departure(&before);
+            let figures = format!(
+                "{step}, Cascade {cascade}: {mean_before:.1} lx before, {mean_reached:.1} after \
+                 32 Ticks, {mean_end:.1} converged; {share_of_mean:.3} of the mean's change, \
+                 {share_of_texels:.3} of the texels'"
+            );
+            writeln!(std::io::stderr(), "{figures}").ok();
+            if cascade == 0 {
+                assert!(share_of_mean >= 0.9 && share_of_texels >= 0.9, "{figures}");
+            }
+        }
+    }
+
+    #[test]
+    fn room_bs_probes_make_nine_tenths_of_the_suns_step_in_32_ticks() {
+        assert_converges_in_32_ticks("the sun's step, room B", SUN_STEPS_AT_TICK, ROOM_B);
+    }
+
+    #[test]
+    fn room_as_probes_make_nine_tenths_of_the_lamps_toggle_in_32_ticks() {
+        let tick = LAMP_SWITCHES_ON_AT_TICK;
+        assert_converges_in_32_ticks("the lamp's toggle, room A", tick, ROOM_A);
+    }
+
+    #[test]
+    fn room_as_probes_make_nine_tenths_of_the_doors_opening_in_32_ticks() {
+        assert_converges_in_32_ticks("the door's opening, room A", DOOR_OPENS_AT_TICK, ROOM_A);
     }
 
     #[test]
