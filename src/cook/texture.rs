@@ -1,6 +1,9 @@
 //! The Texture cook (ADR 0018): a source image to a KTX2 Blob of BC blocks
 //! with its full mip chain, filtered in linear light.
 
+use std::collections::BTreeMap;
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
 use anyhow::Context;
 use sha2::{Digest, Sha256};
 
@@ -47,6 +50,8 @@ pub struct TextureSource {
     /// roughness (Toksvig).
     normal_texture: Option<Box<TextureSource>>,
     fastest_bc7: bool,
+    /// Never set for an image that can change between launches of a process.
+    fixed_by_build: bool,
 }
 
 #[derive(Clone)]
@@ -56,6 +61,13 @@ enum SourceImage {
     /// A procedural Texture's pixels, generated only when its Cook key or
     /// its Blob is.
     Generated(ImageGenerator),
+}
+
+type FixedKeyIdentity = (AssetId, u8, bool, Option<AssetId>, CookSettings, u32);
+
+fn fixed_cook_keys() -> MutexGuard<'static, BTreeMap<FixedKeyIdentity, String>> {
+    static COOK_KEYS: Mutex<BTreeMap<FixedKeyIdentity, String>> = Mutex::new(BTreeMap::new());
+    COOK_KEYS.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 impl TextureSource {
@@ -73,6 +85,7 @@ impl TextureSource {
             image,
             normal_texture: None,
             fastest_bc7: false,
+            fixed_by_build: false,
         }
     }
 
@@ -90,6 +103,14 @@ impl TextureSource {
             image,
             normal_texture: None,
             fastest_bc7: false,
+            fixed_by_build: false,
+        }
+    }
+
+    pub(super) fn fixed_by_build(self) -> Self {
+        Self {
+            fixed_by_build: true,
+            ..self
         }
     }
 
@@ -98,6 +119,7 @@ impl TextureSource {
     pub(super) fn with_normal_texture(self, normal_texture: TextureSource) -> Self {
         debug_assert_eq!(self.channel, MaterialChannel::MetallicRoughness);
         Self {
+            fixed_by_build: self.fixed_by_build && normal_texture.fixed_by_build,
             normal_texture: Some(Box::new(normal_texture)),
             ..self
         }
@@ -133,6 +155,27 @@ impl TextureSource {
     /// fastest BC7 profile where it encodes at it, a normal Texture's Cook key
     /// and the source bytes; a generated image's bytes are its pixels and size.
     pub(super) fn cook_key(&self, settings: &CookSettings, format_version: u32) -> String {
+        if !self.fixed_by_build {
+            return self.hashed_cook_key(settings, format_version);
+        }
+        let normal_texture = self.normal_texture.as_ref().map(|texture| texture.id);
+        let identity = (
+            self.id,
+            self.channel as u8,
+            self.fastest_bc7,
+            normal_texture,
+            *settings,
+            format_version,
+        );
+        let held = fixed_cook_keys().get(&identity).cloned();
+        held.unwrap_or_else(|| {
+            let cook_key = self.hashed_cook_key(settings, format_version);
+            fixed_cook_keys().insert(identity, cook_key.clone());
+            cook_key
+        })
+    }
+
+    fn hashed_cook_key(&self, settings: &CookSettings, format_version: u32) -> String {
         let mut hasher = Sha256::new();
         hash_cook_settings(&mut hasher, settings, format_version);
         hasher.update([self.channel as u8]);
@@ -663,11 +706,45 @@ fn encode(
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
     use super::*;
+    use crate::ReferenceScene;
     use crate::assets::{MaterialPool, PoolCapacities};
+    use crate::cook::read_sources;
     use crate::cooked::{CookedCache, CookedMaterial, TEXTURE_FORMAT_VERSION};
     use crate::render::LoadStaging;
     use crate::stats::gpu_memory::tests::gpu_memory;
+
+    #[test]
+    fn only_a_texture_a_scene_generates_is_fixed_by_the_build() {
+        let scenes = [ReferenceScene::Minification, ReferenceScene::World];
+        let sources = read_sources(Path::new("absent"), &scenes, Some(&[])).unwrap();
+        assert!(!sources.textures.is_empty());
+        assert!(
+            sources
+                .textures
+                .iter()
+                .all(|texture| texture.fixed_by_build)
+        );
+        let id = AssetId(1);
+        let name = "file".to_owned();
+        let encoded = TextureSource::encoded(id, MaterialChannel::Albedo, name, vec![]);
+        assert!(!encoded.fixed_by_build);
+        let image = || LoadedImage {
+            pixels: vec![0; 64],
+            width: 4,
+            height: 4,
+        };
+        let name = "normals".to_owned();
+        let generated = |channel| {
+            TextureSource::generated(id, channel, name.clone(), std::sync::Arc::new(image))
+        };
+        let widened = generated(MaterialChannel::MetallicRoughness)
+            .fixed_by_build()
+            .with_normal_texture(generated(MaterialChannel::Normal));
+        assert!(!widened.fixed_by_build);
+    }
 
     #[test]
     fn a_texture_at_the_fastest_bc7_profile_has_blocks_and_a_cook_key_of_its_own() {

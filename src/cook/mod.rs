@@ -36,7 +36,7 @@ use crate::stats::FrameRecorder;
 
 /// The cook settings a Cook key covers besides sources, formats and
 /// encoders.
-#[derive(Copy, Clone, Debug)]
+#[derive(Copy, Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub struct CookSettings {
     /// The zstd level of every Texture mip.
     pub texture_zstd_level: i32,
@@ -824,7 +824,7 @@ fn read_sources(
             .map(|(name, channel, generate)| {
                 let id = scene.texture_id(channel, &name);
                 let name = format!("{} {name}", scene.name());
-                TextureSource::generated(id, channel, name, generate)
+                TextureSource::generated(id, channel, name, generate).fixed_by_build()
             })
             .collect();
         // Toksvig, as in `read_gltf`: a metallic-roughness Texture cooks from

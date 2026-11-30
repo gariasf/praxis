@@ -289,12 +289,14 @@ impl AssetLoader for CookingLoader<'_> {
 mod tests {
     use std::collections::BTreeSet;
     use std::path::PathBuf;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     use super::*;
     use crate::assets::pools::tests::{gpu_context, logged};
     use crate::assets::{MaterialPool, MeshPool, PoolCapacities, PoolLoader};
     use crate::cook::export::AssetRecorder;
-    use crate::cook::{chunk, mesh};
+    use crate::cook::{LoadedImage, TextureSource, chunk, mesh};
     use crate::cooked::CookedMaterial;
     use crate::render::LoadStaging;
     use crate::scenes::{ground_plane, sweep_material_name};
@@ -522,6 +524,83 @@ mod tests {
             assert_eq!(cache.chunk(chunk).unwrap().bounds[1].x, 2.0);
         }
         std::fs::remove_dir_all(&directory).ok();
+    }
+
+    fn counted_texture(id: AssetId, value: u8, generations: &Arc<AtomicUsize>) -> TextureSource {
+        let generations = generations.clone();
+        let generate = move || {
+            generations.fetch_add(1, Ordering::Relaxed);
+            LoadedImage {
+                pixels: vec![value; 16 * 16 * 4],
+                width: 16,
+                height: 16,
+            }
+        };
+        let name = "counted".to_owned();
+        TextureSource::generated(id, MaterialChannel::Albedo, name, Arc::new(generate))
+    }
+
+    fn launch_cooking(cache: &CookedCache, texture: TextureSource, settings: CookSettings) {
+        let id = texture.id;
+        let sources = Sources {
+            textures: vec![texture],
+            ..Sources::default()
+        };
+        let mut recorder = AssetRecorder::default();
+        let scene = ReferenceScene::UvGrid;
+        let loader = CookingLoader::from_sources(scene, sources, cache, settings, &mut recorder);
+        loader.into_cook().cook_for_scene(cache, id).unwrap();
+    }
+
+    #[test]
+    fn a_launch_does_not_generate_again_a_texture_the_process_has_the_key_of() {
+        let directory = scratch("process-key");
+        let cache = CookedCache::new(directory.join("cooked"));
+        let generations = Arc::new(AtomicUsize::new(0));
+        let id = AssetId(0x1203_0001);
+        let settings = CookSettings::default();
+        let source = || counted_texture(id, 7, &generations).fixed_by_build();
+        launch_cooking(&cache, source(), settings);
+        assert_eq!(generations.load(Ordering::Relaxed), 2);
+        launch_cooking(&cache, source(), settings);
+        assert_eq!(generations.load(Ordering::Relaxed), 2);
+        std::fs::remove_dir_all(&directory).unwrap();
+    }
+
+    #[test]
+    fn a_launch_with_other_settings_takes_no_key_of_another_launchs() {
+        let directory = scratch("process-key-settings");
+        let cache = CookedCache::new(directory.join("cooked"));
+        let generations = Arc::new(AtomicUsize::new(0));
+        let id = AssetId(0x1203_0002);
+        let source = || counted_texture(id, 7, &generations).fixed_by_build();
+        let cook_key = |texture_zstd_level| {
+            launch_cooking(&cache, source(), CookSettings { texture_zstd_level });
+            cache.entry(id).unwrap().cook_key
+        };
+        let keys = [1, 2].map(cook_key);
+        assert_ne!(keys[0], keys[1]);
+        assert_eq!(generations.load(Ordering::Relaxed), 4);
+        std::fs::remove_dir_all(&directory).unwrap();
+    }
+
+    #[test]
+    fn a_changed_texture_re_cooks_on_the_next_launch() {
+        let directory = scratch("changed-texture");
+        let cache = CookedCache::new(directory.join("cooked"));
+        let generations = Arc::new(AtomicUsize::new(0));
+        let id = AssetId(0x1203_0003);
+        let mut cooked = Vec::new();
+        for value in [7, 8] {
+            launch_cooking(
+                &cache,
+                counted_texture(id, value, &generations),
+                CookSettings::default(),
+            );
+            cooked.push(cache.texture(id).unwrap().levels);
+        }
+        assert_ne!(cooked[0], cooked[1]);
+        std::fs::remove_dir_all(&directory).unwrap();
     }
 
     /// With SciFiHelmet absent, a launch keeps helmet's Chunk (-1, -1), whose
