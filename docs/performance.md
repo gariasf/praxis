@@ -47,7 +47,8 @@ adds 0.24 to 0.40 ms to `world`'s GPU frame median and, at 64 m, 1.80 ms to
 `town`'s, whose orbit, 260 m up, is past the four Cascades' 144 m reach along
 Y, so those frames take no Probe lookup today. These GPU figures are the M4 Pro's
 alone; none of them rejects a Cascade until the RTX 2070 SUPER's are in (ADR
-0013).
+0013). Ruled 2026-11-30: four Cascades ship and none past them, on the Budget
+and the images (ADR 0020).
 
 The Load radius is 256 m and the four Cascades (1, 3, 8, 24 m) reach 336 m
 along X and Z. Past them each candidate is 32 × 16 × 32 Probes, 14 spacings of
