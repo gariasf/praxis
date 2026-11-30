@@ -588,12 +588,6 @@ quote = '''5. If the `MemoryLocation` is `CpuToGpu`, and the allocation in (4) d
 That fallback is not currently modeled in the `wgpu-hal` OOM check logic, so it's possible that we reject an allocation that would actually succeed in gpu-allocator.'''
 checked = 2026-11-07
 
-["wgpu-issue-11156"]
-url = "https://github.com/gfx-rs/wgpu/issues/11156"
-section = "gfx-rs/wgpu issue 11156, [hlsl-out] A ray query initialized a second time never proceeds when initialization tracking is on (open)"
-quote = '''With ray query initialization tracking on (the default `ShaderRuntimeChecks`), naga's HLSL backend never traverses a ray query that is initialized a second time: the second `rayQueryProceed` does nothing and `rayQueryGetCommittedIntersection` returns `RAY_QUERY_INTERSECTION_NONE`. The SPIR-V and MSL backends traverse it.'''
-checked = 2026-11-30
-
 ["tracing-issue-3611"]
 url = "https://github.com/tokio-rs/tracing/issues/3611"
 section = "tokio-rs/tracing issue 3611, has_just_one callsite short-path caches Interest::Never when a subscriber-less thread first registers the callsite (open)"
@@ -13501,6 +13495,19 @@ quote = '''Zero out uninitialized parts of the mapping. (Spec dictates all resou
 // behave as if they were initialized with zero) [...] If this is a write mapping zeroing out the memory here is the only
 // reasonable way as all data is pushed to GPU anyways. [...] mapped[fill_range].fill(0);'''
 checked = 2026-11-23
+
+["naga-30.0.2-hlsl-ray-query-tracker"]
+url = "https://github.com/gfx-rs/wgpu/blob/v30.0.2/naga/src/back/hlsl/ray.rs#L368-L418"
+section = "naga 30.0.2, back/hlsl/ray.rs: rayQueryInitialize keeps the tracker's bits, and rayQueryProceed skips a query whose traversal finished, lines 368-418 (gfx-rs/wgpu#11156, open)"
+quote = '''writeln!(
+                self.out,
+                "{level}{rq_tracker} = {rq_tracker} | {};",
+                crate::back::RayQueryPoint::INITIALIZED.bits()
+            )?; [...] writeln!(
+                self.out,
+                "{level}if (naga_has_initialized && !naga_has_finished) {{"
+            )?;'''
+checked = 2026-11-30
 
 ["naga-30.0.2-msl-intersection-query"]
 url = "https://github.com/gfx-rs/wgpu/blob/v30.0.2/naga/src/back/msl/ray.rs#L21-L24"

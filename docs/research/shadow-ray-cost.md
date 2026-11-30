@@ -14,7 +14,7 @@ Researched 2026-11-27 for ticket #1098 (parent #602, `town`'s GPU frame offender
 
 Sources: papers from 1980 to 2026 (CACM, Graphics Interface, IEEE CG&A and TVCG, SIGGRAPH and ACM TOG, I3D, HPG, JCGT, Ray Tracing Gems), SIGGRAPH Advances in Real-Time Rendering (2022 to 2026) and REAC, Apple's WWDC sessions and Tech Talks, NVIDIA's and AMD's developer documentation, the DXR specification, the Unreal Engine 5.9 documentation, and the source of naga, wgpu-hal and wgpu-types 30.0.2, RTXDI, the FidelityFX SDK and Bend's screen-space shadows at the commits cited. No engine source under a restrictive licence was read. Each claim relied on is in `docs/references.toml`, cited by key; every quote of an entry this note adds was matched by script against a saved copy of its source on 2026-11-27. The rows a decision rests on are source-checked when it is taken (`docs/agents/workflow.md`, Review).
 
-Boundaries: soft shadows and area lights are out, as are the runtime checks (#873), which a build ticket takes. Choosing a technique is the owner's.
+Boundaries: soft shadows and area lights are out, as are the runtime checks (#873), which a build ticket takes (ray-query tracking, 0.84 of their 1.30 ms, went off with #1157 on 2026-11-30). Choosing a technique is the owner's.
 
 Terms: a **base ray** is one of the rays a pixel's nearest or second surface traces toward each light that reaches it; an **edge ray** is one of those ADR 0020 adds from a pixel's other samples where a directional light's verdict differs from a neighbour's or between the pixel's samples. The classes are `CONTEXT.md`'s Temporal classes. A **share** is a fraction of `town`'s `shadow_mask_pass` median on the M4 Pro.
 

@@ -70,6 +70,10 @@ const NORMALS_AGREE: f32 = 0.9986295347545738;
 // three times theirs high (docs/performance.md, Measurements behind the code).
 const LOD_ERROR_MARGIN: f32 = 3.0;
 
+// A surface past the near distance over this depth traces no ray: farther,
+// the squares its ray's origin comes from would overflow f32.
+const FARTHEST_TRACED_DEPTH: f32 = 1e-18;
+
 // Whether either TLAS holds geometry within `distance` of the surface point
 // at `position`, relative to the camera, along `direction`, a unit vector:
 // one hard shadow ray (ADR 0020), in the frame both TLAS share, whose origin
@@ -223,7 +227,7 @@ fn surface_word(pixel: vec2<i32>, sample: u32, depth: f32, size: vec2<f32>, othe
     var traced = 0u;
     var slice = 0u;
     // Depth 0 is the far plane, the background, which nothing shadows.
-    if depth > 0.0 {
+    if depth > FARTHEST_TRACED_DEPTH {
         let surface = sample_surface(pixel, sample, depth, size);
         let position = surface.position;
         let triangle_normal = surface.triangle_normal;
@@ -280,10 +284,10 @@ fn surface_word(pixel: vec2<i32>, sample: u32, depth: f32, size: vec2<f32>, othe
                     overflowed++;
                     continue;
                 }
-                // Facing first, so a light at the surface, at no distance, is
-                // tested without dividing by it.
+                // Facing first, so a light at the surface, at no distance or
+                // one whose square underflows, is tested without dividing by it.
                 distance = sqrt(distance_squared);
-                if distance <= 0.0 || dot(interpolated_normal, to_light) <= -INTERPOLATED_TURN_MARGIN * distance {
+                if !(distance > 0.0) || dot(interpolated_normal, to_light) <= -INTERPOLATED_TURN_MARGIN * distance {
                     // The surface's one bit for a point light shades every
                     // fragment of it, and a fragment whose shading normal
                     // turns from the light reflects none of it whatever the
@@ -342,7 +346,7 @@ fn first_sample_of(values: vec4<f32>, value: f32) -> u32 {
 // the background's samples and the second surface's, `second_samples`, are
 // not the nearest surface's.
 fn other_nearest_samples(depths: vec4<f32>, nearest: u32, second_samples: u32) -> u32 {
-    let shown = select(vec4<u32>(0u), vec4<u32>(1u, 2u, 4u, 8u), depths > vec4<f32>(0.0));
+    let shown = select(vec4<u32>(0u), vec4<u32>(1u, 2u, 4u, 8u), depths > vec4<f32>(FARTHEST_TRACED_DEPTH));
     return (shown.x | shown.y | shown.z | shown.w) & ~second_samples & ~(1u << nearest);
 }
 
@@ -637,7 +641,7 @@ fn trace_shadow_edges(
         let depth = depths[sample];
         // The nearest sample's verdict stands; another surface's samples
         // and the background's keep theirs.
-        if sample == nearest || ((second_samples >> sample) & 1u) == 1u || depth <= 0.0 {
+        if sample == nearest || ((second_samples >> sample) & 1u) == 1u || depth <= FARTHEST_TRACED_DEPTH {
             continue;
         }
         let surface = sample_surface(pixel, sample, depth, vec2<f32>(size));

@@ -1146,7 +1146,7 @@ fn write_chunk(
 /// forward axis, then every point light, the entities' then `chunks'`, at its
 /// World position as an Anchor plus an offset (ADR 0014), each blended
 /// between its two newest Ticks, up to `capacity`. A light whose direction or
-/// position is not finite is left out. Point lights past it are cut farthest from
+/// position is not finite is left out. Point lights past `capacity` are cut farthest from
 /// `camera_position` first, the rest keeping their query order. Returns how
 /// many are directional, and sets `overflowed` to how many the light buffer
 /// had no room for.

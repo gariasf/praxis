@@ -4571,7 +4571,9 @@ are also seen.
   crowd, 421 against 174 on texture-wall; the shadows scene's, 1.11, is
   the closest.
   Both trace the same rays through the same ray queries; the cause is not
-  yet measured.
+  yet measured. Corrected 2026-11-30: DX12 skipped the dynamic TLAS's
+  queries until #1157, so on a scene with Moving Instances its figure is
+  of less work.
 - **DX12's allocator holds 2.1 times the engine's count on
   texture-wall**, 1.31 GB against 621 MB, where Vulkan's holds 1.08
   times and every other scene 1.04 to 1.06 on either backend. texture-wall

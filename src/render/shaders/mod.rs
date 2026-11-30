@@ -357,8 +357,8 @@ pub const SHARED: ShaderModule = ShaderModule {
 /// their parts ends whatever its buffers hold, which `shader_tests` checks.
 pub const LOOPS_UNBOUNDED: [ShaderModule; 3] = [MAIN, MAIN_WITH_PROBES, CULLING];
 
-/// The modules wgpu compiles without tracking their ray queries: each of
-/// their queries keeps wgpu's rules for one, which `shader_tests` checks.
+/// The modules wgpu compiles without tracking their ray queries, whose
+/// queries and whose rays' guards `shader_tests` pins.
 pub const QUERIES_UNTRACKED: [ShaderModule; 2] = [SHADOW_MASK, PROBE_TRACE];
 
 /// Every module, the culling pass's with the checked-in Instance capacity,
@@ -407,7 +407,7 @@ impl ShaderModule {
         self.labelled_descriptor()
     }
 
-    fn queries_untracked(&self) -> bool {
+    pub fn queries_untracked(&self) -> bool {
         QUERIES_UNTRACKED
             .iter()
             .any(|module| module.name == self.name)
@@ -444,7 +444,7 @@ impl ShaderModule {
     /// The module compiled under every runtime check of wgpu's but the
     /// tracking of its ray queries, under which naga's HLSL never proceeds a
     /// query initialized a second time (gfx-rs/wgpu#11156
-    /// [ref:wgpu-issue-11156]). Only a module of `QUERIES_UNTRACKED` is.
+    /// [ref:naga-30.0.2-hlsl-ray-query-tracker]). Only a module of `QUERIES_UNTRACKED` is.
     pub fn create_with_untracked_queries(&self, device: &wgpu::Device) -> wgpu::ShaderModule {
         assert!(
             self.queries_untracked(),
@@ -459,11 +459,13 @@ impl ShaderModule {
         // [ref:wgpu-types-30-ray-query-tracking]. `first_intersection`, the
         // modules' one tracing function, proceeds each query it initializes
         // once, which ends a traversal of opaque triangles, and reads it only
-        // then, which `shader_tests` checks. A ray's direction is a Probe
+        // then, which `shader_tests` pins. A ray's direction is a Probe
         // ray's constant or leads to a light, whose direction or place
         // `prepare_lights` draws only if it is finite, and never from the
-        // light's own place; its origin is a Probe's, a drawn surface's or a
-        // hit's, all finite, and its start is 0 or past a hit.
+        // light's own place. Its origin is a Probe's, about a centre of whole
+        // spacings, a drawn surface's, nearer than FARTHEST_TRACED_DEPTH
+        // puts it, or a hit's, off a finite triangle. Its start is 0 or past
+        // a hit, and its end is finite and past its start.
         unsafe { device.create_shader_module_trusted(self.labelled_descriptor(), runtime_checks) }
     }
 
