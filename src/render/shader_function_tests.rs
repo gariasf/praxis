@@ -2341,13 +2341,21 @@ fn blend_cases(irradiance: [f32; 3]) -> Vec<[[f32; 4]; 7]> {
     cases
 }
 
+const SHARES: [f32; 8] = [1.0, 0.75, 0.25, 0.0, 1.0, 0.5, 0.0, 1.0];
+
 /// What `probe_blend` gives each of `cases` from each Probe's `irradiance`,
 /// WGSL that may read the case's test vectors.
-fn blend(context: &GpuContext, cases: &[[[f32; 4]; 7]], irradiance: [&str; 8]) -> Vec<[f32; 4]> {
+fn blend(
+    context: &GpuContext,
+    cases: &[[[f32; 4]; 7]],
+    shares: [f32; 8],
+    irradiance: [&str; 8],
+) -> Vec<[f32; 4]> {
     let moments = "array<vec2<f32>, 8>(inputs[2].xy, inputs[2].zw, inputs[3].xy, inputs[3].zw, \
                    inputs[4].xy, inputs[4].zw, inputs[5].xy, inputs[5].zw)";
     let expression = format!(
-        "vec4<f32>(probe_blend(inputs[0].xyz, inputs[1].xyz, {moments}, array<vec3<f32>, 8>({})), 0.0)",
+        "vec4<f32>(probe_blend(inputs[0].xyz, inputs[1].xyz, {moments}, array<f32, 8>({}), array<vec3<f32>, 8>({})), 0.0)",
+        shares.map(|share| format!("{share:?}")).join(", "),
         irradiance.join(", ")
     );
     evaluate_cases(context, &expression, cases, &[])
@@ -2390,9 +2398,9 @@ fn reference_probe_weight(
     crushed * trilinear
 }
 
-/// Each Probe of a cage takes Snowdrop's weight over the eight's sum, so the
-/// weights sum to one wherever the point lies, whatever its normal and
-/// whether or not any Probe sees it. Each weight is read as the blend of a
+/// Each Probe of a cage takes Snowdrop's weight times its share over the
+/// eight's sum, so the weights sum to one wherever the point lies, whatever
+/// its normal and whether or not any Probe sees it. Each weight is read as the blend of a
 /// field lit at that Probe alone. The weights land within 3.2e-7 of their
 /// f64 reference on the M4 Pro, and their sum as near one.
 #[test]
@@ -2411,7 +2419,7 @@ fn a_cages_weights_are_snowdrops_over_their_sum_and_sum_to_one() {
                 }
             };
             let field = std::array::from_fn(lit);
-            blend(&context, &cases, field)
+            blend(&context, &cases, SHARES, field)
         })
         .collect();
 
@@ -2422,7 +2430,8 @@ fn a_cages_weights_are_snowdrops_over_their_sum_and_sum_to_one() {
                 let corner = [probe & 1, (probe >> 1) & 1, probe >> 2].map(|bit| bit as f64);
                 let pair = case[2 + probe / 2];
                 let moments = [pair[probe % 2 * 2], pair[probe % 2 * 2 + 1]].map(f64::from);
-                reference_probe_weight(corner, place.as_dvec3(), normal.as_dvec3(), moments)
+                f64::from(SHARES[probe])
+                    * reference_probe_weight(corner, place.as_dvec3(), normal.as_dvec3(), moments)
             })
             .collect();
         let reference_sum: f64 = references.iter().sum();
@@ -2448,7 +2457,7 @@ fn a_uniform_field_of_probes_returns_its_irradiance_at_any_point_and_normal() {
         return;
     };
     for value in [[1.0, 0.5, 0.25], [625.0; 3], [4096.0, 1e-3, 65504.0]] {
-        let results = blend(&context, &blend_cases(value), ["inputs[6].xyz"; 8]);
+        let results = blend(&context, &blend_cases(value), SHARES, ["inputs[6].xyz"; 8]);
         for (index, result) in results.iter().enumerate() {
             for (channel, expected) in value.map(f64::from).into_iter().enumerate() {
                 let case = format_args!("case {index}, channel {channel} of {value:?}");
@@ -2473,7 +2482,7 @@ fn a_cage_of_disabled_probes_lights_nothing() {
     for case in &mut cases {
         case[2..6].fill([-1.0, 0.0, -1.0, 0.0]);
     }
-    let results = blend(&context, &cases, ["inputs[6].xyz"; 8]);
+    let results = blend(&context, &cases, [1.0; 8], ["inputs[6].xyz"; 8]);
     assert_eq!(results, vec![[0.0; 4]; cases.len()]);
 }
 
@@ -2562,6 +2571,74 @@ fn a_point_belongs_to_the_volume_whose_box_holds_it() {
     for ((place, _, identity), [forward, backward, ..]) in cases.into_iter().zip(results) {
         assert_eq!([forward, backward], [identity as f32; 2], "{place}");
     }
+}
+
+/// 5/32 is 1 − smoothstep(−1, 1, 1/2).
+#[test]
+fn a_point_near_an_opening_takes_a_share_of_the_probes_past_it() {
+    let Some(context) = gpu_context() else {
+        return;
+    };
+    let turn = Mat3::from_rotation_y(std::f32::consts::FRAC_PI_4);
+    let [x, y, z] = (turn.transpose() * 2.0)
+        .to_cols_array_2d()
+        .map(|[x, y, z]| format!("vec3<f32>({x:?}, {y:?}, {z:?})"));
+    let opening = format!(
+        "InteriorOpeningData(mat3x3<f32>({x}, {y}, {z}), vec3<f32>(3.0, 1.0, -7.0), 4u, vec2<f32>(2.0, 4.0), 0u)"
+    );
+    let on_the_rectangle = glam::vec3(0.9, -1.5, 0.0);
+    let past_its_side = |metres: f32| glam::vec3(1.0 + metres, -1.5, 0.0);
+    let across = |metres: f32| on_the_rectangle + glam::vec3(0.0, 0.0, metres);
+    // From the opening's centre, in its axes; the point's belonging; what it takes of the other's.
+    let cases = [
+        (across(0.0), 4, 0.5),
+        (across(0.0), 0, 0.5),
+        (across(0.25), 0, 5.0 / 32.0),
+        (across(-0.25), 4, 5.0 / 32.0),
+        (across(0.5), 0, 0.0),
+        (across(-0.7), 4, 0.0),
+        (past_its_side(0.25), 4, 5.0 / 32.0),
+        (past_its_side(0.6), 4, 0.0),
+        (across(0.0), 9, 0.0),
+    ];
+    for (place, belonging, share) in cases {
+        let point = turn * place + glam::vec3(3.0, 1.0, -7.0);
+        let start = format!("BelongingBlend({belonging}u, {belonging}u, 0.0)");
+        let blend = format!("blend_at_opening({start}, {opening}, input.xyz)");
+        let other = if belonging == 4 { 0 } else { 4 };
+        let [own, beyond, third] =
+            [belonging, other, 17].map(|held| format!("belonging_share({blend}, {held}u)"));
+        let expression = format!("vec4<f32>({own}, {beyond}, {third}, 0.0)");
+        let results = evaluate(&context, &expression, &[point.extend(0.0).to_array()]);
+        let case = format_args!("{place} of belonging {belonging}");
+        assert_close(results[0][0], 1.0 - share, 1e-5, case);
+        assert_close(results[0][1], share, 1e-5, case);
+        assert_eq!(results[0][2], 0.0, "{case}");
+    }
+}
+
+#[test]
+fn a_point_blends_at_the_nearest_opening() {
+    let Some(context) = gpu_context() else {
+        return;
+    };
+    let opening = |centre_z: f32, beyond: u32| {
+        format!(
+            "InteriorOpeningData(mat3x3<f32>(vec3<f32>(1.0, 0.0, 0.0), vec3<f32>(0.0, 1.0, 0.0), \
+             vec3<f32>(0.0, 0.0, 1.0)), vec3<f32>(0.0, 0.0, {centre_z:?}), 1u, vec2<f32>(1.0), {beyond}u)"
+        )
+    };
+    let nearest = |first: String, second: String| {
+        let start = "BelongingBlend(1u, 1u, 0.0)";
+        let blend = format!(
+            "blend_at_opening(blend_at_opening({start}, {first}, input.xyz), {second}, input.xyz)"
+        );
+        let expression = format!("vec4<f32>(f32({blend}.beyond))");
+        evaluate(&context, &expression, &[[0.0; 4]])[0][0]
+    };
+    let (near, far) = (opening(0.2, 5), opening(-0.4, 6));
+    assert_eq!(nearest(near.clone(), far.clone()), 5.0);
+    assert_eq!(nearest(far, near), 5.0);
 }
 
 /// RGB9E5's 1 and its largest, 65,408, unpack from their known words, and

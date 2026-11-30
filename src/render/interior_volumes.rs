@@ -1,6 +1,6 @@
 use bevy_ecs::prelude::*;
 
-use crate::components::InteriorVolume;
+use crate::components::{InteriorOpening, InteriorVolume};
 use crate::render::instance::padded_columns;
 use crate::transform::WorldTransform;
 
@@ -18,6 +18,86 @@ pub struct InteriorBox {
     /// Its volume's, counted from 1: the irradiance's alpha, fp16, holds 2,048
     /// exactly.
     pub identity: u32,
+}
+
+pub(crate) const INTERIOR_OPENING_CAPACITY: u32 = 64;
+
+const OPENING_SIDE_METRES: f64 = 0.01;
+
+/// `to_opening` takes an offset from its centre, in metres, to its rectangle's
+/// axes, in reaches, as `half_extents` is. The one past a frame's last has one
+/// belonging on both sides.
+#[repr(C)]
+#[derive(Copy, Clone, Default, bytemuck::Pod, bytemuck::Zeroable)]
+pub struct InteriorOpeningData {
+    pub to_opening: [[f32; 4]; 3],
+    pub from_camera: [f32; 3],
+    pub first_belonging: u32,
+    pub half_extents: [f32; 2],
+    pub second_belonging: u32,
+    pub _pad_second_belonging: u32,
+}
+
+pub(crate) type InteriorOpeningQuery =
+    QueryState<(&'static WorldTransform, &'static InteriorOpening)>;
+
+fn belonging(boxes: &[InteriorBox], from_camera: glam::DVec3) -> u32 {
+    let holds = |interior_box: &&InteriorBox| {
+        let to_box =
+            glam::Mat3::from_cols_array_2d(&interior_box.to_box.map(|[x, y, z, _]| [x, y, z]));
+        let offset = from_camera.as_vec3() - glam::Vec3::from(interior_box.from_camera);
+        interior_box.identity != 0 && (to_box * offset).abs().max_element() <= 1.0
+    };
+    let identities = boxes
+        .iter()
+        .filter(holds)
+        .map(|interior_box| interior_box.identity);
+    identities.min().unwrap_or(0)
+}
+
+/// Returns how many openings whose sides differ in belonging among `boxes` it had
+/// no room for.
+pub(crate) fn prepare_interior_openings(
+    world: &World,
+    query: &mut InteriorOpeningQuery,
+    camera_position: glam::DVec3,
+    boxes: &[InteriorBox],
+    openings: &mut Vec<InteriorOpeningData>,
+) -> u32 {
+    openings.clear();
+    let mut refused = 0;
+    for (transform, opening) in query.iter(world) {
+        let reach = f64::from(opening.reach_metres);
+        let to_opening =
+            transform.0.matrix3 * glam::DMat3::from_diagonal(glam::DVec3::splat(reach));
+        if to_opening.determinant() == 0.0 {
+            continue;
+        }
+        let centre = transform.0.translation - camera_position;
+        let side = (transform.0.matrix3 * glam::DVec3::Z).normalize() * OPENING_SIDE_METRES;
+        let first_belonging = belonging(boxes, centre - side);
+        let second_belonging = belonging(boxes, centre + side);
+        if first_belonging == second_belonging {
+            continue;
+        }
+        if openings.len() == INTERIOR_OPENING_CAPACITY as usize {
+            refused += 1;
+            continue;
+        }
+        openings.push(InteriorOpeningData {
+            to_opening: padded_columns(to_opening.inverse().as_mat3()),
+            from_camera: centre.as_vec3().to_array(),
+            first_belonging,
+            half_extents: (opening.half_extents / opening.reach_metres).to_array(),
+            second_belonging,
+            ..InteriorOpeningData::default()
+        });
+    }
+    // The shader's loop ends at an opening of one belonging.
+    if openings.len() < INTERIOR_OPENING_CAPACITY as usize {
+        openings.push(InteriorOpeningData::default());
+    }
+    refused
 }
 
 pub(crate) type InteriorVolumeQuery =
@@ -86,26 +166,80 @@ mod tests {
     use glam::{DVec3, dvec3};
 
     use super::*;
+    use crate::camera::Camera;
     use crate::capture::{ProbeCapture, TARGET_FORMAT, read_back};
-    use crate::components::InteriorVolume;
+    use crate::components::{DirectionalLight, InteriorVolume};
     use crate::gpu::GpuContext;
     use crate::render::RenderSwitches;
     use crate::render::shader_function_tests::gpu_context;
     use crate::scenes::ReferenceScene;
-    use crate::scenes::house::LAMP_SWITCHES_ON_AT_TICK;
+    use crate::scenes::house::{DOOR_OPENS_AT_TICK, LAMP_SWITCHES_ON_AT_TICK};
     use crate::state::State;
+    use crate::time::FixedTime;
 
-    /// What the Probes hold in the last frame before room A's lamp comes on,
-    /// its door still shut, with or without `house`'s Interior volumes.
-    fn probes_before_the_lamp(context: &GpuContext, with_volumes: bool) -> ProbeCapture {
-        let house = ReferenceScene::House;
+    /// Columns enough to average the target's dither out of a row.
+    const ACROSS_OPENINGS_SIZE: (u32, u32) = (32, 256);
+
+    /// From the house's centre.
+    const FLOOR_Y: f64 = 0.05;
+    const SILL_Y: f64 = 0.95;
+    const WALL_Z: f64 = 2.1;
+
+    fn house_state(context: &GpuContext, size: (u32, u32)) -> (State, wgpu::Texture) {
+        let (width, height) = size;
         let switches = RenderSwitches {
             probes: true,
             wait_for_static_tlas: true,
             ..RenderSwitches::default()
         };
-        let mut state = State::new(context, TARGET_FORMAT, 64, 36, house, DVec3::ZERO, switches)
-            .expect("house spawns");
+        let house = ReferenceScene::House;
+        let state = State::new(
+            context,
+            TARGET_FORMAT,
+            width,
+            height,
+            house,
+            DVec3::ZERO,
+            switches,
+        )
+        .expect("house spawns");
+        let target = context.device.create_texture(&wgpu::TextureDescriptor {
+            label: None,
+            size: wgpu::Extent3d {
+                width,
+                height,
+                ..wgpu::Extent3d::default()
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: TARGET_FORMAT,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        });
+        (state, target)
+    }
+
+    /// Seen at the foot of the shut leaf.
+    #[test]
+    fn no_light_of_the_yard_crosses_the_foot_of_the_shut_door() {
+        let Some(context) = gpu_context() else {
+            return;
+        };
+        for (door_open, lit) in [(true, true), (false, false)] {
+            let [doorway, _] = rows_across_the_openings(&context, true, door_open);
+            // The 26 cm of boards before the shut leaf.
+            let boards = doorway[50..100].iter().copied().fold(0.0, f64::max);
+            assert_eq!(boards > 60.0, lit, "{boards}");
+            assert!(lit || boards < 0.5, "{boards}");
+        }
+    }
+
+    /// What the Probes hold in the last frame before room A's lamp comes on,
+    /// its door still shut, with or without `house`'s Interior volumes.
+    fn probes_before_the_lamp(context: &GpuContext, with_volumes: bool) -> ProbeCapture {
+        let house = ReferenceScene::House;
+        let (mut state, target) = house_state(context, (64, 36));
         let world = &mut state.simulation.world;
         let mut query = world.query_filtered::<Entity, With<InteriorVolume>>();
         let volumes: Vec<Entity> = query.iter(world).collect();
@@ -113,20 +247,6 @@ mod tests {
         for volume in volumes.into_iter().filter(|_| !with_volumes) {
             world.despawn(volume);
         }
-        let target = context.device.create_texture(&wgpu::TextureDescriptor {
-            label: None,
-            size: wgpu::Extent3d {
-                width: 64,
-                height: 36,
-                ..wgpu::Extent3d::default()
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: TARGET_FORMAT,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
-            view_formats: &[],
-        });
         let view = target.create_view(&Default::default());
         for _ in 0..house.frame_running_tick(LAMP_SWITCHES_ON_AT_TICK) {
             (state.update_settled(house.frame_delta())).expect("Chunks load");
@@ -138,6 +258,88 @@ mod tests {
             read_back(context, texture).expect("read back failed")
         });
         ProbeCapture::new(&texels.concat(), house.camera_at(0, DVec3::ZERO))
+    }
+
+    /// The rows' levels of frames 1.3 m and 0.5 m across, seen from straight above
+    /// the doorway's floor and the window's sill, with no sun so all light is the
+    /// Probes'.
+    fn rows_across_the_openings(
+        context: &GpuContext,
+        with_openings: bool,
+        door_open: bool,
+    ) -> [Vec<f64>; 2] {
+        let house = ReferenceScene::House;
+        let (mut state, target) = house_state(context, ACROSS_OPENINGS_SIZE);
+        let world = &mut state.simulation.world;
+        let mut despawned = world.query_filtered::<Entity, With<DirectionalLight>>();
+        let sun = despawned.single(world).expect("one sun");
+        world.despawn(sun);
+        if !with_openings {
+            let mut openings = world.query_filtered::<Entity, With<InteriorOpening>>();
+            let openings: Vec<Entity> = openings.iter(world).collect();
+            assert_eq!(openings.len(), 2);
+            for opening in openings {
+                world.despawn(opening);
+            }
+        }
+        if door_open {
+            world.resource_mut::<FixedTime>().tick = DOOR_OPENS_AT_TICK;
+        }
+        let view = target.create_view(&Default::default());
+        [
+            (dvec3(-2.2, FLOOR_Y, WALL_Z), 1.6),
+            (dvec3(2.6, SILL_Y, WALL_Z), 0.6),
+        ]
+        .map(|(seen, height_over)| {
+            let seen = dvec3(32.0, 0.0, 32.0) + seen;
+            let camera = || Camera {
+                ev100: 10.0,
+                ..Camera::looking_at(seen + dvec3(0.0, height_over, 1e-4), seen)
+            };
+            for frame in 0..34 {
+                state.simulation.world.insert_resource(camera());
+                if frame == 0 {
+                    (state.update_settled(house.frame_delta())).expect("Chunks load");
+                } else {
+                    state.update(house.frame_delta());
+                }
+                state.render(&view);
+                (context.device.poll(wgpu::PollType::wait_indefinitely())).expect("the frame ends");
+            }
+            let image = read_back(context, &target).expect("read back failed");
+            let (width, height) = ACROSS_OPENINGS_SIZE;
+            (0..height)
+                .map(|row| {
+                    let levels =
+                        (0..width).map(|column| image[((row * width + column) * 4 + 1) as usize]);
+                    levels.map(f64::from).sum::<f64>() / f64::from(width)
+                })
+                .collect()
+        })
+    }
+
+    /// Over 5 mm pixels on the floor and 2 mm on the sill, at most 2 8-bit levels a
+    /// step; over 64 without the openings.
+    #[test]
+    fn no_step_crosses_houses_doorway_or_its_windows_sill() {
+        let Some(context) = gpu_context() else {
+            return;
+        };
+        for with_openings in [true, false] {
+            let [doorway, sill] = rows_across_the_openings(&context, with_openings, true);
+            // The boards, then the grass past their front; the sill.
+            let spans = [&doorway[0..106], &doorway[112..256], &sill[78..177]];
+            let largest_step = |span: &&[f64]| {
+                let steps = span.windows(2).map(|pair| (pair[0] - pair[1]).abs());
+                steps.fold(0.0, f64::max)
+            };
+            let steps = spans.iter().map(largest_step).collect::<Vec<_>>();
+            if with_openings {
+                assert!(steps.iter().all(|&step| step <= 2.0), "{steps:?}");
+            } else {
+                assert!(steps[1] >= 64.0 && steps[2] >= 64.0, "{steps:?}");
+            }
+        }
     }
 
     /// The mean of what the Probes hold from every direction between `first`

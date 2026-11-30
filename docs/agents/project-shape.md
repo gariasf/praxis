@@ -173,8 +173,8 @@ src/
                                  depth moments, sampler and states, where
                                  they stand, and how a read-back's bytes
                                  split by Probe), interior_volumes (the
-                                 boxes of the Interior volumes, as prepare
-                                 fills them),
+                                 boxes of the Interior volumes and their
+                                 openings, as prepare fills them),
                                  instance,
                                  uniforms, staging,
                                  shaders/ (WGSL parts and the modules

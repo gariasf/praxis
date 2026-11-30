@@ -29,7 +29,7 @@ use crate::render::froxel_pass::{
     FROXEL_SLICES_PER_OCTAVE,
 };
 use crate::render::instance::{ANCHOR_CELL_SIZE, NO_MATERIAL, NO_MESH};
-use crate::render::interior_volumes::INTERIOR_BOX_CAPACITY;
+use crate::render::interior_volumes::{INTERIOR_BOX_CAPACITY, INTERIOR_OPENING_CAPACITY};
 use crate::render::light_count_pass::LIGHT_COUNT_TILE_SIZE;
 use crate::render::probe_update_pass::{
     PROBE_HYSTERESIS_PER_UPDATE, PROBE_RAYS, PROBE_TRACE_WORKGROUP_SIZE, PROBES_PER_FRAME,
@@ -101,7 +101,8 @@ const RAY_SCENE_TRACING: Part = part!("ray_scene.wgsl");
 /// cage of Probes around a point with their weights.
 const PROBES: Part = part!("probes.wgsl");
 
-/// An Interior volume's box, and the belonging it gives a point.
+/// An Interior volume's box, the belonging it gives a point, and what an
+/// opening blends it with.
 const INTERIOR_VOLUMES: Part = part!("interior_volumes.wgsl");
 
 /// The belonging of a point among the frame's Interior volumes.
@@ -503,7 +504,8 @@ impl ShaderModule {
              const PROBE_SPHERE_SEGMENTS: u32 = {PROBE_SPHERE_SEGMENTS}u;\n\
              const PROBE_SPHERE_RINGS: u32 = {PROBE_SPHERE_RINGS}u;\n\
              const PROBE_SPHERE_RADIUS_METRES: f32 = {PROBE_SPHERE_RADIUS_METRES:?};\n\
-             const INTERIOR_BOX_CAPACITY: u32 = {INTERIOR_BOX_CAPACITY}u;\n",
+             const INTERIOR_BOX_CAPACITY: u32 = {INTERIOR_BOX_CAPACITY}u;\n\
+             const INTERIOR_OPENING_CAPACITY: u32 = {INTERIOR_OPENING_CAPACITY}u;\n",
             ANCHOR_CELL_SIZE as f32,
             MESHLET_MAX_VERTICES.ilog2(),
             LUMINANCE_COEFFICIENTS[0],
