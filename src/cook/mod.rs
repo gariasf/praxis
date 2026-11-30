@@ -824,7 +824,7 @@ fn read_sources(
             .map(|(name, channel, generate)| {
                 let id = scene.texture_id(channel, &name);
                 let name = format!("{} {name}", scene.name());
-                TextureSource::generated(id, channel, name, generate)
+                TextureSource::generated(id, channel, name, generate).with_image_fixed_by_build()
             })
             .collect();
         // Toksvig, as in `read_gltf`: a metallic-roughness Texture cooks from

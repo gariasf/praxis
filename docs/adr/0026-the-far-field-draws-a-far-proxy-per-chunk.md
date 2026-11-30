@@ -62,4 +62,4 @@ The decisions left these to the build of the draw.
 - The Material table counts Far proxies' Materials apart, and a frame's loads are capped by count (ADR 0017).
 - A streamed scene whose Chunk keeps more triangles than the cap at one pixel fails its cook, naming the count.
 - A LOD error is what the simplifier reports, which on `world`'s flattened roofs is a tenth under the distance they moved.
-- A dev launch that loads a Far proxy hashes the albedo and metallic-roughness Textures its sources draw with, loaded or not, to find its Cook key, and bakes the proxy where a Blob of it is missing or stale (ADR 0018's Cook key clause, amended).
+- A dev launch that loads a Far proxy hashes the albedo and metallic-roughness Textures its sources draw with, loaded or not, to find its Cook key (a generated Texture's once per process, amended 2026-11-30, [#1203](https://github.com/gariasf/praxis/issues/1203)), and bakes the proxy where a Blob of it is missing or stale (ADR 0018's Cook key clause, amended).

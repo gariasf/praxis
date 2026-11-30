@@ -1,6 +1,9 @@
 //! The Texture cook (ADR 0018): a source image to a KTX2 Blob of BC blocks
 //! with its full mip chain, filtered in linear light.
 
+use std::collections::BTreeMap;
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
 use anyhow::Context;
 use sha2::{Digest, Sha256};
 
@@ -47,6 +50,9 @@ pub struct TextureSource {
     /// roughness (Toksvig).
     normal_texture: Option<Box<TextureSource>>,
     fastest_bc7: bool,
+    /// Set only where the Asset ID alone decides a generated image, in each
+    /// launch of the process.
+    image_fixed_by_build: bool,
 }
 
 #[derive(Clone)]
@@ -56,6 +62,13 @@ enum SourceImage {
     /// A procedural Texture's pixels, generated only when its Cook key or
     /// its Blob is.
     Generated(ImageGenerator),
+}
+
+/// Each Cook key found for an image fixed by the build, by its Texture and the
+/// digest of what the key hashes ahead of the image.
+fn held_cook_keys() -> MutexGuard<'static, BTreeMap<(AssetId, String), String>> {
+    static COOK_KEYS: Mutex<BTreeMap<(AssetId, String), String>> = Mutex::new(BTreeMap::new());
+    COOK_KEYS.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 impl TextureSource {
@@ -73,6 +86,7 @@ impl TextureSource {
             image,
             normal_texture: None,
             fastest_bc7: false,
+            image_fixed_by_build: false,
         }
     }
 
@@ -90,6 +104,14 @@ impl TextureSource {
             image,
             normal_texture: None,
             fastest_bc7: false,
+            image_fixed_by_build: false,
+        }
+    }
+
+    pub(super) fn with_image_fixed_by_build(self) -> Self {
+        Self {
+            image_fixed_by_build: true,
+            ..self
         }
     }
 
@@ -146,15 +168,29 @@ impl TextureSource {
             hasher.update(normal_texture.cook_key(settings, format_version));
         }
         match &self.image {
-            SourceImage::Encoded(bytes) => hasher.update(bytes),
+            SourceImage::Encoded(bytes) => {
+                hasher.update(bytes);
+                hex(&hasher.finalize())
+            }
             SourceImage::Generated(generate) => {
+                let hashed_ahead = hex(&hasher.clone().finalize());
+                let identity = (self.id, hashed_ahead);
+                if self.image_fixed_by_build
+                    && let Some(cook_key) = held_cook_keys().get(&identity)
+                {
+                    return cook_key.clone();
+                }
                 let image = generate();
                 hasher.update(image.width.to_le_bytes());
                 hasher.update(image.height.to_le_bytes());
                 hasher.update(&image.pixels);
+                let cook_key = hex(&hasher.finalize());
+                if self.image_fixed_by_build {
+                    held_cook_keys().insert(identity, cook_key.clone());
+                }
+                cook_key
             }
         }
-        hex(&hasher.finalize())
     }
 
     /// The Texture Blob: every mip encoded in the Channel's format, each on
@@ -663,11 +699,28 @@ fn encode(
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
     use super::*;
+    use crate::ReferenceScene;
     use crate::assets::{MaterialPool, PoolCapacities};
+    use crate::cook::read_sources;
     use crate::cooked::{CookedCache, CookedMaterial, TEXTURE_FORMAT_VERSION};
     use crate::render::LoadStaging;
     use crate::stats::gpu_memory::tests::gpu_memory;
+
+    #[test]
+    fn each_texture_a_scene_generates_has_an_image_fixed_by_the_build() {
+        let scenes = [ReferenceScene::Minification, ReferenceScene::World];
+        let sources = read_sources(Path::new("absent"), &scenes, Some(&[])).unwrap();
+        assert!(!sources.textures.is_empty());
+        assert!(
+            sources
+                .textures
+                .iter()
+                .all(|texture| texture.image_fixed_by_build)
+        );
+    }
 
     #[test]
     fn a_texture_at_the_fastest_bc7_profile_has_blocks_and_a_cook_key_of_its_own() {
