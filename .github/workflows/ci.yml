@@ -250,9 +250,17 @@ jobs:
     # The runtime opens no source path (ADR 0018): a build without `cook`
     # links no source decoder, and renders every CI Golden from a cooked
     # `cooked/` with `assets/` absent.
-    name: Goldens from a shipping build (software Vulkan)
+    name: Goldens from a shipping build (software Vulkan), ${{ matrix.shard }}
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.engine_changed != 'false' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - shard: world
+            scenes: world
+          - shard: others
+            scenes: '!world'
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     steps:
@@ -264,7 +272,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.ref == 'refs/heads/main' && matrix.shard == 'others' }}
 
       - name: Install lavapipe
         run: |
@@ -273,9 +281,11 @@ jobs:
             mesa-vulkan-drivers=$LAVAPIPE_VERSION
 
       - name: Clippy without cook
+        if: matrix.shard == 'others'
         run: cargo clippy --all-targets --no-default-features -- -D warnings
 
       - name: No source decoder linked
+        if: matrix.shard == 'others'
         run: |
           tree=$(cargo tree --no-default-features -e normal,build --prefix none)
           if echo "$tree" | grep -E '^(gltf|image|intel_tex_2|bevy_mikktspace) v'; then
@@ -283,6 +293,7 @@ jobs:
           fi
 
       - name: The cooked cache's key
+        if: matrix.shard == 'world'
         id: cooked
         run: |
           key=$(scripts/ci-cooked-key.sh)
@@ -290,7 +301,7 @@ jobs:
 
       # main cooks from nothing, so its run meets what only a cook on demand shows.
       - name: Restore the cooked cache
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && matrix.shard == 'world'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: cooked
@@ -300,6 +311,7 @@ jobs:
         run: cargo run -- cook
 
       - name: Cook what world's Goldens load
+        if: matrix.shard == 'world'
         run: cargo run -- capture world target/world.png --golden-frames
 
       - name: Remove sources
@@ -308,13 +320,14 @@ jobs:
       - name: Goldens
         env:
           PRAXIS_REQUIRE_GOLDENS: "1"
+          PRAXIS_GOLDENS_SCENES: ${{ matrix.scenes }}
         run: cargo test --no-default-features --test goldens
 
       - name: Upload Golden differences
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: shipping-golden-differences
+          name: shipping-golden-differences-${{ matrix.shard }}
           path: target/tmp/golden-differences
           if-no-files-found: ignore
 
