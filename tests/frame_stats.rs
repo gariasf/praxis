@@ -359,7 +359,9 @@ fn capture_reports_the_pbr_sweep_frame_stats() {
 /// 2,048 Probes of one Cascade with those rays, timed: first each Cascade's
 /// cycle of 8 in turn, the finest's one longer, as its first traces the static
 /// TLAS before its first build, then of every 12 frames the finest's in 8, the
-/// next one's in 2 and each wider one's in 1. On house,
+/// next one's in 2 and each wider one's in 1. The last frame is then held, its
+/// frames counted, one update each, until each Cascade has had 112, and no Tick
+/// runs in them: room A, whose lamp would come on, stays dark. On house,
 /// whose walls are boxes scaled apart along each axis and whose door is a
 /// Moving Instance, no hit fetches a triangle that misses its point; with the
 /// switch off, none.
@@ -373,17 +375,16 @@ fn the_probes_switch_counts_four_cascades_and_each_frame_updates_as_many_probes_
         }
         Err(error) => panic!("headless GPU context failed: {error:#}"),
     };
-    let frames = |probes| {
+    let captured = |probes| {
         let switches = praxis::RenderSwitches {
             probes,
             ..praxis::RenderSwitches::default()
         };
         let scene = ReferenceScene::House;
-        let (_, frames) = praxis::capture(&context, scene, glam::DVec3::ZERO, 160, 90, switches)
-            .expect("capture failed");
-        frames
+        praxis::capture(&context, scene, glam::DVec3::ZERO, 160, 90, switches)
+            .expect("capture failed")
     };
-    let (off, on) = (frames(false), frames(true));
+    let ((_, off), (held_pixels, on)) = (captured(false), captured(true));
     let (last_off, last_on) = (off.last().unwrap(), on.last().unwrap());
     let probes_bytes = 4 * 25_231_360
         + 8
@@ -437,6 +438,21 @@ fn the_probes_switch_counts_four_cascades_and_each_frame_updates_as_many_probes_
         [0, 1, 2, 3].map(|cascade| updates_of(&on[33..57], cascade)),
         [16, 4, 2, 2]
     );
+    let hold_counts: Vec<u32> = on.iter().map(|stats| stats.probe_hold_frames).collect();
+    assert_eq!(hold_counts[..60], [0; 60]);
+    assert_eq!(hold_counts[60..], (1..=448).collect::<Vec<_>>());
+    assert_eq!(
+        [0, 1, 2, 3].map(|cascade| updates_of(&on[60..], cascade)),
+        [112; 4]
+    );
+    let brightest = (held_pixels
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .flat_map(|pixel| &pixel[..3]))
+    .max();
+    assert!(brightest <= Some(&1), "{brightest:?}");
+    assert!(off.iter().all(|stats| stats.probe_hold_frames == 0) && off.len() == 60);
     let disabled = |stats: &praxis::FrameStats| stats.gpu.unwrap().probes_disabled;
     assert_eq!((disabled(&on[0]), disabled(last_off)), (0, 0));
     let finest = (on.iter().rev()).find(|stats| stats.probes_updated[0] > 0);

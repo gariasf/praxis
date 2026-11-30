@@ -143,13 +143,14 @@ fn channel_delta(expected: &[u8], actual: &[u8]) -> u8 {
         .unwrap_or(0)
 }
 
-/// Frames rendered per capture; the last one is read back.
+/// Frames of its path a capture draws; the last one is read back.
 pub(crate) const FRAME_COUNT: u32 = 60;
 
 /// Renders `scene`, moved with its camera by `shift`, into a `width` ×
-/// `height` offscreen texture for `FRAME_COUNT` frames, as `switches` set,
-/// and returns the last one's RGBA8 pixels, rows top first, with every
-/// frame's stats, its GPU stats included.
+/// `height` offscreen texture for `FRAME_COUNT` frames, the last held for the
+/// Probes where they are on, as `switches` set, and returns the last one's
+/// RGBA8 pixels, rows top first, with every frame's stats, held ones' included,
+/// and its GPU stats.
 /// Time and camera are injected (the scene's frame delta and its camera path
 /// by frame) and nothing reads the wall clock or input, so equal arguments
 /// give equal images on one machine.
@@ -179,6 +180,7 @@ pub fn capture(
         },
         FrameWait::Block,
         ..,
+        ProbeHold::UntilConverged,
     )?;
     Ok((pixels.remove(0), frame_stats))
 }
@@ -189,7 +191,7 @@ pub fn capture(
 /// so each frame's culling reads the depth of the frame before, as in an
 /// unbroken run; the World runs through the others undrawn, so a frame far
 /// along the camera path costs its Ticks, not its draws. With the Probes on,
-/// every frame up to the last is drawn, as each updates them.
+/// each of `frames` is then drawn again, nothing moving, until they converge.
 pub fn capture_frames(
     context: &GpuContext,
     scene: ReferenceScene,
@@ -314,8 +316,8 @@ impl ProbeCapture {
 }
 
 /// What the Probes hold after each of `frames`, in ascending order, of
-/// `scene`, rendered as `capture_frames` renders them with the Probes on,
-/// every frame drawn up to the last, as each updates them.
+/// `scene`, with every frame up to the last drawn once, as each updates them,
+/// and none held for them to converge.
 pub fn capture_probes(
     context: &GpuContext,
     scene: ReferenceScene,
@@ -343,6 +345,7 @@ pub fn capture_probes(
         },
         FrameWait::Block,
         ..,
+        ProbeHold::Never,
     )?;
     Ok((frames.iter().zip(&texels))
         .map(|(&frame, texels)| ProbeCapture::new(texels, scene.camera_at(frame, shift)))
@@ -362,17 +365,13 @@ fn read_frames(
     switches: RenderSwitches,
     source: ReadBack,
 ) -> anyhow::Result<Vec<Vec<u8>>> {
-    let mut drawn: Vec<u32> = if switches.probes {
-        (0..=frames.last().copied().unwrap_or_default()).collect()
-    } else {
-        std::iter::once(0)
-            .chain(
-                frames
-                    .iter()
-                    .flat_map(|&frame| [frame.saturating_sub(1), frame]),
-            )
-            .collect()
-    };
+    let mut drawn: Vec<u32> = std::iter::once(0)
+        .chain(
+            frames
+                .iter()
+                .flat_map(|&frame| [frame.saturating_sub(1), frame]),
+        )
+        .collect();
     drawn.dedup();
     let (pixels, _, _) = render_frames(
         context,
@@ -391,24 +390,30 @@ fn read_frames(
         },
         FrameWait::Block,
         ..,
+        match source {
+            ReadBack::Target => ProbeHold::UntilConverged,
+            ReadBack::ShadowMask | ReadBack::Probes => ProbeHold::Never,
+        },
     )?;
     Ok(pixels)
 }
 
 /// Renders `scene` as `capture` does, with its camera at `camera_at` each
-/// frame of its path, drawing each of `drawn`, in ascending order, after the
-/// World runs undrawn through the frames before it, each frame advancing by
-/// `frame_delta`. While the Chunk streamer holds after the camera arrives,
-/// the path pauses: its frame is drawn again until the hold ends. Returns
-/// what `source` names of each of `read_back`, which `drawn` holds, as the hold
-/// left it, with the stats of each frame rendered, held ones included, and the
-/// scene's content hash, from the Blobs it loaded. Up to `FRAMES_IN_FLIGHT`
-/// frames are in flight, as a window's swapchain allows: the GPU stays busy,
-/// and the CPU never runs further ahead than a window would. The CPU waits
-/// for the oldest frame as `wait` says, and on each drawn frame `settled`
-/// holds for the Chunk streamer to report it Settled; a load that fails on
-/// such a frame fails the render. A dev launch cooks the Chunks that the
-/// other drawn frames reach before the first frame.
+/// frame of its path, drawing each of `drawn`, in ascending order, after
+/// the World runs undrawn through the frames before it, each frame
+/// advancing by `frame_delta`. While the Chunk streamer holds after the
+/// camera arrives, the path pauses: its frame is drawn again until the hold
+/// ends. Each of `read_back` is then held for the Probes as `probe_hold`
+/// says. Returns what `source` names of each of `read_back`, which `drawn`
+/// holds, as its holds left it, with the stats of each frame rendered, held
+/// ones included, and the scene's content hash, from the Blobs it loaded.
+/// Up to `FRAMES_IN_FLIGHT` frames are in flight, as a window's swapchain
+/// allows: the GPU stays busy, and the CPU never runs further ahead than a
+/// window would. The CPU waits for the oldest frame as `wait` says, and on
+/// each drawn frame `settled` holds for the Chunk streamer to report it
+/// Settled; a load that fails on such a frame fails the render. A dev
+/// launch cooks the Chunks that the other drawn frames reach before the
+/// first frame.
 #[expect(clippy::too_many_arguments)]
 pub(crate) fn render_frames(
     context: &GpuContext,
@@ -424,6 +429,7 @@ pub(crate) fn render_frames(
     switches: RenderSwitches,
     wait: FrameWait,
     settled: impl std::ops::RangeBounds<u32>,
+    probe_hold: ProbeHold,
 ) -> anyhow::Result<(Vec<Vec<u8>>, Vec<FrameStats>, String)> {
     anyhow::ensure!(
         read_back.is_sorted_by(|earlier, later| earlier < later),
@@ -473,10 +479,13 @@ pub(crate) fn render_frames(
         }
         next_frame = frame + 1;
         place_camera(&mut state.simulation.world, camera_at(frame));
+        let converges_probes =
+            matches!(probe_hold, ProbeHold::UntilConverged) && read_back.contains(&frame);
+        let mut advance_by = frame_delta;
         for held_frames in 0.. {
             anyhow::ensure!(
                 held_frames < MAX_HELD_FRAMES,
-                "the Chunk streamer held frame {frame} of the camera path for {MAX_HELD_FRAMES} frames"
+                "the Chunk streamer or the Probes held frame {frame} of the camera path for {MAX_HELD_FRAMES} frames"
             );
             if in_flight.len() == FRAMES_IN_FLIGHT {
                 let oldest = in_flight.pop_front();
@@ -496,16 +505,20 @@ pub(crate) fn render_frames(
                 }
             }
             if settled.contains(&frame) {
-                state.update_settled(frame_delta)?;
+                state.update_settled(advance_by)?;
             } else {
-                state.update(frame_delta);
+                state.update(advance_by);
             }
             in_flight.push_back(state.render(&target_view));
             frame_stats.push(state.frame_stats());
             add_gpu_stats(&mut frame_stats, &state);
-            if !frame_stats.last().is_some_and(|stats| stats.holding) {
+            if frame_stats.last().is_some_and(|stats| stats.holding) {
+                continue;
+            }
+            if !(converges_probes && state.hold_for_probes()) {
                 break;
             }
+            advance_by = Duration::ZERO;
         }
         if read_back.contains(&frame) {
             let texels = match source {
@@ -533,7 +546,8 @@ pub(crate) fn render_frames(
     Ok((pixels, frame_stats, state.scene_content_hash()))
 }
 
-/// The frames a hold may take, a minute at 60 Hz, before the render fails.
+/// The frames a frame's holds may take, a minute at 60 Hz, before the render
+/// fails.
 const MAX_HELD_FRAMES: u32 = 3600;
 
 /// Places `camera` in `world`, still teleported if the camera it replaces
@@ -553,6 +567,16 @@ pub(crate) enum ReadBack {
     /// The irradiance the finest Cascade's Probes hold, then their depth
     /// moments, with the `probes` Render switch on.
     Probes,
+}
+
+/// Whether `render_frames` holds a frame it reads back for the Probes.
+#[derive(Clone, Copy)]
+pub(crate) enum ProbeHold {
+    /// Reads them as they lag the light of the frames before.
+    Never,
+    /// Draws it again with nothing moving until each Cascade has had its
+    /// updates, with the Probes on.
+    UntilConverged,
 }
 
 /// How `render_frames` waits for the oldest frame in flight.
@@ -834,6 +858,7 @@ mod tests {
             RenderSwitches::default(),
             FrameWait::Block,
             ..1,
+            ProbeHold::Never,
         )
         .expect("the scene renders");
         let path_frames_asked = path_frames_asked.into_inner();
@@ -886,11 +911,54 @@ mod tests {
             RenderSwitches::default(),
             FrameWait::Block,
             ..1,
+            ProbeHold::Never,
         )
         .expect("the scene renders");
         assert!(frames[1].holding);
         let late_chunks: u32 = frames.iter().map(|stats| stats.late_chunks).sum();
         assert_eq!(late_chunks, 0);
+    }
+
+    /// `house`'s Golden frame in room B, lit by the sun through its window, with
+    /// the Probes on: after the 320 frames before it, in which the camera came
+    /// in from the yard and the sun turned, they lag its light; alone, after
+    /// frame 0 and the frame before it, they start with almost none.
+    #[test]
+    fn a_golden_frame_of_house_alone_equals_it_after_the_frames_before_it() {
+        let Some(context) = crate::assets::pools::tests::gpu_context() else {
+            return;
+        };
+        const WIDTH: u32 = 160;
+        const HEIGHT: u32 = 90;
+        let house = ReferenceScene::House;
+        let golden_frame = house.golden_frames()[3];
+        let switches = RenderSwitches {
+            probes: true,
+            wait_for_static_tlas: true,
+            ..RenderSwitches::default()
+        };
+        let (shift, frames) = (glam::DVec3::ZERO, [golden_frame]);
+        let alone = capture_frames(&context, house, shift, WIDTH, HEIGHT, &frames, switches)
+            .expect("capture failed");
+        let (after_frames, _, _) = render_frames(
+            &context,
+            house,
+            shift,
+            &|frame| house.camera_at(frame, shift),
+            WIDTH,
+            HEIGHT,
+            golden_frame - 320..=golden_frame,
+            &frames,
+            ReadBack::Target,
+            house.frame_delta(),
+            switches,
+            FrameWait::Block,
+            ..,
+            ProbeHold::UntilConverged,
+        )
+        .expect("capture failed");
+        let difference = compare_images(&alone[0], &after_frames[0]);
+        assert_eq!(difference.differing_pixels, 0, "{difference:?}");
     }
 
     #[test]
