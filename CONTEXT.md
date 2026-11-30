@@ -160,11 +160,11 @@ A point of a Cascade that holds the indirect light arriving there from every dir
 _Avoid_: Light probe, irradiance volume, GI probe; a patch that measures is not a probe in code or docs
 
 **Cascade**:
-One camera-centred grid of Probes at one spacing. It follows the camera in whole spacings, and a Probe keeps its place in the Game world for as long as the Cascade holds it. Cascades nest, each coarser and wider than the one inside it: a point takes the finest that holds it, whose light gives way to the next one's near its edge, and past the last the sky's.
+One camera-centred grid of Probes at one spacing. It follows the camera in whole spacings, and a Probe keeps its place in the Game world for as long as the Cascade holds it. Cascades nest, each coarser and wider than the one inside it: a point takes the finest that holds it, whose light gives way to the next one's near its edge and where its Cage lacks a Probe to light the point, and past the last the sky's.
 _Avoid_: Clipmap level, volume, shadow cascade
 
 **Cage**:
-The eight Probes of a Cascade around a shaded point or a ray's hit: the lit pass and the Probe update blend the light of those not disabled there, of the point's own belonging and, near an Opening, of the one past it, by weights that sum to one.
+The eight Probes of a Cascade around a shaded point or a ray's hit: the lit pass and the Probe update blend the light of those not disabled there, of the point's own belonging and, near an Opening, of the one past it, by weights that sum to one, and the next Cascade gives the share of a belonging none of them is of.
 _Avoid_: Cell, neighbourhood
 
 **Probe update**:

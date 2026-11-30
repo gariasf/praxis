@@ -1897,7 +1897,8 @@ fn a_cascades_share_falls_to_none_over_the_last_two_spacings_of_its_box() {
 /// Each Cascade gives its share of what the finer ones leave and the last
 /// light the rest, so their weights sum to one: a quarter and a half leave
 /// three eighths, a whole share leaves none, and one field's light comes back
-/// whatever the shares.
+/// whatever the shares. One whose cage has light for part of a point passes the
+/// rest of its share to the next, and none of it to the last light.
 #[test]
 fn a_cascade_gives_its_share_of_what_the_finer_ones_leave() {
     let Some(context) = gpu_context() else {
@@ -1905,14 +1906,13 @@ fn a_cascade_gives_its_share_of_what_the_finer_ones_leave() {
     };
     let blended = |fields: [&str; 3], shares: &[[f32; 4]]| {
         let [first, second, last] = fields;
-        let empty = "CascadeBlend(vec3<f32>(0.0), 1.0)";
-        let first = format!("blend_cascade({empty}, input.x, {first})");
-        let second = format!("blend_cascade({first}, input.y, {second})");
-        let expression =
-            format!("vec4<f32>(blend_cascade({second}, 1.0, {last}).illuminance, 0.0)");
+        let empty = "CascadeBlend(vec3<f32>(0.0), 1.0, 1.0)";
+        let first = format!("blend_cascade({empty}, input.x, CageLight({first}, input.z))");
+        let second = format!("blend_cascade({first}, input.y, CageLight({second}, input.w))");
+        let expression = format!("vec4<f32>(blend_outside({second}, {last}), 0.0)");
         evaluate(&context, &expression, shares)
     };
-    let shares = [[0.25, 0.5], [1.0, 0.5], [0.0, 1.0], [0.0, 0.0]].map(|[x, y]| [x, y, 0.0, 0.0]);
+    let shares = [[0.25, 0.5], [1.0, 0.5], [0.0, 1.0], [0.0, 0.0]].map(|[x, y]| [x, y, 1.0, 1.0]);
     let apart = [
         "vec3<f32>(8.0, 0.0, 0.0)",
         "vec3<f32>(0.0, 8.0, 0.0)",
@@ -1928,6 +1928,16 @@ fn a_cascade_gives_its_share_of_what_the_finer_ones_leave() {
     for uniform in blended(["vec3<f32>(625.0)"; 3], &shares) {
         assert_eq!(uniform, [625.0, 625.0, 625.0, 0.0]);
     }
+    let usable = [
+        ([0.25, 0.5, 0.0, 1.0], [0.0, 4.0, 3.0, 0.0]),
+        ([1.0, 0.5, 0.0, 1.0], [0.0, 4.0, 0.0, 0.0]),
+        ([1.0, 1.0, 0.25, 1.0], [2.0, 6.0, 0.0, 0.0]),
+        ([0.5, 0.5, 0.5, 0.5], [2.0, 1.5, 2.0, 0.0]),
+        ([0.25, 0.5, 0.0, 0.0], [0.0, 0.0, 3.0, 0.0]),
+        ([1.0, 0.5, 0.0, 0.0], [0.0; 4]),
+    ];
+    let (shares, expected) = (usable.map(|case| case.0), usable.map(|case| case.1));
+    assert_eq!(blended(apart, &shares), expected);
 }
 
 /// Each texel of a Probe's 8- and 16-texel maps gives a unit direction that
@@ -2614,6 +2624,48 @@ fn a_point_near_an_opening_takes_a_share_of_the_probes_past_it() {
         assert_close(results[0][0], 1.0 - share, 1e-5, case);
         assert_close(results[0][1], share, 1e-5, case);
         assert_eq!(results[0][2], 0.0, "{case}");
+    }
+}
+
+/// Each corner in turn holds the one Probe of the point's belonging, the opposite one that of
+/// the belonging past its Opening, and the rest a third's.
+#[test]
+fn a_cage_has_the_shares_of_the_belongings_its_usable_probes_are_of() {
+    let Some(context) = gpu_context() else {
+        return;
+    };
+    let cases = [
+        (4, 0, 0.5, [1.0, 0.5, 0.5, 0.0]),
+        (0, 4, 0.5, [1.0, 0.5, 0.5, 0.0]),
+        (4, 0, 0.25, [1.0, 0.75, 0.25, 0.0]),
+        (4, 4, 0.0, [1.0, 1.0, 1.0, 0.0]),
+    ];
+    for (corner, (own, beyond, beyond_share, expected)) in
+        (0..8).flat_map(|corner| cases.map(|case| (corner, case)))
+    {
+        let mut held = [17; 8];
+        (held[corner], held[7 - corner]) = (own, beyond);
+        let held = held.map(|held| format!("{held}u")).join(", ");
+        let share = |own_depth: f32, beyond_depth: f32| {
+            let mut depths = [1.0; 8];
+            (depths[corner], depths[7 - corner]) = (own_depth, beyond_depth);
+            let moments = depths
+                .map(|depth| format!("vec2<f32>({depth:?}, 1.0)"))
+                .join(", ");
+            format!(
+                "usable_share(BelongingBlend({own}u, {beyond}u, {beyond_share:?}), \
+                 array<u32, 8>({held}), array<vec2<f32>, 8>({moments}))"
+            )
+        };
+        let [both, own_alone, beyond_alone, neither] =
+            [(1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)]
+                .map(|(own, beyond)| share(own, beyond));
+        let expression = format!("vec4<f32>({both}, {own_alone}, {beyond_alone}, {neither})");
+        let results = evaluate(&context, &expression, &[[0.0; 4]]);
+        assert_eq!(
+            results[0], expected,
+            "corner {corner}, {own} beside {beyond}"
+        );
     }
 }
 

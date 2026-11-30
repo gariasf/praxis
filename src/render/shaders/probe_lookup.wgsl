@@ -22,8 +22,8 @@ fn interior_blend(position: vec3<f32>) -> BelongingBlend {
 
 // The illuminance a surface at `position`, from the camera, facing `normal` and seen from along
 // `view_direction`, a unit vector, has from the Probes of its own belonging and, near an Opening, of the one
-// past it: those of the finest Cascade that holds it, giving way near its edge to the next, and past the last to
-// `outside`.
+// past it: those of the finest Cascade that holds it, giving way to the next near its edge and where its cage has
+// no usable Probe, and past the last to `outside`.
 fn cascades_illuminance(
     position: vec3<f32>,
     normal: vec3<f32>,
@@ -35,7 +35,7 @@ fn cascades_illuminance(
     // The bias, under a quarter of a spacing long, can bring the point into a Cascade that much nearer.
     let reached = abs(position) / (LOOKUP_REACH_SPACINGS + 0.25);
     let narrowest_metres = max(reached.x, max(reached.y, reached.z));
-    var blend = CascadeBlend(vec3<f32>(0.0), 1.0);
+    var blend = CascadeBlend(vec3<f32>(0.0), 1.0, 1.0);
     for (var cascade = 0u; cascade < CASCADE_COUNT; cascade++) {
         if probe_cascades[cascade].spacing_metres <= narrowest_metres {
             continue;
@@ -48,12 +48,12 @@ fn cascades_illuminance(
             }
         }
     }
-    return blend_cascade(blend, 1.0, outside).illuminance;
+    return blend_outside(blend, outside);
 }
 
-// The illuminance a surface facing `normal` takes from the Probes of `cage`, of `cascade`, by their belonging.
-fn probe_illuminance(cascade: u32, cage: ProbeCage, belongings: BelongingBlend, normal: vec3<f32>) -> vec3<f32> {
-    let held = array<vec4<f32>, 8>(
+// What a surface facing `normal` takes from the Probes of `cage`, of `cascade`, by their belonging.
+fn probe_illuminance(cascade: u32, cage: ProbeCage, belongings: BelongingBlend, normal: vec3<f32>) -> CageLight {
+    let stored = array<vec4<f32>, 8>(
         probe_irradiance_along(cascade, cage, 0u, normal),
         probe_irradiance_along(cascade, cage, 1u, normal),
         probe_irradiance_along(cascade, cage, 2u, normal),
@@ -73,20 +73,34 @@ fn probe_illuminance(cascade: u32, cage: ProbeCage, belongings: BelongingBlend, 
         probe_moments_toward(cascade, cage, 6u),
         probe_moments_toward(cascade, cage, 7u)
     );
+    let held = array<u32, 8>(
+        u32(round(stored[0].a)),
+        u32(round(stored[1].a)),
+        u32(round(stored[2].a)),
+        u32(round(stored[3].a)),
+        u32(round(stored[4].a)),
+        u32(round(stored[5].a)),
+        u32(round(stored[6].a)),
+        u32(round(stored[7].a))
+    );
     let shares = array<f32, 8>(
-        belonging_share(belongings, u32(round(held[0].a))),
-        belonging_share(belongings, u32(round(held[1].a))),
-        belonging_share(belongings, u32(round(held[2].a))),
-        belonging_share(belongings, u32(round(held[3].a))),
-        belonging_share(belongings, u32(round(held[4].a))),
-        belonging_share(belongings, u32(round(held[5].a))),
-        belonging_share(belongings, u32(round(held[6].a))),
-        belonging_share(belongings, u32(round(held[7].a)))
+        belonging_share(belongings, held[0]),
+        belonging_share(belongings, held[1]),
+        belonging_share(belongings, held[2]),
+        belonging_share(belongings, held[3]),
+        belonging_share(belongings, held[4]),
+        belonging_share(belongings, held[5]),
+        belonging_share(belongings, held[6]),
+        belonging_share(belongings, held[7])
     );
     let irradiance = array<vec3<f32>, 8>(
-        held[0].rgb, held[1].rgb, held[2].rgb, held[3].rgb, held[4].rgb, held[5].rgb, held[6].rgb, held[7].rgb
+        stored[0].rgb, stored[1].rgb, stored[2].rgb, stored[3].rgb,
+        stored[4].rgb, stored[5].rgb, stored[6].rgb, stored[7].rgb
     );
-    return probe_blend(cage.from_first, normal, moments, shares, irradiance) / PROBE_LIGHT_SCALE;
+    return CageLight(
+        probe_blend(cage.from_first, normal, moments, shares, irradiance) / PROBE_LIGHT_SCALE,
+        usable_share(belongings, held, moments)
+    );
 }
 
 // At the Probe itself the point lies within any depth, so any texel serves.

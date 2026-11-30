@@ -59,3 +59,17 @@ fn belonging_share(blend: BelongingBlend, held: u32) -> f32 {
     let beyond_share = select(0.0, blend.beyond_share, held == blend.beyond_belonging);
     return select(beyond_share, 1.0 - blend.beyond_share, held == blend.belonging);
 }
+
+// The share of a point's light that a cage has, its Probes of belongings `held` and depth `moments`: each of its
+// belongings' that one Probe there, not disabled, is of.
+fn usable_share(blend: BelongingBlend, held: array<u32, 8>, moments: array<vec2<f32>, 8>) -> f32 {
+    let lower_held = vec4<u32>(held[0], held[1], held[2], held[3]);
+    let upper_held = vec4<u32>(held[4], held[5], held[6], held[7]);
+    let lower_usable = vec4<f32>(moments[0].x, moments[1].x, moments[2].x, moments[3].x) >= vec4<f32>(0.0);
+    let upper_usable = vec4<f32>(moments[4].x, moments[5].x, moments[6].x, moments[7].x) >= vec4<f32>(0.0);
+    let own = vec4<u32>(blend.belonging);
+    let beyond = vec4<u32>(blend.beyond_belonging);
+    let has_own = any((lower_usable & (lower_held == own)) | (upper_usable & (upper_held == own)));
+    let has_beyond = any((lower_usable & (lower_held == beyond)) | (upper_usable & (upper_held == beyond)));
+    return select(0.0, 1.0 - blend.beyond_share, has_own) + select(0.0, blend.beyond_share, has_beyond);
+}

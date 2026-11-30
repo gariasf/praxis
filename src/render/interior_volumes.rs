@@ -370,6 +370,19 @@ pub(crate) mod tests {
         }
     }
 
+    /// The wall room B shares with room A, beside its crate, in the cage whose one Probe of
+    /// room B stands in the crate.
+    #[test]
+    fn a_point_whose_cage_has_no_usable_probe_takes_the_next_cascades_light() {
+        let Some(context) = gpu_context() else {
+            return;
+        };
+        let view = (dvec3(0.6, 1.0, 1.9), dvec3(0.05, 0.3, 1.9));
+        let [rows] = rows_seen(&context, true, false, [view]);
+        let wall = rows[120..170].iter().copied().fold(f64::MAX, f64::min);
+        assert!(wall > 20.0, "{wall}");
+    }
+
     /// The mean of what the Probes hold from every direction between `first`
     /// and `last`, two corners of their grid about the house's centre, in lux.
     pub(crate) fn mean_lux(probes: &ProbeCapture, first: DVec3, last: DVec3) -> f64 {
