@@ -2,8 +2,9 @@
 //! it creates a shader module (backend code generation aside), every WGSL
 //! file under `src/` is a part of some module, each binding is visible to
 //! exactly the stages that use it, each struct whose bytes the CPU writes is
-//! compared with its Rust twin, and each loop of a module compiled without
-//! loop bounding ends by its own text.
+//! compared with its Rust twin, each loop of a module compiled without loop
+//! bounding ends by its own text, and each ray query of a module compiled
+//! without tracking is pinned with the guards of its rays.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
@@ -22,7 +23,9 @@ use crate::render::bind_groups::{
 };
 use crate::render::interior_volumes::{InteriorBox, InteriorOpeningData};
 use crate::render::probe_update_pass::{ProbeCascade, ProbeUpdateUniform};
-use crate::render::shaders::{LOOPS_UNBOUNDED, Part, ShaderModule, modules};
+use crate::render::shaders::{
+    LOOPS_UNBOUNDED, Part, QUERIES_UNTRACKED, SHADOW_MASK, ShaderModule, modules,
+};
 use crate::render::{CameraUniform, InstanceData, LightData, LightUniform};
 
 #[test]
@@ -231,6 +234,70 @@ fn a_loop_whose_text_does_not_end_it_fails() {
             "commented.wgsl: a block comment may hide a loop",
         ]
     );
+}
+
+/// The ray queries of the modules wgpu leaves untracked, forced opaque, each
+/// initialized, proceeded once and read in one block.
+const PINNED_QUERIES: [&str; 3] = [
+    "    let ray_flags = RAY_FLAG_FORCE_OPAQUE | (flags & ~SKIPS_DYNAMIC_TLAS);\n",
+    "    rayQueryInitialize(&query, static_tlas, RayDesc(ray_flags, mask, start_distance, end_distance, origin, direction));
+    rayQueryProceed(&query);
+    let static_hit = rayQueryGetCommittedIntersection(&query);\n",
+    "    rayQueryInitialize(&query, dynamic_tlas, RayDesc(ray_flags, mask, start_distance, dynamic_end_distance, origin, direction));
+    rayQueryProceed(&query);
+    let dynamic_hit = rayQueryGetCommittedIntersection(&query);\n",
+];
+
+/// What keeps a shadow ray's origin and direction finite.
+const PINNED_GUARDS: [&str; 5] = [
+    "if depth > FARTHEST_TRACED_DEPTH {",
+    "depths > vec4<f32>(FARTHEST_TRACED_DEPTH)",
+    "|| depth <= FARTHEST_TRACED_DEPTH {",
+    "if !(distance > 0.0) ||",
+    "if other_distance > 0.0 &&",
+];
+
+#[test]
+fn every_ray_query_wgpu_leaves_untracked_is_pinned_with_its_guards() {
+    let query_lines = |source: &str| {
+        source
+            .lines()
+            .filter_map(|line| line.split("//").next())
+            .filter(|code| code.contains("rayQuery"))
+            .count()
+    };
+    let pinned_lines: usize = PINNED_QUERIES.iter().map(|pin| query_lines(pin)).sum();
+    for module in QUERIES_UNTRACKED {
+        let source = module.source();
+        for pin in PINNED_QUERIES {
+            assert_eq!(source.matches(pin).count(), 1, "{}: {pin}", module.name);
+        }
+        assert_eq!(query_lines(&source), pinned_lines, "{}", module.name);
+    }
+    let shadow_mask = SHADOW_MASK.source();
+    for guard in PINNED_GUARDS {
+        assert_eq!(shadow_mask.matches(guard).count(), 1, "{guard}");
+    }
+}
+
+/// Under wgpu's tracking, naga's HLSL never proceeds a query initialized a
+/// second time (gfx-rs/wgpu#11156 [ref:naga-30.0.2-hlsl-ray-query-tracker]), so on DX12 it
+/// finds nothing.
+#[test]
+fn a_module_that_initializes_ray_queries_twice_is_left_untracked() {
+    let tracked: Vec<&str> = modules()
+        .iter()
+        .filter(|module| !module.queries_untracked())
+        .filter(|module| module.source().matches("rayQueryInitialize(").count() > 1)
+        .map(|module| module.name)
+        .collect();
+    assert!(tracked.is_empty(), "{tracked:?}");
+}
+
+#[test]
+#[should_panic(expected = "only untracked")]
+fn a_module_left_untracked_is_not_compiled_tracked() {
+    SHADOW_MASK.descriptor();
 }
 
 /// The floor requires ray queries (ADRs 0020, 0021), so a module that

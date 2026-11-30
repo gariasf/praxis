@@ -1588,6 +1588,20 @@ quote = '''/// If false, the caller MUST ensure that all passed shaders do not c
 pub force_loop_bounding: bool,'''
 checked = 2026-11-18
 
+["wgpu-types-30-ray-query-tracking"]
+url = "https://github.com/gfx-rs/wgpu/blob/v30.0.2/wgpu-types/src/shader.rs#L32-L45"
+section = "wgpu-types 30.0.2, ShaderRuntimeChecks::ray_query_initialization_tracking"
+quote = '''/// If false, the caller **MUST** ensure that in all passed shaders every function operating
+/// on a ray query must obey these rules (functions using wgsl naming)
+/// - `rayQueryInitialize` must have called before `rayQueryProceed`
+[...]
+/// - `rayQueryProceed` must have been called and have returned false before `rayQueryGetCommittedIntersection`
+///   or `getCommittedHitVertexPositions` are called
+/// - when calling `rayQueryInitialize`, the ray desc argument must not contain NaNs in any floating point
+///   values and must not contain Infs in any component of `dir`, `origin`, `tmin`
+pub ray_query_initialization_tracking: bool,'''
+checked = 2026-11-30
+
 ["wgpu-core-30-experimental-features-gate"]
 url = "https://github.com/gfx-rs/wgpu/blob/v30.0.1/wgpu-core/src/instance.rs#L907-L916"
 section = "wgpu-core 30.0.1, Adapter::create_device_and_queue, experimental features check"
@@ -13481,6 +13495,19 @@ quote = '''Zero out uninitialized parts of the mapping. (Spec dictates all resou
 // behave as if they were initialized with zero) [...] If this is a write mapping zeroing out the memory here is the only
 // reasonable way as all data is pushed to GPU anyways. [...] mapped[fill_range].fill(0);'''
 checked = 2026-11-23
+
+["naga-30.0.2-hlsl-ray-query-tracker"]
+url = "https://github.com/gfx-rs/wgpu/blob/v30.0.2/naga/src/back/hlsl/ray.rs#L368-L418"
+section = "naga 30.0.2, back/hlsl/ray.rs: rayQueryInitialize keeps the tracker's bits, and rayQueryProceed skips a query whose traversal finished, lines 368-418 (gfx-rs/wgpu#11156, open)"
+quote = '''writeln!(
+                self.out,
+                "{level}{rq_tracker} = {rq_tracker} | {};",
+                crate::back::RayQueryPoint::INITIALIZED.bits()
+            )?; [...] writeln!(
+                self.out,
+                "{level}if (naga_has_initialized && !naga_has_finished) {{"
+            )?;'''
+checked = 2026-11-30
 
 ["naga-30.0.2-msl-intersection-query"]
 url = "https://github.com/gfx-rs/wgpu/blob/v30.0.2/naga/src/back/msl/ray.rs#L21-L24"

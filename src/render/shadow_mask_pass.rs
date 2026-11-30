@@ -144,7 +144,7 @@ impl ShadowMaskPass {
         switches: RenderSwitches,
     ) -> ShadowMaskPass {
         let layout = SHADOW_MASK_BUILD.layout(device);
-        let shader = device.create_shader_module(shaders::SHADOW_MASK.descriptor());
+        let shader = shaders::SHADOW_MASK.create_with_untracked_queries(device);
         let pipeline_layout = pipeline_layout(
             device,
             "Shadow Mask Pipeline Layout",

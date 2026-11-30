@@ -1145,7 +1145,8 @@ fn write_chunk(
 /// Fills `lights` with every directional light, shining along its entity's
 /// forward axis, then every point light, the entities' then `chunks'`, at its
 /// World position as an Anchor plus an offset (ADR 0014), each blended
-/// between its two newest Ticks, up to `capacity`. Point lights past it are cut farthest from
+/// between its two newest Ticks, up to `capacity`. A light whose direction or
+/// position is not finite is left out. Point lights past `capacity` are cut farthest from
 /// `camera_position` first, the rest keeping their query order. Returns how
 /// many are directional, and sets `overflowed` to how many the light buffer
 /// had no room for.
@@ -1189,6 +1190,7 @@ fn prepare_lights(
         .copied();
     let point_lights = entity_point_lights
         .chain(chunk_point_lights)
+        .filter(|(position, _)| position.is_finite())
         .map(|(position, light)| {
             let (anchor, offset) = anchor_and_offset(position);
             let light = LightData {
@@ -2349,6 +2351,22 @@ mod tests {
         frames.world.spawn((flattened, light));
         frames.prepare();
         assert_eq!(frames.preparer.frame().light.directional_light_count, 0);
+    }
+
+    #[test]
+    fn a_point_light_at_no_finite_place_is_not_drawn() {
+        let mut frames = Frames::new();
+        let light = PointLight {
+            color: glam::Vec3::ONE,
+            intensity: 1.0,
+            range: 1.0,
+        };
+        for height in [f64::NAN, f64::INFINITY] {
+            let transform = Transform::from_translation(glam::dvec3(0.0, height, 0.0));
+            frames.world.spawn((transform, light));
+        }
+        frames.prepare();
+        assert_eq!(frames.preparer.frame().light.point_light_count, 0);
     }
 
     /// Two directional lights and a point light 100 km out: both directional

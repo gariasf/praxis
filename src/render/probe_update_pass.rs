@@ -260,7 +260,7 @@ impl ProbeUpdatePass {
         let depth_moments_view = Cascades::layers(cascades.depth_moments());
         let sampled = wgpu::BindingResource::TextureView;
         let trace_layout = PROBE_TRACE_INPUTS.layout(device);
-        let trace_shader = device.create_shader_module(shaders::PROBE_TRACE.descriptor());
+        let trace_shader = shaders::PROBE_TRACE.create_with_untracked_queries(device);
         let trace_pipeline = compute_pipeline(
             device,
             &pipeline_layout(
