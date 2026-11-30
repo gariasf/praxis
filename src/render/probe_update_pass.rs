@@ -5,7 +5,9 @@ use crate::render::bind_groups::{
 };
 use crate::render::bounce_colour::packed_bounce_colour;
 use crate::render::instance::anchor_and_offset;
-use crate::render::interior_volumes::{INTERIOR_BOX_CAPACITY, InteriorBox};
+use crate::render::interior_volumes::{
+    INTERIOR_BOX_CAPACITY, INTERIOR_OPENING_CAPACITY, InteriorBox, InteriorOpeningData,
+};
 use crate::render::probes::{
     CASCADE_COUNT, CASCADE_SPACINGS_METRES, CascadePlace, Cascades, PROBE_COUNT,
 };
@@ -116,6 +118,7 @@ pub struct ProbeUpdatePass {
     /// Those of the frame's Instances, in their order, kept for its memory.
     frame_bounce_colours: Vec<PackedBounceColour>,
     interior_boxes: Counted<wgpu::Buffer>,
+    interior_openings: Counted<wgpu::Buffer>,
     /// A `ProbeUpdateCounts`, which the GPU stats read back.
     counts: Counted<wgpu::Buffer>,
     /// Counted while the groups bind them.
@@ -195,6 +198,12 @@ impl ProbeUpdatePass {
         let interior_boxes = buffer(
             "Interior Boxes",
             INTERIOR_BOXES_BYTES,
+            wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            false,
+        );
+        let interior_openings = buffer(
+            "Interior Openings",
+            INTERIOR_OPENINGS_BYTES,
             wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             false,
         );
@@ -290,6 +299,7 @@ impl ProbeUpdatePass {
                     wgpu::BindingResource::Sampler(cascades.sampler()),
                 ),
                 ("interior_boxes", interior_boxes.as_entire_binding()),
+                ("interior_openings", interior_openings.as_entire_binding()),
             ],
         );
 
@@ -384,6 +394,7 @@ impl ProbeUpdatePass {
             bounce_colours,
             frame_bounce_colours: Vec::new(),
             interior_boxes,
+            interior_openings,
             counts,
             _buffers: [ray_directions, rays, schedule],
             uniform: ProbeUpdateUniform::default(),
@@ -416,18 +427,23 @@ impl ProbeUpdatePass {
         &self.interior_boxes
     }
 
+    pub fn interior_openings(&self) -> &wgpu::Buffer {
+        &self.interior_openings
+    }
+
     /// The most bytes `frame_uploads` gives with the Instance slots of
     /// `capacities`: every buffer it writes, in full.
     pub fn most_uploaded_bytes(capacities: &RenderCapacities) -> u64 {
         (size_of::<ProbeUpdateUniform>() + size_of::<[ProbeCascade; CASCADE_COUNT]>()) as u64
             + INTERIOR_BOXES_BYTES
+            + INTERIOR_OPENINGS_BYTES
             + bounce_colours_bytes(capacities.instances)
     }
 
     /// What `frame` writes, the buffer, offset and bytes of each: the Cascade
     /// it updates, the Cascades, which stand about its camera, the boxes of
-    /// its Interior volumes, and its Instances' Bounce colours, read from the
-    /// pools.
+    /// its Interior volumes, their Openings, and its Instances' Bounce colours,
+    /// read from the pools.
     pub fn frame_uploads<'frame>(
         &'frame mut self,
         frame: &'frame FrameData,
@@ -480,6 +496,11 @@ impl ProbeUpdatePass {
                 &*self.interior_boxes,
                 0,
                 bytemuck::cast_slice(&frame.interior_boxes),
+            ),
+            (
+                &*self.interior_openings,
+                0,
+                bytemuck::cast_slice(&frame.interior_openings),
             ),
         ];
         let buffer = &*self.bounce_colours;
@@ -594,6 +615,8 @@ fn cascade_to_update(cascades: &[ProbeCascade; CASCADE_COUNT], updates: u64) -> 
 }
 
 const INTERIOR_BOXES_BYTES: u64 = INTERIOR_BOX_CAPACITY as u64 * size_of::<InteriorBox>() as u64;
+const INTERIOR_OPENINGS_BYTES: u64 =
+    INTERIOR_OPENING_CAPACITY as u64 * size_of::<InteriorOpeningData>() as u64;
 
 const fn bounce_colours_bytes(instance_slots: u32) -> u64 {
     instance_slots as u64 * size_of::<PackedBounceColour>() as u64

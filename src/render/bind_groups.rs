@@ -331,7 +331,7 @@ pub const PROBE_SCHEDULE_INPUTS: BindGroupDefinition = BindGroupDefinition {
 /// what each ray found, which the blends read, with the count of hits whose
 /// fetched triangle misses their point, which the CPU reads back, and the
 /// Probes as the frame before left them, with their sampler, and the boxes
-/// of the frame's Interior volumes.
+/// and Openings of the frame's Interior volumes.
 pub const PROBE_TRACE_INPUTS: BindGroupDefinition = BindGroupDefinition {
     index: 3,
     label: "Probe Trace Bind Group",
@@ -373,6 +373,7 @@ pub const PROBE_TRACE_INPUTS: BindGroupDefinition = BindGroupDefinition {
         probe_texture("probe_depth_moments", wgpu::ShaderStages::COMPUTE),
         filtering_sampler("probe_sampler", wgpu::ShaderStages::COMPUTE),
         interior_boxes(wgpu::ShaderStages::COMPUTE),
+        interior_openings(wgpu::ShaderStages::COMPUTE),
     ],
 };
 
@@ -435,7 +436,7 @@ pub const PROBE_VIEW_INPUTS: BindGroupDefinition = BindGroupDefinition {
 /// the culling pass writes, and the shadow mask and which samples show its
 /// second surface, which the shadow mask pass writes; with the Probes on,
 /// the Cascades and the Probes the Probe update writes, with their sampler
-/// and the boxes of the frame's Interior volumes.
+/// and the boxes and openings of the frame's Interior volumes.
 pub const MAIN_PASS_INPUTS: BindGroupDefinition = BindGroupDefinition {
     index: 3,
     label: "Main Pass Inputs Bind Group",
@@ -476,6 +477,7 @@ pub const MAIN_PASS_INPUTS: BindGroupDefinition = BindGroupDefinition {
         probe_texture("probe_depth_moments", wgpu::ShaderStages::FRAGMENT),
         filtering_sampler("probe_sampler", wgpu::ShaderStages::FRAGMENT),
         interior_boxes(wgpu::ShaderStages::FRAGMENT),
+        interior_openings(wgpu::ShaderStages::FRAGMENT),
     ],
 };
 
@@ -856,6 +858,14 @@ const fn interior_boxes(stages: wgpu::ShaderStages) -> Binding {
     uniform(
         "interior_boxes",
         "array<InteriorBox, INTERIOR_BOX_CAPACITY>",
+        stages,
+    )
+}
+
+const fn interior_openings(stages: wgpu::ShaderStages) -> Binding {
+    uniform(
+        "interior_openings",
+        "array<InteriorOpeningData, INTERIOR_OPENING_CAPACITY>",
         stages,
     )
 }

@@ -164,7 +164,7 @@ One camera-centred grid of Probes at one spacing. It follows the camera in whole
 _Avoid_: Clipmap level, volume, shadow cascade
 
 **Cage**:
-The eight Probes of a Cascade around a shaded point or a ray's hit: the lit pass and the Probe update blend the light of those of the point's own belonging not disabled there, by weights that sum to one.
+The eight Probes of a Cascade around a shaded point or a ray's hit: the lit pass and the Probe update blend the light of those not disabled there, of the point's own belonging and, near an Opening, of the one past it, by weights that sum to one.
 _Avoid_: Cell, neighbourhood
 
 **Probe update**:
@@ -180,8 +180,12 @@ World-space cells around the camera, each listing the lights that reach it, read
 _Avoid_: World Froxels, light clusters
 
 **Interior volume**:
-Authored oriented boxes under one identity that mark one interior of a Game world. A point inside it takes indirect light only from Probes inside it, and a point outside every Interior volume only from Probes outside them all. A point's belonging is the Interior volume whose boxes hold it, the one of lowest identity where several do, or none.
+Authored oriented boxes under one identity that mark one interior of a Game world. A point inside it takes indirect light only from Probes inside it, and a point outside every Interior volume only from Probes outside them all, but for a band at an Opening. A point's belonging is the Interior volume whose boxes hold it, the one of lowest identity where several do, or none.
 _Avoid_: Room, portal, light blocker
+
+**Opening**:
+An authored rectangle on a face of an Interior volume's boxes, as at a doorway or a window, where its belonging meets the one past it, another volume's or none. Within its reach a point takes a share of the Probes past it, half at the rectangle and none at the reach; one that is shut reaches nowhere.
+_Avoid_: Portal, hole
 
 **Input latency**:
 The time from the engine receiving an input event to the present of the first frame that shows the state consuming that event at full blend weight. Time the event spent in the OS before the engine received it, and time in the display queue after present, are not counted.

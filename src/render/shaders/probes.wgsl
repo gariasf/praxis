@@ -182,23 +182,25 @@ fn probe_blend(
     from_first: vec3<f32>,
     normal: vec3<f32>,
     moments: array<vec2<f32>, 8>,
+    shares: array<f32, 8>,
     irradiance: array<vec3<f32>, 8>
 ) -> vec3<f32> {
     let weights = array<f32, 8>(
-        probe_weight(0u, from_first, normal, moments[0]),
-        probe_weight(1u, from_first, normal, moments[1]),
-        probe_weight(2u, from_first, normal, moments[2]),
-        probe_weight(3u, from_first, normal, moments[3]),
-        probe_weight(4u, from_first, normal, moments[4]),
-        probe_weight(5u, from_first, normal, moments[5]),
-        probe_weight(6u, from_first, normal, moments[6]),
-        probe_weight(7u, from_first, normal, moments[7])
+        shares[0] * probe_weight(0u, from_first, normal, moments[0]),
+        shares[1] * probe_weight(1u, from_first, normal, moments[1]),
+        shares[2] * probe_weight(2u, from_first, normal, moments[2]),
+        shares[3] * probe_weight(3u, from_first, normal, moments[3]),
+        shares[4] * probe_weight(4u, from_first, normal, moments[4]),
+        shares[5] * probe_weight(5u, from_first, normal, moments[5]),
+        shares[6] * probe_weight(6u, from_first, normal, moments[6]),
+        shares[7] * probe_weight(7u, from_first, normal, moments[7])
     );
     let weighted = weights[0] * irradiance[0] + weights[1] * irradiance[1] + weights[2] * irradiance[2]
         + weights[3] * irradiance[3] + weights[4] * irradiance[4] + weights[5] * irradiance[5]
         + weights[6] * irradiance[6] + weights[7] * irradiance[7];
     let weight_sum = weights[0] + weights[1] + weights[2] + weights[3] + weights[4] + weights[5]
         + weights[6] + weights[7];
-    // The smallest weight is 2.5e-22, so only a cage of no weight, which lights nothing, meets the bound.
+    // The smallest weight times the smallest share, 2⁻²⁴, is 1.5e-29, so only a cage of no weight, which lights
+    // nothing, meets the bound.
     return weighted / max(weight_sum, 1e-30);
 }
