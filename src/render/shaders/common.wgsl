@@ -196,6 +196,8 @@ struct LightData {
     anchor: vec3<i32>,
     range: f32,
     offset: vec3<f32>,
+    // 1 for a point light the hits of the Probe update's rays are lit by, or 0.
+    bounces: u32,
     intensity: vec3<f32>,
 }
 

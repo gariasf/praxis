@@ -13763,11 +13763,11 @@ quote = '''For shadow computation we first try to use a shadow map positioned ar
 checked = 2026-11-28
 
 ["sousa-2025-idtech8-cascaded-light-grid"]
-url = "https://advances.realtimerendering.com/s2025/content/SOUSA_SIGGRAPH_2025_Final.pdf#page=11"
+url = "https://advances.realtimerendering.com/s2025/content/SOUSA_SIGGRAPH_2025_Final.pdf#page=13"
 section = "Sousa (id Software), Fast as Hell: idTech 8 Global Illumination, SIGGRAPH 2025 Advances, PDF pp. 13-15 (Lighting the RT World) and p. 20 (World Radiance Cache Update), slides and notes"
 quote = '''Cascaded Light Grid [...] Introduced in DOOM Eternal RT update [...] Similar in spirit to clustered binning [Olson2012] [...] But world space cells (AABBs). [...] 16 x 16 x 16 volume x 8 cascades (exponential distribution). [...] First cascade 32 meter bounds, 2 cubic meters per cell. [...] Max 64 ids per cell. [...] 1x Async compute dispatch [...] Coarse culling [...] Gather results into group shared memory, flat bit array buckets [Drobot2017] [...] Detailed culling [...] Item OBB vs cell AABB test. [...] Similar limitation to clustered binning: the further cascades the more overdraw due larger volume size. [...] Mostly same code for lighting/shading loop as raster. [...] Shading/lighting: access light grid/bindless resources, use inputs computed from ray hit packet data. Do light & shading loop.'''
 cost = '''~0.2ms consoles (~0.1ms on PC) [...] Cost around 30 MB Vram . Most of it from having ludicrous amount of decals around camera (limited to 30k) and input arrays having to be double buffered.'''
-checked = 2026-11-28
+checked = 2026-11-30
 
 ["kuenlin-2024-snowdrop-probe-hit-lights"]
 url = "https://media.gdcvault.com/gdc2024/Slides/GDC+slide+presentations/Kuenlib_Quentin_Raytracing_In_Snowdrop.pdf#page=15"

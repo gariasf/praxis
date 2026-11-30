@@ -21,7 +21,8 @@ pub struct LightData {
     /// A point light's range, in metres; 0 for a directional light.
     pub range: f32,
     pub offset: [f32; 3],
-    pub _pad_offset: u32,
+    /// 1 for a point light the hits of the Probe update's rays are lit by, or 0.
+    pub bounces: u32,
     /// Its colour times its intensity: candela for a point light, lux for a
     /// directional light (ADR 0023).
     pub intensity: [f32; 3],

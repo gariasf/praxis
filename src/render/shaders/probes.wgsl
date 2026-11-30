@@ -27,6 +27,8 @@ struct ProbeSchedule {
 struct ProbeUpdateCounts {
     hits_off_their_triangle: atomic<u32>,
     probes_disabled: u32,
+    light_grid_lights_overflowed: atomic<u32>,
+    hit_lights_overflowed: atomic<u32>,
 }
 
 const PROBE_EMPTY: u32 = 0u;

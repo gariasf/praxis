@@ -145,7 +145,7 @@ fn a_probe_holds_the_sky_from_above_in_the_open_and_less_under_the_roof() {
         Err(error) => panic!("headless GPU context failed: {error:#}"),
     };
     let probes =
-        praxis::capture_probes(&context, ReferenceScene::House, DVec3::ZERO, 64, 36, &[127])
+        praxis::capture_probes(&context, ReferenceScene::House, DVec3::ZERO, 64, 36, &[119])
             .expect("capture failed")
             .pop()
             .expect("one frame");

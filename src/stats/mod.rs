@@ -187,6 +187,15 @@ pub struct GpuFrameStats {
     /// The Probes disabled, as the frame's Probe update started, of the
     /// Cascade it updated; 0 in a frame without one.
     pub probes_disabled: u32,
+    /// With the `probes` Render switch on, the lights the Light grid's cells
+    /// had no room for, summed over cells: each lights no hit in a cell whose
+    /// list it is missing from; 0 with it off.
+    pub light_grid_lights_overflowed: u32,
+    /// With the `probes` Render switch on, the point lights that reach a hit
+    /// of the Probe update's rays and that it faces, past those it traces a
+    /// shadow ray toward, summed over hits: each lights nothing there; 0 with
+    /// it off.
+    pub probe_hit_lights_overflowed: u32,
     /// With the `count_point_lights` Render switch on, the pixels where the
     /// frame drew a surface at the first sample, and the point lights their
     /// Froxels list and whose range reaches that surface, summed over those

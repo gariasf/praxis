@@ -10,6 +10,7 @@ pub mod froxel_pass;
 pub mod instance;
 pub mod interior_volumes;
 pub mod light_count_pass;
+pub mod light_grid;
 pub mod main_pass;
 pub mod prepare;
 pub mod probe_update_pass;
