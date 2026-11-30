@@ -734,7 +734,7 @@ mod tests {
     #[test]
     fn a_facade_texture_keeps_its_pixels() {
         let textures = ReferenceScene::World.textures();
-        for (seed, pixels_sha256) in [
+        for (facade, pixels_sha256) in [
             (
                 0,
                 "975a23bacc72c6cee25700f661c58267f44a700ceb44e2523d68e5f8dc253a4f",
@@ -752,9 +752,9 @@ mod tests {
                 "289aa6cf09c9c0eb7e470b098e9777d7c8f2425e6b51e0161971be6a9c1bfec3",
             ),
         ] {
-            let (_, _, generate) = &textures[seed];
+            let (_, _, generate) = &textures[facade];
             let digest = crate::cooked::hex(&Sha256::digest(&generate().pixels));
-            assert_eq!(digest, pixels_sha256, "facade {seed}");
+            assert_eq!(digest, pixels_sha256, "facade {facade}");
         }
     }
 

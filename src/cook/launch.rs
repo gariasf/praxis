@@ -553,17 +553,24 @@ mod tests {
     }
 
     #[test]
-    fn a_launch_does_not_generate_again_a_texture_the_process_has_the_key_of() {
+    fn a_launch_takes_a_held_cook_key_and_still_re_cooks_a_stale_blob_under_it() {
         let directory = scratch("process-key");
         let cache = CookedCache::new(directory.join("cooked"));
         let generations = Arc::new(AtomicUsize::new(0));
         let id = AssetId(0x1203_0001);
         let settings = CookSettings::default();
-        let source = || counted_texture(id, 7, &generations).fixed_by_build();
+        let source = || counted_texture(id, 7, &generations).with_image_fixed_by_build();
         launch_cooking(&cache, source(), settings);
         assert_eq!(generations.load(Ordering::Relaxed), 2);
+        let cook_key = cache.entry(id).unwrap().cook_key;
         launch_cooking(&cache, source(), settings);
         assert_eq!(generations.load(Ordering::Relaxed), 2);
+
+        cache.write(id, "stale", b"stale").unwrap();
+        launch_cooking(&cache, source(), settings);
+        assert_eq!(cache.entry(id).unwrap().cook_key, cook_key);
+        cache.texture(id).unwrap();
+        assert_eq!(generations.load(Ordering::Relaxed), 3);
         std::fs::remove_dir_all(&directory).unwrap();
     }
 
@@ -573,7 +580,7 @@ mod tests {
         let cache = CookedCache::new(directory.join("cooked"));
         let generations = Arc::new(AtomicUsize::new(0));
         let id = AssetId(0x1203_0002);
-        let source = || counted_texture(id, 7, &generations).fixed_by_build();
+        let source = || counted_texture(id, 7, &generations).with_image_fixed_by_build();
         let cook_key = |texture_zstd_level| {
             launch_cooking(&cache, source(), CookSettings { texture_zstd_level });
             cache.entry(id).unwrap().cook_key
@@ -585,7 +592,7 @@ mod tests {
     }
 
     #[test]
-    fn a_changed_texture_re_cooks_on_the_next_launch() {
+    fn a_changed_texture_not_fixed_by_the_build_re_cooks_on_the_next_launch() {
         let directory = scratch("changed-texture");
         let cache = CookedCache::new(directory.join("cooked"));
         let generations = Arc::new(AtomicUsize::new(0));

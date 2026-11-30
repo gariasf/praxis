@@ -50,8 +50,9 @@ pub struct TextureSource {
     /// roughness (Toksvig).
     normal_texture: Option<Box<TextureSource>>,
     fastest_bc7: bool,
-    /// Never set for an image that can change between launches of a process.
-    fixed_by_build: bool,
+    /// Set only where the Asset ID alone decides a generated image, in each
+    /// launch of the process.
+    image_fixed_by_build: bool,
 }
 
 #[derive(Clone)]
@@ -63,10 +64,10 @@ enum SourceImage {
     Generated(ImageGenerator),
 }
 
-type FixedKeyIdentity = (AssetId, u8, bool, Option<AssetId>, CookSettings, u32);
-
-fn fixed_cook_keys() -> MutexGuard<'static, BTreeMap<FixedKeyIdentity, String>> {
-    static COOK_KEYS: Mutex<BTreeMap<FixedKeyIdentity, String>> = Mutex::new(BTreeMap::new());
+/// Each Cook key found for an image fixed by the build, by its Texture and the
+/// digest of what the key hashes ahead of the image.
+fn held_cook_keys() -> MutexGuard<'static, BTreeMap<(AssetId, String), String>> {
+    static COOK_KEYS: Mutex<BTreeMap<(AssetId, String), String>> = Mutex::new(BTreeMap::new());
     COOK_KEYS.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -85,7 +86,7 @@ impl TextureSource {
             image,
             normal_texture: None,
             fastest_bc7: false,
-            fixed_by_build: false,
+            image_fixed_by_build: false,
         }
     }
 
@@ -103,13 +104,13 @@ impl TextureSource {
             image,
             normal_texture: None,
             fastest_bc7: false,
-            fixed_by_build: false,
+            image_fixed_by_build: false,
         }
     }
 
-    pub(super) fn fixed_by_build(self) -> Self {
+    pub(super) fn with_image_fixed_by_build(self) -> Self {
         Self {
-            fixed_by_build: true,
+            image_fixed_by_build: true,
             ..self
         }
     }
@@ -119,7 +120,6 @@ impl TextureSource {
     pub(super) fn with_normal_texture(self, normal_texture: TextureSource) -> Self {
         debug_assert_eq!(self.channel, MaterialChannel::MetallicRoughness);
         Self {
-            fixed_by_build: self.fixed_by_build && normal_texture.fixed_by_build,
             normal_texture: Some(Box::new(normal_texture)),
             ..self
         }
@@ -155,27 +155,6 @@ impl TextureSource {
     /// fastest BC7 profile where it encodes at it, a normal Texture's Cook key
     /// and the source bytes; a generated image's bytes are its pixels and size.
     pub(super) fn cook_key(&self, settings: &CookSettings, format_version: u32) -> String {
-        if !self.fixed_by_build {
-            return self.hashed_cook_key(settings, format_version);
-        }
-        let normal_texture = self.normal_texture.as_ref().map(|texture| texture.id);
-        let identity = (
-            self.id,
-            self.channel as u8,
-            self.fastest_bc7,
-            normal_texture,
-            *settings,
-            format_version,
-        );
-        let held = fixed_cook_keys().get(&identity).cloned();
-        held.unwrap_or_else(|| {
-            let cook_key = self.hashed_cook_key(settings, format_version);
-            fixed_cook_keys().insert(identity, cook_key.clone());
-            cook_key
-        })
-    }
-
-    fn hashed_cook_key(&self, settings: &CookSettings, format_version: u32) -> String {
         let mut hasher = Sha256::new();
         hash_cook_settings(&mut hasher, settings, format_version);
         hasher.update([self.channel as u8]);
@@ -189,15 +168,29 @@ impl TextureSource {
             hasher.update(normal_texture.cook_key(settings, format_version));
         }
         match &self.image {
-            SourceImage::Encoded(bytes) => hasher.update(bytes),
+            SourceImage::Encoded(bytes) => {
+                hasher.update(bytes);
+                hex(&hasher.finalize())
+            }
             SourceImage::Generated(generate) => {
+                let hashed_ahead = hex(&hasher.clone().finalize());
+                let identity = (self.id, hashed_ahead);
+                if self.image_fixed_by_build
+                    && let Some(cook_key) = held_cook_keys().get(&identity)
+                {
+                    return cook_key.clone();
+                }
                 let image = generate();
                 hasher.update(image.width.to_le_bytes());
                 hasher.update(image.height.to_le_bytes());
                 hasher.update(&image.pixels);
+                let cook_key = hex(&hasher.finalize());
+                if self.image_fixed_by_build {
+                    held_cook_keys().insert(identity, cook_key.clone());
+                }
+                cook_key
             }
         }
-        hex(&hasher.finalize())
     }
 
     /// The Texture Blob: every mip encoded in the Channel's format, each on
@@ -717,7 +710,7 @@ mod tests {
     use crate::stats::gpu_memory::tests::gpu_memory;
 
     #[test]
-    fn only_a_texture_a_scene_generates_is_fixed_by_the_build() {
+    fn each_texture_a_scene_generates_has_an_image_fixed_by_the_build() {
         let scenes = [ReferenceScene::Minification, ReferenceScene::World];
         let sources = read_sources(Path::new("absent"), &scenes, Some(&[])).unwrap();
         assert!(!sources.textures.is_empty());
@@ -725,25 +718,8 @@ mod tests {
             sources
                 .textures
                 .iter()
-                .all(|texture| texture.fixed_by_build)
+                .all(|texture| texture.image_fixed_by_build)
         );
-        let id = AssetId(1);
-        let name = "file".to_owned();
-        let encoded = TextureSource::encoded(id, MaterialChannel::Albedo, name, vec![]);
-        assert!(!encoded.fixed_by_build);
-        let image = || LoadedImage {
-            pixels: vec![0; 64],
-            width: 4,
-            height: 4,
-        };
-        let name = "normals".to_owned();
-        let generated = |channel| {
-            TextureSource::generated(id, channel, name.clone(), std::sync::Arc::new(image))
-        };
-        let widened = generated(MaterialChannel::MetallicRoughness)
-            .fixed_by_build()
-            .with_normal_texture(generated(MaterialChannel::Normal));
-        assert!(!widened.fixed_by_build);
     }
 
     #[test]
