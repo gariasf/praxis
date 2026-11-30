@@ -1,0 +1,17 @@
+{
+  "scene": "orrery",
+  "metric": "cpu_frame_microseconds",
+  "shift": 1.9406168319227406,
+  "suspect": {
+    "commit": "6c8443062547b5cef922dfdc4d45ee4ea8ef7ea8",
+    "source_hash": "e453bea1d85d7dd5dcf96e5ee07e1e8a1fb0bdbf"
+  },
+  "predecessor": {
+    "commit": "7c6760778c23cb6d40a3fad61325572cc7642503",
+    "source_hash": "4a62075d79ba428d3d42398b3ef9567d616dc7bc"
+  },
+  "state": "held",
+  "good": "7c6760778c23cb6d40a3fad61325572cc7642503",
+  "bad": "6c8443062547b5cef922dfdc4d45ee4ea8ef7ea8",
+  "pinned": null
+}
