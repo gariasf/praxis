@@ -24,7 +24,8 @@ pub enum GpuMemoryKind {
     SceneAndPassBuffers,
     /// The Cascades' Probes: their irradiance, depth moments and states, and
     /// their update's uniform, ray directions, schedule, what its rays found,
-    /// its counts, and the Instance slots' Bounce colours.
+    /// its counts, the Instance slots' Bounce colours, and the Interior
+    /// volumes' boxes and Openings.
     Probes,
 }
 

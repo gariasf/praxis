@@ -393,7 +393,8 @@ fn the_probes_switch_counts_four_cascades_and_each_frame_updates_as_many_probes_
         + 262_144 * 16
         + 2 * 4
         + 488_448 * 8
-        + 64 * 64;
+        + 64 * 64
+        + 64 * 80;
     let bytes_of = |stats: &praxis::FrameStats, kind: GpuMemoryKind| {
         stats.gpu_memory_bytes_by_kind[kind as usize]
     };

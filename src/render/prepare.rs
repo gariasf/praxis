@@ -12,7 +12,8 @@ use crate::environment::Environment;
 use crate::render::bend_pass::{BEND_CAPACITY, BendData};
 use crate::render::instance::{anchor_and_offset, padded_columns};
 use crate::render::interior_volumes::{
-    INTERIOR_BOX_CAPACITY, InteriorBox, InteriorVolumeQuery, prepare_interior_boxes,
+    INTERIOR_BOX_CAPACITY, INTERIOR_OPENING_CAPACITY, InteriorBox, InteriorOpeningData,
+    InteriorOpeningQuery, InteriorVolumeQuery, prepare_interior_boxes, prepare_interior_openings,
 };
 use crate::render::{
     CameraUniform, DYNAMIC_TLAS_CAPACITY, InstanceData, LightData, LightUniform, NO_MATERIAL,
@@ -55,6 +56,9 @@ pub struct FrameData {
     /// The boxes of the Interior volumes it holds, in no order, then one of
     /// identity 0, at most `INTERIOR_BOX_CAPACITY` in all.
     pub interior_boxes: Vec<InteriorBox>,
+    /// In no order, then one whose sides share a belonging, at most
+    /// `INTERIOR_OPENING_CAPACITY` in all.
+    pub interior_openings: Vec<InteriorOpeningData>,
 }
 
 const _: () = {
@@ -610,12 +614,14 @@ pub struct FramePreparer {
     /// when it was set.
     warned_of_bends_left_out: bool,
     interior_volume_query: InteriorVolumeQuery,
+    interior_opening_query: InteriorOpeningQuery,
     interior_identities: Vec<Option<Entity>>,
     interior_volumes: u32,
     interior_volumes_refused: u32,
     /// Set while Interior volumes are refused, which was warned about when it
     /// was set.
     warned_of_interior_volumes_refused: bool,
+    warned_of_interior_openings_refused: bool,
     /// Never shared between States (ADR 0016): its queue's place decides
     /// which frames allocate [ref:concurrent-queue-2.5.0-push-allocates-block].
     compute_pool: bevy_tasks::TaskPool,
@@ -647,10 +653,12 @@ impl FramePreparer {
             bends_left_out: 0,
             warned_of_bends_left_out: false,
             interior_volume_query: world.query(),
+            interior_opening_query: world.query(),
             interior_identities: Vec::new(),
             interior_volumes: 0,
             interior_volumes_refused: 0,
             warned_of_interior_volumes_refused: false,
+            warned_of_interior_openings_refused: false,
             compute_pool: compute_pool(),
             frame: FrameData::default(),
         }
@@ -738,10 +746,12 @@ impl FramePreparer {
             bends_left_out,
             warned_of_bends_left_out,
             interior_volume_query,
+            interior_opening_query,
             interior_identities,
             interior_volumes,
             interior_volumes_refused,
             warned_of_interior_volumes_refused,
+            warned_of_interior_openings_refused,
             compute_pool,
             frame,
         } = self;
@@ -825,6 +835,21 @@ impl FramePreparer {
             );
         }
         *warned_of_interior_volumes_refused = *interior_volumes_refused > 0;
+        let interior_openings_refused = prepare_interior_openings(
+            world,
+            interior_opening_query,
+            camera_position,
+            &frame.interior_boxes,
+            &mut frame.interior_openings,
+        );
+        if interior_openings_refused > 0 && !*warned_of_interior_openings_refused {
+            tracing::warn!(
+                interior_openings_refused,
+                capacity = INTERIOR_OPENING_CAPACITY,
+                "Openings past the capacity blend no light"
+            );
+        }
+        *warned_of_interior_openings_refused = interior_openings_refused > 0;
 
         let frees = meshes.frees() + material_generations.frees();
         let pools_freed = std::mem::replace(pool_frees, frees) != frees;
@@ -1276,7 +1301,7 @@ mod tests {
     use super::*;
     use crate::assets::pools::tests::logged;
     use crate::assets::{MaterialHandle, Mesh, MeshHandle};
-    use crate::components::{InteriorVolume, OrientedBox, Transform};
+    use crate::components::{InteriorOpening, InteriorVolume, OrientedBox, Transform};
     use crate::render::{DYNAMIC_TLAS_CAPACITY, RenderCapacities};
     use crate::stats::GpuMemoryBudgets;
     use crate::streaming::chunks::ChunkPlacement;
@@ -2501,6 +2526,77 @@ mod tests {
         frames.prepare();
         assert_eq!(identities(&frames).len(), 5);
         assert!(identities(&frames).contains(&1));
+    }
+
+    /// One in no face, or shut, is left out.
+    #[test]
+    fn an_opening_joins_the_belongings_on_either_side_of_its_rectangle() {
+        let mut frames = Frames::new();
+        let place = glam::dvec3(100_032.0, 4.0, -64.5);
+        let volume = |centre_x| InteriorVolume {
+            boxes: vec![OrientedBox {
+                centre: glam::vec3(centre_x, 0.0, 0.0),
+                rotation: glam::Quat::IDENTITY,
+                half_extents: glam::vec3(2.0, 1.5, 2.0),
+            }],
+        };
+        for centre_x in [-2.0, 2.0] {
+            (frames.world).spawn((Transform::from_translation(place), volume(centre_x)));
+        }
+        let turn = glam::Quat::from_rotation_y(std::f32::consts::FRAC_PI_2);
+        let opening = |x, z, reach_metres| {
+            (
+                Transform {
+                    rotation: turn,
+                    ..Transform::from_translation(place + glam::dvec3(x, 0.0, z))
+                },
+                InteriorOpening {
+                    half_extents: glam::vec2(0.5, 1.0),
+                    reach_metres,
+                },
+            )
+        };
+        frames.world.spawn(opening(0.0, 0.0, 0.25));
+        frames.world.spawn(opening(4.0, 1.0, 0.25));
+        frames.world.spawn(opening(1.0, 0.0, 0.25));
+        frames.world.spawn(opening(0.0, 1.0, 0.0));
+        frames.prepare();
+        let openings = &frames.preparer.frame().interior_openings;
+        let sides: Vec<[u32; 2]> = (openings.iter())
+            .map(|opening| [opening.first_belonging, opening.second_belonging])
+            .collect();
+        // Turned, +Z faces the second volume, east.
+        assert_eq!(sides, [[1, 2], [2, 0], [0, 0]]);
+
+        let placed = &openings[0];
+        assert_eq!(placed.half_extents, [2.0, 4.0]);
+        let reached = (0.5_f32.hypot(1.0) + 0.25).powi(2);
+        assert!(
+            (placed.reached_squared - reached).abs() < 1e-4,
+            "{}",
+            placed.reached_squared
+        );
+        let camera_position = frames.world.resource::<Camera>().position;
+        let centre = glam::Vec3::from_array(placed.from_camera).as_dvec3() + camera_position;
+        assert!(centre.distance(place) < 1e-3, "{centre}");
+        let to_opening =
+            glam::Mat3::from_cols_array_2d(&placed.to_opening.map(|[x, y, z, _]| [x, y, z]));
+        let in_opening = to_opening * (turn * glam::vec3(0.5, 1.0, 0.25));
+        assert!(
+            in_opening.distance(glam::vec3(2.0, 4.0, 1.0)) < 1e-4,
+            "{in_opening}"
+        );
+
+        for _ in 0..63 {
+            frames.world.spawn(opening(0.0, 0.0, 0.25));
+        }
+        let ((), log) = logged(|| {
+            for _ in 0..3 {
+                frames.prepare();
+                assert_eq!(frames.preparer.frame().interior_openings.len(), 64);
+            }
+        });
+        assert_eq!(log.matches("Openings past").count(), 1, "{log:?}");
     }
 
     /// Volumes of 1, 60 and 5 boxes: the last, which the 64 have no room for, is

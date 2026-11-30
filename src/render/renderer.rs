@@ -4729,6 +4729,7 @@ pub(crate) mod tests {
             moving_instances: Vec::new(),
             bends: Vec::new(),
             interior_boxes: Vec::new(),
+            interior_openings: Vec::new(),
         }
     }
 
