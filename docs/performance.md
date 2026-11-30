@@ -36,6 +36,95 @@ its commit.
 | `WHOLE_VIEW_ARRAY_BYTES` (`src/assets/material.rs`) | wgpu's zero-fill of a new Texture class's array took 6.6 to 7.1 µs of `submit` and 18.0 to 21.5 µs of GPU a MiB (two 2,048² classes of 64 slices, 672 MiB: 4.4 and 12.1 ms; of 128 slices, 1,344 MiB: 9.6 and 28.9 ms); a view of the slices placed on every array instead cost 509 to 510 bind group builds a traversal against 173 to 175, and `world`'s `encode` median 4 to 30 µs | M4 Pro, Metal | f24809ca with the change (2026-11-22, #988) | "The traversal's fill frame" below |
 | `LoadStaging::keep_slots` (`src/render/staging.rs`, called by `State::new` for `world`) | Taking a `StagingBelt` buffer for each Texture write cost 90.6 to 108.9 µs a MiB written, 1.07 to 1.29 ms a frame of the Far field's fill on average and 12.8 ms in one frame, beside a copy of 70.3 to 83.8 µs a MiB; into a kept slot it reads 1.8 to 1.9 µs a frame, and `world`'s CPU p99 3,538.6 to 3,753.0 µs against `main`'s 5,062.5 to 5,524.6 over three interleaved quiet rounds | M4 Pro, Metal | e8922330 with the change (2026-11-23, #989) | "`world`'s CPU p99: a fill frame's Texture writes created and zeroed their staging" below |
 
+## Cascades past the Load radius on `world` (2026-11-30, #1119)
+
+A fifth Cascade, at 64 or 192 m, or both as a fifth and a sixth, moves
+`world`'s Golden frames by an 8-bit RMSE of 0.35 to 0.73, and the eye finds it
+only as a faint bounce tint on the far settlements' walls. Each takes
+25,231,492 bytes, so a fifth passes the `probes` kind's 134,217,728-byte Budget
+by 55,972 bytes, before the Light grid (#1122) takes any. On the M4 Pro a fifth
+adds 0.24 to 0.40 ms to `world`'s GPU frame median and, at 64 m, 1.80 ms to
+`town`'s, whose orbit, 260 m up, is past the four Cascades' 144 m reach along
+Y, so those frames take no Probe lookup today. These GPU figures are the M4 Pro's
+alone; none of them rejects a Cascade until the RTX 2070 SUPER's are in (ADR
+0013).
+
+The Load radius is 256 m and the four Cascades (1, 3, 8, 24 m) reach 336 m
+along X and Z. Past them each candidate is 32 × 16 × 32 Probes, 14 spacings of
+reach along X and Z and 6 along Y: 64 m (896 m, 384 m), 64 and 192 m (2,688 m,
+1,152 m), and 192 m alone. The 262,144 rays a frame do not change: an outer
+Cascade takes one of 24 updates from the finest Cascade, or one of 48 each where
+there are two, so the 24 m Cascade keeps its rate. Each variant is `3dc3b22d`
+with the spacings array and that schedule changed.
+
+Apple M4 Pro, macOS 27.2.1, wgpu 30.0.2 on Metal, on AC power with no other
+praxis process. `praxis bench <dir> --no-publish --skip-aliasing --probes world
+town` at 2560×1440 with 4x MSAA (`world` 3,352 measured frames, a flight over
+two settlements at the 2 km View distance; `town` 1,800), under `caffeinate
+-dims`, each run begun at a one-minute load of at most 3.0 and a GPU load of at
+most 20%. Four rounds ran, in an order that changed each round, across two quiet
+turns; `town` ran for the first three ladders. Round 1 is left out by a rule set
+before rounds 3 and 4 ran, its fifth Cascade's `town` reading 25,430 µs against
+21,932 and 21,978. No run stamped quiet: their loads read 2.2 to 3.0, and of the
+21 scene runs the tables read, six name a busy program in their provenance,
+three of them a virtual machine at 113 to 941% of a core. Two more read slow on
+`town`, round 3's sixth (+2.2 ms over its other rounds) and round 4's fifth
+(+1.4), while the four-Cascade runs agree within 0.11 ms; a median of three sets
+them aside. Medians of rounds 2 to 4, their ranges in brackets:
+
+| `world`, Probes on, M4 Pro | Four | + 64 m | + 64 and 192 m | + 192 m |
+|---|---:|---:|---:|---:|
+| GPU frame median, µs | 8,485 [8,433 to 8,591] | 8,886 [8,609 to 8,967] (+402) | 8,806 [8,698 to 9,878] (+321) | 8,726 [8,686 to 9,297] (+242) |
+| GPU frame p99, µs | 11,430 [11,120 to 11,594] | 11,553 [10,849 to 12,041] | 11,961 [11,774 to 13,452] | 11,763 [10,869 to 11,803] |
+| GPU frame maximum, µs | 16,891 [16,198 to 24,041] | 17,483 [15,993 to 17,692] | 17,210 [16,062 to 20,425] | 16,356 [16,214 to 63,168] |
+| Gate, rays off, µs | 3,027 | 3,247 (+220) | 3,364 (+338) | 3,322 (+296) |
+| `lit_pass`, µs | 2,174 | 2,425 (+250) | 2,495 (+320) | 2,422 (+247) |
+| `probe_update`, µs | 3,639 | 3,913 (+274) | 3,957 (+318) | 3,884 (+245) |
+| `probes`, bytes | 109,042,208 | 134,273,700 | 159,505,192 | 134,273,700 |
+| 90% of a turned sun, s | 24 m: 4.1 | 24 m: 4.4; 64 m: 7.3 | 24 m: 4.3; 64 m: 15.0; 192 m: 20.2 | 24 m: 4.6; 192 m: 10.9 |
+
+| `town`, Probes on, M4 Pro | Four | + 64 m | + 64 and 192 m |
+|---|---:|---:|---:|
+| GPU frame median, µs | 20,180 [20,176 to 20,281] | 21,978 [21,932 to 23,394] (+1,799) | 22,191 [22,159 to 24,330] (+2,011) |
+| GPU frame p99, µs | 21,597 | 23,344 | 23,259 |
+| GPU frame maximum, µs | 23,387 | 24,316 | 25,893 |
+| Gate, rays off, µs | 7,336 | 9,012 (+1,676) | 9,200 (+1,863) |
+| `lit_pass`, µs | 4,286 | 6,048 (+1,762) | 6,232 (+1,947) |
+| `probe_update`, µs | 5,704 | 7,456 (+1,751) | 7,637 (+1,933) |
+
+The rays a frame do not change, yet `probe_update` grows nearly as much as
+`lit_pass` on both scenes, which reads as their timestamps overlapping; the
+update was not timed alone, so its own growth is not separate here.
+
+Lag is how long a Cascade's irradiance takes to close 90% of its way to its
+last reading after `world`'s sun turns from (0.5, −1, −0.3) to (0.2, −0.7,
+−1.0) over one frame, with the camera still at frame 599, 60 frames a second,
+and the sum of absolute differences over its texels, sampled, read back every 4
+frames. The inner three read 0.9 to 1.0, 3.2 to 3.3 and 5.9 s in every variant.
+About 7% of the 1 and 3 m Cascades' change is still left at the run's middle,
+probably the flocks, which fly, and a floor under the reading.
+
+At 2560×1440, each variant against four Cascades, the RMSE over 8-bit channels
+and the pixels with a channel past one step by `praxis difference`:
+
+| Golden frame of `world` | + 64 m: RMSE, pixels past one step | + 64 and 192 m | + 192 m |
+|---|---:|---:|---:|
+| 59 | 0.46, 183,105 | 0.54, 234,718 | 0.57, 247,743 |
+| 300 | 0.35, 108,602 | 0.50, 207,155 | 0.53, 204,046 |
+| 599 | 0.36, 112,778 | 0.53, 192,068 | 0.55, 187,635 |
+| 1500 | 0.62, 170,806 | 0.62, 234,522 | 0.73, 266,668 |
+
+No pixel's channel moves by more than 14 of 255. The far walls gain a tint from
+the green ground and the sunlit walls around them; no ring shows at 288 to
+336 m, where the fourth Cascade gives way to the ambient, and no far street
+darkens, the spacings being too coarse for a street. A 96 m fifth Cascade reads
+0.33 to 0.70 and is not timed.
+
+A flatter outer Cascade is the cheaper form to price if one is wanted: 8 layers
+of Probes along Y would halve its bytes and, at 64 m, leave 128 m of reach
+along Y, short of `town`'s orbit. It needs Probe counts per Cascade and is not
+built.
+
 ## M5.5 exit (2026-11-25, #1010)
 
 **Verdict.** M5.5's fixes left the Reference scenes' frames where M5's exit
