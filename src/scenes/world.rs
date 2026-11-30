@@ -364,20 +364,26 @@ mod generators {
         });
         let mortar = [205u8, 200, 190, 255];
         let [brick_width, brick_height] = BRICK_TEXELS;
+        let mortar_row = mortar.repeat(side as usize);
         let mut pixels = Vec::with_capacity((side * side * 4) as usize);
-        for y in 0..side {
-            let course = y / brick_height;
+        for course in 0..side.div_ceil(brick_height) {
             let shift = course % 2 * brick_width / 2;
+            let mut brick_row = Vec::with_capacity(mortar_row.len());
             for x in 0..side {
                 let along = x + shift;
-                if y % brick_height < MORTAR_TEXELS || along % brick_width < MORTAR_TEXELS {
-                    pixels.extend(mortar);
+                if along % brick_width < MORTAR_TEXELS {
+                    brick_row.extend(mortar);
                     continue;
                 }
                 let brick = u64::from(along / brick_width);
                 let shade = 0.8 + 0.3 * random([seed, Choice::Brick as u64, course.into(), brick]);
                 let [red, green, blue] = plaster.map(|channel| (channel * shade).min(255.0) as u8);
-                pixels.extend([red, green, blue, 255]);
+                brick_row.extend([red, green, blue, 255]);
+            }
+            let first = course * brick_height;
+            for y in first..(first + brick_height).min(side) {
+                let mortared = y - first < MORTAR_TEXELS;
+                pixels.extend_from_slice(if mortared { &mortar_row } else { &brick_row });
             }
         }
         LoadedImage {
@@ -714,6 +720,8 @@ mod tests {
     use std::collections::{BTreeMap, BTreeSet};
     use std::io::Write;
 
+    use sha2::{Digest, Sha256};
+
     use super::*;
     use crate::assets::material::{SLICES_PER_CLASS, TextureShape};
     use crate::assets::{ARENA_ELEMENT_BYTES, MaterialChannel, PoolCapacities};
@@ -722,6 +730,33 @@ mod tests {
     use crate::render::{DYNAMIC_TLAS_CAPACITY, RenderCapacities};
     use crate::scenes::ReferenceScene;
     use crate::streaming::distance_metres;
+
+    #[test]
+    fn a_facade_texture_keeps_its_pixels() {
+        let textures = ReferenceScene::World.textures();
+        for (facade, pixels_sha256) in [
+            (
+                0,
+                "975a23bacc72c6cee25700f661c58267f44a700ceb44e2523d68e5f8dc253a4f",
+            ),
+            (
+                1,
+                "c2fd9cc54e238e4785df26deb8d09007656a1d701e0fe402c3aac28f9d7fd8d2",
+            ),
+            (
+                700,
+                "2e8bd9cffea5165b34b5e9a5d53b0c82e584009e9eb7dc57540e607d272c32a2",
+            ),
+            (
+                1535,
+                "289aa6cf09c9c0eb7e470b098e9777d7c8f2425e6b51e0161971be6a9c1bfec3",
+            ),
+        ] {
+            let (_, _, generate) = &textures[facade];
+            let digest = crate::cooked::hex(&Sha256::digest(&generate().pixels));
+            assert_eq!(digest, pixels_sha256, "facade {facade}");
+        }
+    }
 
     /// The jumps of `path`, frame by frame from 0 to `frames`: each frame
     /// that teleported and how far it jumped. Every other frame flies
