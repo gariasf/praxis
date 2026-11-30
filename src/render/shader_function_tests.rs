@@ -2641,6 +2641,44 @@ fn a_point_blends_at_the_nearest_opening() {
     assert_eq!(nearest(far, near), 5.0);
 }
 
+/// A cell of the Light grid is two spacings wide and holds its lower faces, the
+/// first from half a spacing below its Cascade's lowest Probe; a Cascade's 16
+/// by 8 by 16 cells follow the finer ones', by X within Y within Z.
+#[test]
+fn a_point_lies_in_the_cell_of_the_light_grid_that_holds_it() {
+    let Some(context) = gpu_context() else {
+        return;
+    };
+    const NONE: u32 = u32::MAX;
+    // Cascade, spacing, metres from its lowest Probe, cell.
+    let cases = [
+        (0, 1.0, [0.0, 0.0, 0.0], 0),
+        (0, 1.0, [-0.5, -0.5, -0.5], 0),
+        (0, 1.0, [1.4375, 0.0, 0.0], 0),
+        (0, 1.0, [1.5, 0.0, 0.0], 1),
+        (0, 1.0, [0.0, 1.5, 0.0], 16),
+        (0, 1.0, [0.0, 0.0, 1.5], 128),
+        (0, 1.0, [31.4375, 15.4375, 31.4375], 2_047),
+        (0, 1.0, [-0.5625, 4.0, 4.0], NONE),
+        (0, 1.0, [4.0, -0.5625, 4.0], NONE),
+        (0, 1.0, [4.0, 4.0, -0.5625], NONE),
+        (0, 1.0, [31.5, 4.0, 4.0], NONE),
+        (0, 1.0, [4.0, 15.5, 4.0], NONE),
+        (0, 1.0, [4.0, 4.0, 31.5], NONE),
+        (1, 3.0, [4.5, 0.0, 0.0], 2_048 + 1),
+        (2, 8.0, [100.0, 60.0, 20.0], 2 * 2_048 + (128 + 4 * 16 + 6)),
+        (3, 24.0, [-13.0, 0.0, 0.0], NONE),
+        (3, 24.0, [755.0, 371.0, 755.0], 4 * 2_048 - 1),
+        (3, 24.0, [756.0, 371.0, 755.0], NONE),
+    ];
+    for (cascade, spacing, [x, y, z], cell) in cases {
+        let call = format!("light_grid_cell({cascade}u, input.xyz, {spacing:?})");
+        let matches = format!("vec4<f32>(f32({call} == {cell}u))");
+        let results = evaluate(&context, &matches, &[[x, y, z, 0.0]]);
+        assert_eq!(results[0][0], 1.0, "Cascade {cascade}: ({x}, {y}, {z})");
+    }
+}
+
 /// RGB9E5's 1 and its largest, 65,408, unpack from their known words, and
 /// Bounce colours to what Rust packed, within half a step of each channel,
 /// an emissive past the largest to it.
@@ -2831,7 +2869,7 @@ fn point_light_position_meets_the_precision_bar_within_100_km() {
     let results = evaluate_cases(
         &context,
         "vec4<f32>(point_light_position(LightData(vec3<i32>(inputs[0].xyz), 25.0, \
-         inputs[1].xyz, vec3<f32>(7.0, 11.0, 13.0)), vec3<i32>(inputs[2].xyz), \
+         inputs[1].xyz, 1u, vec3<f32>(7.0, 11.0, 13.0)), vec3<i32>(inputs[2].xyz), \
          inputs[3].xyz), 0.0)",
         &inputs,
         &[],

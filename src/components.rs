@@ -85,6 +85,8 @@ pub struct PointLight {
     /// Metres from the light past which it adds nothing (KHR_lights_punctual's
     /// `range`, which must be positive and here finite).
     pub range: f32,
+    /// Whether the hits of the Probe update's rays are lit by it.
+    pub bounces: bool,
 }
 
 /// One interior of the Game world: a point in any of its boxes, placed by its

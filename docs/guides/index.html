@@ -614,6 +614,8 @@ footer.project { border-top: 1px solid var(--rule); padding-top: 16px; display: 
       <span class="reads">Page: <a class="reference" href="probe-lookup.html">The probe lookup</a></span></li>
     <li>With the <code>probes</code> Render switch on, which ships off: the Interior volumes, whose boxes give each Probe and each shaded point a belonging, so a point reads only the Probes of its own room, or of the open.
       <span class="reads">Page: <a class="reference" href="interior-volumes.html">Interior volumes</a></span></li>
+    <li>With the <code>probes</code> Render switch on, which ships off: the Light grid, filled in the Probe update's compute pass, which lists for each cell about the camera the point lights that reach it, so that a probe ray's hit is lit by them.
+      <span class="reads">Page: <a class="reference" href="light-grid.html">The Light grid</a></span></li>
     <li>With the <code>count_point_lights</code> Render switch on, which ships off: the light count pass, which counts each lit pixel's point lights for the GPU stats.
       <span class="reads">Page: <a class="reference" href="froxel-pass.html#light-count">The Froxel pass, its light count section</a></span></li>
     <li>With the <code>buffer_view</code> Render switch naming a buffer, which ships naming none: the buffer view pass, which draws that buffer over the target as an image, for a capture to read.

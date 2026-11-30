@@ -1197,6 +1197,7 @@ fn prepare_lights(
                 anchor,
                 range: light.range,
                 offset,
+                bounces: light.bounces.into(),
                 intensity: (light.color * light.intensity).to_array(),
                 ..LightData::default()
             };
@@ -1629,6 +1630,7 @@ mod tests {
                     color: glam::Vec3::ONE,
                     intensity: 1.0,
                     range: 1.0,
+                    bounces: true,
                 },
             )],
             meshes: Vec::new(),
@@ -2360,6 +2362,7 @@ mod tests {
             color: glam::Vec3::ONE,
             intensity: 1.0,
             range: 1.0,
+            bounces: true,
         };
         for height in [f64::NAN, f64::INFINITY] {
             let transform = Transform::from_translation(glam::dvec3(0.0, height, 0.0));
@@ -2379,6 +2382,7 @@ mod tests {
             color: glam::vec3(1.0, 0.5, 0.25),
             intensity: 4.0,
             range: 3.0,
+            bounces: true,
         };
         let position = glam::dvec3(100_000.25, 2.0, -64.5);
         frames
@@ -2405,9 +2409,13 @@ mod tests {
         );
         let point = frame.lights[2];
         assert_eq!(
-            (point.anchor, point.offset, point.range),
-            ([1562, 0, -2], [32.25, 2.0, 63.5], 3.0)
+            (point.anchor, point.offset, point.range, point.bounces),
+            ([1562, 0, -2], [32.25, 2.0, 63.5], 3.0, 1)
         );
+        let mut lights = frames.world.query::<&mut PointLight>();
+        lights.single_mut(&mut frames.world).unwrap().bounces = false;
+        frames.prepare();
+        assert_eq!(frames.preparer.frame().lights[2].bounces, 0);
     }
 
     /// One directional light and one point light more than the light buffer
@@ -2427,6 +2435,7 @@ mod tests {
             color: glam::Vec3::ONE,
             intensity: 1.0,
             range: 1.0,
+            bounces: true,
         };
         let point_lights: Vec<Entity> = (0..light_capacity + 1)
             .map(|index| {
@@ -2473,6 +2482,7 @@ mod tests {
                 color: glam::Vec3::ONE,
                 intensity: distance as f32,
                 range: 1.0,
+                bounces: true,
             };
             frames
                 .world

@@ -8,6 +8,7 @@ use crate::render::instance::anchor_and_offset;
 use crate::render::interior_volumes::{
     INTERIOR_BOX_CAPACITY, INTERIOR_OPENING_CAPACITY, InteriorBox, InteriorOpeningData,
 };
+use crate::render::light_grid::LightGrid;
 use crate::render::probes::{
     CASCADE_COUNT, CASCADE_SPACINGS_METRES, CascadePlace, Cascades, PROBE_COUNT,
 };
@@ -81,12 +82,15 @@ pub struct ProbeUpdateUniform {
 }
 
 /// What the update counts on the GPU: its hits whose fetched triangle misses
-/// their point, and the Probes of its Cascade it found disabled as it started.
+/// their point, the Probes of its Cascade it found disabled as it started, and
+/// the lights the Light grid's cells and its hits had no room for.
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 pub(crate) struct ProbeUpdateCounts {
     pub(crate) hits_off_their_triangle: u32,
     pub(crate) probes_disabled: u32,
+    pub(crate) light_grid_lights_overflowed: u32,
+    pub(crate) hit_lights_overflowed: u32,
 }
 
 /// A Cascade's place in the frame and its updates so far.
@@ -102,6 +106,7 @@ struct CascadeUpdates {
 /// The Cascades it updates, its pipelines and the buffers its groups bind.
 pub struct ProbeUpdatePass {
     cascades: Cascades,
+    light_grid: LightGrid,
     schedule_pipeline: wgpu::ComputePipeline,
     trace_pipeline: wgpu::ComputePipeline,
     classify_pipeline: wgpu::ComputePipeline,
@@ -227,6 +232,8 @@ impl ProbeUpdatePass {
             false,
         );
 
+        let light_grid = LightGrid::new(device, memory, shared, &cascades_buffer, &counts);
+
         let schedule_layout = PROBE_SCHEDULE_INPUTS.layout(device);
         let schedule_shader = device.create_shader_module(shaders::PROBE_SCHEDULE.descriptor());
         let schedule_pipeline_layout = pipeline_layout(
@@ -290,6 +297,7 @@ impl ProbeUpdatePass {
                 ("probe_cascades", cascades_buffer.as_entire_binding()),
                 ("probe_ray_directions", ray_directions.as_entire_binding()),
                 ("probe_slots", slots.clone()),
+                ("light_grid", light_grid.cells().as_entire_binding()),
                 ("probe_rays", rays.as_entire_binding()),
                 ("probe_update_counts", counts.as_entire_binding()),
                 ("probe_irradiance", sampled(&irradiance_view)),
@@ -380,6 +388,7 @@ impl ProbeUpdatePass {
         ProbeUpdatePass {
             layer_views,
             cascades,
+            light_grid,
             schedule_pipeline: schedule_pipeline("schedule_probes"),
             trace_pipeline,
             classify_pipeline: schedule_pipeline("classify_probes"),
@@ -420,6 +429,12 @@ impl ProbeUpdatePass {
     /// The Cascades' `ProbeCascade`s.
     pub fn cascades_buffer(&self) -> &wgpu::Buffer {
         &self.cascades_buffer
+    }
+
+    /// The Light grid's cells.
+    #[cfg(test)]
+    pub(crate) fn light_grid(&self) -> &wgpu::Buffer {
+        self.light_grid.cells()
     }
 
     /// The boxes of the last frame's Interior volumes.
@@ -538,6 +553,7 @@ impl ProbeUpdatePass {
             pass.set_pipeline(&self.schedule_pipeline);
             pass.set_bind_group(PROBE_SCHEDULE_INPUTS.index, &self.schedule_bind_group, &[]);
             pass.dispatch_workgroups(1, 1, 1);
+            self.light_grid.record(&mut pass);
             pass.set_pipeline(&self.trace_pipeline);
             pass.set_bind_group(RAY_SCENE.index, ray_scene.bind_group(), &[]);
             pass.set_bind_group(PROBE_TRACE_INPUTS.index, &self.trace_bind_group, &[]);

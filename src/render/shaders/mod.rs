@@ -18,9 +18,9 @@ use crate::render::bend_pass::BEND_WORKGROUP_SIZE;
 use crate::render::bind_groups::BLAS_REFIT_MARKERS;
 use crate::render::bind_groups::{
     BENDS, BUFFER_VIEW_INPUT, BindGroupDefinition, DEPTH_PYRAMID_LEVEL, DYNAMIC_TLAS_MARKERS,
-    FRAME, FRAME_DRAW, FROXEL_LISTS, LIGHT_COUNT_INPUT, MAIN_PASS_INPUTS, MATERIALS,
-    PROBE_BLEND_INPUTS, PROBE_SCHEDULE_INPUTS, PROBE_TRACE_INPUTS, PROBE_VIEW_INPUTS, RAY_SCENE,
-    SCENE_GEOMETRY, SHADOW_MASK_BUILD, TONEMAPPING_INPUT,
+    FRAME, FRAME_DRAW, FROXEL_LISTS, LIGHT_COUNT_INPUT, LIGHT_GRID_INPUTS, MAIN_PASS_INPUTS,
+    MATERIALS, PROBE_BLEND_INPUTS, PROBE_SCHEDULE_INPUTS, PROBE_TRACE_INPUTS, PROBE_VIEW_INPUTS,
+    RAY_SCENE, SCENE_GEOMETRY, SHADOW_MASK_BUILD, TONEMAPPING_INPUT,
 };
 use crate::render::culling_pass::{MAX_WORKGROUPS_PER_DIMENSION, SCAN_BLOCK_SIZE, SLOT_LOD_SHIFT};
 use crate::render::depth_pyramid_pass::DEPTH_PYRAMID_TILE_SIZE;
@@ -31,6 +31,9 @@ use crate::render::froxel_pass::{
 use crate::render::instance::{ANCHOR_CELL_SIZE, NO_MATERIAL, NO_MESH};
 use crate::render::interior_volumes::{INTERIOR_BOX_CAPACITY, INTERIOR_OPENING_CAPACITY};
 use crate::render::light_count_pass::LIGHT_COUNT_TILE_SIZE;
+use crate::render::light_grid::{
+    HIT_POINT_LIGHTS, LIGHT_GRID_BLOCK_SIDE, LIGHT_GRID_CELL_LIGHTS, LIGHT_GRID_CELL_SPACINGS,
+};
 use crate::render::probe_update_pass::{
     PROBE_HYSTERESIS_PER_UPDATE, PROBE_RAYS, PROBE_TRACE_WORKGROUP_SIZE, PROBES_PER_FRAME,
 };
@@ -111,6 +114,9 @@ const INTERIOR_BELONGING: Part = part!("interior_belonging.wgsl");
 /// What the Cascades' Probes about a point light a surface there with, which
 /// the lit pass and the Probe update's trace read.
 const PROBE_LOOKUP: Part = part!("probe_lookup.wgsl");
+
+/// The Light grid's cells, and the one that holds a point.
+const LIGHT_GRID: Part = part!("light_grid.wgsl");
 
 /// The light a ray's hit sends back, and the normal it faces.
 const HIT_SHADING: Part = part!("hit_shading.wgsl");
@@ -199,6 +205,15 @@ pub const PROBE_SCHEDULE: ShaderModule = ShaderModule {
     instance_capacity: None,
 };
 
+/// The Light grid's fill.
+pub const LIGHT_GRID_FILL: ShaderModule = ShaderModule {
+    name: "light_grid_fill",
+    enables: &[],
+    bind_groups: &[&LIGHT_GRID_INPUTS],
+    parts: &[COMMON, PROBES, LIGHT_GRID, part!("light_grid_fill.wgsl")],
+    instance_capacity: None,
+};
+
 /// The Probe update's trace.
 pub const PROBE_TRACE: ShaderModule = ShaderModule {
     name: "probe_trace",
@@ -212,6 +227,8 @@ pub const PROBE_TRACE: ShaderModule = ShaderModule {
         INTERIOR_BELONGING,
         PROBE_LOOKUP,
         RAY_SCENE_TRACING,
+        SHADING,
+        LIGHT_GRID,
         HIT_SHADING,
         part!("probe_trace.wgsl"),
     ],
@@ -348,6 +365,7 @@ pub const SHARED: ShaderModule = ShaderModule {
         DISPLAY,
         PROBES,
         INTERIOR_VOLUMES,
+        LIGHT_GRID,
         HIT_SHADING,
     ],
     instance_capacity: None,
@@ -364,13 +382,14 @@ pub const QUERIES_UNTRACKED: [ShaderModule; 2] = [SHADOW_MASK, PROBE_TRACE];
 /// Every module, the culling pass's with the checked-in Instance capacity,
 /// which `shader_tests` validates.
 #[cfg(test)]
-pub fn modules() -> [ShaderModule; 17] {
+pub fn modules() -> [ShaderModule; 18] {
     [
         SHARED,
         MAIN,
         MAIN_WITH_PROBES,
         SHADOW_MASK,
         PROBE_SCHEDULE,
+        LIGHT_GRID_FILL,
         PROBE_TRACE,
         PROBE_BLEND,
         PROBE_VIEW,
@@ -553,7 +572,11 @@ impl ShaderModule {
              const PROBE_SPHERE_RINGS: u32 = {PROBE_SPHERE_RINGS}u;\n\
              const PROBE_SPHERE_RADIUS_METRES: f32 = {PROBE_SPHERE_RADIUS_METRES:?};\n\
              const INTERIOR_BOX_CAPACITY: u32 = {INTERIOR_BOX_CAPACITY}u;\n\
-             const INTERIOR_OPENING_CAPACITY: u32 = {INTERIOR_OPENING_CAPACITY}u;\n",
+             const INTERIOR_OPENING_CAPACITY: u32 = {INTERIOR_OPENING_CAPACITY}u;\n\
+             const LIGHT_GRID_CELL_SPACINGS: u32 = {LIGHT_GRID_CELL_SPACINGS}u;\n\
+             const LIGHT_GRID_CELL_LIGHTS: u32 = {LIGHT_GRID_CELL_LIGHTS}u;\n\
+             const LIGHT_GRID_BLOCK_SIDE: u32 = {LIGHT_GRID_BLOCK_SIDE}u;\n\
+             const HIT_POINT_LIGHTS: u32 = {HIT_POINT_LIGHTS}u;\n",
             ANCHOR_CELL_SIZE as f32,
             MESHLET_MAX_VERTICES.ilog2(),
             LUMINANCE_COEFFICIENTS[0],

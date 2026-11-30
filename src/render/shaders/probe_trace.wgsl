@@ -13,34 +13,77 @@ fn triangle_corner(first_vertex: u32, index: u32) -> vec3<f32> {
 }
 
 // The light the Probes held, the frame before
-// [ref:majercik-2019-ddgi-multiple-bounces], at a hit at `position`, in the
-// TLAS's frame, facing `normal`, met along `direction`. Past the Cascades it
+// [ref:majercik-2019-ddgi-multiple-bounces], at a hit at `from_camera`
+// facing `normal`, met along `direction`. Past the Cascades it
 // is the sky's, and while no cage of the last one is filled none, so the
 // first updates of a room no light reaches leave it none.
-fn hit_indirect_illuminance(position: vec3<f32>, normal: vec3<f32>, direction: vec3<f32>) -> vec3<f32> {
+fn hit_indirect_illuminance(from_camera: vec3<f32>, normal: vec3<f32>, direction: vec3<f32>) -> vec3<f32> {
     let facing = lookup_normal(normal, direction);
     let last = CASCADE_COUNT - 1u;
     let none_filled = any(probe_cascades[last].filled_first + 1u >= probe_cascades[last].filled_end);
     let outside = select(light.ambient_illuminance.rgb, vec3<f32>(0.0), none_filled);
-    let from_camera = camera_relative_position(camera.tlas_anchor, vec3<f32>(0.0), camera.anchor, camera.offset, position);
     return cascades_illuminance(from_camera, facing, -direction, outside);
+}
+
+// The cell that holds a point at `from_camera`, of the finest Cascade that has one.
+fn finest_light_grid_cell(from_camera: vec3<f32>) -> u32 {
+    for (var cascade = 0u; cascade < CASCADE_COUNT; cascade++) {
+        let from_first = from_camera - probe_cascades[cascade].first_from_camera;
+        let cell = light_grid_cell(cascade, from_first, probe_cascades[cascade].spacing_metres);
+        if cell != NO_LIGHT_GRID_CELL {
+            return cell;
+        }
+    }
+    return NO_LIGHT_GRID_CELL;
 }
 
 // What a Lambertian hit of `colour` at `position`, in the TLAS's frame,
 // facing `normal`, met along `direction`, sends back: its emissive, and what
-// it reflects of the Probes' light and of each directional light whose shadow
-// ray, leaving it by `offset`, meets nothing.
+// it reflects of the Probes' light, of each directional light and of the first
+// HIT_POINT_LIGHTS point lights that reach it and that it faces, whose shadow
+// rays, leaving it by `offset`, meet nothing.
 fn shade_hit(colour: BounceColour, position: vec3<f32>, normal: vec3<f32>, direction: vec3<f32>, offset: f32) -> vec3<f32> {
     let origin = position + normal * offset;
-    var radiance = colour.emissive + colour.base_color / PI * hit_indirect_illuminance(position, normal, direction);
-    for (var index = 0u; index < light.directional_light_count; index++) {
-        let to_light = normalize(-lights[index].offset);
+    let from_camera = camera_relative_position(camera.tlas_anchor, vec3<f32>(0.0), camera.anchor, camera.offset, position);
+    var radiance = colour.emissive + colour.base_color / PI * hit_indirect_illuminance(from_camera, normal, direction);
+    let cell = finest_light_grid_cell(from_camera);
+    var entry_count = light.directional_light_count;
+    if cell != NO_LIGHT_GRID_CELL {
+        entry_count += light_grid[cell].light_count;
+    }
+    var reaching = 0u;
+    for (var entry = 0u; entry < entry_count; entry++) {
+        var to_light: vec3<f32>;
+        var illuminance: vec3<f32>;
+        var ray_end = UNBOUNDED_RAY_DISTANCE;
+        if entry < light.directional_light_count {
+            to_light = normalize(-lights[entry].offset);
+            illuminance = lights[entry].intensity;
+        } else {
+            let point = lights[light_grid[cell].lights[entry - light.directional_light_count]];
+            let light_offset = point_light_position(point, camera.tlas_anchor, vec3<f32>(0.0)) - origin;
+            let distance_squared = dot(light_offset, light_offset);
+            if distance_squared >= point.range * point.range || dot(normal, light_offset) <= 0.0 {
+                continue;
+            }
+            reaching++;
+            if reaching > HIT_POINT_LIGHTS {
+                continue;
+            }
+            let held_squared = max(distance_squared, MINIMUM_LIGHT_DISTANCE_SQUARED);
+            ray_end = sqrt(held_squared);
+            to_light = light_offset / ray_end;
+            illuminance = point.intensity * point_light_attenuation(held_squared, point.range);
+        }
         if dot(normal, to_light) > 0.0 {
-            let blocker = first_intersection(RAY_FLAG_TERMINATE_ON_FIRST_HIT, 0xffu, origin, to_light, 0.0, UNBOUNDED_RAY_DISTANCE);
+            let blocker = first_intersection(RAY_FLAG_TERMINATE_ON_FIRST_HIT, 0xffu, origin, to_light, 0.0, ray_end);
             if blocker.kind == RAY_QUERY_INTERSECTION_NONE {
-                radiance += lambertian_radiance(colour.base_color, normal, to_light, lights[index].intensity);
+                radiance += lambertian_radiance(colour.base_color, normal, to_light, illuminance);
             }
         }
+    }
+    if reaching > HIT_POINT_LIGHTS {
+        atomicAdd(&probe_update_counts.hit_lights_overflowed, reaching - HIT_POINT_LIGHTS);
     }
     return radiance;
 }

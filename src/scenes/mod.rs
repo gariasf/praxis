@@ -779,6 +779,7 @@ const fn coloured_light(color: glam::Vec3) -> PointLight {
         color,
         intensity: 9.0 * SUN_ILLUMINANCE,
         range: 20.0,
+        bounces: true,
     }
 }
 
@@ -787,6 +788,7 @@ const fn coloured_light(color: glam::Vec3) -> PointLight {
 fn cooked_lights(lights: &[(glam::DVec3, PointLight)]) -> Vec<CookedLight> {
     lights
         .iter()
+        .inspect(|(_, light)| assert!(light.bounces, "a Chunk Blob holds no flag for it"))
         .map(|&(translation, light)| CookedLight {
             translation,
             color: light.color,
@@ -1092,6 +1094,7 @@ const MINIFICATION_LIGHTS: [(glam::DVec3, PointLight); 1] = [(
         color: glam::Vec3::ONE,
         intensity: MINIFICATION_LIGHT_INTENSITY,
         range: MINIFICATION_LIGHT_RANGE,
+        bounces: true,
     },
 )];
 /// Side of minification's Textures, in texels.

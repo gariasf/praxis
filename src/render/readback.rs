@@ -101,6 +101,7 @@ pub struct GpuStatsReadback {
     /// Set while the frames read back had lights their shadow mask had no
     /// bit for, which was warned about when it was set.
     warned_of_shadow_mask_overflow: bool,
+    warned_of_light_grid_overflow: bool,
     /// The last frame read back and the tick its last pass ended at, from
     /// which the next frame's build of the dynamic TLAS counts.
     last_pass_end: Option<(u64, u64)>,
@@ -237,6 +238,7 @@ impl GpuStatsReadback {
             warned_of_overflow: false,
             warned_of_froxel_overflow: false,
             warned_of_shadow_mask_overflow: false,
+            warned_of_light_grid_overflow: false,
             last_pass_end: None,
         }
     }
@@ -477,6 +479,17 @@ impl GpuStatsReadback {
                             &view[PROBE_UPDATE_COUNTS_OFFSET as usize..]
                                 [..size_of::<ProbeUpdateCounts>()],
                         );
+                        let light_grid_lights_overflowed =
+                            probe_update_counts.light_grid_lights_overflowed;
+                        let light_grid_overflowed = light_grid_lights_overflowed > 0;
+                        if light_grid_overflowed && !self.warned_of_light_grid_overflow {
+                            tracing::warn!(
+                                frame,
+                                light_grid_lights_overflowed,
+                                "The Light grid is full: lights past a cell's capacity light no hit in it"
+                            );
+                        }
+                        self.warned_of_light_grid_overflow = light_grid_overflowed;
                         let ticks: [u64; QUERIES_PER_FRAME] = bytemuck::pod_read_unaligned(
                             &view[TIMESTAMP_OFFSET as usize..][..TIMESTAMP_BYTES as usize],
                         );
@@ -516,6 +529,8 @@ impl GpuStatsReadback {
                             probe_hits_off_their_triangle: probe_update_counts
                                 .hits_off_their_triangle,
                             probes_disabled: probe_update_counts.probes_disabled,
+                            light_grid_lights_overflowed,
+                            probe_hit_lights_overflowed: probe_update_counts.hit_lights_overflowed,
                             lit_pixels: light_counts.lit_pixels,
                             listed_point_lights: light_counts.listed_point_lights,
                             reaching_point_lights: light_counts.reaching_point_lights,
