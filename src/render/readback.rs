@@ -832,7 +832,7 @@ pub(crate) mod tests {
     use std::io::Write;
 
     use super::*;
-    use crate::capture::{FrameWait, ReadBack, render_frames};
+    use crate::capture::{FrameWait, ProbeHold, ReadBack, render_frames};
     use crate::gpu::GpuContext;
     use crate::render::main_pass::{DEPTH_PREPASS, PHASE_TWO_DEPTH_PASS};
     use crate::render::probe_update_pass::PROBE_UPDATE_PASS;
@@ -1328,6 +1328,7 @@ pub(crate) mod tests {
                 switches,
                 FrameWait::Block,
                 ..,
+                ProbeHold::Never,
             )
             .expect("the scene renders");
             let mut expected_passes = marked(expected.log(switches.shadow_rays));

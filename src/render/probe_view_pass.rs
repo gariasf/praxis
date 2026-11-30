@@ -104,7 +104,7 @@ mod tests {
 
     use super::*;
     use crate::camera::{Camera, FIELD_OF_VIEW};
-    use crate::capture::{FrameWait, ReadBack, render_frames};
+    use crate::capture::{FrameWait, ProbeHold, ReadBack, render_frames};
     use crate::gpu::GpuContext;
     use crate::render::RenderSwitches;
     use crate::scenes::ReferenceScene;
@@ -159,6 +159,7 @@ mod tests {
                 },
                 FrameWait::Block,
                 ..,
+                ProbeHold::Never,
             )
             .expect("capture failed");
             pixels.remove(0)
