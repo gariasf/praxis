@@ -1895,10 +1895,11 @@ fn a_cascades_share_falls_to_none_over_the_last_two_spacings_of_its_box() {
 }
 
 /// Each Cascade gives its share of what the finer ones leave and the last
-/// light the rest, so their weights sum to one: a quarter and a half leave
-/// three eighths, a whole share leaves none, and one field's light comes back
-/// whatever the shares. One whose cage has light for part of a point passes the
-/// rest of its share to the next, and none of it to the last light.
+/// light the rest, so with all its light in every cage their weights sum to one:
+/// a quarter and a half leave three eighths, a whole share leaves none, and one
+/// field's light comes back whatever the shares. A cage that has part of a
+/// point's light passes the rest of its share to the next Cascade, and none of
+/// it to the last light.
 #[test]
 fn a_cascade_gives_its_share_of_what_the_finer_ones_leave() {
     let Some(context) = gpu_context() else {
@@ -1928,7 +1929,7 @@ fn a_cascade_gives_its_share_of_what_the_finer_ones_leave() {
     for uniform in blended(["vec3<f32>(625.0)"; 3], &shares) {
         assert_eq!(uniform, [625.0, 625.0, 625.0, 0.0]);
     }
-    let usable = [
+    let partly_lit = [
         ([0.25, 0.5, 0.0, 1.0], [0.0, 4.0, 3.0, 0.0]),
         ([1.0, 0.5, 0.0, 1.0], [0.0, 4.0, 0.0, 0.0]),
         ([1.0, 1.0, 0.25, 1.0], [2.0, 6.0, 0.0, 0.0]),
@@ -1936,7 +1937,7 @@ fn a_cascade_gives_its_share_of_what_the_finer_ones_leave() {
         ([0.25, 0.5, 0.0, 0.0], [0.0, 0.0, 3.0, 0.0]),
         ([1.0, 0.5, 0.0, 0.0], [0.0; 4]),
     ];
-    let (shares, expected) = (usable.map(|case| case.0), usable.map(|case| case.1));
+    let (shares, expected) = (partly_lit.map(|case| case.0), partly_lit.map(|case| case.1));
     assert_eq!(blended(apart, &shares), expected);
 }
 
@@ -2659,7 +2660,7 @@ fn a_cage_has_the_shares_of_the_belongings_its_usable_probes_are_of() {
         };
         let [both, own_alone, beyond_alone, neither] =
             [(1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)]
-                .map(|(own, beyond)| share(own, beyond));
+                .map(|(own_depth, beyond_depth)| share(own_depth, beyond_depth));
         let expression = format!("vec4<f32>({both}, {own_alone}, {beyond_alone}, {neither})");
         let results = evaluate(&context, &expression, &[[0.0; 4]]);
         assert_eq!(

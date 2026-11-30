@@ -370,8 +370,8 @@ pub(crate) mod tests {
         }
     }
 
-    /// The wall room B shares with room A, beside its crate, in the cage whose one Probe of
-    /// room B stands in the crate.
+    /// The wall room B shares with room A, 6 to 34 cm up beside its crate, in the cage whose
+    /// one Probe of room B above the ground stands in the crate. The wall reads 30 levels.
     #[test]
     fn a_point_whose_cage_has_no_usable_probe_takes_the_next_cascades_light() {
         let Some(context) = gpu_context() else {

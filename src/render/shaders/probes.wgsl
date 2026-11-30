@@ -120,7 +120,7 @@ fn probe_sample_bias(normal: vec3<f32>, view_direction: vec3<f32>) -> vec3<f32> 
 }
 
 // `from_first` is in spacings from `first`, the cage's Probe below the point on every axis; `share` is how
-// much of the light there the cage's Cascade gives, the next one giving the rest.
+// much of the light there the cage's Cascade gives where its Probes have it all.
 struct ProbeCage {
     first: vec3<u32>,
     from_first: vec3<f32>,
@@ -141,8 +141,8 @@ struct CageLight {
     usable_share: f32,
 }
 
-// The light of the Cascades read so far, finest first, how much of a point's the rest give, and how much the
-// light past them, which a cage its Probes cannot light still takes its share from.
+// The light of the Cascades read so far, finest first, and how much of a point's the coarser ones and the light
+// past them, which a cage with no usable Probe hands nothing, are left to give.
 struct CascadeBlend {
     illuminance: vec3<f32>,
     remaining: f32,
