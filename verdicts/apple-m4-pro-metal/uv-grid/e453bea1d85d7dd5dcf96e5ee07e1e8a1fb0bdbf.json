@@ -11,7 +11,25 @@
     "source_hash": "4a62075d79ba428d3d42398b3ef9567d616dc7bc"
   },
   "state": "held",
-  "good": "1070f2f8118f4ffb2ea2913186bb83453a785f1a",
+  "good": "fd7f422b20f1ea4f0c2c2d0fa1f30bcc4f09edc1",
   "bad": "cb0f62656a73122b37eddfeddba07dbbb42a8b02",
-  "pinned": null
+  "pinned": {
+    "commit": "cb0f62656a73122b37eddfeddba07dbbb42a8b02",
+    "source_hash": "c88658dd55d81837fb8d75f53fdca6d44a527ed8",
+    "covered_by_baseline": false,
+    "measured": {
+      "good": "7c6760778c23cb6d40a3fad61325572cc7642503",
+      "bad": "6c8443062547b5cef922dfdc4d45ee4ea8ef7ea8",
+      "medians": {
+        "cpu_frame_microseconds": {
+          "good_median": 182.39600000000002,
+          "bad_median": 185.125
+        },
+        "gpu_frame_microseconds": {
+          "good_median": 2956.2290000000003,
+          "bad_median": 2998.6040000000003
+        }
+      }
+    }
+  }
 }
