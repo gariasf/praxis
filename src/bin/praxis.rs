@@ -140,7 +140,10 @@ enum Command {
     Report {
         results: String,
     },
-    Traverse,
+    Traverse {
+        /// Whether the Probes light the frame.
+        probes: bool,
+    },
 }
 
 fn run_command(command: Command) -> anyhow::Result<()> {
@@ -235,7 +238,7 @@ fn run_command(command: Command) -> anyhow::Result<()> {
         Command::RerecordCounters { results } => rerecord_counters(&results),
         Command::Compare { results, mode } => compare(&results, mode),
         Command::Report { results } => report(&results),
-        Command::Traverse => traverse(),
+        Command::Traverse { probes } => traverse(probes),
     }
 }
 
@@ -357,8 +360,8 @@ fn parse_command(arguments: &[String]) -> anyhow::Result<Command> {
         "a bench with --lod joins no Series, so it takes --no-publish"
     );
     anyhow::ensure!(
-        !probes || matches!(command, Some("bench" | "capture")),
-        "only `bench` and `capture` take --probes"
+        !probes || matches!(command, Some("bench" | "capture" | "traverse")),
+        "only `bench`, `capture` and `traverse` take --probes"
     );
     anyhow::ensure!(
         !probes || command != Some("bench") || no_publish,
@@ -508,7 +511,7 @@ fn parse_command(arguments: &[String]) -> anyhow::Result<Command> {
         [command, results] if command == "report" => Command::Report {
             results: results.clone(),
         },
-        [command] if command == "traverse" => Command::Traverse,
+        [command] if command == "traverse" => Command::Traverse { probes },
         [scene] if ReferenceScene::from_name(scene).is_some() => {
             Command::Window(parse_scene(scene)?)
         }
@@ -529,7 +532,7 @@ fn parse_command(arguments: &[String]) -> anyhow::Result<Command> {
             anyhow::bail!(
                 "unexpected arguments {arguments:?}: run `praxis [<scene>]`, `capabilities`, \
              `preflight`, `scenes`, {cook_commands}`bench <output directory> [--ci | --counters | --ci-counters] [--skip-aliasing] [--no-publish [--lod <n>] [--probes] | --experiment <name>] [<scene>...]`, \
-             `publish <bench directory> [--release-build-seconds <seconds> | --experiment <name>]`, `history import`, `history unrecorded`, `history suspects`, `history bisect <night directory>`, `history publish-night <night directory>`, `history regressions`, `history rerecord <bench directory>`, `compare <bench directory> [--ci | --recording]`, `report <bench directory>`, or `traverse`; {crowd_form_clause} \
+             `publish <bench directory> [--release-build-seconds <seconds> | --experiment <name>]`, `history import`, `history unrecorded`, `history suspects`, `history bisect <night directory>`, `history publish-night <night directory>`, `history regressions`, `history rerecord <bench directory>`, `compare <bench directory> [--ci | --recording]`, `report <bench directory>`, or `traverse [--probes]`; {crowd_form_clause} \
              `--crowd-form <proxies | refit | rebuild>`{buffer_clause}; scenes are {:?}",
                 ReferenceScene::ALL.map(ReferenceScene::name)
             )
@@ -966,11 +969,15 @@ fn report(results: &str) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Renders the world's traversal and prints what it measured as a markdown
-/// table.
-fn traverse() -> anyhow::Result<()> {
+/// Renders the world's traversal, lit by the Probes with `probes`, and prints
+/// what it measured as a markdown table.
+fn traverse(probes: bool) -> anyhow::Result<()> {
     let context = pollster::block_on(GpuContext::headless())?;
-    let traversal = praxis::bench::traverse(&context)?;
+    let switches = RenderSwitches {
+        probes,
+        ..RenderSwitches::default()
+    };
+    let traversal = praxis::bench::traverse(&context, switches)?;
     writeln!(std::io::stdout(), "{traversal}")?;
     Ok(())
 }
@@ -1604,7 +1611,7 @@ mod tests {
         assert!(unpublished.contains("joins no Series"), "{unpublished}");
         let report = probes(&["report", "out", "--probes"]).unwrap_err();
         assert!(
-            report.contains("only `bench` and `capture` take --probes"),
+            report.contains("only `bench`, `capture` and `traverse` take --probes"),
             "{report}"
         );
     }
@@ -1735,7 +1742,14 @@ mod tests {
             panic!("report parsed as another command");
         };
         assert_eq!(results, "out");
-        assert!(matches!(parse(&["traverse"]).unwrap(), Command::Traverse));
+        assert!(matches!(
+            parse(&["traverse"]).unwrap(),
+            Command::Traverse { probes: false }
+        ));
+        assert!(matches!(
+            parse(&["traverse", "--probes"]).unwrap(),
+            Command::Traverse { probes: true }
+        ));
     }
 
     #[test]

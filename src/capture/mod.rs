@@ -402,8 +402,9 @@ fn read_frames(
 /// frame of its path, drawing each of `drawn`, in ascending order, after
 /// the World runs undrawn through the frames before it, each frame
 /// advancing by `frame_delta`. While the Chunk streamer holds after the
-/// camera arrives, the path pauses: its frame is drawn again until the hold
-/// ends. Each of `read_back` is then held for the Probes as `probe_hold`
+/// camera arrives, and then while a Fast travel's Probes fill, the path
+/// pauses: its frame is drawn again until the hold ends. Each of
+/// `read_back` is then held for the Probes as `probe_hold`
 /// says. Returns what `source` names of each of `read_back`, which `drawn`
 /// holds, as its holds left it, with the stats of each frame rendered, held
 /// ones included, and the scene's content hash, from the Blobs it loaded.
@@ -512,7 +513,7 @@ pub(crate) fn render_frames(
             in_flight.push_back(state.render(&target_view));
             frame_stats.push(state.frame_stats());
             add_gpu_stats(&mut frame_stats, &state);
-            if frame_stats.last().is_some_and(|stats| stats.holding) {
+            if (frame_stats.last()).is_some_and(|stats| stats.holding || stats.probes_filling) {
                 continue;
             }
             if !(converges_probes && state.hold_for_probes()) {
@@ -922,6 +923,70 @@ mod tests {
         assert!(frames[1].holding);
         let late_chunks: u32 = frames.iter().map(|stats| stats.late_chunks).sum();
         assert_eq!(late_chunks, 0);
+    }
+
+    /// `world`'s bench path from the frame before its Fast travel, about 5 km,
+    /// with the Probes on: from the end of the Chunks' hold the path pauses
+    /// while the Probes fill anew, over the frame the static TLAS build of the
+    /// hold's last Chunk takes to bind, then each Cascade's every Probe
+    /// updated once, and no frame after the jump is drawn with a Cascade
+    /// unfilled.
+    #[cfg(feature = "cook")]
+    #[test]
+    fn a_fast_travel_on_world_holds_until_its_probes_are_filled() {
+        use crate::render::probe_update_pass::PROBES_PER_FRAME;
+        use crate::render::probes::{CASCADE_COUNT, PROBE_COUNT};
+
+        let Some(context) = crate::assets::pools::tests::gpu_context() else {
+            return;
+        };
+        let _world_states = crate::state::tests::one_world_test_at_a_time();
+        let scene = ReferenceScene::World;
+        let before_jump = crate::scenes::world::FAST_TRAVEL_FRAME - 1;
+        let (_, frames, _) = render_frames(
+            &context,
+            scene,
+            glam::DVec3::ZERO,
+            &|frame| scene.camera_at(before_jump + frame, glam::DVec3::ZERO),
+            64,
+            36,
+            0..4,
+            &[],
+            ReadBack::Target,
+            scene.frame_delta(),
+            RenderSwitches {
+                probes: true,
+                wait_for_static_tlas: true,
+                ..RenderSwitches::default()
+            },
+            FrameWait::Block,
+            ..1,
+            ProbeHold::Never,
+        )
+        .expect("the scene renders");
+        let hold_ended = (frames.iter())
+            .position(|stats| stats.fast_travel_hold.is_some())
+            .expect("the Chunks' hold ends");
+        let updates_per_cascade = PROBE_COUNT.div_ceil(PROBES_PER_FRAME) as usize;
+        let fill_ended = hold_ended + 1 + CASCADE_COUNT * updates_per_cascade;
+        let frames_where = |counted: fn(&FrameStats) -> bool| -> Vec<usize> {
+            (frames.iter().enumerate())
+                .filter(|(_, stats)| counted(stats))
+                .map(|(frame, _)| frame)
+                .collect()
+        };
+        assert_eq!(
+            frames_where(|stats| stats.probes_filling),
+            Vec::from_iter(hold_ended..fill_ended)
+        );
+        assert_eq!(
+            frames_where(|stats| stats.probes_fill.is_some()),
+            [fill_ended]
+        );
+        assert_eq!(
+            frames_where(|stats| stats.drawn_with_unfilled_probes),
+            Vec::<usize>::new()
+        );
     }
 
     /// `house`'s Golden frame in room B, lit by the sun through its window, with
