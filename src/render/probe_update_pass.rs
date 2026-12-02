@@ -1093,9 +1093,9 @@ mod tests {
     /// The most any colour channel of `frames`' pixels departs from its median
     /// over them, in 8-bit steps, and how many channels depart by more than one.
     fn departure_from_median(frames: &[Vec<u8>]) -> (u8, usize) {
-        let channels = (0..frames[0].len()).filter(|byte| byte % 4 != 3);
-        let departures = channels.map(|byte| {
-            let mut values: Vec<u8> = frames.iter().map(|frame| frame[byte]).collect();
+        let colour_channels = (0..frames[0].len()).filter(|channel| channel % 4 != 3);
+        let departures = colour_channels.map(|channel| {
+            let mut values: Vec<u8> = frames.iter().map(|frame| frame[channel]).collect();
             values.sort_unstable();
             let median = values[values.len() / 2];
             values
@@ -1142,7 +1142,7 @@ mod tests {
                 },
                 FrameWait::Block,
                 ..,
-                ProbeHold::First,
+                ProbeHold::FirstDrawn,
             )
             .expect("capture failed");
             let (largest, over_one) = departure_from_median(&pixels);

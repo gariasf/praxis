@@ -405,9 +405,9 @@ fn read_frames(
 /// camera arrives, and then while a Fast travel's Probes fill, the path
 /// pauses: its frame is drawn again until the hold ends. The frames
 /// `probe_hold` names are then held for the Probes. Returns what `source`
-/// names of each of `read_back`, which `drawn`
-/// holds, as its holds left it, with the stats of each frame rendered, held
-/// ones included, and the scene's content hash, from the Blobs it loaded.
+/// names of each of `read_back`, which `drawn` holds, as its holds left
+/// it, with the stats of each frame rendered, held ones included, and the
+/// scene's content hash, from the Blobs it loaded.
 /// Up to `FRAMES_IN_FLIGHT` frames are in flight, as a window's swapchain
 /// allows: the GPU stays busy, and the CPU never runs further ahead than a
 /// window would. The CPU waits for the oldest frame as `wait` says, and on
@@ -484,7 +484,7 @@ pub(crate) fn render_frames(
             ProbeHold::Never => false,
             ProbeHold::UntilConverged => read_back.contains(&frame),
             #[cfg(test)]
-            ProbeHold::First => drawn.first() == Some(&frame),
+            ProbeHold::FirstDrawn => drawn.first() == Some(&frame),
         };
         let mut advance_by = frame_delta;
         for held_frames in 0.. {
@@ -587,10 +587,10 @@ pub(crate) enum ProbeHold {
     /// Draws it again with nothing moving until each Cascade has had its
     /// updates, with the Probes on.
     UntilConverged,
-    /// Holds the first frame drawn as `UntilConverged` holds one, and reads
-    /// each frame as it lags the light of the frames before.
+    /// Holds the first frame drawn as `UntilConverged` holds one, and none
+    /// after it.
     #[cfg(test)]
-    First,
+    FirstDrawn,
 }
 
 /// How `render_frames` waits for the oldest frame in flight.
