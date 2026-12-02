@@ -112,6 +112,12 @@ pub struct RenderSwitches {
     /// Whether the Renderer creates the Cascades of Probes and updates one each
     /// frame (ADR 0020). Off, as it ships, it creates none.
     pub probes: bool,
+    /// Whether the Probe update goes on once every Cascade is filled, with the
+    /// Probes on. Off, it then records no work until a Cascade is unfilled
+    /// again, and the Probes keep what they hold while their Cascades follow
+    /// the camera as they would, so the lit pass reads them as with it on: the
+    /// frame a bench prices the update against. On, as it ships.
+    pub probe_update: bool,
     /// Whether the lit pass draws each Probe of the finest Cascade as a small
     /// sphere, a white Lambertian surface lit by the light the Probe holds
     /// from each direction, or magenta where it is disabled, with the Probes
@@ -176,6 +182,7 @@ impl Default for RenderSwitches {
             wait_for_static_tlas: false,
             forced_lod: None,
             probes: false,
+            probe_update: true,
             probe_view: false,
             buffer_view: None,
         }
@@ -606,6 +613,7 @@ impl Renderer {
                 &shared_buffers,
                 &capacities,
                 &mesh_pool,
+                !switches.probe_update,
             )
         });
         let probe_view = (probe_update.as_ref())
@@ -1149,6 +1157,7 @@ pub(crate) mod tests {
     use crate::render::interior_volumes::InteriorBox;
     use crate::render::light_grid::{LIGHT_GRID_CELL_LIGHTS, LIGHT_GRID_COUNTS};
     use crate::render::prepare::{InstanceWrite, MovingInstance};
+    use crate::render::probe_update_pass::{PROBE_RAYS, PROBES_PER_FRAME};
     use crate::render::probes::{
         CascadePlace, PROBE_COUNTS, depth_moments_by_probe, irradiance_by_probe,
     };
@@ -4700,6 +4709,51 @@ pub(crate) mod tests {
 
         frame.camera.anchor = [1_000, 0, 0];
         assert_eq!(updated_in(&mut renderer, &frame, 32), in_turn);
+    }
+
+    /// Frozen, the update fills the Cascades as it would running, then traces
+    /// no ray and changes no Probe as the camera moves, while the box of filled
+    /// Probes the lookup reads follows the camera as the running update's does.
+    #[test]
+    fn a_frozen_update_fills_the_cascades_then_keeps_what_the_probes_hold() {
+        let Some(context) = gpu_context() else {
+            return;
+        };
+        let run = |probe_update| {
+            let switches = RenderSwitches {
+                probes: true,
+                wait_for_static_tlas: true,
+                probe_update,
+                ..RenderSwitches::default()
+            };
+            let mut renderer = Renderer::new(&context, TARGET_FORMAT, 8, 8, switches);
+            let quad = load_quad(&mut renderer);
+            let grey = flat_material(&mut renderer, [0.5; 3], [0.0; 3]);
+            let mut frame = frame_of(vec![wide_plane(quad, grey, -1.0)]);
+            frame.light.ambient_illuminance = [10_000.0; 4];
+            render_frame(&context, &mut renderer, &frame, 8, 8);
+            frame.instance_writes.clear();
+            let (mut rays, mut boxes, mut held) = (Vec::new(), Vec::new(), Vec::new());
+            for step in 0..48 {
+                frame.camera.offset = [0.3 * step as f32, 0.0, 0.0];
+                let (_, recorder, _) = render_frame(&context, &mut renderer, &frame, 8, 8);
+                rays.push(recorder.counters.probe_rays_traced);
+                let probe_update = renderer.probe_update.as_ref().expect("the Probes are on");
+                boxes.push(bytemuck::cast_slice::<_, u8>(probe_update.cascade_uniforms()).to_vec());
+                if step == 40 || step == 47 {
+                    held.push(probe_textures(&context, &renderer));
+                }
+            }
+            (rays, boxes, held)
+        };
+        let (running_rays, running_boxes, running_held) = run(true);
+        let (frozen_rays, frozen_boxes, frozen_held) = run(false);
+        let full = PROBES_PER_FRAME * PROBE_RAYS;
+        assert_eq!(running_rays, [full; 48]);
+        assert_eq!(frozen_rays, [[full; 32].as_slice(), &[0; 16]].concat());
+        assert!(running_boxes == frozen_boxes);
+        assert_ne!(running_held[0], running_held[1]);
+        assert_eq!(frozen_held[0], frozen_held[1]);
     }
 
     /// A wall 4 cm thick stands across the Cascade's middle, black towards +X,

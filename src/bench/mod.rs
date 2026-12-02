@@ -224,6 +224,11 @@ pub struct Measurements {
     /// Each frame's GPU frame with shadow rays on, less the same frame's
     /// with them off.
     pub shadow_ray_microseconds: Spread,
+    /// With the Probes on, the GPU frame with their update frozen: the
+    /// update costs the GPU frame's median less this one's. Absent with the
+    /// Probes off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frozen_probes_gpu_frame_microseconds: Option<Spread>,
     /// The lit pass's wait (Frame stats), with shadow rays off, as the
     /// gate: with the span of the passes before it and the lit pass's own
     /// time it makes up the gate. Absent from Baselines recorded before
@@ -765,9 +770,10 @@ impl std::fmt::Display for Finding {
 }
 
 /// Renders `scene` for `configuration`'s warm-up and measured frames, as
-/// `switches` set, and again with shadow rays off, and returns the measured
-/// frames' medians and p95s, and the counter frames' counters. The world's
-/// run lasts as `Configuration::for_scene` says.
+/// `switches` set, with the Probes on again with their update frozen, and
+/// again with shadow rays off, and returns the measured frames' medians and
+/// p95s, and the counter frames' counters. The world's run lasts as
+/// `Configuration::for_scene` says.
 pub fn run(
     context: &GpuContext,
     scene: ReferenceScene,
@@ -784,6 +790,15 @@ pub fn run(
         "a run of {frame_count} frames stops before the counter frames {COUNTER_FRAMES:?} end"
     );
     let (frames, scene_content_hash) = render_run(context, scene, configuration, switches)?;
+    let frozen_probes_frames = (switches.probes)
+        .then(|| {
+            let frozen = RenderSwitches {
+                probe_update: false,
+                ..switches
+            };
+            render_run(context, scene, configuration, frozen)
+        })
+        .transpose()?;
     let (frames_without_rays, _) = render_run(
         context,
         scene,
@@ -809,11 +824,14 @@ pub fn run(
         .aliasing
         .then(|| measure_aliasing(context, scene, switches))
         .transpose()?;
-    let gpu_frame_microseconds: Vec<f64> = frames[configuration.warm_up_frames as usize..]
-        .iter()
-        .filter_map(|stats| stats.gpu)
-        .map(|gpu| gpu.frame_time.as_secs_f64() * 1e6)
-        .collect();
+    let measured_gpu_frames = |frames: &[FrameStats]| -> Vec<f64> {
+        frames[configuration.warm_up_frames as usize..]
+            .iter()
+            .filter_map(|stats| stats.gpu)
+            .map(|gpu| gpu.frame_time.as_secs_f64() * 1e6)
+            .collect()
+    };
+    let gpu_frame_microseconds = measured_gpu_frames(&frames);
     let provenance = start.provenance(
         &adapter,
         scene_content_hash,
@@ -824,6 +842,8 @@ pub fn run(
     Ok(Measurements {
         aliasing,
         provenance,
+        frozen_probes_gpu_frame_microseconds: (frozen_probes_frames.as_ref())
+            .map(|(frames, _)| spread(measured_gpu_frames(frames))),
         ..measurements
     })
 }
@@ -999,6 +1019,7 @@ fn measure(
                 .map(|(with, without)| microseconds(with) - microseconds(without))
                 .collect(),
         ),
+        frozen_probes_gpu_frame_microseconds: None,
         lit_pass_wait_microseconds: Some(spread(
             measured_without_rays
                 .iter()
@@ -1656,6 +1677,7 @@ mod tests {
                 p99: None,
                 maximum: None,
             },
+            frozen_probes_gpu_frame_microseconds: None,
             lit_pass_wait_microseconds: None,
             gate_pass_microseconds: BTreeMap::new(),
             culling_per_slot_microseconds: Some(Spread {
