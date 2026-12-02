@@ -839,11 +839,21 @@ pub fn run(
         started,
         provenance::busy_during_scene(busy_at_start, crate::preflight::busy_processes()),
     );
+    let frozen_probes_gpu_frame_microseconds = (frozen_probes_frames.as_ref())
+        .map(|(frames, _)| {
+            let frozen = measured_gpu_frames(frames);
+            anyhow::ensure!(
+                frozen.len() == gpu_frame_microseconds.len(),
+                "{} of the frozen Probes' measured frames read back no GPU stats",
+                gpu_frame_microseconds.len() - frozen.len()
+            );
+            Ok(spread(frozen))
+        })
+        .transpose()?;
     Ok(Measurements {
         aliasing,
         provenance,
-        frozen_probes_gpu_frame_microseconds: (frozen_probes_frames.as_ref())
-            .map(|(frames, _)| spread(measured_gpu_frames(frames))),
+        frozen_probes_gpu_frame_microseconds,
         ..measurements
     })
 }
