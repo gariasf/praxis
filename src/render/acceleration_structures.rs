@@ -737,7 +737,17 @@ impl StaticTlas {
             Some(Spare::Submitted { .. }) => 1 - self.bound_index,
             _ => self.bound_index,
         };
-        let lacked = self.behind[traced_next].first();
+        self.traced_through_by(traced_next)
+    }
+
+    /// The newest Frame data whose static changes rays trace this frame,
+    /// once it is updated.
+    pub fn bound_traced_through(&self) -> u64 {
+        self.traced_through_by(self.bound_index)
+    }
+
+    fn traced_through_by(&self, index: usize) -> u64 {
+        let lacked = self.behind[index].first();
         lacked.map_or(self.frame, |batch| batch.frame.saturating_sub(1))
     }
 

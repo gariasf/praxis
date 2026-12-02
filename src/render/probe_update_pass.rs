@@ -142,6 +142,9 @@ pub struct ProbeUpdatePass {
     updated_cascade: usize,
     /// In a hold, each Cascade's updates since it began.
     held_updates: Option<[u32; CASCADE_COUNT]>,
+    /// After a reset, the Frame data whose static Instances rays trace before
+    /// an update fills a Probe.
+    arrival: Option<u64>,
 }
 
 impl ProbeUpdatePass {
@@ -422,7 +425,23 @@ impl ProbeUpdatePass {
             }),
             updated_cascade: 0,
             held_updates: None,
+            arrival: None,
         }
+    }
+
+    /// Empties every Cascade, as at the start, and fills none until rays
+    /// trace the static Instances of the Frame data numbered `arrival`.
+    pub(crate) fn reset(&mut self, arrival: u64) {
+        for updates in &mut self.cascade_updates {
+            updates.cycle_places.fill(None);
+        }
+        self.arrival = Some(arrival);
+    }
+
+    /// Whether the frame `frame_uploads` last wrote has a Cascade the lookup
+    /// reads none of.
+    pub(crate) fn unfilled(&self) -> bool {
+        first_unfilled(&self.cascade_uniforms).is_some()
     }
 
     /// Holds the next frame, which the caller draws with nothing moving, in
@@ -556,7 +575,8 @@ impl ProbeUpdatePass {
     /// Probe's updates replace what it holds until one, since it entered the
     /// Cascade, has had a sample from its every ray; each later one keeps the
     /// hysteresis of it. While rays pass through static Instances no build
-    /// has brought yet, no Probe is filled.
+    /// has brought yet, or trace none of a reset's arrival, no Probe is
+    /// filled.
     pub fn record(
         &mut self,
         encoder: &mut wgpu::CommandEncoder,
@@ -631,7 +651,12 @@ impl ProbeUpdatePass {
             held_updates[self.updated_cascade] += 1;
             recorder.counters.probe_hold_frames = held_updates.iter().sum();
         }
-        if ray_scene.awaits_its_first_static_build() {
+        let traces_arrival =
+            (self.arrival).is_none_or(|arrival| ray_scene.bound_traced_through() >= arrival);
+        if traces_arrival {
+            self.arrival = None;
+        }
+        if !traces_arrival || ray_scene.awaits_its_first_static_build() {
             for updates in &mut self.cascade_updates {
                 updates.cycle_places.fill(None);
             }

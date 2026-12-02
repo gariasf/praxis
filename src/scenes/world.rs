@@ -65,7 +65,7 @@ pub(crate) const BENCH_SEGMENT_FRAMES: u32 = 3600;
 /// The bench path's Fast travel: on its frame, over the farmland north of
 /// `CAMERA_SETTLEMENT`, the camera jumps about 5 km to the middle of
 /// another settlement, flying on north through it.
-const FAST_TRAVEL_FRAME: u32 = 1800;
+pub(crate) const FAST_TRAVEL_FRAME: u32 = 1800;
 const FAST_TRAVEL_SETTLEMENT: [u32; 2] = [1, 6];
 /// The traversal flies as the bench path does, half a Chunk in from the
 /// world's edge: west to east along its south side, then, after a Fast

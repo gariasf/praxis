@@ -224,6 +224,11 @@ impl RayScene {
         self.static_tlas.traced_through()
     }
 
+    /// The newest Frame data whose static changes rays trace this frame.
+    pub fn bound_traced_through(&self) -> u64 {
+        self.static_tlas.bound_traced_through()
+    }
+
     /// Whether a ray passes through static Instances no build has brought yet.
     pub fn awaits_its_first_static_build(&self) -> bool {
         self.static_tlas.awaits_its_first_build()

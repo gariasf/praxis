@@ -761,6 +761,20 @@ impl Renderer {
         (self.probe_update.as_mut()).is_some_and(ProbeUpdatePass::hold_next_frame)
     }
 
+    /// Resets the Probes as `ProbeUpdatePass::reset` does, with the `probes`
+    /// Render switch on.
+    pub(crate) fn reset_probes(&mut self, arrival: u64) {
+        if let Some(probe_update) = &mut self.probe_update {
+            probe_update.reset(arrival);
+        }
+    }
+
+    /// Whether the frame last uploaded has a Cascade the lookup reads none
+    /// of, with the `probes` Render switch on.
+    pub(crate) fn probes_unfilled(&self) -> Option<bool> {
+        Some(self.probe_update.as_ref()?.unfilled())
+    }
+
     /// The depth moments its Cascades' Probes hold, with the `probes` Render
     /// switch on.
     pub(crate) fn probe_depth_moments(&self) -> Option<&wgpu::Texture> {

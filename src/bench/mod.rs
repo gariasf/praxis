@@ -394,8 +394,9 @@ pub struct CounterFrames {
     pub counters: Counters,
 }
 
-/// A span of the Fast travels in some frames, their hold or their Far
-/// field's fill: the longest one's time and the frames all of them took.
+/// A span of the Fast travels in some frames, their hold, their Far field's
+/// fill or their Probes' fill: the longest one's time and the frames all of
+/// them took.
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct FastTravelSpan {
     pub milliseconds: f64,
@@ -420,6 +421,16 @@ impl FastTravelSpan {
         Self::of(frames, time, |stats| stats.far_field_filling)
     }
 
+    /// The fills that ended in `frames`, each from its hold's end until no
+    /// Cascade was unfilled.
+    fn probes_fill(frames: &[FrameStats]) -> Option<Self> {
+        Self::of(
+            frames,
+            |stats| stats.probes_fill,
+            |stats| stats.probes_filling,
+        )
+    }
+
     fn of(
         frames: &[FrameStats],
         time: impl Fn(&FrameStats) -> Option<Duration>,
@@ -436,8 +447,9 @@ impl FastTravelSpan {
 /// What `traverse` measured of the world's traversal: the CPU and GPU
 /// frames after the reference warm-up, and over every frame its Late
 /// Chunks, Late Far proxies, late mips, peak GPU memory in all and of each kind, refusals,
-/// Chunks not loaded, Fast travel's hold and fill, and the most frames a newly loaded
-/// Chunk's Instances waited to be traced.
+/// Chunks not loaded, Fast travel's hold and fills, the frames drawn with
+/// unfilled Probes, and the most frames a newly loaded Chunk's Instances
+/// waited to be traced.
 #[derive(Debug)]
 pub struct Traversal {
     pub frames: usize,
@@ -460,6 +472,8 @@ pub struct Traversal {
     pub chunks_not_loaded: u64,
     pub fast_travel_hold: Option<FastTravelSpan>,
     pub far_field_fill: Option<FastTravelSpan>,
+    pub probes_fill: Option<FastTravelSpan>,
+    pub frames_drawn_with_unfilled_probes: u64,
     pub frames_until_traced: Option<u32>,
 }
 
@@ -509,6 +523,10 @@ impl Traversal {
             chunks_not_loaded: total(|stats| stats.chunks_not_loaded),
             fast_travel_hold: FastTravelSpan::hold(frames),
             far_field_fill: FastTravelSpan::fill(frames),
+            probes_fill: FastTravelSpan::probes_fill(frames),
+            frames_drawn_with_unfilled_probes: (frames.iter())
+                .filter(|stats| stats.drawn_with_unfilled_probes)
+                .count() as u64,
             frames_until_traced: most_frames_until_traced(frames),
         }
     }
@@ -811,8 +829,8 @@ pub fn run(
 }
 
 /// Renders the world's traversal, at the reference size and Hz as the bench
-/// renders its segment, and measures it.
-pub fn traverse(context: &GpuContext) -> anyhow::Result<Traversal> {
+/// renders its segment, as `switches` set, and measures it.
+pub fn traverse(context: &GpuContext, switches: RenderSwitches) -> anyhow::Result<Traversal> {
     let configuration = Configuration::REFERENCE;
     let (_, frames, _) = render_frames(
         context,
@@ -825,7 +843,7 @@ pub fn traverse(context: &GpuContext) -> anyhow::Result<Traversal> {
         &[],
         ReadBack::Target,
         SIXTY_HERTZ,
-        RenderSwitches::default(),
+        switches,
         frame_wait(context),
         SETTLED_FRAMES,
         ProbeHold::Never,
@@ -1050,14 +1068,17 @@ fn measure(
 }
 
 /// The GPU frame times of `frames` after the first `warm_up_frames`, one a
-/// camera path frame: a frame drawn again while its path paused for a hold
-/// is left out, as the other run may hold for other frames.
+/// camera path frame: a frame drawn again while its path paused for a hold,
+/// a Fast travel's Probes' fill included, is left out, as the other run may
+/// hold for other frames.
 fn path_frame_times(
     frames: &[FrameStats],
     warm_up_frames: usize,
 ) -> impl Iterator<Item = Duration> + '_ {
     (warm_up_frames..frames.len())
-        .filter(|&index| index == 0 || !frames[index - 1].holding)
+        .filter(|&index| {
+            index == 0 || !(frames[index - 1].holding || frames[index - 1].probes_filling)
+        })
         .filter_map(|index| frames[index].gpu.map(|gpu| gpu.frame_time))
 }
 
@@ -2850,6 +2871,7 @@ mod tests {
             }
         };
         drawn_again(&mut with_rays, &[true, false]);
+        (with_rays[401].holding, with_rays[401].probes_filling) = (false, true);
         drawn_again(&mut without_rays, &[false]);
         let slower = |frames: &mut Vec<FrameStats>, index: usize, microseconds| {
             let gpu = frames[index]
@@ -2885,6 +2907,9 @@ mod tests {
         frames[1002].fast_travel_hold = Some(Duration::from_millis(80));
         frames[1002].far_field_filling = true;
         frames[1003].far_field_fill = Some(Duration::from_millis(40));
+        (frames[1002].probes_filling, frames[1003].probes_filling) = (true, true);
+        frames[1004].probes_fill = Some(Duration::from_millis(550));
+        frames[1700].drawn_with_unfilled_probes = true;
         frames[5].materials_refused = 2;
         frames[1003].materials_refused = 1;
         frames[6].meshes_refused = 1;
@@ -2942,6 +2967,24 @@ mod tests {
             traversal
                 .to_string()
                 .contains("| Frames until traced, most | 7 |")
+        );
+        assert_eq!(
+            traversal.probes_fill,
+            Some(FastTravelSpan {
+                milliseconds: 550.0,
+                frames: 2
+            })
+        );
+        assert!(
+            traversal
+                .to_string()
+                .contains("| Probes' fill, ms | 550.0 |")
+        );
+        assert_eq!(traversal.frames_drawn_with_unfilled_probes, 1);
+        assert!(
+            traversal
+                .to_string()
+                .contains("| Frames drawn with unfilled Probes | 1 |")
         );
     }
 
