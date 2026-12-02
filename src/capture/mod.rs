@@ -403,9 +403,9 @@ fn read_frames(
 /// the World runs undrawn through the frames before it, each frame
 /// advancing by `frame_delta`. While the Chunk streamer holds after the
 /// camera arrives, and then while a Fast travel's Probes fill, the path
-/// pauses: its frame is drawn again until the hold ends. Each of
-/// `read_back` is then held for the Probes as `probe_hold`
-/// says. Returns what `source` names of each of `read_back`, which `drawn`
+/// pauses: its frame is drawn again until the hold ends. The frames
+/// `probe_hold` names are then held for the Probes. Returns what `source`
+/// names of each of `read_back`, which `drawn`
 /// holds, as its holds left it, with the stats of each frame rendered, held
 /// ones included, and the scene's content hash, from the Blobs it loaded.
 /// Up to `FRAMES_IN_FLIGHT` frames are in flight, as a window's swapchain
@@ -473,15 +473,19 @@ pub(crate) fn render_frames(
     let mut frame_stats = Vec::with_capacity(drawn.len());
     let mut in_flight = std::collections::VecDeque::with_capacity(FRAMES_IN_FLIGHT);
     let mut next_frame = 0;
-    for frame in drawn {
+    for &frame in &drawn {
         for undrawn in next_frame..frame {
             place_camera(&mut state.simulation.world, camera_at(undrawn));
             state.simulation.simulate(frame_delta);
         }
         next_frame = frame + 1;
         place_camera(&mut state.simulation.world, camera_at(frame));
-        let converges_probes =
-            matches!(probe_hold, ProbeHold::UntilConverged) && read_back.contains(&frame);
+        let converges_probes = match probe_hold {
+            ProbeHold::Never => false,
+            ProbeHold::UntilConverged => read_back.contains(&frame),
+            #[cfg(test)]
+            ProbeHold::First => drawn.first() == Some(&frame),
+        };
         let mut advance_by = frame_delta;
         for held_frames in 0.. {
             anyhow::ensure!(
@@ -583,6 +587,10 @@ pub(crate) enum ProbeHold {
     /// Draws it again with nothing moving until each Cascade has had its
     /// updates, with the Probes on.
     UntilConverged,
+    /// Holds the first frame drawn as `UntilConverged` holds one, and reads
+    /// each frame as it lags the light of the frames before.
+    #[cfg(test)]
+    First,
 }
 
 /// How `render_frames` waits for the oldest frame in flight.

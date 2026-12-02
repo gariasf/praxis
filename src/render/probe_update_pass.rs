@@ -1089,6 +1089,71 @@ mod tests {
         assert_converges_in_32_ticks("the door's opening, room A", DOOR_OPENS_AT_TICK, ROOM_A);
     }
 
+    /// The most any colour channel of `frames`' pixels departs from its median
+    /// over them, in 8-bit steps, and how many channels depart by more than one.
+    fn departure_from_median(frames: &[Vec<u8>]) -> (u8, usize) {
+        let channels = (0..frames[0].len()).filter(|byte| byte % 4 != 3);
+        let departures = channels.map(|byte| {
+            let mut values: Vec<u8> = frames.iter().map(|frame| frame[byte]).collect();
+            values.sort_unstable();
+            let median = values[values.len() / 2];
+            values
+                .iter()
+                .map(|value| value.abs_diff(median))
+                .max()
+                .unwrap_or(0)
+        });
+        departures.fold((0, 0), |(largest, over_one), departure| {
+            (
+                largest.max(departure),
+                over_one + usize::from(departure > 1),
+            )
+        })
+    }
+
+    /// `house` as it spawns, before its first Tick, holds still: seen from the
+    /// yard and from room B, lit by the sun through its window, with the Probes
+    /// converged before the first of 64 frames, no pixel's 8-bit value leaves
+    /// one step of its median over them.
+    #[test]
+    fn house_held_still_keeps_every_pixel_within_one_step_of_its_median_over_64_frames() {
+        let Some(context) = gpu_context() else {
+            return;
+        };
+        let house = ReferenceScene::House;
+        for &golden_frame in &house.golden_frames()[2..] {
+            let frames: Vec<u32> = (0..64).collect();
+            let (pixels, _, _) = render_frames(
+                &context,
+                house,
+                DVec3::ZERO,
+                &|_| house.camera_at(golden_frame, DVec3::ZERO),
+                160,
+                90,
+                frames.clone(),
+                &frames,
+                ReadBack::Target,
+                Duration::ZERO,
+                RenderSwitches {
+                    probes: true,
+                    wait_for_static_tlas: true,
+                    ..RenderSwitches::default()
+                },
+                FrameWait::Block,
+                ..,
+                ProbeHold::First,
+            )
+            .expect("capture failed");
+            let (largest, over_one) = departure_from_median(&pixels);
+            let figures = format!(
+                "the view of frame {golden_frame}: {largest} steps from the median at most, \
+                 {over_one} channels over one"
+            );
+            writeln!(std::io::stderr(), "{figures}").ok();
+            assert!(largest <= 1, "{figures}");
+        }
+    }
+
     #[test]
     fn probe_rays_are_unit_directions_spread_over_the_sphere() {
         let directions = probe_ray_directions().map(|[x, y, z, _]| glam::vec3(x, y, z));
