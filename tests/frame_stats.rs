@@ -43,7 +43,10 @@ fn capture_reports_the_pbr_sweep_frame_stats() {
         glam::DVec3::ZERO,
         160,
         90,
-        praxis::RenderSwitches::default(),
+        praxis::RenderSwitches {
+            probes: false,
+            ..praxis::RenderSwitches::default()
+        },
     )
     .expect("capture failed");
     assert_eq!(frames.len(), FRAME_COUNT);
@@ -481,7 +484,7 @@ fn the_probes_switch_counts_four_cascades_and_each_frame_updates_as_many_probes_
 /// alone, town's and `world`'s 10,000 birds among them, and those of the
 /// Chunks `world`'s camera leaves, and leaves no Moving Instance out of the
 /// dynamic TLAS; town's birds fill it, each uploading its entry every
-/// frame.
+/// frame. With the Probes off, whose uploads the Probes' own test counts.
 #[test]
 fn each_reference_scene_draws_its_closed_form_instances_and_triangles() {
     let context = match pollster::block_on(GpuContext::headless()) {
@@ -516,6 +519,7 @@ fn each_reference_scene_draws_its_closed_form_instances_and_triangles() {
                     | ReferenceScene::House
             ),
             forced_lod: Some(0),
+            probes: false,
             ..praxis::RenderSwitches::default()
         };
         let (_, frames) = praxis::capture(&context, scene, glam::DVec3::ZERO, 160, 90, switches)
@@ -616,7 +620,7 @@ fn each_reference_scene_draws_its_closed_form_instances_and_triangles() {
 /// The orrery's five spheres are Moving Instances: every frame writes their
 /// Instances and uploads their dynamic TLAS entries, each as its backend's
 /// instance record, which wgpu-core converts it to, and leaves none of them
-/// out.
+/// out, the Probes off.
 #[test]
 fn the_orrerys_moving_instances_upload_their_dynamic_tlas_entries_every_frame() {
     let context = match pollster::block_on(GpuContext::headless()) {
@@ -634,7 +638,10 @@ fn the_orrerys_moving_instances_upload_their_dynamic_tlas_entries_every_frame() 
         glam::DVec3::ZERO,
         160,
         90,
-        praxis::RenderSwitches::default(),
+        praxis::RenderSwitches {
+            probes: false,
+            ..praxis::RenderSwitches::default()
+        },
     )
     .expect("capture failed");
     let last = frames.last().expect("no frame stats");

@@ -16,27 +16,9 @@ brighter and blue where Cycles is, at four times the channel that differs
 most. A difference of an 8-bit step or so everywhere is praxis's dither, which the Cycles image does not carry,
 and fine speckle in Cycles' brightest highlights is its sampling noise.
 
-The reference is direct light only, beside praxis's constant ambient, which
-bounces no light either. `house` is the exception: the gallery captures it lit
-by the Probes, and Cycles renders it with light bouncing off its diffuse lobes
-and not its glossy ones. In both, a reflection of another surface is black in
-Cycles.
-
-## Ambient light without visibility
-
-Tag: `deliberate until the Probes light every scene`.
-
-praxis's ambient, a stand-in for ADR 0020's irradiance probes, reaches every
-surface at full strength, darkened only by a Material's occlusion texture.
-Cycles' white world is blocked by whatever lies between a surface and the
-sky. Shows wherever geometry hides the sky: a street's shaded walls and
-pavement (`town`, `world`), and the reflections of metals, which in Cycles
-see the object itself or its neighbours (`helmet`'s and `pbr-sweep`'s
-metals, `normal-tangent`'s domes).
-
-![Town's shaded street: praxis brighter where the walls hide the sky](differences/ambient-street.png)
-
-![A smooth white metal helmet: Cycles' reflections of itself black](differences/ambient-reflections.png)
+The Probes light every scene, and Cycles renders each with light bouncing
+off its diffuse lobes and not its glossy ones, so a reflection of another
+surface is black in Cycles.
 
 ## Ambient light as an ideal diffuse response
 
