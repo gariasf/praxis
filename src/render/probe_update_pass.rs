@@ -695,9 +695,10 @@ const fn bounce_colours_bytes(instance_slots: u32) -> u64 {
     instance_slots as u64 * size_of::<PackedBounceColour>() as u64
 }
 
-/// Each ray's direction from a Probe, the same every update: a Fibonacci
-/// spiral's even spread over the sphere about Y
-/// [ref:majercik-2019-ddgi-ray-directions].
+/// Each ray's direction from a Probe: a Fibonacci spiral's even spread over
+/// the sphere about Y [ref:majercik-2019-ddgi-ray-directions], the same every
+/// update, as a set turned each update flickers at this hysteresis
+/// (measured: `docs/performance.md`, Measurements behind the code).
 fn probe_ray_directions() -> [[f32; 4]; PROBE_RAYS as usize] {
     let golden_angle = std::f64::consts::PI * (3.0 - 5f64.sqrt());
     std::array::from_fn(|ray| {
@@ -1087,6 +1088,71 @@ mod tests {
     #[test]
     fn room_as_probes_make_nine_tenths_of_the_doors_opening_in_32_ticks() {
         assert_converges_in_32_ticks("the door's opening, room A", DOOR_OPENS_AT_TICK, ROOM_A);
+    }
+
+    /// The most any colour channel of `frames`' pixels departs from its median
+    /// over them, in 8-bit steps, and how many channels depart by more than one.
+    fn departure_from_median(frames: &[Vec<u8>]) -> (u8, usize) {
+        let colour_channels = (0..frames[0].len()).filter(|channel| channel % 4 != 3);
+        let departures = colour_channels.map(|channel| {
+            let mut values: Vec<u8> = frames.iter().map(|frame| frame[channel]).collect();
+            values.sort_unstable();
+            let median = values[values.len() / 2];
+            values
+                .iter()
+                .map(|value| value.abs_diff(median))
+                .max()
+                .unwrap_or(0)
+        });
+        departures.fold((0, 0), |(largest, over_one), departure| {
+            (
+                largest.max(departure),
+                over_one + usize::from(departure > 1),
+            )
+        })
+    }
+
+    /// `house` as it spawns, before its first Tick, holds still: seen from the
+    /// yard and from room B, lit by the sun through its window, with the Probes
+    /// converged before the first of 64 frames, no pixel's 8-bit value leaves
+    /// one step of its median over them.
+    #[test]
+    fn house_held_still_keeps_every_pixel_within_one_step_of_its_median_over_64_frames() {
+        let Some(context) = gpu_context() else {
+            return;
+        };
+        let house = ReferenceScene::House;
+        for &golden_frame in &house.golden_frames()[2..] {
+            let frames: Vec<u32> = (0..64).collect();
+            let (pixels, _, _) = render_frames(
+                &context,
+                house,
+                DVec3::ZERO,
+                &|_| house.camera_at(golden_frame, DVec3::ZERO),
+                160,
+                90,
+                frames.clone(),
+                &frames,
+                ReadBack::Target,
+                Duration::ZERO,
+                RenderSwitches {
+                    probes: true,
+                    wait_for_static_tlas: true,
+                    ..RenderSwitches::default()
+                },
+                FrameWait::Block,
+                ..,
+                ProbeHold::FirstDrawn,
+            )
+            .expect("capture failed");
+            let (largest, over_one) = departure_from_median(&pixels);
+            let figures = format!(
+                "the view of frame {golden_frame}: {largest} steps from the median at most, \
+                 {over_one} channels over one"
+            );
+            writeln!(std::io::stderr(), "{figures}").ok();
+            assert!(largest <= 1, "{figures}");
+        }
     }
 
     #[test]
