@@ -139,6 +139,15 @@ pub struct FrameStats {
     /// On the frame a Fast travel's Far field's fill ends, its time from the
     /// end of its hold.
     pub far_field_fill: Option<Duration>,
+    /// Whether a Fast travel's hold has ended and the fill of its Probes, reset
+    /// as it ends, has not: the camera path still pauses.
+    pub probes_filling: bool,
+    /// On the frame a Fast travel's Probes' fill ends, its time from the end
+    /// of its hold.
+    pub probe_fill: Option<Duration>,
+    /// Whether the frame, after a Fast travel, is drawn with a Cascade the
+    /// lookup reads none of, while no hold pauses the camera path.
+    pub drawn_with_unfilled_probes: bool,
     /// Readbacks of GPU stats the frame skipped, its own or an earlier
     /// frame's, as their ring slot was not ready and the main thread never
     /// waits on the GPU (ADR 0016).

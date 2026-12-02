@@ -397,6 +397,21 @@ impl std::fmt::Display for Traversal {
                 0,
             ),
             (
+                "Probes' fill, ms",
+                self.probe_fill.map(|fill| fill.milliseconds),
+                1,
+            ),
+            (
+                "Probes' fill, frames",
+                self.probe_fill.map(|fill| f64::from(fill.frames)),
+                0,
+            ),
+            (
+                "Frames drawn with unfilled Probes",
+                Some(self.frames_drawn_with_unfilled_probes as f64),
+                0,
+            ),
+            (
                 "Frames until traced, most",
                 self.frames_until_traced.map(f64::from),
                 0,

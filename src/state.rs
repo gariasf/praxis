@@ -11,7 +11,7 @@ use crate::render::{FramePreparer, RenderSwitches, Renderer};
 use crate::scenes::ReferenceScene;
 use crate::scenes::simulation::Simulation;
 use crate::stats::{FrameRecorder, FrameStats, GpuFrameStats};
-use crate::streaming::ChunkStreaming;
+use crate::streaming::{ChunkStreaming, StreamedFrame};
 
 /// The Scene's Simulation, the Frame data prepared from it, and the Renderer
 /// that draws that into a target view.
@@ -23,6 +23,7 @@ pub struct State {
     renderer: Renderer,
     /// The sources the launch's cook found absent, which a failed load names.
     absent_sources: Vec<String>,
+    probe_fill: ProbeFillClock,
 }
 
 impl State {
@@ -110,6 +111,7 @@ impl State {
             preparer,
             renderer,
             absent_sources,
+            probe_fill: ProbeFillClock::default(),
         })
     }
 
@@ -139,25 +141,44 @@ impl State {
         self.recorder.counters.dropped_time = self.simulation.simulate(frame_delta);
 
         let started = Instant::now();
-        let streamed =
-            self.streaming
-                .update(&mut self.simulation.world, &mut self.renderer, settle)?;
-        self.recorder.counters.late_chunks = streamed.late_chunks;
-        self.recorder.counters.late_far_proxies = streamed.late_far_proxies;
-        self.recorder.counters.chunks_loaded = streamed.chunks_loaded;
-        self.recorder.counters.chunks_unloaded = streamed.chunks_unloaded;
-        self.recorder.counters.bytes_read = streamed.bytes_read;
-        self.recorder.counters.uploaded_bytes += streamed.written_bytes;
-        self.recorder.counters.pool_entries_freed = streamed.pool_entries_freed;
-        self.recorder.counters.meshes_refused = streamed.meshes_refused;
-        self.recorder.counters.materials_refused = streamed.materials_refused;
-        self.recorder.counters.textures_refused = streamed.textures_refused;
-        self.recorder.counters.chunks_not_loaded = streamed.chunks_not_loaded;
-        self.recorder.counters.late_mips = streamed.late_mips;
-        self.recorder.counters.holding = streamed.holding;
-        self.recorder.counters.fast_travel_hold = streamed.fast_travel_hold;
-        self.recorder.counters.far_field_filling = streamed.far_field_filling;
-        self.recorder.counters.far_field_fill = streamed.far_field_fill;
+        let StreamedFrame {
+            late_chunks,
+            late_far_proxies,
+            chunks_loaded,
+            chunks_unloaded,
+            bytes_read,
+            written_bytes,
+            pool_entries_freed,
+            meshes_refused,
+            materials_refused,
+            textures_refused,
+            chunks_not_loaded,
+            late_mips,
+            holding,
+            fast_travel_hold,
+            far_proxies_holding: _,
+            far_field_filling,
+            far_field_fill,
+        } = self
+            .streaming
+            .update(&mut self.simulation.world, &mut self.renderer, settle)?;
+        let counters = &mut self.recorder.counters;
+        counters.late_chunks = late_chunks;
+        counters.late_far_proxies = late_far_proxies;
+        counters.chunks_loaded = chunks_loaded;
+        counters.chunks_unloaded = chunks_unloaded;
+        counters.bytes_read = bytes_read;
+        counters.uploaded_bytes += written_bytes;
+        counters.pool_entries_freed = pool_entries_freed;
+        counters.meshes_refused = meshes_refused;
+        counters.materials_refused = materials_refused;
+        counters.textures_refused = textures_refused;
+        counters.chunks_not_loaded = chunks_not_loaded;
+        counters.late_mips = late_mips;
+        counters.holding = holding;
+        counters.fast_travel_hold = fast_travel_hold;
+        counters.far_field_filling = far_field_filling;
+        counters.far_field_fill = far_field_fill;
         self.recorder.stage("stream_chunks", started);
 
         let started = Instant::now();
@@ -174,7 +195,12 @@ impl State {
         );
         self.recorder.stage("prepare_frame", started);
 
+        if fast_travel_hold.is_some() {
+            self.renderer.reset_probes(frame.number);
+        }
         self.renderer.upload(frame, &mut self.recorder);
+        let probes_unfilled = self.renderer.probes_unfilled();
+        (self.probe_fill).time(Instant::now(), probes_unfilled, &mut self.recorder.counters);
         self.recorder.counters.renderables_refused = self.preparer.renderables_refused();
         self.recorder.counters.lights_overflowed = self.preparer.lights_overflowed();
         self.recorder.counters.moving_instances_left_out =
@@ -266,6 +292,37 @@ impl State {
     }
 }
 
+/// Times a Fast travel's Probes' fill, from the end of its hold, which resets
+/// them, until no Cascade is unfilled, and finds the frames drawn after a Fast
+/// travel with one unfilled.
+#[derive(Default)]
+struct ProbeFillClock {
+    hold_ended: Option<Instant>,
+    fast_travelled: bool,
+}
+
+impl ProbeFillClock {
+    /// Ends `counters`' frame at `now`, after its Chunks' hold and its
+    /// upload, which leaves a Cascade unfilled as `unfilled` says, `None` with
+    /// the Probes off: reports the fill on the frame that ends it, and whether
+    /// the frame fills or is drawn unfilled.
+    fn time(&mut self, now: Instant, unfilled: Option<bool>, counters: &mut FrameStats) {
+        let Some(unfilled) = unfilled else {
+            return;
+        };
+        if counters.fast_travel_hold.is_some() {
+            self.hold_ended = Some(now);
+            self.fast_travelled = true;
+        }
+        if !unfilled && let Some(hold_ended) = self.hold_ended.take() {
+            counters.probe_fill = Some(now - hold_ended);
+        }
+        counters.probes_filling = self.hold_ended.is_some();
+        counters.drawn_with_unfilled_probes =
+            self.fast_travelled && unfilled && !counters.holding && !counters.probes_filling;
+    }
+}
+
 /// `error`, naming the `absent` sources when there are any.
 fn naming_absent_sources(error: anyhow::Error, absent: &[String]) -> anyhow::Error {
     match absent {
@@ -275,7 +332,7 @@ fn naming_absent_sources(error: anyhow::Error, absent: &[String]) -> anyhow::Err
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use bevy_ecs::prelude::*;
     use bevy_ecs::system::RunSystemOnce;
 
@@ -299,6 +356,43 @@ mod tests {
 
     fn record_thread(mut threads: ResMut<SystemThreads>) {
         threads.0.push(std::thread::current().id());
+    }
+
+    /// A Fast travel's Probes' fill runs from its hold's end until no Cascade
+    /// is unfilled. A frame drawn unfilled after it counts; one held, one
+    /// before any Fast travel, or one with the Probes off does not.
+    #[test]
+    fn a_probe_fill_is_timed_from_its_hold_and_a_frame_drawn_unfilled_after_it_counts() {
+        let start = Instant::now();
+        let mut clock = ProbeFillClock::default();
+        let mut frame = |milliseconds, hold_ends: bool, holding, unfilled| {
+            let mut counters = FrameStats {
+                holding,
+                fast_travel_hold: hold_ends.then_some(Duration::ZERO),
+                ..FrameStats::default()
+            };
+            clock.time(
+                start + Duration::from_millis(milliseconds),
+                unfilled,
+                &mut counters,
+            );
+            let FrameStats {
+                probes_filling,
+                probe_fill,
+                drawn_with_unfilled_probes,
+                ..
+            } = counters;
+            (probes_filling, probe_fill, drawn_with_unfilled_probes)
+        };
+        assert_eq!(frame(0, false, false, Some(true)), (false, None, false));
+        assert_eq!(frame(10, false, true, Some(true)), (false, None, false));
+        assert_eq!(frame(20, true, false, Some(true)), (true, None, false));
+        assert_eq!(frame(30, false, false, Some(true)), (true, None, false));
+        let filled = Some(Duration::from_millis(30));
+        assert_eq!(frame(50, false, false, Some(false)), (false, filled, false));
+        assert_eq!(frame(60, false, false, Some(true)), (false, None, true));
+        assert_eq!(frame(70, false, true, Some(true)), (false, None, false));
+        assert_eq!(frame(80, true, false, None), (false, None, false));
     }
 
     #[test]
@@ -703,7 +797,7 @@ mod tests {
     /// The lock a test holds while it holds States of `world`: each takes
     /// 3 GB on lavapipe, and CI's runner has 16 GB.
     #[cfg(feature = "cook")]
-    fn one_world_test_at_a_time() -> std::sync::MutexGuard<'static, ()> {
+    pub(crate) fn one_world_test_at_a_time() -> std::sync::MutexGuard<'static, ()> {
         static WORLD_STATES: std::sync::Mutex<()> = std::sync::Mutex::new(());
         WORLD_STATES
             .lock()
