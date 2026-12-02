@@ -12,6 +12,7 @@ use crate::cooked::CookedVertex;
 use crate::gpu::GpuContext;
 use crate::render::BounceColour;
 use crate::render::instance::{ANCHOR_CELL_SIZE, anchor_and_offset};
+use crate::render::probe_update_pass::PROBE_RAYS;
 use crate::render::shaders;
 use crate::scenes::TEXTURE_WALL_TEXTURES;
 
@@ -2058,6 +2059,54 @@ fn a_probes_texel_facing_a_texels_direction_is_that_texel_in_the_probes_map() {
                 [first_column + column, first_row + row].map(|index| index as f32),
                 "Probe {across}, {level}, {deep}: texel {column}, {row} of {side}"
             );
+        }
+    }
+}
+
+/// A hit takes a point light's attenuation as a surface does, exactly, where
+/// the light is at least as far as the radius of its Probe ray's cone, which
+/// holds 4π / PROBE_RAYS steradians, there: t tan θ at a hit t along the ray,
+/// with 2π(1 − cos θ) the cone's solid angle. Nearer, the inverse square holds
+/// at that radius² and the range's window at the light's own distance.
+#[test]
+fn a_hits_point_light_attenuation_bounds_the_inverse_square_at_its_rays_cone() {
+    let Some(context) = gpu_context() else {
+        return;
+    };
+    let half_angle = (1.0 - 2.0 / f64::from(PROBE_RAYS)).acos();
+    // Light distance, range and ray length, in metres.
+    let cases = [
+        (0.15, 18.0, 0.0),
+        (0.15, 18.0, 0.5),
+        (0.15, 18.0, 3.0),
+        (2.0, 18.0, 3.0),
+        (0.5, 18.0, 20.0),
+        (3.5, 18.0, 20.0),
+        (12.0, 18.0, 100.0),
+        (17.5, 18.0, 150.0),
+        (18.0, 18.0, 150.0),
+    ];
+    let inputs = cases.map(|(distance, range, ray_length): (f32, f32, f32)| {
+        [distance * distance, range, ray_length, 0.0]
+    });
+    let results = evaluate(
+        &context,
+        "vec4<f32>(hit_point_light_attenuation(input.x, input.y, input.z), \
+         point_light_attenuation(input.x, input.y), 0.0, 0.0)",
+        &inputs,
+    );
+    for ([distance_squared, range, ray_length, _], result) in inputs.into_iter().zip(results) {
+        let (distance_squared, range) = (f64::from(distance_squared), f64::from(range));
+        let cone_radius = f64::from(ray_length) * half_angle.tan();
+        let window = (1.0 - (distance_squared / (range * range)).powi(2)).clamp(0.0, 1.0);
+        let expected = window / distance_squared.max(cone_radius * cone_radius);
+        let case = format_args!(
+            "a light {} m from a hit {ray_length} m along its ray, of a {range} m range",
+            distance_squared.sqrt()
+        );
+        assert_close(result[0], expected, RELATIVE_TOLERANCE * expected, case);
+        if cone_radius * cone_radius <= distance_squared {
+            assert_eq!(result[0], result[1], "{case}");
         }
     }
 }
