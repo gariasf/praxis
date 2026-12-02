@@ -4604,6 +4604,56 @@ pub(crate) mod tests {
         }
     }
 
+    /// The floor's Interior volume holds no Probe of the widest Cascade.
+    #[test]
+    fn a_floor_the_last_cascade_has_no_usable_probe_for_fades_to_the_sky() {
+        const WIDTH: u32 = 96;
+        /// Enough to average the target's dither out of a column.
+        const HEIGHT: u32 = 16;
+        const SPACING: f32 = 24.0;
+        let Some(context) = gpu_context() else {
+            return;
+        };
+        let switches = RenderSwitches {
+            probes: true,
+            wait_for_static_tlas: true,
+            ..RenderSwitches::default()
+        };
+        let mut renderer = Renderer::new(&context, TARGET_FORMAT, WIDTH, HEIGHT, switches);
+        let quad = load_quad(&mut renderer);
+        let floor = flat_material(&mut renderer, [0.5; 3], [1_500.0; 3]);
+        let floor_height = -1.2 * SPACING;
+        let mut frame = frame_of(vec![wide_plane(quad, floor, floor_height)]);
+        frame.light.ambient_illuminance = [10_000.0; 4];
+        frame.camera.exposure = 1.0 / 8_000.0;
+        let half_extents = glam::vec3(4_000.0, 1.0, 4_000.0);
+        frame.interior_boxes = vec![InteriorBox {
+            to_box: padded_columns(glam::Mat3::from_diagonal(half_extents.recip())),
+            identity: 1,
+            from_camera: [0.0, floor_height, 0.0],
+        }];
+        // Looking down, +X to the right, with no perspective.
+        let downward = glam::Mat4::from_rotation_x(std::f32::consts::FRAC_PI_2);
+        let eastward = glam::Mat4::from_scale(glam::vec3(1.0 / 6.0, 1.0, 0.1) / SPACING)
+            * glam::Mat4::from_translation(glam::vec3(-14.0, 0.0, 5.0) * SPACING);
+        frame.camera.view_proj = (eastward * downward).to_cols_array_2d();
+        render_traced_frame(&context, &mut renderer, &mut frame, WIDTH, HEIGHT);
+        frame.instance_writes.clear();
+        for _ in 2..34 {
+            render_frame(&context, &mut renderer, &frame, WIDTH, HEIGHT);
+        }
+        let (image, _, _) = render_frame(&context, &mut renderer, &frame, WIDTH, HEIGHT);
+        let level = |column| {
+            let rows = (0..HEIGHT).map(|row| f32::from(image.get_pixel(column, row).0[1]));
+            rows.sum::<f32>() / HEIGHT as f32
+        };
+        let row = (0..WIDTH).map(level).collect::<Vec<_>>();
+        let steps = row.windows(2).map(|pair| (pair[0] - pair[1]).abs());
+        let change = row[WIDTH as usize - 1] - row[0];
+        assert!(change >= 32.0, "{row:?}");
+        assert!(8.0 * steps.fold(0.0, f32::max) <= change, "{row:?}");
+    }
+
     /// The Cascades are filled in turn, finest first, 8 frames each: from the
     /// first frame, again once a build has brought the first static Instance,
     /// which rays passed through until then, and again after a jump.
