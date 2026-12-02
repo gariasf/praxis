@@ -120,7 +120,7 @@ fn probe_sample_bias(normal: vec3<f32>, view_direction: vec3<f32>) -> vec3<f32> 
 }
 
 // `from_first` is in spacings from `first`, the cage's Probe below the point on every axis; `share` is how
-// much of the light there the cage's Cascade gives, the next one giving the rest.
+// much of the light there the cage's Cascade gives where its Probes have it all.
 struct ProbeCage {
     first: vec3<u32>,
     from_first: vec3<f32>,
@@ -135,19 +135,33 @@ fn probe_cage(grid: vec3<f32>, lookup_first: vec3<f32>, lookup_last: vec3<f32>) 
     return ProbeCage(vec3<u32>(first), grid - first, share);
 }
 
-// The light of the Cascades read so far, finest first, and how much of a point's the rest give.
+// What a cage's usable Probes light a point with, and the share of the point's light they have.
+struct CageLight {
+    illuminance: vec3<f32>,
+    usable_share: f32,
+}
+
+// The light of the Cascades read so far, finest first, and how much of a point's the coarser ones and the light
+// past them, which a cage with no usable Probe hands nothing, are left to give.
 struct CascadeBlend {
     illuminance: vec3<f32>,
     remaining: f32,
+    outside_share: f32,
 }
 
-// `blend` with the light of the next Cascade, which gives its `share` of what the finer ones leave
-// [ref:majercik-2021-ddgi-volume-blending].
-fn blend_cascade(blend: CascadeBlend, share: f32, illuminance: vec3<f32>) -> CascadeBlend {
+// `blend` with the light of the next Cascade, which gives, of its `share` of what the finer ones leave
+// [ref:majercik-2021-ddgi-volume-blending], what its Probes have, and passes on the rest.
+fn blend_cascade(blend: CascadeBlend, share: f32, light: CageLight) -> CascadeBlend {
+    let given = share * light.usable_share;
     return CascadeBlend(
-        blend.illuminance + blend.remaining * share * illuminance,
-        blend.remaining * (1.0 - share)
+        blend.illuminance + blend.remaining * given * light.illuminance,
+        blend.remaining * (1.0 - given),
+        blend.outside_share * (1.0 - share)
     );
+}
+
+fn blend_outside(blend: CascadeBlend, outside: vec3<f32>) -> vec3<f32> {
+    return blend.illuminance + blend.outside_share * outside;
 }
 
 fn probe_cage_corner(corner: u32) -> vec3<u32> {
