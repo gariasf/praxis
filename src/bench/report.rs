@@ -398,12 +398,12 @@ impl std::fmt::Display for Traversal {
             ),
             (
                 "Probes' fill, ms",
-                self.probe_fill.map(|fill| fill.milliseconds),
+                self.probes_fill.map(|fill| fill.milliseconds),
                 1,
             ),
             (
                 "Probes' fill, frames",
-                self.probe_fill.map(|fill| f64::from(fill.frames)),
+                self.probes_fill.map(|fill| f64::from(fill.frames)),
                 0,
             ),
             (

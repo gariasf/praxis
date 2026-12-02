@@ -144,7 +144,7 @@ pub struct FrameStats {
     pub probes_filling: bool,
     /// On the frame a Fast travel's Probes' fill ends, its time from the end
     /// of its hold.
-    pub probe_fill: Option<Duration>,
+    pub probes_fill: Option<Duration>,
     /// Whether the frame, after a Fast travel, is drawn with a Cascade the
     /// lookup reads none of, while no hold pauses the camera path.
     pub drawn_with_unfilled_probes: bool,

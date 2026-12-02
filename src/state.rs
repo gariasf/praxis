@@ -23,7 +23,7 @@ pub struct State {
     renderer: Renderer,
     /// The sources the launch's cook found absent, which a failed load names.
     absent_sources: Vec<String>,
-    probe_fill: ProbeFillClock,
+    probes_fill: ProbesFillClock,
 }
 
 impl State {
@@ -111,7 +111,7 @@ impl State {
             preparer,
             renderer,
             absent_sources,
-            probe_fill: ProbeFillClock::default(),
+            probes_fill: ProbesFillClock::default(),
         })
     }
 
@@ -200,7 +200,7 @@ impl State {
         }
         self.renderer.upload(frame, &mut self.recorder);
         let probes_unfilled = self.renderer.probes_unfilled();
-        (self.probe_fill).time(Instant::now(), probes_unfilled, &mut self.recorder.counters);
+        (self.probes_fill).time(Instant::now(), probes_unfilled, &mut self.recorder.counters);
         self.recorder.counters.renderables_refused = self.preparer.renderables_refused();
         self.recorder.counters.lights_overflowed = self.preparer.lights_overflowed();
         self.recorder.counters.moving_instances_left_out =
@@ -296,26 +296,30 @@ impl State {
 /// them, until no Cascade is unfilled, and finds the frames drawn after a Fast
 /// travel with one unfilled.
 #[derive(Default)]
-struct ProbeFillClock {
+struct ProbesFillClock {
     hold_ended: Option<Instant>,
     fast_travelled: bool,
 }
 
-impl ProbeFillClock {
+impl ProbesFillClock {
     /// Ends `counters`' frame at `now`, after its Chunks' hold and its
     /// upload, which leaves a Cascade unfilled as `unfilled` says, `None` with
     /// the Probes off: reports the fill on the frame that ends it, and whether
-    /// the frame fills or is drawn unfilled.
+    /// the frame fills or is drawn unfilled. A later Fast travel's Chunks'
+    /// hold ends a fill unreported.
     fn time(&mut self, now: Instant, unfilled: Option<bool>, counters: &mut FrameStats) {
         let Some(unfilled) = unfilled else {
             return;
         };
+        if counters.holding {
+            self.hold_ended = None;
+        }
         if counters.fast_travel_hold.is_some() {
             self.hold_ended = Some(now);
             self.fast_travelled = true;
         }
         if !unfilled && let Some(hold_ended) = self.hold_ended.take() {
-            counters.probe_fill = Some(now - hold_ended);
+            counters.probes_fill = Some(now - hold_ended);
         }
         counters.probes_filling = self.hold_ended.is_some();
         counters.drawn_with_unfilled_probes =
@@ -359,12 +363,13 @@ pub(crate) mod tests {
     }
 
     /// A Fast travel's Probes' fill runs from its hold's end until no Cascade
-    /// is unfilled. A frame drawn unfilled after it counts; one held, one
-    /// before any Fast travel, or one with the Probes off does not.
+    /// is unfilled, and a later Fast travel's Chunks' hold ends one unreported.
+    /// A frame drawn unfilled after it counts; one held, one before any Fast
+    /// travel, or one with the Probes off does not.
     #[test]
-    fn a_probe_fill_is_timed_from_its_hold_and_a_frame_drawn_unfilled_after_it_counts() {
+    fn a_probes_fill_is_timed_from_its_hold_and_a_frame_drawn_unfilled_after_it_counts() {
         let start = Instant::now();
-        let mut clock = ProbeFillClock::default();
+        let mut clock = ProbesFillClock::default();
         let mut frame = |milliseconds, hold_ends: bool, holding, unfilled| {
             let mut counters = FrameStats {
                 holding,
@@ -378,11 +383,11 @@ pub(crate) mod tests {
             );
             let FrameStats {
                 probes_filling,
-                probe_fill,
+                probes_fill,
                 drawn_with_unfilled_probes,
                 ..
             } = counters;
-            (probes_filling, probe_fill, drawn_with_unfilled_probes)
+            (probes_filling, probes_fill, drawn_with_unfilled_probes)
         };
         assert_eq!(frame(0, false, false, Some(true)), (false, None, false));
         assert_eq!(frame(10, false, true, Some(true)), (false, None, false));
@@ -393,6 +398,14 @@ pub(crate) mod tests {
         assert_eq!(frame(60, false, false, Some(true)), (false, None, true));
         assert_eq!(frame(70, false, true, Some(true)), (false, None, false));
         assert_eq!(frame(80, true, false, None), (false, None, false));
+        assert_eq!(frame(90, true, false, Some(true)), (true, None, false));
+        assert_eq!(frame(100, false, true, Some(true)), (false, None, false));
+        assert_eq!(frame(110, true, false, Some(true)), (true, None, false));
+        let filled = Some(Duration::from_millis(20));
+        assert_eq!(
+            frame(130, false, false, Some(false)),
+            (false, filled, false)
+        );
     }
 
     #[test]

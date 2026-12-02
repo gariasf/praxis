@@ -234,7 +234,7 @@ A mip of a Texture that a frame's drawn Chunks or Renderables need, by its prior
 _Avoid_: Missing mip, texture pop
 
 **Fast travel**:
-A teleport of the camera. The Chunk streamer holds until every Chunk within the Load radius has loaded, the camera path pauses until then, and the hold is timed from the jump. With the Probes on, the hold's end resets them, as the jump replaced their surroundings, and the path pauses on while they fill: until rays trace the hold's last Chunk and every Cascade has a Probe filled. That fill is timed from the hold's end, and no frame after a Fast travel is drawn with a Cascade unfilled. Its Far field's fill, from the hold's end until every Far proxy within the View distance is Resident, is timed too. None of its Chunks is a Late Chunk, and none of the Far proxies that fill the Far field after it is a Late Far proxy.
+A teleport of the camera. The Chunk streamer holds until every Chunk within the Load radius has loaded, the camera path pauses until then, and the hold is timed from the jump. With the Probes on, the hold's end resets them, as the jump replaced their surroundings, and the path pauses on while they fill: until rays trace the hold's last Chunk and the lookup reads every Cascade. That fill is timed from the hold's end, and no frame after a Fast travel is drawn with a Cascade unfilled. Its Far field's fill, from the hold's end until every Far proxy within the View distance is Resident, is timed too. None of its Chunks is a Late Chunk, and none of the Far proxies that fill the Far field after it is a Late Far proxy.
 _Avoid_: Warp, jump
 
 **View distance**:

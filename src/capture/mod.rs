@@ -980,12 +980,12 @@ mod tests {
             Vec::from_iter(hold_ended..fill_ended)
         );
         assert_eq!(
-            frames_where(|stats| stats.probe_fill.is_some()),
+            frames_where(|stats| stats.probes_fill.is_some()),
             [fill_ended]
         );
         assert_eq!(
             frames_where(|stats| stats.drawn_with_unfilled_probes),
-            [0; 0]
+            Vec::<usize>::new()
         );
     }
 

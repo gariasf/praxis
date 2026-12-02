@@ -423,10 +423,10 @@ impl FastTravelSpan {
 
     /// The fills that ended in `frames`, each from its hold's end until no
     /// Cascade was unfilled.
-    fn probe_fill(frames: &[FrameStats]) -> Option<Self> {
+    fn probes_fill(frames: &[FrameStats]) -> Option<Self> {
         Self::of(
             frames,
-            |stats| stats.probe_fill,
+            |stats| stats.probes_fill,
             |stats| stats.probes_filling,
         )
     }
@@ -472,7 +472,7 @@ pub struct Traversal {
     pub chunks_not_loaded: u64,
     pub fast_travel_hold: Option<FastTravelSpan>,
     pub far_field_fill: Option<FastTravelSpan>,
-    pub probe_fill: Option<FastTravelSpan>,
+    pub probes_fill: Option<FastTravelSpan>,
     pub frames_drawn_with_unfilled_probes: u64,
     pub frames_until_traced: Option<u32>,
 }
@@ -523,7 +523,7 @@ impl Traversal {
             chunks_not_loaded: total(|stats| stats.chunks_not_loaded),
             fast_travel_hold: FastTravelSpan::hold(frames),
             far_field_fill: FastTravelSpan::fill(frames),
-            probe_fill: FastTravelSpan::probe_fill(frames),
+            probes_fill: FastTravelSpan::probes_fill(frames),
             frames_drawn_with_unfilled_probes: (frames.iter())
                 .filter(|stats| stats.drawn_with_unfilled_probes)
                 .count() as u64,
@@ -1068,8 +1068,9 @@ fn measure(
 }
 
 /// The GPU frame times of `frames` after the first `warm_up_frames`, one a
-/// camera path frame: a frame drawn again while its path paused for a hold
-/// is left out, as the other run may hold for other frames.
+/// camera path frame: a frame drawn again while its path paused for a hold,
+/// a Fast travel's Probes' fill included, is left out, as the other run may
+/// hold for other frames.
 fn path_frame_times(
     frames: &[FrameStats],
     warm_up_frames: usize,
@@ -2907,7 +2908,7 @@ mod tests {
         frames[1002].far_field_filling = true;
         frames[1003].far_field_fill = Some(Duration::from_millis(40));
         (frames[1002].probes_filling, frames[1003].probes_filling) = (true, true);
-        frames[1004].probe_fill = Some(Duration::from_millis(550));
+        frames[1004].probes_fill = Some(Duration::from_millis(550));
         frames[1700].drawn_with_unfilled_probes = true;
         frames[5].materials_refused = 2;
         frames[1003].materials_refused = 1;
@@ -2968,7 +2969,7 @@ mod tests {
                 .contains("| Frames until traced, most | 7 |")
         );
         assert_eq!(
-            traversal.probe_fill,
+            traversal.probes_fill,
             Some(FastTravelSpan {
                 milliseconds: 550.0,
                 frames: 2
