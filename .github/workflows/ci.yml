@@ -312,7 +312,7 @@ jobs:
 
       - name: Cook what world's Goldens load
         if: matrix.shard == 'world'
-        run: cargo run -- capture world target/world.png --golden-frames
+        run: cargo run -- capture world target/world.png --golden-frames --no-probes
 
       - name: Remove sources
         run: rm -r assets
