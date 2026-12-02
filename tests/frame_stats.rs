@@ -484,7 +484,7 @@ fn the_probes_switch_counts_four_cascades_and_each_frame_updates_as_many_probes_
 /// alone, town's and `world`'s 10,000 birds among them, and those of the
 /// Chunks `world`'s camera leaves, and leaves no Moving Instance out of the
 /// dynamic TLAS; town's birds fill it, each uploading its entry every
-/// frame. With the Probes off, whose uploads the Probes' own test counts.
+/// frame.
 #[test]
 fn each_reference_scene_draws_its_closed_form_instances_and_triangles() {
     let context = match pollster::block_on(GpuContext::headless()) {
@@ -620,7 +620,7 @@ fn each_reference_scene_draws_its_closed_form_instances_and_triangles() {
 /// The orrery's five spheres are Moving Instances: every frame writes their
 /// Instances and uploads their dynamic TLAS entries, each as its backend's
 /// instance record, which wgpu-core converts it to, and leaves none of them
-/// out, the Probes off.
+/// out.
 #[test]
 fn the_orrerys_moving_instances_upload_their_dynamic_tlas_entries_every_frame() {
     let context = match pollster::block_on(GpuContext::headless()) {

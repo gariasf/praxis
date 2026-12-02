@@ -1435,7 +1435,7 @@ pub(crate) mod tests {
     /// its finer mips and both show its tail, never mip 0 nor Layer 0's
     /// white. Without it the Texture moves to its whole chain's class, mip 0
     /// written beside the tail copied from the tail's class, and the frame
-    /// counts the copy in `uploaded_bytes`, the Probes off.
+    /// counts the copy in `uploaded_bytes`.
     #[cfg(feature = "cook")]
     #[test]
     fn a_texture_held_to_its_resident_tail_samples_the_tail_and_a_moved_one_every_mip() {
@@ -1539,7 +1539,7 @@ pub(crate) mod tests {
     /// Twice the Instances of a two-triangle Mesh draw twice the Instances
     /// and triangles, read back from the GPU, in the same draw calls: two in
     /// the depth pre-pass, two in phase two's depth pass, three in the lit
-    /// pass and one in the tonemapping pass, the Probes off.
+    /// pass and one in the tonemapping pass.
     #[test]
     fn doubling_the_instances_doubles_instances_and_triangles_drawn_not_draw_calls() {
         let Some(context) = gpu_context() else {

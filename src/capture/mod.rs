@@ -840,8 +840,7 @@ mod tests {
 
     /// The camera jumps 4 km away from the scene's one Chunk, which
     /// unloads, then jumps back: a load that does not wait finishes on a
-    /// later frame, so the hold lasts a frame at least. With the Probes off,
-    /// whose fill would hold it longer.
+    /// later frame, so the hold lasts a frame at least.
     #[test]
     fn a_fast_travel_pauses_the_camera_path_until_its_hold_ends() {
         let Some(context) = crate::assets::pools::tests::gpu_context() else {
