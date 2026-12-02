@@ -145,13 +145,15 @@ pub struct ProbeUpdatePass {
     /// After a reset, the Frame data whose static Instances rays trace before
     /// an update fills a Probe.
     arrival: Option<u64>,
+    /// With the `probe_update` Render switch off.
+    frozen: bool,
 }
 
 impl ProbeUpdatePass {
     /// The Cascades and their update, tracing the Ray scene, whose group is of
     /// `ray_scene_layout`, reading `shared`'s buffers and a Bounce colour per
     /// Instance slot of `capacities`, and fetching each hit's triangle from
-    /// `mesh_pool`'s.
+    /// `mesh_pool`'s; `frozen`, once every Cascade is filled, as `record` says.
     pub fn new(
         device: &wgpu::Device,
         memory: &GpuMemory,
@@ -159,6 +161,7 @@ impl ProbeUpdatePass {
         shared: &SharedBuffers,
         capacities: &RenderCapacities,
         mesh_pool: &MeshPool,
+        frozen: bool,
     ) -> ProbeUpdatePass {
         let cascades = Cascades::new(device, memory);
         let buffer = |label, size, usage, mapped_at_creation| {
@@ -426,6 +429,7 @@ impl ProbeUpdatePass {
             updated_cascade: 0,
             held_updates: None,
             arrival: None,
+            frozen,
         }
     }
 
@@ -467,6 +471,11 @@ impl ProbeUpdatePass {
     /// The Cascades' `ProbeCascade`s.
     pub fn cascades_buffer(&self) -> &wgpu::Buffer {
         &self.cascades_buffer
+    }
+
+    #[cfg(test)]
+    pub(crate) fn cascade_uniforms(&self) -> &[ProbeCascade; CASCADE_COUNT] {
+        &self.cascade_uniforms
     }
 
     /// The Light grid's cells.
@@ -576,7 +585,8 @@ impl ProbeUpdatePass {
     /// Cascade, has had a sample from its every ray; each later one keeps the
     /// hysteresis of it. While rays pass through static Instances no build
     /// has brought yet, or trace none of a reset's arrival, no Probe is
-    /// filled.
+    /// filled. Frozen, with every Cascade filled, it records no update but
+    /// counts it as one, so the Cascades follow the camera as they would.
     pub fn record(
         &mut self,
         encoder: &mut wgpu::CommandEncoder,
@@ -584,11 +594,42 @@ impl ProbeUpdatePass {
         timestamps: &mut Option<FrameTimestamps<'_>>,
         recorder: &mut FrameRecorder,
     ) {
+        encoder.clear_buffer(&self.counts, 0, None);
+        if !self.frozen || first_unfilled(&self.cascade_uniforms).is_some() {
+            self.record_update(encoder, ray_scene, timestamps);
+            recorder.counters.draw_calls += 3;
+            recorder.counters.probes_updated[self.updated_cascade] = PROBES_PER_FRAME;
+            recorder.counters.probe_rays_traced = PROBE_RAYS_PER_FRAME;
+        }
+        let updates = &mut self.cascade_updates[self.updated_cascade];
+        updates.cycle_places[(updates.count % UPDATES_PER_CYCLE) as usize] = Some(updates.place);
+        updates.count += 1;
+        if let Some(held_updates) = &mut self.held_updates {
+            held_updates[self.updated_cascade] += 1;
+            recorder.counters.probe_hold_frames = held_updates.iter().sum();
+        }
+        let traces_arrival =
+            (self.arrival).is_none_or(|arrival| ray_scene.bound_traced_through() >= arrival);
+        if traces_arrival {
+            self.arrival = None;
+        }
+        if !traces_arrival || ray_scene.awaits_its_first_static_build() {
+            for updates in &mut self.cascade_updates {
+                updates.cycle_places.fill(None);
+            }
+        }
+    }
+
+    fn record_update(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        ray_scene: &RayScene,
+        timestamps: &mut Option<FrameTimestamps<'_>>,
+    ) {
         let (trace_writes, blend_writes) = timestamps
             .as_mut()
             .map(|timestamps| timestamps.pass(PROBE_UPDATE_PASS).span())
             .unzip();
-        encoder.clear_buffer(&self.counts, 0, None);
         {
             let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
                 label: Some(PROBE_UPDATE_PASS),
@@ -644,26 +685,6 @@ impl ProbeUpdatePass {
                 pass.draw(0..6, 0..PROBES_PER_FRAME);
             }
         }
-        let updates = &mut self.cascade_updates[self.updated_cascade];
-        updates.cycle_places[(updates.count % UPDATES_PER_CYCLE) as usize] = Some(updates.place);
-        updates.count += 1;
-        if let Some(held_updates) = &mut self.held_updates {
-            held_updates[self.updated_cascade] += 1;
-            recorder.counters.probe_hold_frames = held_updates.iter().sum();
-        }
-        let traces_arrival =
-            (self.arrival).is_none_or(|arrival| ray_scene.bound_traced_through() >= arrival);
-        if traces_arrival {
-            self.arrival = None;
-        }
-        if !traces_arrival || ray_scene.awaits_its_first_static_build() {
-            for updates in &mut self.cascade_updates {
-                updates.cycle_places.fill(None);
-            }
-        }
-        recorder.counters.draw_calls += 3;
-        recorder.counters.probes_updated[self.updated_cascade] = PROBES_PER_FRAME;
-        recorder.counters.probe_rays_traced = PROBE_RAYS_PER_FRAME;
     }
 }
 

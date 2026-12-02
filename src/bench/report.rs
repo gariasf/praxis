@@ -20,8 +20,10 @@ use super::{
 /// as `compare` reads them. A run whose measured frames streamed also shows
 /// what they streamed: Late Chunks, Late Far proxies, late mips, Chunks loaded, the Fast
 /// travel's hold, the frames until traced and the longest wait on BLAS
-/// compaction, or none. A Baseline of another scene, profile, size or
-/// counter frames is refused.
+/// compaction, or none. A run with the Probes on also shows its GPU frame
+/// with their update frozen and the difference of the two medians, the
+/// update's cost. A Baseline of another scene, profile, size or counter
+/// frames is refused.
 pub fn report(
     current: &Measurements,
     baseline: Option<&Measurements>,
@@ -192,6 +194,27 @@ pub fn report(
             "| Gate | {} | {} |",
             grouped(gate.median, 1),
             grouped(gate.p95, 1)
+        )?;
+    }
+
+    if let Some(frozen) = current.frozen_probes_gpu_frame_microseconds {
+        let updating = current.gpu_frame_microseconds;
+        report.push_str(
+            "\n| Probe update, µs | Median | p95 |\n\
+             |---|---:|---:|\n",
+        );
+        for (name, time) in [("updating", updating), ("frozen", frozen)] {
+            writeln!(
+                report,
+                "| GPU frame, {name} | {} | {} |",
+                grouped(time.median, 1),
+                grouped(time.p95, 1)
+            )?;
+        }
+        writeln!(
+            report,
+            "| Their medians' difference | {} | — |",
+            signed(updating.median - frozen.median, 1)
         )?;
     }
 
@@ -514,6 +537,7 @@ mod tests {
             gpu_frame_microseconds: gpu,
             gate_microseconds: gate,
             shadow_ray_microseconds: spread(-3.2, 40.5),
+            frozen_probes_gpu_frame_microseconds: None,
             lit_pass_wait_microseconds: None,
             gate_pass_microseconds: BTreeMap::new(),
             culling_per_slot_microseconds: None,
@@ -782,6 +806,28 @@ The Budget column bounds CPU frame at its median, p95 and p99 (its maximum answe
                 "| `aliasing_p99` | 150,000 | — | — | — | — |",
             ]
         );
+    }
+
+    #[test]
+    fn a_run_with_the_probes_shows_their_update_as_the_frame_it_adds() {
+        let mut probes = current();
+        probes.frozen_probes_gpu_frame_microseconds = Some(spread(2_708.2, 3_100.0));
+        let report = report(&probes, None, &BUDGETS).expect("no Baseline to refuse");
+        let names = [
+            "GPU frame, updating",
+            "GPU frame, frozen",
+            "Their medians' difference",
+        ];
+        assert_eq!(
+            lines(&report, &names)[1..],
+            [
+                "| GPU frame, updating | 4,208.6 | 5,204.5 |",
+                "| GPU frame, frozen | 2,708.2 | 3,100.0 |",
+                "| Their medians' difference | +1,500.4 | — |",
+            ]
+        );
+        let without = super::report(&current(), None, &BUDGETS).expect("no Baseline to refuse");
+        assert!(!without.contains("Probe update"));
     }
 
     #[test]
