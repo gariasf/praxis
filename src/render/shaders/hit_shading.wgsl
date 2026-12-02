@@ -28,14 +28,14 @@ const PROBE_RAY_CONE_COSINE: f32 = 1.0 - 2.0 / f32(PROBE_RAYS);
 const PROBE_RAY_CONE_TANGENT_SQUARED: f32 = 1.0 / (PROBE_RAY_CONE_COSINE * PROBE_RAY_CONE_COSINE) - 1.0;
 
 // point_light_attenuation at a hit `ray_length` along a Probe ray, its inverse
-// square bounded at the ray's cone's radius there, as many-light methods bound
-// a light's geometry term [ref:dachsbacher-2013-bounded-geometry-term]: the
-// ray stands for its whole cone, of which a light nearer than its radius
-// lights a sliver, as a lamp does its own head.
+// square bounded at the radius of the ray's cone there, as many-light methods
+// bound the inverse square in a light's geometry term
+// [ref:dachsbacher-2013-bounded-geometry-term].
 fn hit_point_light_attenuation(distance_squared: f32, range: f32, ray_length: f32) -> f32 {
     let attenuation = point_light_attenuation(distance_squared, range);
     let cone_radius_squared = ray_length * ray_length * PROBE_RAY_CONE_TANGENT_SQUARED;
-    return select(attenuation, attenuation * distance_squared / cone_radius_squared, cone_radius_squared > distance_squared);
+    let bounded = attenuation * distance_squared / max(cone_radius_squared, MINIMUM_LIGHT_DISTANCE_SQUARED);
+    return select(attenuation, bounded, cone_radius_squared > distance_squared);
 }
 
 // The squared length of the cross product of a 1e-9 m square's edges, under which a normal is

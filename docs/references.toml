@@ -14082,6 +14082,6 @@ checked = 2026-11-29
 
 ["dachsbacher-2013-bounded-geometry-term"]
 url = "https://cgg.mff.cuni.cz/~jaroslav/papers/2013-mlstar/eg2013star_manylights.pdf#page=6"
-section = "Dachsbacher, Křivánek, Hašan, Arbree, Walter and Novák, Scalable Realistic Rendering with Many-Light Methods, Eurographics 2013 State of the Art Report (Computer Graphics Forum 33(1), 2014), §5 Lighting in Many-Light Methods, pp. 6-7"
+section = "Dachsbacher, Křivánek, Hašan, Arbree, Walter and Novák, Scalable Realistic Rendering with Many-Light Methods, Eurographics 2013 State of the Art Report, §5 Lighting in Many-Light Methods, pp. 6-7"
 quote = '''The geometry term G(x, y) used when connecting a VPL to a surface point contains a singularity, namely the inverse squared distance between the shading point and the VPL. [...] In practice, this leads to degraded rendering quality due to distracting artifacts visible as high intensity splotches (Fig. 9). [...] A straightforward and popular approach to avoid these artifacts is to bound the geometry term to a user-defined maximum b. We will denote this as the bounded geometry term: Gb(x, y) = min(G(x, y), b). By substituting Gb(x, y) for G(x, y) in the estimator in Eq. (8), we avoid the artifacts, however, we partly suppress the short distance light transport, and thus obtain a biased solution. Images rendered with the bounded geometry term suffer from darkened regions, in particular in cavities and corners'''
 checked = 2026-12-02
