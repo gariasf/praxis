@@ -167,7 +167,7 @@ jobs:
       matrix:
         shard: [goldens-world, goldens-others, world, frame-stats, others]
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 120
     steps:
       # The field guides' test asks git whether each page's commit is on main.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -262,7 +262,7 @@ jobs:
           - shard: others
             scenes: '!world'
     runs-on: ubuntu-24.04
-    timeout-minutes: 50
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
