@@ -19,6 +19,7 @@ world=(
 frame_stats=(
   capture::tests::a_golden_frame_of_house_alone_equals_it_after_the_frames_before_it
   each_reference_scene_draws_its_closed_form_instances_and_triangles
+  render::probe_update_pass::tests::house_held_still_keeps_every_pixel_within_one_step_of_its_median_over_64_frames
 )
 
 shard="${1:?a shard: goldens-world, goldens-others, world, frame-stats or others}"

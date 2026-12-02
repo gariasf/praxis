@@ -695,9 +695,10 @@ const fn bounce_colours_bytes(instance_slots: u32) -> u64 {
     instance_slots as u64 * size_of::<PackedBounceColour>() as u64
 }
 
-/// Each ray's direction from a Probe, the same every update: a Fibonacci
-/// spiral's even spread over the sphere about Y
-/// [ref:majercik-2019-ddgi-ray-directions].
+/// Each ray's direction from a Probe: a Fibonacci spiral's even spread over
+/// the sphere about Y [ref:majercik-2019-ddgi-ray-directions], the same every
+/// update, as a set turned each update flickers at this hysteresis
+/// (measured: `docs/performance.md`, Measurements behind the code).
 fn probe_ray_directions() -> [[f32; 4]; PROBE_RAYS as usize] {
     let golden_angle = std::f64::consts::PI * (3.0 - 5f64.sqrt());
     std::array::from_fn(|ray| {
