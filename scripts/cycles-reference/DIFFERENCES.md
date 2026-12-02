@@ -16,7 +16,9 @@ brighter and blue where Cycles is, at four times the channel that differs
 most. A difference of an 8-bit step or so everywhere is praxis's dither, which the Cycles image does not carry,
 and fine speckle in Cycles' brightest highlights is its sampling noise.
 
-The reference is direct light only, as praxis has no indirect light yet: a
+The reference is direct light only, as praxis's constant ambient is, but for
+`house`, which the gallery captures lit by the Probes and Cycles renders with
+light bouncing off its diffuse lobes and not its glossy ones. In both, a
 reflection of another surface is black in Cycles.
 
 ## Ambient light without visibility
@@ -29,13 +31,7 @@ Cycles' white world is blocked by whatever lies between a surface and the
 sky. Shows wherever geometry hides the sky: a street's shaded walls and
 pavement (`town`, `world`), and the reflections of metals, which in Cycles
 see the object itself or its neighbours (`helmet`'s and `pbr-sweep`'s
-metals, `normal-tangent`'s domes). It shows most inside `house`'s rooms,
-whose walls and roof hide the sky but for the doorway and the window: there
-Cycles lights only what the lamp reaches, or the sun and the sky through
-those openings, and praxis lights every surface as in the yard. At frame 59
-room A is closed, its door shut and its lamp dark, and every pixel of
-Cycles' render is 0 in 8 bits, so the frame's mean difference of 122 8-bit
-steps is praxis's ambient alone. Until the probes land.
+metals, `normal-tangent`'s domes). Until the probes land.
 
 ![Town's shaded street: praxis brighter where the walls hide the sky](differences/ambient-street.png)
 
@@ -74,6 +70,29 @@ seen from above, stay within two steps of Cycles'.
 ![Orrery's large sphere at its shaded rim, at 4x: Cycles two steps brighter in the red and green its blue cells leave dark](differences/ambient-rough-dielectric.png)
 
 ![Uv-grid's flat cells: Cycles brighter in each cell's dark channels](differences/ambient-flat-cells.png)
+
+## Probe light, smooth and without a specular bounce
+
+Tag: `deliberate until ADR 0020's Probes are superseded`.
+
+`house`'s indirect light is the Probes', and a point blends the eight
+around it, a metre apart on the finest Cascade, so light that changes over
+less than that follows the Probes and not the surface. Shows where a surface
+meets another: on room B's window wall at frame 1320, lit by the sun patch's
+bounce alone, Cycles' light falls by 38% from about 1.8 m above the floor to
+about 0.3 m while praxis's rises by 41%, from 0.27 EV over Cycles' to 1.45 EV
+over it (mean exposed luminance in bands of 80 rows, x 1520 to 1920 at
+2560×1440). Where the gallery reads the sun patch's bounce, over a metre
+above the floor, praxis stays within 0.5 EV.
+
+The Probes' light is reflected as the ambient's is, E/π times the base
+colour, so no surface reflects another's light specularly. Cycles renders
+`house` with its glossy bounces off, so this does not show beside it; with
+them on, the shadow the freestanding wall casts on the yard at frame 750,
+seen at a grazing angle, reads 0.56 EV under Cycles, and 0.08 EV under it
+with them off.
+
+![Room B's window wall at frame 1320, at 1x: praxis's light rises towards the floor, Cycles' falls](differences/probe-light-wall-foot.png)
 
 ## Highlights widened by specular antialiasing and Toksvig
 

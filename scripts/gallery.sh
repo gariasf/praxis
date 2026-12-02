@@ -23,6 +23,13 @@
 # PRAXIS_RECORD_CYCLES_BASELINES set, it records each exported scene's
 # Baseline from this run instead.
 #
+# house is captured lit by the Probes, and Cycles renders it with light
+# bouncing off its diffuse lobes, not its glossy ones. With PRAXIS_BLENDER,
+# each of house_regions below prints a line with praxis's mean luminance
+# there against Cycles', in EV, read from the frame's HDR view; one past
+# compare.py's tolerance prints a FAIL line, and the gallery goes on,
+# exiting 1 at the end.
+#
 # Usage: [PRAXIS_BLENDER=<blender>] [PRAXIS_RECORD_CYCLES_BASELINES=1]
 #        scripts/gallery.sh [<earlier gallery directory>]
 set -euo pipefail
@@ -36,7 +43,15 @@ cd "$(dirname "$0")/.." || exit 1
 gallery=target/tmp/gallery
 logs="$gallery/logs"
 size=2560x1440
-baseline_failures=0
+failures=0
+# <frame> <x> <y> <width> <height> <name>, in pixels at $size: room B's
+# window wall right of the window, over a metre above the floor; room A's
+# wall between its doorway and its corner, above the table; the largest
+# rectangle of grass in the freestanding wall's shadow, 6 pixels in from it.
+house_regions="\
+1320 1520 40 800 360 room-b-sun-bounce
+300 1480 80 440 440 room-a-lamp-lit
+750 1619 966 104 39 yard-shaded"
 
 [[ -z "$against" || "$against/" != "$(pwd)/$gallery/"* ]] ||
   { echo "copy the earlier gallery out of $gallery first" >&2; exit 1; }
@@ -85,7 +100,9 @@ reference() {
     tail -n 20 "$log"
     exit 1
   fi
-  blender "$log" render.py "$export" "$export/cycles.exr" "$size"
+  local bounces=()
+  [[ "$scene" != house ]] || bounces=(--diffuse-bounces)
+  blender "$log" render.py "$export" "$export/cycles.exr" "$size" ${bounces[@]+"${bounces[@]}"}
   # The scene's Cycles Baseline, judged or recorded at the Goldens' frame.
   local baseline_path="bench/cycles/$scene.json" baseline=()
   if [[ "$frame" == "$golden_frame" ]]; then
@@ -100,7 +117,7 @@ reference() {
     ${baseline[@]+"${baseline[@]}"}; then
     if grep -q '^FAIL  .*Baseline' "$log"; then
       printf 'FAIL  %-34s %s\n' "$name-cycles.png" "$(grep '^FAIL  .*Baseline' "$log" | sed 's/^FAIL *//')"
-      baseline_failures=$((baseline_failures + 1))
+      failures=$((failures + 1))
       return
     fi
     printf 'FAIL  compare.py  full log: %s\n' "$log"
@@ -108,6 +125,34 @@ reference() {
     exit 1
   fi
   printf 'ok    %-34s %s\n' "$name-cycles.png" "$(grep '^ok ' "$log" | tail -n 1 | sed 's/^ok *//')"
+}
+
+# regions <frame>: house's regions in that frame against its Cycles render.
+regions() {
+  local frame="$1" name="house-frame-$1"
+  local hdr="$gallery/cycles/$name/praxis-hdr.png"
+  local region_frame x y width height region log
+  while read -r region_frame x y width height region <&4; do
+    [[ "$region_frame" == "$frame" ]] || continue
+    log="$logs/$name-$region.log"
+    if [[ ! -f "$hdr" ]] && ! target/release/praxis capture house "$hdr" "$size" \
+      --frame "$frame" --probes --buffer hdr >>"$log" 2>&1; then
+      printf 'FAIL  %s  full log: %s\n' "$hdr" "$log"
+      tail -n 20 "$log"
+      exit 1
+    fi
+    if run_blender "$log" compare.py region "$hdr" "$gallery/cycles/$name/cycles.exr" \
+      "$x" "$y" "$width" "$height"; then
+      printf 'ok    %-34s %s\n' "$name $region" "$(grep '^ok ' "$log" | tail -n 1 | sed 's/^ok *//')"
+    elif grep -q '^FAIL ' "$log"; then
+      printf 'FAIL  %-34s %s\n' "$name $region" "$(grep '^FAIL ' "$log" | tail -n 1 | sed 's/^FAIL *//')"
+      failures=$((failures + 1))
+    else
+      printf 'FAIL  compare.py  full log: %s\n' "$log"
+      tail -n 20 "$log"
+      exit 1
+    fi
+  done 4<<<"$house_regions"
 }
 
 # capture <image name> <scene> <frame> [<capture flag>...]
@@ -136,6 +181,7 @@ capture() {
   # export-scene refuses crowd, whose figures the GPU bends.
   if [[ -n "${PRAXIS_BLENDER:-}" && "$scene" != crowd ]]; then
     reference "$name" "$scene" "$frame"
+    [[ "$scene" != house ]] || regions "$frame"
   fi
 }
 
@@ -148,9 +194,11 @@ while read -r scene frames <&3; do
       for form in proxies refit; do
         capture "crowd-$form" crowd "$frame" --crowd-form "$form"
       done
+    elif [[ "$scene" == house ]]; then
+      capture house house "$frame" --probes
     else
       capture "$scene" "$scene" "$frame"
     fi
   done
 done 3<<<"$scenes"
-[[ "$baseline_failures" -eq 0 ]] || exit 1
+[[ "$failures" -eq 0 ]] || exit 1

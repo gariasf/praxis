@@ -7,6 +7,7 @@ values in display-ramp.txt, within one 8-bit step.
     ... -- compare <praxis png> <cycles exr> <cycles png> <difference png>
            [--baseline <scene> <frame> <json> [--record]]
     ... -- crop <praxis png> <cycles png> <x> <y> <width> <height> <png>
+    ... -- region <praxis hdr png> <cycles exr> <x> <y> <width> <height>
 
 `compare` writes the Cycles render through the display transform and the
 difference: praxis's capture dimmed to a quarter, under red where praxis
@@ -17,7 +18,11 @@ RMSE of their display-linear light. With `--baseline`, it judges the figures
 against the scene's Cycles Baseline, `bench/cycles/<scene>.json`, and fails
 when either exceeds its recorded value by its tolerance; with `--record`, it
 writes that Baseline from this run instead. `crop` writes praxis | Cycles |
-difference of a region, each pixel doubled.
+difference of a region, each pixel doubled. `region` prints how far praxis's
+mean luminance over a region is from Cycles', in EV, both in exposed linear
+light: praxis's read from its HDR view (`praxis capture --buffer hdr`), which
+clamps at 1, so a region holding a clamped pixel fails. It fails past
+`REGION_TOLERANCE_EV`.
 """
 import argparse
 import json
@@ -90,6 +95,8 @@ EIGHT_BIT_STEP = 1.0 / 255.0
 # the Baseline's own rounding.
 MEAN_DIFFERENCE_TOLERANCE_STEPS = 0.01
 LINEAR_RMSE_TOLERANCE = 0.0001
+REGION_TOLERANCE_EV = 0.5
+REC709_LUMINANCE = np.array([0.2126, 0.7152, 0.0722])
 
 
 def smoothstep(edge0, edge1, x):
@@ -216,6 +223,22 @@ def figures(praxis, cycles, cycles_linear):
     return mean_steps, linear_rmse
 
 
+def judge_region(praxis_hdr, cycles_exposed):
+    """One line on praxis's mean luminance over a region against Cycles', in
+    EV; the process fails past REGION_TOLERANCE_EV, or where praxis's HDR view
+    clamped a pixel."""
+    if praxis_hdr.max() >= 1.0:
+        sys.exit("FAIL  praxis's HDR view clamps a pixel of the region at 1")
+    praxis_luminance = (srgb_decode(praxis_hdr) @ REC709_LUMINANCE).mean()
+    cycles_luminance = (cycles_exposed @ REC709_LUMINANCE).mean()
+    difference_ev = np.log2(praxis_luminance / cycles_luminance)
+    summary = f"{difference_ev:+.2f} EV, praxis {praxis_luminance:.5f} and Cycles {cycles_luminance:.5f} exposed"
+    # Not `>`: a region black in both images gives NaN, which must fail.
+    if not abs(difference_ev) <= REGION_TOLERANCE_EV:
+        sys.exit(f"FAIL  {summary}: past {REGION_TOLERANCE_EV} EV")
+    print(f"ok    {summary}")
+
+
 def record_baseline(path, scene, frame, shape, mean_steps, linear_rmse):
     """The scene's Cycles Baseline from this run: both figures at the
     checked-out commit, with the frame, resolution and Blender that made them."""
@@ -295,5 +318,13 @@ if __name__ == "__main__":
         gap = np.ones((height, 4, 3))
         joined = np.concatenate([praxis, gap, cycles, gap, difference(praxis, cycles)], 1)
         save(joined.repeat(2, 0).repeat(2, 1), output)
+    elif command == "region":
+        praxis_path, exr_path, *region = rest
+        x, y, width, height = (int(value) for value in region)
+        praxis = load(praxis_path)[y:y + height, x:x + width]
+        cycles = load(exr_path)[y:y + height, x:x + width]
+        if praxis.shape[:2] != (height, width) or cycles.shape[:2] != (height, width):
+            sys.exit(f"FAIL  the region {width}x{height} at ({x}, {y}) leaves an image")
+        judge_region(praxis, cycles)
     elif command != "ramp":
         sys.exit(f"unknown command {command}")

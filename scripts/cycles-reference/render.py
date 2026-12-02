@@ -1,12 +1,14 @@
 # SPDX-License-Identifier: MIT
 """A Reference scene that `praxis export-scene` wrote, rendered in Cycles as
-the reference praxis's capture is judged against: direct light only, every
-light at its exposed value, the ambient as a white world all around, and
-glTF's metallic-roughness Materials as Principled BSDFs of single-scatter
-GGX. Writes the exposed linear colour, Rec. 709, to an OpenEXR file.
+the reference praxis's capture is judged against: direct light only, or with
+`--diffuse-bounces` light bouncing off diffuse lobes and not glossy ones, as
+the Probes' does, every light at its exposed value, the ambient as a white
+world all around, and glTF's metallic-roughness Materials as Principled BSDFs
+of single-scatter GGX. Writes the exposed linear colour, Rec. 709, to an
+OpenEXR file.
 
     blender -b --factory-startup --python-exit-code 1 --python render.py --
-        <export directory> <exr> <width>x<height> [<samples>]
+        <export directory> <exr> <width>x<height> [<samples>] [--diffuse-bounces]
 
 calibrate.py checks the light units these builders assume.
 """
@@ -34,6 +36,9 @@ UNBOUNDED_RANGE = 1e9
 # about +X.
 GLTF_TO_BLENDER = Matrix.Rotation(math.pi / 2.0, 4, "X")
 DEFAULT_SAMPLES = 512
+# After this many bounces off a base colour of 0.65, house's highest, light
+# keeps under a ten-thousandth of itself.
+DIFFUSE_BOUNCES = 24
 # praxis's roughness floor, read from the shader that holds it.
 SHADING_WGSL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../src/render/shaders/shading.wgsl")
 with open(SHADING_WGSL) as shading:
@@ -49,9 +54,10 @@ def arguments():
     return sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 
 
-def new_scene(width, height, samples):
+def new_scene(width, height, samples, diffuse_bounces=False):
     """An empty scene that Cycles renders on a GPU where it finds one,
-    direct light only, undenoised, each pixel the mean of its own area."""
+    direct light only unless `diffuse_bounces`, undenoised and unclamped,
+    each pixel the mean of its own area."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
@@ -73,8 +79,11 @@ def new_scene(width, height, samples):
     cycles.use_adaptive_sampling = False
     cycles.use_denoising = False
     cycles.max_bounces = 0
+    if diffuse_bounces:
+        cycles.max_bounces = cycles.diffuse_bounces = DIFFUSE_BOUNCES
+        cycles.glossy_bounces = 0
     cycles.blur_glossy = 0.0
-    cycles.sample_clamp_direct = 0.0
+    cycles.sample_clamp_direct = cycles.sample_clamp_indirect = 0.0
     cycles.light_sampling_threshold = 0.0
     cycles.pixel_filter_type = "BOX"
     cycles.filter_width = 1.0
@@ -370,12 +379,12 @@ def to_blender(points):
     return np.asarray(points, np.float64) @ np.array(GLTF_TO_BLENDER.to_3x3()).T
 
 
-def build(directory, width, height, samples):
+def build(directory, width, height, samples, diffuse_bounces):
     with open(os.path.join(directory, "scene.json")) as file:
         exported = json.load(file)
     if exported["version"] != SCENE_FORMAT_VERSION:
         sys.exit(f"scene.json version {exported['version']}; this script reads {SCENE_FORMAT_VERSION}")
-    scene = new_scene(width, height, samples)
+    scene = new_scene(width, height, samples, diffuse_bounces)
     camera = exported["camera"]
     exposure = 1.0 / (1.2 * 2.0 ** camera["ev100"])
     # Everything is placed relative to the camera, in f64 until then, so
@@ -443,7 +452,11 @@ def build(directory, width, height, samples):
 if __name__ == "__main__":
     require_blender()
     directory, output, size, *rest = arguments()
+    diffuse_bounces = "--diffuse-bounces" in rest
+    samples = [int(value) for value in rest if value != "--diffuse-bounces"]
     width, height = (int(value) for value in size.split("x"))
-    scene = build(os.path.abspath(directory), width, height, int(rest[0]) if rest else DEFAULT_SAMPLES)
+    scene = build(
+        os.path.abspath(directory), width, height, samples[0] if samples else DEFAULT_SAMPLES, diffuse_bounces
+    )
     scene.render.filepath = os.path.abspath(output)
     bpy.ops.render.render(write_still=True)
