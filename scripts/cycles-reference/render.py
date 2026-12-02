@@ -36,8 +36,7 @@ UNBOUNDED_RANGE = 1e9
 # about +X.
 GLTF_TO_BLENDER = Matrix.Rotation(math.pi / 2.0, 4, "X")
 DEFAULT_SAMPLES = 512
-# After this many bounces off a base colour of 0.65, house's highest, light
-# keeps under a ten-thousandth of itself.
+# Off house's highest base colour, 0.65, light keeps under 1/10,000 of itself.
 DIFFUSE_BOUNCES = 24
 # praxis's roughness floor, read from the shader that holds it.
 SHADING_WGSL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../src/render/shaders/shading.wgsl")

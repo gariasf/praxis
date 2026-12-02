@@ -16,14 +16,15 @@ brighter and blue where Cycles is, at four times the channel that differs
 most. A difference of an 8-bit step or so everywhere is praxis's dither, which the Cycles image does not carry,
 and fine speckle in Cycles' brightest highlights is its sampling noise.
 
-The reference is direct light only, as praxis's constant ambient is, but for
-`house`, which the gallery captures lit by the Probes and Cycles renders with
-light bouncing off its diffuse lobes and not its glossy ones. In both, a
-reflection of another surface is black in Cycles.
+The reference is direct light only, beside praxis's constant ambient, which
+bounces no light either. `house` is the exception: the gallery captures it lit
+by the Probes, and Cycles renders it with light bouncing off its diffuse lobes
+and not its glossy ones. In both, a reflection of another surface is black in
+Cycles.
 
 ## Ambient light without visibility
 
-Tag: `deliberate until ADR 0020's irradiance probes land`.
+Tag: `deliberate until the Probes light every scene`.
 
 praxis's ambient, a stand-in for ADR 0020's irradiance probes, reaches every
 surface at full strength, darkened only by a Material's occlusion texture.
@@ -31,7 +32,7 @@ Cycles' white world is blocked by whatever lies between a surface and the
 sky. Shows wherever geometry hides the sky: a street's shaded walls and
 pavement (`town`, `world`), and the reflections of metals, which in Cycles
 see the object itself or its neighbours (`helmet`'s and `pbr-sweep`'s
-metals, `normal-tangent`'s domes). Until the probes land.
+metals, `normal-tangent`'s domes).
 
 ![Town's shaded street: praxis brighter where the walls hide the sky](differences/ambient-street.png)
 
@@ -76,14 +77,18 @@ seen from above, stay within two steps of Cycles'.
 Tag: `deliberate until ADR 0020's Probes are superseded`.
 
 `house`'s indirect light is the Probes', and a point blends the eight
-around it, a metre apart on the finest Cascade, so light that changes over
-less than that follows the Probes and not the surface. Shows where a surface
-meets another: on room B's window wall at frame 1320, lit by the sun patch's
+around it, a metre apart on the finest Cascade. A surface therefore takes the
+light found up to half a metre from it, not its own. Shows where a surface
+meets another. On room B's window wall at frame 1320, lit by the sun patch's
 bounce alone, Cycles' light falls by 38% from about 1.8 m above the floor to
-about 0.3 m while praxis's rises by 41%, from 0.27 EV over Cycles' to 1.45 EV
-over it (mean exposed luminance in bands of 80 rows, x 1520 to 1920 at
-2560×1440). Where the gallery reads the sun patch's bounce, over a metre
-above the floor, praxis stays within 0.5 EV.
+about 0.3 m, while praxis's rises by 41%, from 0.27 EV over Cycles' to
+1.45 EV over it (mean exposed luminance in bands of 80 rows, x 1520 to 1920
+at 2560×1440). At columns 1700 to 1740, praxis is 1.42 EV over Cycles at
+0.3 m. Cycles' own irradiance half a metre into the room,
+where the Probes stand, is twice the wall's, which is 0.99 EV of that gap.
+The other 0.43 EV, light the lowest Probes hold beyond Cycles' at their
+place, is #1221's. Over a metre above the floor, where the gallery reads the sun
+patch's bounce, praxis stays within 0.5 EV.
 
 The Probes' light is reflected as the ambient's is, E/π times the base
 colour, so no surface reflects another's light specularly. Cycles renders

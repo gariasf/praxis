@@ -44,10 +44,8 @@ gallery=target/tmp/gallery
 logs="$gallery/logs"
 size=2560x1440
 failures=0
-# <frame> <x> <y> <width> <height> <name>, in pixels at $size: room B's
-# window wall right of the window, over a metre above the floor; room A's
-# wall between its doorway and its corner, above the table; the largest
-# rectangle of grass in the freestanding wall's shadow, 6 pixels in from it.
+regions_judged=0
+# <frame> <x> <y> <width> <height> <name>, in pixels at $size.
 house_regions="\
 1320 1520 40 800 360 room-b-sun-bounce
 300 1480 80 440 440 room-a-lamp-lit
@@ -131,10 +129,11 @@ reference() {
 regions() {
   local frame="$1" name="house-frame-$1"
   local hdr="$gallery/cycles/$name/praxis-hdr.png"
-  local region_frame x y width height region log
-  while read -r region_frame x y width height region <&4; do
+  local region_frame x y width height region_name log
+  while read -r region_frame x y width height region_name <&4; do
     [[ "$region_frame" == "$frame" ]] || continue
-    log="$logs/$name-$region.log"
+    regions_judged=$((regions_judged + 1))
+    log="$logs/$name-$region_name.log"
     if [[ ! -f "$hdr" ]] && ! target/release/praxis capture house "$hdr" "$size" \
       --frame "$frame" --probes --buffer hdr >>"$log" 2>&1; then
       printf 'FAIL  %s  full log: %s\n' "$hdr" "$log"
@@ -143,9 +142,9 @@ regions() {
     fi
     if run_blender "$log" compare.py region "$hdr" "$gallery/cycles/$name/cycles.exr" \
       "$x" "$y" "$width" "$height"; then
-      printf 'ok    %-34s %s\n' "$name $region" "$(grep '^ok ' "$log" | tail -n 1 | sed 's/^ok *//')"
+      printf 'ok    %-34s %s\n' "$name $region_name" "$(grep '^ok ' "$log" | tail -n 1 | sed 's/^ok *//')"
     elif grep -q '^FAIL ' "$log"; then
-      printf 'FAIL  %-34s %s\n' "$name $region" "$(grep '^FAIL ' "$log" | tail -n 1 | sed 's/^FAIL *//')"
+      printf 'FAIL  %-34s %s\n' "$name $region_name" "$(grep '^FAIL ' "$log" | tail -n 1 | sed 's/^FAIL *//')"
       failures=$((failures + 1))
     else
       printf 'FAIL  compare.py  full log: %s\n' "$log"
@@ -201,4 +200,10 @@ while read -r scene frames <&3; do
     fi
   done
 done 3<<<"$scenes"
+region_count="$(grep -c . <<<"$house_regions")"
+if [[ -n "${PRAXIS_BLENDER:-}" && "$regions_judged" -ne "$region_count" ]]; then
+  printf 'FAIL  house regions: judged %s of %s; a region names a frame the gallery did not capture\n' \
+    "$regions_judged" "$region_count"
+  failures=$((failures + 1))
+fi
 [[ "$failures" -eq 0 ]] || exit 1
