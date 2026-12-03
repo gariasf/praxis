@@ -1426,7 +1426,9 @@ read 3.87 to 4.16 ms at the median.
   a load held back for it would meet the same rewrite a frame later.
 - The largest writes left are held Chunks crossing into the Load radius,
   up to 114,670 Instances in a frame with no load in it, which a cap on
-  loads cannot reach either. Those frames stay within the Budgets.
+  loads cannot reach either. Those frames stay within the Budgets. (Since
+  2026-12-03, #1243, the cap also counts Chunks that start or stop
+  drawing.)
 
 ## The traversal's CPU maximum: the frame staging grew on the frame (2026-11-11, #755)
 

@@ -760,8 +760,10 @@ pub(crate) struct ChunkStreaming {
 
 /// The Instances a frame's streamed Chunks place, or start or stop drawing,
 /// as prepare, the upload and the static TLAS take each one on the main
-/// thread in that frame; sized in `docs/performance.md`, "Measurements behind
-/// the code".
+/// thread in that frame: the work is spread over frames, as Sunset Overdrive
+/// time-sliced its streamed actors' initialisation
+/// [ref:ruskin-2015-sunset-overdrive-init-cost]; sized in
+/// `docs/performance.md`, "Measurements behind the code".
 const INSTANCES_STREAMED_PER_FRAME: usize = 32_768;
 
 /// The Chunks and Far proxies a frame loads, as each load's sizing and pool writes take the
@@ -1033,13 +1035,12 @@ impl ChunkStreaming {
                 let mut resident = world.resource_mut::<ResidentFarProxies>();
                 let proxies = &mut resident.bypass_change_detection().0;
                 let mesh_use = MeshUse::FarProxy;
-                // A Far proxy draws while its Chunk does not, whatever the cap.
+                // Capped, a Far proxy and its Chunk could draw together or not at all.
                 let streamed_instances = &mut StreamedInstances::new(usize::MAX);
-                let also_held = drawn_chunks;
                 if keep_loaded_chunks(
                     proxies,
                     frame,
-                    also_held,
+                    drawn_chunks,
                     finished,
                     pools,
                     mesh_use,
@@ -1257,10 +1258,10 @@ fn hold_as_streamed(
     streamed: &mut StreamedInstances,
 ) -> bool {
     let mut changed = false;
-    for starting in [true, false] {
+    for were_held in [true, false] {
         for chunk in chunks.iter_mut() {
             let holds = held(chunk.coordinates);
-            if chunk.held == holds || chunk.held != starting {
+            if chunk.held != were_held || holds == were_held {
                 continue;
             }
             if streamed.take(chunk.placements.len()) {
