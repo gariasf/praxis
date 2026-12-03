@@ -16,42 +16,25 @@ brighter and blue where Cycles is, at four times the channel that differs
 most. A difference of an 8-bit step or so everywhere is praxis's dither, which the Cycles image does not carry,
 and fine speckle in Cycles' brightest highlights is its sampling noise.
 
-The reference is direct light only, beside praxis's constant ambient, which
-bounces no light either. `house` is the exception: the gallery captures it lit
-by the Probes, and Cycles renders it with light bouncing off its diffuse lobes
-and not its glossy ones. In both, a reflection of another surface is black in
-Cycles.
+The Probes light every scene, and Cycles renders each with light bouncing
+off its diffuse lobes and not its glossy ones, so a reflection of another
+surface is black in Cycles.
 
-## Ambient light without visibility
+## Indirect light as an ideal diffuse response
 
-Tag: `deliberate until the Probes light every scene`.
+Tag: `deliberate until ADR 0020's glossy reflections land`.
 
-praxis's ambient, a stand-in for ADR 0020's irradiance probes, reaches every
-surface at full strength, darkened only by a Material's occlusion texture.
-Cycles' white world is blocked by whatever lies between a surface and the
-sky. Shows wherever geometry hides the sky: a street's shaded walls and
-pavement (`town`, `world`), and the reflections of metals, which in Cycles
-see the object itself or its neighbours (`helmet`'s and `pbr-sweep`'s
-metals, `normal-tangent`'s domes).
-
-![Town's shaded street: praxis brighter where the walls hide the sky](differences/ambient-street.png)
-
-![A smooth white metal helmet: Cycles' reflections of itself black](differences/ambient-reflections.png)
-
-## Ambient light as an ideal diffuse response
-
-Tag: `deliberate until ADR 0020's irradiance probes and reflection cubemaps land`.
-
-praxis's ambient reflects E/π times the base colour from every surface, an
+praxis's indirect light, the Probes' and past the last Cascade the sky's,
+reflects E/π times the base colour from every surface, an
 ideal Lambertian surface's response, standing for the whole BRDF's. Cycles
 integrates the BSDF itself over its white world, and single-scatter GGX
 loses light to masking that grows with roughness and towards grazing, while
 Fresnel moves light between the diffuse and specular lobes. Shows as praxis
-a few 8-bit steps brighter wherever only the ambient lights a surface, most
+a few 8-bit steps brighter wherever only indirect light lights a surface, most
 on rough metals and towards rims (`pbr-sweep`, `orrery`, `shadows`).
 
 The response has no specular lobe either: Cycles reflects its white world
-off every surface, most at grazing angles, where praxis's ambient adds
+off every surface, most at grazing angles, where praxis's indirect light adds
 nothing. Shows as Cycles the brighter one, the opposite sign to the rough
 metals above: in a band inside the silhouette of a smooth metal
 (`pbr-sweep`), and across car paint seen at a low angle and window glass
@@ -76,7 +59,7 @@ seen from above, stay within two steps of Cycles'.
 
 Tag: `deliberate until ADR 0020's Probes are superseded`.
 
-`house`'s indirect light is the Probes', and a point blends the eight
+Indirect light is the Probes', and a point blends the eight
 around it, a metre apart on the finest Cascade. A surface therefore takes the
 light found up to half a metre from it, not its own. Shows where a surface
 meets another. On room B's window wall at frame 1320, lit by the sun patch's
@@ -92,12 +75,35 @@ patch's bounce, praxis stays within 0.5 EV.
 
 The Probes' light is reflected as the ambient's is, E/π times the base
 colour, so no surface reflects another's light specularly. Cycles renders
-`house` with its glossy bounces off, so this does not show beside it; with
+every scene with its glossy bounces off, so this does not show beside it; with
 them on, the shadow the freestanding wall casts on the yard at frame 750,
 seen at a grazing angle, reads 0.56 EV under Cycles, and 0.08 EV under it
 with them off.
 
+A smooth metal takes a lit neighbour's light the same way, as a matte patch,
+where Cycles, its glossy bounces off, reflects that neighbour black. The
+smoothest metal helmet of `helmet`'s lower row, on its side towards its
+sunlit neighbour, reads a mean of 93 (8-bit) in a 30 × 40 box at (670, 1095),
+against 38 under the constant ambient and Cycles' 14.
+
 ![Room B's window wall at frame 1320, at 1x: praxis's light rises towards the floor, Cycles' falls](differences/probe-light-wall-foot.png)
+
+![Helmet's smoothest metal beside its sunlit neighbour: praxis's matte patch, Cycles' black reflection](differences/probe-light-smooth-metal.png)
+
+## Sky light past the last Cascade
+
+Tag: `deliberate until ADR 0020's far field is superseded`.
+
+Past the last Cascade, 336 m from the camera along X and Z and 144 m along
+Y, a surface takes the sky light alone: the scene's ambient illuminance at
+full strength, darkened only by a Material's occlusion texture, whatever hides
+the sky from it. Cycles' white world is blocked by what lies between. Shows
+on `town` from its orbit, 260 m over the town and 480 m from its middle,
+where every surface lies past the last Cascade and the frames read within an
+8-bit step of their captures under the constant ambient: a street's shaded
+pavement and the feet of its walls brighter than Cycles'.
+
+![Town from its orbit at frame 900: praxis brighter in the shaded street](differences/far-field-sky-light.png)
 
 ## Highlights widened by specular antialiasing and Toksvig
 
@@ -184,7 +190,8 @@ RGB, 8-bit) against the roof's 78, where Cycles holds 64 on the row it
 draws the rail in.
 At twenty times the size, where the rail is five pixels wide, its sunlit
 face agrees with Cycles' within seven 8-bit steps all along, and its faces
-turned from the sun are brighter by the ambient light without visibility.
+turned from the sun were brighter by the constant ambient, which reached them
+whatever hid the sky, before the Probes lit every scene.
 
 ![Town's top rail at frame 900, at 8x: praxis's line brightens where its one kept sample meets the sunlit face](differences/thin-primitive-kept-samples.png)
 

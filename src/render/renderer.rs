@@ -110,7 +110,8 @@ pub struct RenderSwitches {
     /// `Some(0)` draws LOD 0 alone. `None`, as it ships, selects.
     pub forced_lod: Option<u32>,
     /// Whether the Renderer creates the Cascades of Probes and updates one each
-    /// frame (ADR 0020). Off, as it ships, it creates none.
+    /// frame (ADR 0020), as it ships. Off, it creates none, and every surface
+    /// takes the scene's ambient illuminance, the sky light alone.
     pub probes: bool,
     /// Whether the Probe update goes on once every Cascade is filled, with the
     /// Probes on. Off, it then records no work until a Cascade is unfilled
@@ -181,7 +182,7 @@ impl Default for RenderSwitches {
             residency: false,
             wait_for_static_tlas: false,
             forced_lod: None,
-            probes: false,
+            probes: true,
             probe_update: true,
             probe_view: false,
             buffer_view: None,
@@ -1270,7 +1271,10 @@ pub(crate) mod tests {
             TARGET_FORMAT,
             SIZE,
             SIZE,
-            RenderSwitches::default(),
+            RenderSwitches {
+                probes: false,
+                ..RenderSwitches::default()
+            },
         );
         let frame = triangle_frame(&mut renderer);
         let (image, recorder, _) = render_frame(&context, &mut renderer, &frame, SIZE, SIZE);
@@ -1445,6 +1449,7 @@ pub(crate) mod tests {
         let render = |residency| {
             let switches = RenderSwitches {
                 residency,
+                probes: false,
                 ..RenderSwitches::default()
             };
             let mut renderer = Renderer::new(&context, TARGET_FORMAT, size, size, switches);
@@ -1501,7 +1506,10 @@ pub(crate) mod tests {
             TARGET_FORMAT,
             SIZE,
             SIZE,
-            RenderSwitches::default(),
+            RenderSwitches {
+                probes: false,
+                ..RenderSwitches::default()
+            },
         );
         let [red, green, blue] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
             .map(|emissive| emissive_material(&mut renderer, emissive));
@@ -1537,7 +1545,10 @@ pub(crate) mod tests {
         let Some(context) = gpu_context() else {
             return;
         };
-        let switches = RenderSwitches::default();
+        let switches = RenderSwitches {
+            probes: false,
+            ..RenderSwitches::default()
+        };
         let mut renderer = Renderer::new(&context, TARGET_FORMAT, SIZE, SIZE, switches);
         let red = emissive_material(&mut renderer, [1.0, 0.0, 0.0]);
         let mesh = load_triangles(&mut renderer, &[[-0.5, 0.0], [0.5, 0.0]], &[Some(red); 2]);

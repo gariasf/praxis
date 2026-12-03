@@ -23,8 +23,8 @@
 # PRAXIS_RECORD_CYCLES_BASELINES set, it records each exported scene's
 # Baseline from this run instead.
 #
-# house is captured lit by the Probes, and Cycles renders it with light
-# bouncing off its diffuse lobes, not its glossy ones. With PRAXIS_BLENDER,
+# Cycles renders each scene with light bouncing off its diffuse lobes, not
+# its glossy ones, as the Probes bounce it. With PRAXIS_BLENDER,
 # each of house_regions below prints a line with praxis's mean luminance
 # there against Cycles', in EV, read from the frame's HDR view; one past
 # compare.py's tolerance prints a FAIL line, and the gallery goes on,
@@ -98,9 +98,7 @@ reference() {
     tail -n 20 "$log"
     exit 1
   fi
-  local bounces=()
-  [[ "$scene" != house ]] || bounces=(--diffuse-bounces)
-  blender "$log" render.py "$export" "$export/cycles.exr" "$size" ${bounces[@]+"${bounces[@]}"}
+  blender "$log" render.py "$export" "$export/cycles.exr" "$size" --diffuse-bounces
   # The scene's Cycles Baseline, judged or recorded at the Goldens' frame.
   local baseline_path="bench/cycles/$scene.json" baseline=()
   if [[ "$frame" == "$golden_frame" ]]; then
@@ -135,7 +133,7 @@ regions() {
     regions_judged=$((regions_judged + 1))
     log="$logs/$name-$region_name.log"
     if [[ ! -f "$hdr" ]] && ! target/release/praxis capture house "$hdr" "$size" \
-      --frame "$frame" --probes --buffer hdr >>"$log" 2>&1; then
+      --frame "$frame" --buffer hdr >>"$log" 2>&1; then
       printf 'FAIL  %s  full log: %s\n' "$hdr" "$log"
       tail -n 20 "$log"
       exit 1
@@ -193,8 +191,6 @@ while read -r scene frames <&3; do
       for form in proxies refit; do
         capture "crowd-$form" crowd "$frame" --crowd-form "$form"
       done
-    elif [[ "$scene" == house ]]; then
-      capture house house "$frame" --probes
     else
       capture "$scene" "$scene" "$frame"
     fi

@@ -63,9 +63,10 @@ fn mean_channel_around(image: &image::RgbaImage, view: &View, point: DVec3) -> f
     f64::from(sum) / 75.0
 }
 
-/// `house`'s `frames`, in ascending order, captured with the Probes off, so
-/// lit by direct light and the constant ambient alone; `None` without a GPU.
-fn house_frames(frames: &[u32]) -> Option<Vec<image::RgbaImage>> {
+/// `house`'s `frames`, in ascending order, captured with the Probes on as it
+/// ships, or off, so lit by direct light and the constant ambient alone;
+/// `None` without a GPU.
+fn house_frames(frames: &[u32], probes: bool) -> Option<Vec<image::RgbaImage>> {
     let context = match pollster::block_on(GpuContext::headless()) {
         Ok(context) => context,
         Err(error) if error.is::<wgpu::RequestAdapterError>() => {
@@ -82,7 +83,10 @@ fn house_frames(frames: &[u32]) -> Option<Vec<image::RgbaImage>> {
         WIDTH,
         HEIGHT,
         frames,
-        RenderSwitches::default(),
+        RenderSwitches {
+            probes,
+            ..RenderSwitches::default()
+        },
     )
     .expect("capture failed");
     let image = |pixels| image::RgbaImage::from_raw(WIDTH, HEIGHT, pixels).expect("WIDTH × HEIGHT");
@@ -91,7 +95,7 @@ fn house_frames(frames: &[u32]) -> Option<Vec<image::RgbaImage>> {
 
 #[test]
 fn the_sun_patch_and_the_wall_by_the_lamp_are_lit_and_the_floor_and_wall_beyond_them_are_not() {
-    let Some(frames) = house_frames(&[ROOM_A_LIT_FRAME, ROOM_B_FRAME]) else {
+    let Some(frames) = house_frames(&[ROOM_A_LIT_FRAME, ROOM_B_FRAME], false) else {
         return;
     };
     let [room_a, room_b] = &frames[..] else {
@@ -110,6 +114,34 @@ fn the_sun_patch_and_the_wall_by_the_lamp_are_lit_and_the_floor_and_wall_beyond_
     assert!(
         wall_by_the_lamp > wall_no_light_reaches + 20.0,
         "room A's wall by the lamp reads {wall_by_the_lamp}, room B's east wall {wall_no_light_reaches}"
+    );
+}
+
+/// `house`'s first Golden frame looks into room A with its door shut and its
+/// lamp off, which no light reaches: lit by the Probes, no pixel reads more
+/// than the dither's one 8-bit step; with them off, the constant ambient
+/// lights every pixel.
+#[test]
+fn no_surface_inside_a_cascade_reads_a_constant_ambient() {
+    let frame = ReferenceScene::House.golden_frames()[0];
+    let (Some(lit), Some(ambient)) = (house_frames(&[frame], true), house_frames(&[frame], false))
+    else {
+        return;
+    };
+    let brightest_channels = |image: &image::RgbaImage| -> Vec<u8> {
+        (image.pixels())
+            .map(|pixel| pixel.0[..3].iter().copied().max().unwrap_or(0))
+            .collect()
+    };
+    let lit_brightest = brightest_channels(&lit[0]).into_iter().max();
+    assert!(
+        lit_brightest <= Some(1),
+        "lit by the Probes a pixel reads {lit_brightest:?}"
+    );
+    let ambient_darkest = brightest_channels(&ambient[0]).into_iter().min();
+    assert!(
+        ambient_darkest > Some(1),
+        "with the constant ambient a pixel reads {ambient_darkest:?}"
     );
 }
 
@@ -234,14 +266,17 @@ fn the_lamp_the_door_and_the_suns_step_each_change_the_direct_light_from_the_fra
         SUN_STEPS_AT_TICK,
     ]
     .map(|tick| house.frame_running_tick(tick));
-    let Some(frames) = house_frames(&[
-        lamp_frame - 1,
-        lamp_frame,
-        door_frame - 1,
-        door_frame,
-        sun_frame - 1,
-        sun_frame,
-    ]) else {
+    let Some(frames) = house_frames(
+        &[
+            lamp_frame - 1,
+            lamp_frame,
+            door_frame - 1,
+            door_frame,
+            sun_frame - 1,
+            sun_frame,
+        ],
+        false,
+    ) else {
         return;
     };
     let before_and_after = |index: usize, view: &View, point: DVec3| {

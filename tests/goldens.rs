@@ -9,7 +9,8 @@
 //! removes no visible Instance, as each lit with every light at every pixel
 //! must match it lit through Froxel lists, both with shadow rays off, so no
 //! list misses a light that reaches its Froxel. Every scene takes both checks
-//! at its checked frames (`ReferenceScene::checked_frames`).
+//! at its checked frames (`ReferenceScene::checked_frames`), with the Probes
+//! off, whose light neither culling nor the Froxel lists change.
 //! Each scene with LOD 0 forced must match its Golden too, or, where LOD
 //! selection changes the image, the LOD 0 Golden beside it,
 //! `<golden>-lod-0.png`: selection changes nothing an Instance at LOD 0 draws.
@@ -125,26 +126,30 @@ fn reference_scenes_match_their_goldens() {
     let helmet_is_fetched = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join(praxis::DEFAULT_MODEL)
         .exists();
+    let probes_off = RenderSwitches {
+        probes: false,
+        ..RenderSwitches::default()
+    };
     for scene in scenes {
         if scene == ReferenceScene::Helmet && !helmet_is_fetched {
             writeln!(std::io::stderr(), "skipped helmet: assets not fetched").ok();
             continue;
         }
         let frames = scene.checked_frames();
-        let culled = capture_frames(scene, glam::DVec3::ZERO, frames, RenderSwitches::default());
+        let culled = capture_frames(scene, glam::DVec3::ZERO, frames, probes_off);
         let unculled = capture_frames(
             scene,
             glam::DVec3::ZERO,
             frames,
             RenderSwitches {
                 culling: false,
-                ..RenderSwitches::default()
+                ..probes_off
             },
         );
         // With shadow rays off, as M3 judges the Froxel lists.
         let unshadowed = RenderSwitches {
             shadow_rays: false,
-            ..RenderSwitches::default()
+            ..probes_off
         };
         let froxel_lit = capture_frames(scene, glam::DVec3::ZERO, frames, unshadowed);
         let brute_force = capture_frames(
@@ -181,13 +186,17 @@ fn reference_scenes_match_their_goldens() {
         if golden_frames.is_empty() {
             continue;
         }
+        let lit = capture_frames(
+            scene,
+            glam::DVec3::ZERO,
+            golden_frames,
+            RenderSwitches::default(),
+        );
         let shifted = golden_captures(scene, FAR_SHIFT);
         let lod_0 = capture_frames(scene, glam::DVec3::ZERO, golden_frames, lod_0_forced());
-        for ((&frame, shifted), lod_0) in golden_frames.iter().zip(&shifted).zip(&lod_0) {
-            let culled = &culled[frames
-                .iter()
-                .position(|&checked| checked == frame)
-                .expect("the frames checked hold each Golden's")];
+        for (((&frame, lit), shifted), lod_0) in
+            golden_frames.iter().zip(&lit).zip(&shifted).zip(&lod_0)
+        {
             let label = golden_label(scene, frame);
             let golden_path = golden_directory.join(format!("{label}.png"));
             if !golden_path.exists() {
@@ -195,7 +204,7 @@ fn reference_scenes_match_their_goldens() {
                 // lavapipe) can be taken from the job's artifact.
                 std::fs::create_dir_all(&difference_directory).expect("difference directory");
                 let actual_path = difference_directory.join(format!("{label}-actual.png"));
-                culled.save(&actual_path).expect("write capture");
+                lit.save(&actual_path).expect("write capture");
                 failures.push(format!(
                     "{label}: no Golden at {}; capture {}",
                     golden_path.display(),
@@ -208,7 +217,7 @@ fn reference_scenes_match_their_goldens() {
                     panic!("Golden {} unreadable: {error}", golden_path.display())
                 })
                 .into_rgba8();
-            failures.extend(mismatch(&golden, culled, &label, 0, &difference_directory));
+            failures.extend(mismatch(&golden, lit, &label, 0, &difference_directory));
             failures.extend(mismatch(
                 &golden,
                 shifted,
