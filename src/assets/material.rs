@@ -91,8 +91,8 @@ pub struct MaterialData {
 }
 
 /// The Bounce colour of a Material whose albedo, metallic and emissive
-/// Textures' means are `albedo`, `metallic` and `emissive`, 1 where it has
-/// none: glTF's diffuse colour, the base colour less the share its metal
+/// Textures' means are `albedo`, `metallic` and `emissive`, each 1 where it
+/// has no such Texture: its base colour less the share glTF's metal BRDF
 /// reflects only specularly [ref:gltf-2.0-metal-and-dielectric-brdf], and its
 /// emissive.
 fn bounce_colour_of(
@@ -103,9 +103,9 @@ fn bounce_colour_of(
 ) -> BounceColour {
     let [red, green, blue, _] = data.base_color;
     let [emissive_red, emissive_green, emissive_blue, _] = data.emissive;
-    let metal = data.metallic_roughness[0] * metallic;
+    let metallic_share = data.metallic_roughness[0] * metallic;
     BounceColour {
-        diffuse_colour: glam::vec3(red, green, blue) * albedo * (1.0 - metal),
+        diffuse_colour: glam::vec3(red, green, blue) * albedo * (1.0 - metallic_share),
         emissive: glam::vec3(emissive_red, emissive_green, emissive_blue) * emissive,
     }
 }
@@ -393,9 +393,9 @@ struct LoadedTexture {
     shape: TextureShape,
     placement: TexturePlacement,
     resident_level: u32,
-    /// A colour Channel's in linear light, a two-channel one's red and green,
-    /// a metallic-roughness Texture's roughness and metallic, and white for
-    /// an occlusion one's.
+    /// A colour Channel's in linear light, a two-channel one's red and green
+    /// (a metallic-roughness Texture's roughness and metallic), white for an
+    /// occlusion one's.
     mean_texel: glam::Vec3,
     users: u32,
 }

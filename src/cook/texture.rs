@@ -797,9 +797,9 @@ mod tests {
             cache.write(id, "key", &material.to_blob()).unwrap();
             let handle = pool.load(&context.device, &mut staging, &cache, id);
             let colour = pool.bounce_colour(handle.unwrap()).unwrap();
-            let base_color = colour.diffuse_colour / (glam::vec3(0.8, 0.4, 0.2) * share);
-            let emissive = colour.emissive / (glam::vec3(100.0, 200.0, 400.0) * share);
-            for ratio in [base_color, emissive] {
+            let diffuse_ratio = colour.diffuse_colour / (glam::vec3(0.8, 0.4, 0.2) * share);
+            let emissive_ratio = colour.emissive / (glam::vec3(100.0, 200.0, 400.0) * share);
+            for ratio in [diffuse_ratio, emissive_ratio] {
                 assert!((ratio - 1.0).abs().max_element() < 0.01, "{id}: {colour:?}");
             }
         }

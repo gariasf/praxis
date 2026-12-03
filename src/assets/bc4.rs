@@ -35,8 +35,8 @@ mod tests {
 
     /// 4,096 random blocks, half with the first endpoint above the second,
     /// against the GPU's own decoding, within 2 / 255: the M4 Pro weighs the
-    /// endpoints in 64ths, as BC7 does, up to 1.6 / 255 off Table 108's
-    /// sevenths and fifths.
+    /// endpoints in BC7's 64ths [ref:khronos-dfs-bc7], up to 1.7 / 255 off
+    /// Table 108's sevenths and fifths.
     #[test]
     fn the_first_texel_of_a_block_is_the_gpus() {
         let Some(context) = gpu_context() else {
