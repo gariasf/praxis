@@ -237,7 +237,7 @@ impl Provenance {
     /// Whether the scene's GPU frames spread less than
     /// `QUIET_P95_OVER_MEDIAN` about their neighbours; unmeasured frames do
     /// not.
-    pub(crate) fn holds_steady(&self) -> bool {
+    pub(super) fn holds_steady(&self) -> bool {
         self.gpu_frame_p95_over_neighbours
             .is_some_and(|ratio| ratio < QUIET_P95_OVER_MEDIAN)
     }

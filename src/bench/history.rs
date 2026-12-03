@@ -76,8 +76,9 @@ the run's start, and no process outside praxis held 50% of a core or more at
 the scene's start or end. A scene's GPU frames held steady when, each over
 the median of the 31 around it, they stayed under 1.06 at their p95. A record
 from a quiet machine joins its Series when its frames held steady, or when
-they did not but every other scene published with it, at least one, held
-steady: the unevenness is then the scene's own, not the machine's. A scene
+they were measured and did not but every other scene published with it, at
+least one, held steady: the unevenness is then the scene's own, not the
+machine's. A scene
 published alone, or among scenes that also spread, is tagged machine not
 quiet.
 
@@ -766,13 +767,13 @@ fn push(
     }
 }
 
-/// `measurements`, one of the results `run` publishes together, as a Bench
+/// `measurements`, one of the results `published` together, as a Bench
 /// record, tagged with every reason it is kept off a Series, in the
 /// Experiment `experiment` when named.
 fn record(
     repository: &Path,
     measurements: &Measurements,
-    run: &[Measurements],
+    published: &[Measurements],
     main: &str,
     main_source_hash: &str,
     experiment: Option<&str>,
@@ -797,7 +798,7 @@ fn record(
                 scene: &measurements.scene,
                 adapter: &measurements.adapter,
                 profile: &measurements.profile,
-                quiet: quiet_in_run(provenance, &measurements.scene, run),
+                quiet: quiet_among(provenance, &measurements.scene, published),
                 width: measurements.width,
                 height: measurements.height,
                 measured_frames: measurements.measured_frames,
@@ -812,12 +813,12 @@ fn record(
 }
 
 /// Whether the run of `scene` that `provenance` describes was quiet enough
-/// for a Series, among the results `run` publishes with it: on a quiet
-/// machine, with GPU frames that held steady, or that were measured and
-/// uneven while every other scene of `run`, at least one, held steady, so
-/// that the unevenness was the scene's own rather than the machine's.
-fn quiet_in_run(provenance: &Provenance, scene: &str, run: &[Measurements]) -> bool {
-    let mut other_scenes_steady = run
+/// for a Series, among the results `published` with it: on a quiet machine,
+/// with GPU frames that held steady, or that were measured and uneven while
+/// every other scene `published`, at least one, held steady, so that the
+/// unevenness was the scene's own rather than the machine's.
+fn quiet_among(provenance: &Provenance, scene: &str, published: &[Measurements]) -> bool {
+    let mut other_scenes_steady = published
         .iter()
         .filter(|other| other.scene != scene)
         .map(|other| {
@@ -1389,7 +1390,7 @@ mod tests {
     }
 
     /// A result of `checkout` on `adapter` whose GPU frames spread
-    /// `p95_over_median`, quiet below `QUIET_P95_OVER_MEDIAN`.
+    /// `p95_over_median`, steady below `QUIET_P95_OVER_MEDIAN`.
     fn result(checkout: &Path, adapter: &str, p95_over_median: f64) -> Measurements {
         Measurements {
             adapter: adapter.to_owned(),
@@ -1729,6 +1730,16 @@ mod tests {
                 "uv-grid"
             ]
         );
+        for path in fixture.files() {
+            if path.starts_with(TAGGED) {
+                let record: serde_json::Value = serde_json::from_str(&fixture.read(&path)).unwrap();
+                assert_eq!(
+                    record["tags"],
+                    serde_json::json!(["machine not quiet"]),
+                    "{path}"
+                );
+            }
+        }
     }
 
     #[test]
