@@ -178,7 +178,7 @@ fn run_command(command: Command) -> anyhow::Result<()> {
                 crowd_form,
                 forced_lod,
                 buffer_view,
-                probes: probes || probe_view,
+                probes,
                 probe_view,
                 ..RenderSwitches::default()
             },
@@ -294,7 +294,7 @@ fn parse_command(arguments: &[String]) -> anyhow::Result<Command> {
         praxis::bench::check_experiment_name(name)?;
     }
     let skip_aliasing = take_flag(&mut arguments, "--skip-aliasing");
-    let probes = take_flag(&mut arguments, "--probes");
+    let no_probes = take_flag(&mut arguments, "--no-probes");
     let probe_view = take_flag(&mut arguments, "--probe-view");
     let no_publish = take_flag(&mut arguments, "--no-publish");
     let golden_frames = take_flag(&mut arguments, "--golden-frames");
@@ -360,13 +360,18 @@ fn parse_command(arguments: &[String]) -> anyhow::Result<Command> {
         "a bench with --lod joins no Series, so it takes --no-publish"
     );
     anyhow::ensure!(
-        !probes || matches!(command, Some("bench" | "capture" | "traverse")),
-        "only `bench`, `capture` and `traverse` take --probes"
+        !no_probes || matches!(command, Some("bench" | "capture" | "traverse")),
+        "only `bench`, `capture` and `traverse` take --no-probes"
     );
     anyhow::ensure!(
-        !probes || command != Some("bench") || no_publish,
-        "a bench with --probes joins no Series, so it takes --no-publish"
+        !no_probes || command != Some("bench") || no_publish,
+        "a bench with --no-probes joins no Series, so it takes --no-publish"
     );
+    anyhow::ensure!(
+        !no_probes || !probe_view,
+        "--probe-view draws the Probes, so it takes no --no-probes"
+    );
+    let probes = !no_probes;
     anyhow::ensure!(
         frames.len() <= 1 || command != Some("export-scene"),
         "`export-scene` takes one --frame"
@@ -519,7 +524,7 @@ fn parse_command(arguments: &[String]) -> anyhow::Result<Command> {
             // Like the commands, their usage exists only in a `cook` build.
             let (cook_commands, crowd_form_clause, buffer_clause) = if cfg!(feature = "cook") {
                 (
-                    "`cook [<scene>]`, `fetch`, `capture <scene> <png path> [<width>x<height>] [--frame <n>[,<n>...] | --golden-frames] [--lod <n>] [--buffer <name>] [--probes] [--probe-view]`, \
+                    "`cook [<scene>]`, `fetch`, `capture <scene> <png path> [<width>x<height>] [--frame <n>[,<n>...] | --golden-frames] [--lod <n>] [--buffer <name>] [--no-probes | --probe-view]`, \
                      `shadow-mask-difference <scene> <png path> [<width>x<height>] --frame <n>[,<n>...]`, \
                      `export-scene <scene> <directory> [--frame <n>]`, \
                      `difference <expected png> <actual png> <difference png>`, ",
@@ -531,8 +536,8 @@ fn parse_command(arguments: &[String]) -> anyhow::Result<Command> {
             };
             anyhow::bail!(
                 "unexpected arguments {arguments:?}: run `praxis [<scene>]`, `capabilities`, \
-             `preflight`, `scenes`, {cook_commands}`bench <output directory> [--ci | --counters | --ci-counters] [--skip-aliasing] [--no-publish [--lod <n>] [--probes] | --experiment <name>] [<scene>...]`, \
-             `publish <bench directory> [--release-build-seconds <seconds> | --experiment <name>]`, `history import`, `history unrecorded`, `history suspects`, `history bisect <night directory>`, `history publish-night <night directory>`, `history regressions`, `history rerecord <bench directory>`, `compare <bench directory> [--ci | --recording]`, `report <bench directory>`, or `traverse [--probes]`; {crowd_form_clause} \
+             `preflight`, `scenes`, {cook_commands}`bench <output directory> [--ci | --counters | --ci-counters] [--skip-aliasing] [--no-publish [--lod <n>] [--no-probes] | --experiment <name>] [<scene>...]`, \
+             `publish <bench directory> [--release-build-seconds <seconds> | --experiment <name>]`, `history import`, `history unrecorded`, `history suspects`, `history bisect <night directory>`, `history publish-night <night directory>`, `history regressions`, `history rerecord <bench directory>`, `compare <bench directory> [--ci | --recording]`, `report <bench directory>`, or `traverse [--no-probes]`; {crowd_form_clause} \
              `--crowd-form <proxies | refit | rebuild>`{buffer_clause}; scenes are {:?}",
                 ReferenceScene::ALL.map(ReferenceScene::name)
             )
@@ -649,8 +654,8 @@ fn parse_scene(name: &str) -> anyhow::Result<ReferenceScene> {
 /// `<scene>.json` into `output`. A crowd form other than the default
 /// benches `crowd` alone, written as `crowd-<form>.json`. Each renders as
 /// `switches` set: with a forced LOD, every Instance draws it, and a scene is
-/// written as `<scene>-lod-<n>.json`; with the Probes on, as
-/// `<scene>-probes.json`. With `publish`, the results then join the Bench
+/// written as `<scene>-lod-<n>.json`; with the Probes off, as
+/// `<scene>-no-probes.json`. With `publish`, the results then join the Bench
 /// history, as the `experiment` named; a publish that fails warns and fails
 /// no bench.
 fn bench(
@@ -698,8 +703,8 @@ fn bench(
         if let Some(lod) = switches.forced_lod {
             result.scene = format!("{}-lod-{lod}", result.scene);
         }
-        if switches.probes {
-            result.scene = format!("{}-probes", result.scene);
+        if !switches.probes {
+            result.scene = format!("{}-no-probes", result.scene);
         }
         let path = Path::new(output).join(format!("{}.json", result.scene));
         std::fs::write(&path, serde_json::to_string_pretty(&result)? + "\n")?;
@@ -1301,7 +1306,7 @@ mod tests {
         assert_eq!(scenes, ["town", "crowd"]);
         assert_eq!(crowd_form, CrowdForm::default());
         assert_eq!(forced_lod, None);
-        assert!(publish && !probes);
+        assert!(publish && probes);
         assert_eq!(experiment, None);
     }
 
@@ -1593,25 +1598,28 @@ mod tests {
 
     #[cfg(feature = "cook")]
     #[test]
-    fn capture_and_an_unpublished_bench_take_the_probes() {
+    fn capture_and_an_unpublished_bench_turn_the_probes_off() {
         let probes = |arguments: &[&str]| match parse(arguments) {
             Ok(Command::Capture { probes, .. } | Command::Bench { probes, .. }) => Ok(probes),
             Ok(_) => panic!("{arguments:?} parsed as another command"),
             Err(error) => Err(error.to_string()),
         };
+        assert_eq!(probes(&["capture", "house", "out.png"]), Ok(true));
         assert_eq!(
-            probes(&["capture", "house", "out.png", "--probes"]),
-            Ok(true)
+            probes(&["capture", "house", "out.png", "--no-probes"]),
+            Ok(false)
         );
         assert_eq!(
-            probes(&["bench", "out", "--no-publish", "--probes", "town"]),
-            Ok(true)
+            probes(&["bench", "out", "--no-publish", "--no-probes", "town"]),
+            Ok(false)
         );
-        let unpublished = probes(&["bench", "out", "--probes", "town"]).unwrap_err();
+        let unpublished = probes(&["bench", "out", "--no-probes", "town"]).unwrap_err();
         assert!(unpublished.contains("joins no Series"), "{unpublished}");
-        let report = probes(&["report", "out", "--probes"]).unwrap_err();
+        let drawn = probes(&["capture", "house", "out.png", "--no-probes", "--probe-view"]);
+        assert!(drawn.unwrap_err().contains("takes no --no-probes"));
+        let report = probes(&["report", "out", "--no-probes"]).unwrap_err();
         assert!(
-            report.contains("only `bench`, `capture` and `traverse` take --probes"),
+            report.contains("only `bench`, `capture` and `traverse` take --no-probes"),
             "{report}"
         );
     }
@@ -1744,11 +1752,11 @@ mod tests {
         assert_eq!(results, "out");
         assert!(matches!(
             parse(&["traverse"]).unwrap(),
-            Command::Traverse { probes: false }
+            Command::Traverse { probes: true }
         ));
         assert!(matches!(
-            parse(&["traverse", "--probes"]).unwrap(),
-            Command::Traverse { probes: true }
+            parse(&["traverse", "--no-probes"]).unwrap(),
+            Command::Traverse { probes: false }
         ));
     }
 

@@ -841,11 +841,12 @@ pub fn run(
     );
     let frozen_probes_gpu_frame_microseconds = (frozen_probes_frames.as_ref())
         .map(|(frames, _)| {
+            let measured_frames = frames.len() - configuration.warm_up_frames as usize;
             let frozen = measured_gpu_frames(frames);
             anyhow::ensure!(
-                frozen.len() == gpu_frame_microseconds.len(),
+                frozen.len() == measured_frames,
                 "{} of the frozen Probes' measured frames read back no GPU stats",
-                gpu_frame_microseconds.len() - frozen.len()
+                measured_frames - frozen.len()
             );
             Ok(spread(frozen))
         })

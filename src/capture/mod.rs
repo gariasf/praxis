@@ -869,7 +869,10 @@ mod tests {
             &[],
             ReadBack::Target,
             scene.frame_delta(),
-            RenderSwitches::default(),
+            RenderSwitches {
+                probes: false,
+                ..RenderSwitches::default()
+            },
             FrameWait::Block,
             ..1,
             ProbeHold::Never,

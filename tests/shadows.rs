@@ -378,7 +378,8 @@ fn the_shadow_mask_view_is_hidden_exactly_where_the_analytic_shadow_lies() {
 /// [ref:gltf-2.0-metal-and-dielectric-brdf], with its specular lobe
 /// [ref:gltf-2.0-specular-brdf] and Fresnel term [ref:gltf-2.0-fresnel], of
 /// the sun's light, and a tenth of the sun's illuminance as ambient light
-/// reflected diffusely, at the exposure that takes the sun's illuminance to 1.
+/// reflected diffusely, the Probes off, at the exposure that takes the sun's
+/// illuminance to 1.
 fn sunlit_ground(point: glam::DVec3) -> f64 {
     let (base_color, roughness, ambient_share) = (0.8, 0.6_f64, 0.1);
     let (to_light, _) = LIGHTS[0].towards(point);
@@ -404,7 +405,14 @@ fn the_hdr_view_of_the_sunlit_ground_is_its_luminance_times_the_exposure() {
     let Some(context) = gpu_context() else {
         return;
     };
-    let view = capture_view(&context, BufferView::Hdr);
+    let view = capture(
+        &context,
+        RenderSwitches {
+            buffer_view: Some(BufferView::Hdr),
+            probes: false,
+            ..RenderSwitches::default()
+        },
+    );
     let sun_alone = Some(Sight::Ground {
         shadowed: [false, true],
     });
