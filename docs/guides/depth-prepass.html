@@ -117,16 +117,16 @@ dl.reading dd { margin: 0 0 4px; color: var(--ink-soft); font-size: 16px; }
   <div class="eyebrow">Praxis &middot; the frame &middot; <code>src/render/main_pass.rs</code></div>
   <h1>The depth pre-pass</h1>
   <p class="definition">The render pass that draws phase one of the culling pass's frame's draw into the 4x <a href="msaa.html">MSAA</a> depth target, cleared to 0 and kept by <code>Greater</code> under reverse Z, before anything is shaded, so the depth pyramid can reduce it and the lit pass can shade only what it kept; it draws <span class="concept" data-term="Thin Primitive" data-tip="A Primitive declared a tube of a given radius, drawn a pixel wide where it would be narrower. In a Mesh of Thin Primitives alone whose widest tube is 3.125 mm to under 400 mm wide, a Primitive's shadow ends where it would fall between a pixel and half a pixel wide; a narrower tube's shadow ends where its receiver's pixel passes 6.25 mm, and a tube of 400 mm or more, or one in a Mesh with an ordinary Primitive, casts its shadow onto every pixel.">Thin Primitives</span> and Instances smaller than a pixel a pixel wide, through pipelines of their own that write the samples their coverage keeps as <code>sample_mask</code>; with shadow rays on it writes each sample's <span class="concept" data-term="Surface normals" data-tip="Two normals per sample of the depth target, its triangle's own and the one interpolated over the triangle, which the depth passes write with shadow rays on and the shadow mask pass reads. Where they disagree near a light's terminator, the triangle can turn from a light the interpolated normal faces.">surface normals</span> beside its depth, and phase two's depth pass draws phase two's Instances the same way once the pyramid has tested them.</p>
-  <p class="describes"><b>Describes</b> <code>main</code> at 61426980 (2026-11-25). A change to the pass rewrites this page and moves the commit; nothing is appended. <b>Read first:</b> <a href="msaa.html">MSAA</a> for samples and fragments, <a href="culling-pass.html">The culling pass</a> for the frame's draw the GPU builds, its two phases, and which Instances it lists for the pipelines of their own or leaves out.</p>
+  <p class="describes"><b>Describes</b> <code>main</code> at dc65b1bd (2026-12-03). A change to the pass rewrites this page and moves the commit; nothing is appended. <b>Read first:</b> <a href="msaa.html">MSAA</a> for samples and fragments, <a href="culling-pass.html">The culling pass</a> for the frame's draw the GPU builds, its two phases, and which Instances it lists for the pipelines of their own or leaves out.</p>
   <aside class="interface" aria-labelledby="interface">
     <h2 id="interface">Interface</h2>
     <dl>
-      <dt>Runs</dt><dd>Every frame: after phase one of the culling pass and the Froxel pass, before the depth pyramid pass. Phase two's depth pass runs with the <code>shadow_rays</code> <span class="concept" data-term="Render switches" data-tip="The variants a Renderer is created with and keeps: whether Instances are culled, whether lights are culled into Froxels or all reach every pixel, whether shadow rays are traced, whether a pass counts each lit pixel's point lights, the form the crowd scene's deforming meshes take in the TLAS, whether Textures hold back the mips finer than their Resident tails (residency), whether a frame waits for the static TLAS's worker, as captures do, and the LOD every Instance draws where one is forced, rather than the one selected for it. Their defaults are what ships; scene content such as ambient and background is not a switch.">Render switch</span> on, as Praxis ships: after phase two of the culling pass, before the shadow mask pass. With it off, the lit pass draws phase two's depth.</dd>
+      <dt>Runs</dt><dd>Every frame: after phase one of the culling pass and the Froxel pass, before the depth pyramid pass. Phase two's depth pass runs with the <code>shadow_rays</code> <span class="concept" data-term="Render switches" data-tip="The variants a Renderer is created with and keeps: whether Instances are culled, whether lights are culled into Froxels or all reach every pixel, whether shadow rays are traced, whether a pass counts each lit pixel's point lights, the form the crowd scene's deforming meshes take in the TLAS, whether Textures hold back the mips finer than their Resident tails (residency), whether a frame waits for the static TLAS's worker, as captures do, the LOD every Instance draws where one is forced, rather than the one selected for it, whether the Cascades of Probes are created and updated and light the lit pass (probes), whether their update goes on once every Cascade is filled or stops there, frozen, the Probes keeping what they hold while their Cascades follow the camera (probe_update, what a bench prices the update against), whether the lit pass draws a sphere at each Probe of the finest lit by what the Probe holds, a disabled one's magenta (the probe view, probe_view), and which Buffer view, if any, a pass draws over the target. Their defaults are what ships; scene content such as ambient and background is not a switch.">Render switch</span> on, as Praxis ships: after phase two of the culling pass, before the shadow mask pass. With it off, the lit pass draws phase two's depth.</dd>
       <dt>Reads</dt><dd>The frame's draw: its packed indices as the index buffer, and the indirect arguments of the phase's draw and of the phase's draw of its Thin Primitives and small Instances; the Meshlet records, the Instances, the Meshes' bounds, the Meshlets with each one's Thin Primitive radius, the Meshlet vertex Arena and the vertex Arena, from which the vertex shader pulls each vertex; the camera, with what a pixel spans a metre from it.</dd>
       <dt>Writes</dt><dd>The depth target, <code>Depth32Float</code> at 4x MSAA: the pre-pass clears it to 0 and stores it, phase two's depth pass loads and stores it. With shadow rays on, the surface normals, <code>Rgba8Unorm</code> at 4x MSAA, cleared and loaded alike. A fragment of a Thin Primitive or a small Instance writes both only at the samples its coverage keeps.</dd>
       <dt>Draws</dt><dd>Two <code>draw_indexed_indirect</code> per pass: the phase's draw, at its offset in the frame's draw, then the phase's Thin Primitives and small Instances, at <code>PHASE_ONE_THIN_DRAW_OFFSET</code> or <code>PHASE_TWO_THIN_DRAW_OFFSET</code>.</dd>
       <dt>Bind groups</dt><dd>The groups its vertex stage sees: group 0, the frame, for the camera; group 2, the scene geometry; group 3, the main pass inputs, for the Meshlet records. Its fragment stages read no bind group.</dd>
-      <dt>Shader</dt><dd><code>src/render/shaders/main.wgsl</code>, in the module <code>MAIN</code>, which wgpu compiles without bounding its loops: <code>vs_depth_prepass</code> with no fragment stage, or with shadow rays on <code>vs_depth_normals</code> and <code>fs_surface_normals</code>; for Thin Primitives and small Instances, <code>vs_thin</code> with <code>fs_thin_depth</code>, or with shadow rays on <code>fs_thin_surface_normals</code>.</dd>
+      <dt>Shader</dt><dd><code>src/render/shaders/main.wgsl</code>, in the module <code>MAIN_WITH_PROBES</code> with the Probes on, as Praxis ships, or <code>MAIN</code> with them off, which differ only in the parts that give the lit pass its indirect light; wgpu compiles either without bounding its loops: <code>vs_depth_prepass</code> with no fragment stage, or with shadow rays on <code>vs_depth_normals</code> and <code>fs_surface_normals</code>; for Thin Primitives and small Instances, <code>vs_thin</code> with <code>fs_thin_depth</code>, or with shadow rays on <code>fs_thin_surface_normals</code>.</dd>
       <dt>Counted</dt><dd><code>depth_prepass</code> and <code>phase_two_depth_pass</code> in GPU time, each with both its draws; the pre-pass inside ADR 0019's gate, which is measured with shadow rays off, when phase two's depth is the lit pass's; their draws in <code>draw_calls</code>; the depth target and the surface normals in GPU memory, under <code>render_targets</code>.</dd>
       <dt>Files</dt><dd><code>src/render/main_pass.rs</code>, <code>src/render/targets.rs</code>, <code>src/render/shaders/main.wgsl</code></dd>
     </dl>
@@ -153,11 +153,11 @@ dl.reading dd { margin: 0 0 4px; color: var(--ink-soft); font-size: 16px; }
   <div class="part-mark">1 &middot; <code>MainPass::record_depth_pass</code></div>
   <h2>Where it sits in the frame</h2>
   <p class="key-idea">Depth comes before shading. The pre-pass gives the depth pyramid the surfaces phase two's occlusion test needs, gives the lit pass the one depth per sample it shades at, and, with shadow rays on, gives the shadow mask pass the surfaces it traces from.</p>
-  <p class="order-label">The frame's passes with shadow rays on, in the order the GPU receives them</p>
+  <p class="order-label">The frame's passes with shadow rays and the Probes on, as Praxis ships, in the order the GPU receives them</p>
   <ol class="pass-order">
-    <li>dynamic TLAS build</li><li>bend pass</li><li>culling, phase one</li><li>Froxel pass</li><li class="focus">depth pre-pass</li><li>depth pyramid pass</li><li>culling, phase two</li><li class="focus">phase two's depth pass</li><li>shadow mask pass</li><li>lit pass</li><li>tonemapping pass</li>
+    <li>dynamic TLAS build</li><li>bend pass</li><li>culling, phase one</li><li>Froxel pass</li><li class="focus">depth pre-pass</li><li>depth pyramid pass</li><li>culling, phase two</li><li class="focus">phase two's depth pass</li><li>shadow mask pass</li><li>lit pass</li><li>tonemapping pass</li><li>Probe update</li>
   </ol>
-  <p>Phase one of the culling pass draws the <span class="concept" data-term="Instance" data-tip="One Renderable's or Placement's data on the GPU: its World transform, as an Anchor plus an f32 offset, its Mesh, and the Material ID that overrides its Mesh's Materials, if any, in a slot of the Instance buffer that the Renderable keeps while it is one, or in its Chunk's range of slots while the Chunk is loaded.">Instances</span> in view that were visible the frame before. The pre-pass draws them into depth; the depth pyramid pass reduces that depth to the farthest over each share of the screen; phase two tests every other Instance in view against the pyramid and draws what it does not hide. One function records both depth passes, differing in the attachment's load, the draws' offsets and whether the surface normals are cleared. Each pass draws twice: the phase's ordinary geometry, then its Thin Primitives and small Instances through a pipeline of their own.</p>
+  <p>Phase one of the culling pass draws the <span class="concept" data-term="Instance" data-tip="One Renderable's or Placement's data on the GPU: its World transform, as an Anchor plus an f32 offset, its Mesh, and the Material ID that overrides its Mesh's Materials, if any, in a slot of the Instance buffer that the Renderable keeps while it is one and draws the same Mesh, or in its Chunk's range of slots while the Chunk is loaded. A freed slot waits, with no Mesh, until the static TLAS that rays trace no longer names it.">Instances</span> in view that were visible the frame before. The pre-pass draws them into depth; the depth pyramid pass reduces that depth to the farthest over each share of the screen; phase two tests every other Instance in view against the pyramid and draws what it does not hide. One function records both depth passes, differing in the attachment's load, the draws' offsets and whether the surface normals are cleared. Each pass draws twice: the phase's ordinary geometry, then its Thin Primitives and small Instances through a pipeline of their own.</p>
 <pre class="code"><code>let (label, depth_attachment, clears_surface_normals, draw_offset) = match phase {
     CullingPhase::One =&gt; (DEPTH_PREPASS, render_targets.depth_attachment(), true, 0),
     CullingPhase::Two =&gt; (
@@ -179,12 +179,15 @@ let mut depth_pass = encoder.begin_render_pass(&amp;wgpu::RenderPassDescriptor {
     },
     depth_stencil_attachment: Some(depth_attachment),
     occlusion_query_set: None,
-    timestamp_writes,
+    timestamp_writes: timestamps
+        .as_mut()
+        .map(|timestamps| timestamps.pass(label).render()),
     multiview_mask: None,
 });
 depth_pass.set_pipeline(&amp;self.depth_prepass_pipeline);
 self.bind(
     &amp;mut depth_pass,
+    target_groups,
     bind_groups
         .iter()
         .copied()
@@ -198,8 +201,10 @@ let thin_draw_offset = match phase {
 depth_pass.set_pipeline(&amp;self.thin_depth_prepass_pipeline);
 depth_pass.draw_indexed_indirect(&amp;self.frame_draw_buffer, thin_draw_offset);</code></pre>
   <p class="code-source"><code>MainPass::record_depth_pass</code>, <code>src/render/main_pass.rs</code>.</p>
+  <p>Each pass marks itself: it asks the frame's <code>FrameTimestamps</code> for the queries of the Timed pass its label names, <code>depth_prepass</code> or <code>phase_two_depth_pass</code>, and turning them into its timestamp writes logs it as run that frame; given none, in a frame whose GPU stats readback is skipped, it runs untimed.</p>
+  <p>Group 3, the main pass's inputs, holds the shadow mask the lit pass reads, a render target, so the pass holds no group 3 of its own: <code>MainPass::target_groups</code> builds it, and the Renderer keeps what it returns beside the targets, built again with them on every resize, and hands it to both depth passes and the lit pass. The constructor takes no target: it takes the culling pass, whose Meshlet records, packed indices and indirect arguments every draw reads, and with the Probes on the Probe update, whose Probes only the lit pass reads.</p>
   <p>The depth pipelines' layout keeps only the bind groups their vertex stage sees, since their fragment stages read none: the Materials' group, which the lit pass's fragment stage alone reads, is left out of the layout and not set. The second draw sets only its pipeline: both pipelines share the layout, so the groups and the index buffer set for the first stay bound. With shadow rays off the ordinary depth pipeline has no fragment stage at all.</p>
-  <p>Every pipeline of the main pass comes from one shader module, <code>MAIN</code>, which <code>MainPass::new</code> compiles with <code>create_with_unbounded_loops</code>: every runtime check wgpu inserts stays on but the one that bounds each loop.</p>
+  <p>Every pipeline of the main pass comes from one shader module, <code>MAIN_WITH_PROBES</code> with the Probes on and <code>MAIN</code> with them off, which <code>MainPass::new</code> compiles with <code>create_with_unbounded_loops</code>: every runtime check wgpu inserts stays on but the one that bounds each loop.</p>
 <pre class="code"><code>let runtime_checks = wgpu::ShaderRuntimeChecks {
     force_loop_bounding: false,
     ..wgpu::ShaderRuntimeChecks::checked()
@@ -208,7 +213,7 @@ depth_pass.draw_indexed_indirect(&amp;self.frame_draw_buffer, thin_draw_offset);
 // infinite loop for unreachable code [ref:wgpu-types-30-loop-bounding],
 // so the module holds none: each loop of its parts ends whatever its
 // buffers hold, which `shader_tests` checks.
-unsafe { device.create_shader_module_trusted(self.descriptor(capacities), runtime_checks) }</code></pre>
+unsafe { device.create_shader_module_trusted(self.descriptor(), runtime_checks) }</code></pre>
   <p class="code-source"><code>ShaderModule::create_with_unbounded_loops</code>, <code>src/render/shaders/mod.rs</code>.</p>
   <p>The depth passes' stages hold no loop, so for them nothing changes; the loops of the module are the lit pass's. The function refuses a module outside <code>LOOPS_UNBOUNDED</code>, whose parts a test reads loop by loop.</p>
 </section>
@@ -542,7 +547,7 @@ fn fs_surface_normals(in: DepthNormalsOutput) -&gt; @location(0) vec4&lt;f32&gt;
 @fragment
 fn fs_depth() {}</code></pre>
   <p class="code-source"><code>MainPass::record_lit_pass</code>, <code>main_pass.rs</code>; <code>fs_depth</code>, <code>main.wgsl</code>. Every pipeline the lit pass sets names its colour target, so these name the HDR format and a write mask of nothing; the twin's fragment stage is <code>fs_thin_depth</code>, which writes the samples its coverage keeps, as in the depth passes.</p>
-  <p>Without those draws, an Instance phase two adds fails depth equal and shows the background. The lit pass's depth is then discarded at its end, unless the light count pass needs it, so the extra load and store never happen.</p>
+  <p>Without those draws, an Instance phase two adds fails depth equal and shows the background. The lit pass's depth is then discarded at its end, unless the light count pass or the buffer view pass needs it, so the extra load and store never happen.</p>
 </section>
 
 <section class="part prose" id="tests">
@@ -555,7 +560,7 @@ fn fs_depth() {}</code></pre>
     <tbody>
       <tr><td><code>the_source_tree_follows_the_conventions</code></td><td><code>tests/conventions.rs</code></td><td>no depth compared with <code>Less</code> and none cleared to anything but 0, anywhere in the tree; <code>forward_depth_is_found</code> and <code>a_depth_clear_passes_only_as_a_zero_literal</code> prove the rule fails</td></tr>
       <tr><td>the Goldens, <code>far-coplanar</code></td><td><code>tests/goldens.rs</code></td><td>two planes far away, where standard depth would interleave them, render the upper everywhere</td></tr>
-      <tr><td>the Goldens, culled against unculled</td><td><code>tests/goldens.rs</code></td><td><code>town</code>'s frames match with culling on and off to <code>HARDWARE_UNCULLED_PIXELS</code>, 0 on a hardware driver: removing the flat read makes them differ</td></tr>
+      <tr><td>the Goldens, culled against unculled</td><td><code>tests/goldens.rs</code></td><td><code>town</code>'s frames match with culling on and off, both with the Probes off, to <code>HARDWARE_UNCULLED_PIXELS</code>, 0 on a hardware driver: removing the flat read makes them differ</td></tr>
       <tr><td><code>each_depth_pyramid_texel_holds_the_minimum_depth_of_its_share_of_the_screen</code></td><td><code>depth_pyramid_pass.rs</code></td><td>triangles drawn into the 4x depth as the pre-pass draws them, cleared to 0 and passing <code>Greater</code>, read back at every sample</td></tr>
       <tr><td><code>each_depth_sample_lies_where_the_pass_rebuilds_it</code></td><td><code>shadow_mask_pass.rs</code></td><td>a sloped triangle's depth at every sample lies on its plane at the standard sample locations</td></tr>
       <tr><td><code>a_thin_primitive_draws_a_pixel_wide_where_it_is_narrower</code></td><td><code>shader_function_tests.rs</code></td><td><code>thin_drawn_radius</code>: a radius kept where the tube is wide enough, and half a pixel over 0.75 where it is not</td></tr>
@@ -585,46 +590,49 @@ fn fs_depth() {}</code></pre>
   <table class="facts compact">
     <thead><tr><th>Scene</th><th>Adapter</th><th class="n"><code>depth_prepass</code></th><th class="n"><code>phase_two_depth_pass</code></th><th class="n">Gate, rays off</th><th class="n">Triangles drawn</th></tr></thead>
     <tbody>
-      <tr><td><code>shadows</code></td><td>Apple M4 Pro, Metal</td><td class="n">167.0</td><td class="n">11.9</td><td class="n">853.8</td><td class="n">2,210</td></tr>
+      <tr><td><code>shadows</code></td><td>Apple M4 Pro, Metal</td><td class="n">166.8</td><td class="n">11.9</td><td class="n">1,901.4</td><td class="n">2,210</td></tr>
       <tr><td><code>shadows</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">120.8</td><td class="n">2.4</td><td class="n">713.1</td><td class="n">2,210</td></tr>
       <tr><td><code>shadows</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">137.5</td><td class="n">0.6</td><td class="n">765.0</td><td class="n">2,210</td></tr>
-      <tr><td><code>helmet</code></td><td>Apple M4 Pro, Metal</td><td class="n">237.5</td><td class="n">12.0</td><td class="n">1,210.4</td><td class="n">256,938</td></tr>
+      <tr><td><code>helmet</code></td><td>Apple M4 Pro, Metal</td><td class="n">235.9</td><td class="n">12.1</td><td class="n">2,097.6</td><td class="n">256,938</td></tr>
       <tr><td><code>helmet</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">133.1</td><td class="n">2.5</td><td class="n">900.6</td><td class="n">256,938</td></tr>
       <tr><td><code>helmet</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">133.1</td><td class="n">0.6</td><td class="n">909.5</td><td class="n">256,938</td></tr>
-      <tr><td><code>pbr-sweep</code></td><td>Apple M4 Pro, Metal</td><td class="n">163.8</td><td class="n">12.0</td><td class="n">785.0</td><td class="n">22,080</td></tr>
+      <tr><td><code>pbr-sweep</code></td><td>Apple M4 Pro, Metal</td><td class="n">166.4</td><td class="n">12.0</td><td class="n">1,195.1</td><td class="n">22,080</td></tr>
       <tr><td><code>pbr-sweep</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">53.1</td><td class="n">2.5</td><td class="n">574.0</td><td class="n">22,080</td></tr>
       <tr><td><code>pbr-sweep</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">50.4</td><td class="n">0.6</td><td class="n">589.5</td><td class="n">22,080</td></tr>
-      <tr><td><code>normal-tangent</code></td><td>Apple M4 Pro, Metal</td><td class="n">162.5</td><td class="n">12.0</td><td class="n">825.7</td><td class="n">7,774</td></tr>
+      <tr><td><code>normal-tangent</code></td><td>Apple M4 Pro, Metal</td><td class="n">165.0</td><td class="n">12.0</td><td class="n">1,222.6</td><td class="n">7,774</td></tr>
       <tr><td><code>normal-tangent</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">54.6</td><td class="n">2.5</td><td class="n">595.1</td><td class="n">7,774</td></tr>
       <tr><td><code>normal-tangent</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">54.2</td><td class="n">0.6</td><td class="n">609.7</td><td class="n">7,774</td></tr>
-      <tr><td><code>uv-grid</code></td><td>Apple M4 Pro, Metal</td><td class="n">157.2</td><td class="n">11.9</td><td class="n">766.5</td><td class="n">2</td></tr>
+      <tr><td><code>uv-grid</code></td><td>Apple M4 Pro, Metal</td><td class="n">159.4</td><td class="n">11.8</td><td class="n">1,222.6</td><td class="n">2</td></tr>
       <tr><td><code>uv-grid</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">47.1</td><td class="n">2.5</td><td class="n">565.9</td><td class="n">2</td></tr>
       <tr><td><code>uv-grid</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">43.2</td><td class="n">0.6</td><td class="n">580.3</td><td class="n">2</td></tr>
-      <tr><td><code>minification</code></td><td>Apple M4 Pro, Metal</td><td class="n">159.6</td><td class="n">11.9</td><td class="n">846.0</td><td class="n">2</td></tr>
+      <tr><td><code>minification</code></td><td>Apple M4 Pro, Metal</td><td class="n">158.8</td><td class="n">11.8</td><td class="n">1,767.8</td><td class="n">2</td></tr>
       <tr><td><code>minification</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">79.9</td><td class="n">2.5</td><td class="n">667.7</td><td class="n">2</td></tr>
       <tr><td><code>minification</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">92.5</td><td class="n">0.6</td><td class="n">735.8</td><td class="n">2</td></tr>
-      <tr><td><code>far-coplanar</code></td><td>Apple M4 Pro, Metal</td><td class="n">163.5</td><td class="n">12.0</td><td class="n">726.7</td><td class="n">2,832</td></tr>
+      <tr><td><code>far-coplanar</code></td><td>Apple M4 Pro, Metal</td><td class="n">165.2</td><td class="n">12.0</td><td class="n">1,202.9</td><td class="n">2,832</td></tr>
       <tr><td><code>far-coplanar</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">213.5</td><td class="n">2.5</td><td class="n">800.1</td><td class="n">2,832</td></tr>
       <tr><td><code>far-coplanar</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">216.0</td><td class="n">0.6</td><td class="n">821.8</td><td class="n">2,832</td></tr>
-      <tr><td><code>orrery</code></td><td>Apple M4 Pro, Metal</td><td class="n">160.0</td><td class="n">11.7</td><td class="n">644.8</td><td class="n">7,725</td></tr>
+      <tr><td><code>orrery</code></td><td>Apple M4 Pro, Metal</td><td class="n">158.5</td><td class="n">11.8</td><td class="n">836.2</td><td class="n">7,725</td></tr>
       <tr><td><code>orrery</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">26.8</td><td class="n">2.5</td><td class="n">452.5</td><td class="n">7,725</td></tr>
       <tr><td><code>orrery</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">24.5</td><td class="n">0.5</td><td class="n">462.7</td><td class="n">7,725</td></tr>
-      <tr><td><code>texture-wall</code></td><td>Apple M4 Pro, Metal</td><td class="n">158.6</td><td class="n">11.9</td><td class="n">624.4</td><td class="n">200</td></tr>
+      <tr><td><code>texture-wall</code></td><td>Apple M4 Pro, Metal</td><td class="n">161.6</td><td class="n">11.9</td><td class="n">1,020.8</td><td class="n">200</td></tr>
       <tr><td><code>texture-wall</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">50.5</td><td class="n">2.4</td><td class="n">484.9</td><td class="n">200</td></tr>
       <tr><td><code>texture-wall</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">51.1</td><td class="n">0.6</td><td class="n">507.4</td><td class="n">200</td></tr>
-      <tr><td><code>crowd</code></td><td>Apple M4 Pro, Metal</td><td class="n">189.2</td><td class="n">12.1</td><td class="n">830.1</td><td class="n">68,922</td></tr>
+      <tr><td><code>crowd</code></td><td>Apple M4 Pro, Metal</td><td class="n">256.3</td><td class="n">12.3</td><td class="n">1,788.3</td><td class="n">68,922</td></tr>
       <tr><td><code>crowd</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">123.6</td><td class="n">2.4</td><td class="n">669.5</td><td class="n">68,922</td></tr>
       <tr><td><code>crowd</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">126.7</td><td class="n">0.5</td><td class="n">729.4</td><td class="n">68,922</td></tr>
-      <tr class="focus"><td><code>town</code></td><td>Apple M4 Pro, Metal</td><td class="n">1,609.2</td><td class="n">50.0</td><td class="n">6,732.5</td><td class="n">2,713,433</td></tr>
+      <tr class="focus"><td><code>town</code></td><td>Apple M4 Pro, Metal</td><td class="n">1,604.5</td><td class="n">51.1</td><td class="n">7,433.5</td><td class="n">2,713,433</td></tr>
       <tr class="focus"><td><code>town</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">869.2</td><td class="n">10.2</td><td class="n">4,123.1</td><td class="n">2,713,433</td></tr>
       <tr class="focus"><td><code>town</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">952.3</td><td class="n">9.1</td><td class="n">4,363.3</td><td class="n">2,713,433</td></tr>
-      <tr><td><code>world</code></td><td>Apple M4 Pro, Metal</td><td class="n">298.0</td><td class="n">72.3</td><td class="n">1,571.0</td><td class="n">187,206</td></tr>
+      <tr><td><code>world</code></td><td>Apple M4 Pro, Metal</td><td class="n">300.4</td><td class="n">72.2</td><td class="n">3,203.4</td><td class="n">189,358</td></tr>
       <tr><td><code>world</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">462.8</td><td class="n">6.3</td><td class="n">1,465.2</td><td class="n">187,382</td></tr>
       <tr><td><code>world</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">478.7</td><td class="n">6.6</td><td class="n">1,572.2</td><td class="n">187,382</td></tr>
+      <tr><td><code>house</code></td><td>Apple M4 Pro, Metal</td><td class="n">172.4</td><td class="n">11.7</td><td class="n">2,365.0</td><td class="n">2,330</td></tr>
+      <tr><td><code>house</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">237.6</td><td class="n">2.5</td><td class="n">771.5</td><td class="n">2,330</td></tr>
+      <tr><td><code>house</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">258.7</td><td class="n">0.5</td><td class="n">871.4</td><td class="n">2,330</td></tr>
     </tbody>
   </table>
   </div>
-  <p class="note"><code>bench/baselines/apple-m4-pro</code>, <code>nvidia-geforce-rtx-2070-super</code> and <code>nvidia-geforce-rtx-2070-super-dx12</code> at the commit above: <code>gpu_pass_microseconds</code>, <code>gate_microseconds</code> and <code>triangles_drawn</code>. Rows compare within an adapter, not across: the M4 Pro's Baselines were recorded on 2026-11-25 and the RTX 2070 SUPER's, on Vulkan and on DX12, on 2026-11-24, at an earlier commit. Triangles drawn is the median over the counted frames, a counter rather than a time.</p>
+  <p class="note"><code>bench/baselines/apple-m4-pro</code>, <code>nvidia-geforce-rtx-2070-super</code> and <code>nvidia-geforce-rtx-2070-super-dx12</code> at the commit above: <code>gpu_pass_microseconds</code>, <code>gate_microseconds</code> and <code>triangles_drawn</code>. Rows compare within an adapter, not across: the M4 Pro's Baselines were recorded on 2026-12-02 with the Probes on, as Praxis ships, so its gate holds the lit pass's lookup of them, and the RTX 2070 SUPER's, on Vulkan and on DX12, on 2026-11-24, <code>house</code>'s on 2026-11-28, from earlier engine sources with the Probes off. Triangles drawn is the median over the counted frames, a counter rather than a time.</p>
   <div class="table-wrap">
   <table class="facts compact">
     <thead><tr><th>Target</th><th>Format</th><th class="n">Bytes per pixel</th></tr></thead>
@@ -682,7 +690,7 @@ fn fs_depth() {}</code></pre>
   </dl>
   <h3>History</h3>
   <p class="note">The pre-pass began as a depth-only pass over a draw the CPU recorded per Primitive; it came to draw the culling pass's frame's draw, then only phase one's, phase two's depth following first inside the lit pass and, once the shadow mask pass needed it, in a pass of its own; with shadow rays it gained the surface normals, and then the flat read that keeps them credited to the lit pass's triangle, which gave it its form in the third milestone. In the fifth it gained pipelines of their own for Thin Primitives and then small Instances, which draw them a pixel wide and write the samples their coverage keeps, and leave nothing in depth below an eighth of coverage; its shader module came to be compiled without wgpu's loop bounding. In the consolidation after it, a small Instance's scale came to be solved for the area its bounds draw at any angle; it had been the inverse square root of the coverage, which is right on the view axis alone. The merging, its measurement and the alternatives are on <a href="metal-quirks.html#merging">Metal quirks</a>; this page describes the pass as it is.</p>
-  <footer class="sources">Written from <code>src/render/main_pass.rs</code>, <code>src/render/shaders/main.wgsl</code>, <code>common.wgsl</code>, <code>src/render/shaders/mod.rs</code>, <code>src/render/targets.rs</code>, <code>src/render/renderer.rs</code>, <code>src/render/bind_groups.rs</code>, <code>src/render/culling_pass.rs</code>, the tests named above, <code>CONTEXT.md</code>, ADRs 0008, 0014, 0015, 0019, 0021 and 0027, the committed Baselines, and the sources above, all at <code>main</code> 61426980.</footer>
+  <footer class="sources">Written from <code>src/render/main_pass.rs</code>, <code>src/render/shaders/main.wgsl</code>, <code>common.wgsl</code>, <code>src/render/shaders/mod.rs</code>, <code>src/render/targets.rs</code>, <code>src/render/renderer.rs</code>, <code>src/render/bind_groups.rs</code>, <code>src/render/culling_pass.rs</code>, <code>src/render/readback.rs</code>, the tests named above, <code>CONTEXT.md</code>, ADRs 0008, 0014, 0015, 0019, 0021 and 0027, the committed Baselines, and the sources above, all at <code>main</code> dc65b1bd.</footer>
 </section>
 
 <nav class="series" aria-label="Praxis field guides"><a href="froxel-pass.html">Previous: The Froxel pass</a><a href="index.html">All field guides</a><a href="depth-pyramid-pass.html">Next: The depth pyramid pass</a></nav>
