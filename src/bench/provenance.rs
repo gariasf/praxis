@@ -34,9 +34,9 @@ const MEASURED_PATHS: [&str; 6] = [
 ];
 
 /// The p95, over a scene's GPU frames, of each over the median of the
-/// `NEIGHBOUR_FRAMES` around it, at or above which its run was not quiet,
-/// whatever preflight saw at its start; the import judges a Baseline that
-/// recorded no such ratio by its GPU frame p95 over its run's median.
+/// `NEIGHBOUR_FRAMES` around it, at or above which its frames did not hold
+/// steady; the import judges a Baseline that recorded no such ratio by its
+/// GPU frame p95 over its run's median.
 pub(super) const QUIET_P95_OVER_MEDIAN: f64 = 1.06;
 
 /// How many frames a GPU frame is judged among, itself in the middle.
@@ -74,7 +74,9 @@ pub struct Provenance {
     /// in records from before results carried it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gpu_frame_p95_over_neighbours: Option<f64>,
-    /// Whether the machine was quiet, from the fields above.
+    /// Whether the machine was quiet, from the fields above but the GPU
+    /// frames' spread, which a publish judges beside the run's other
+    /// scenes; results from before 2026-12-03 count the spread here too.
     pub quiet: bool,
     /// When the scene's bench started, in seconds since the Unix epoch.
     pub started_unix_seconds: u64,
@@ -146,7 +148,6 @@ impl BenchStart {
                 self.other_processes.as_deref(),
                 busy_processes.as_deref(),
                 &self.machine_warnings,
-                gpu_frame_p95_over_neighbours,
             ),
             busy_processes,
             gpu_frame_p95_over_median,
@@ -212,26 +213,34 @@ pub(crate) fn busy_during_scene(
     )
 }
 
-/// Whether a run was quiet: preflight would have warned of neither the GPU
-/// or CPU load, other praxis processes, nor the power or display at its
-/// start, no process outside praxis held `BUSY_PROCESS_PERCENT` of a core at
-/// the scene's start or end, and its GPU frames spread less than
-/// `QUIET_P95_OVER_MEDIAN` about their neighbours. A load or listing that
-/// could not be read is a preflight note, not a warning, so it passes.
+/// Whether the machine was quiet for a scene: preflight would have warned of
+/// neither the GPU or CPU load, other praxis processes, nor the power or
+/// display at the run's start, and no process outside praxis held
+/// `BUSY_PROCESS_PERCENT` of a core at the scene's start or end. A load or
+/// listing that could not be read is a preflight note, not a warning, so it
+/// passes.
 fn is_quiet(
     gpu_load_percent: Option<u32>,
     one_minute_load_average: Option<f64>,
     other_processes: Option<&[String]>,
     busy_processes: Option<&[String]>,
     machine_warnings: &[String],
-    gpu_frame_p95_over_neighbours: Option<f64>,
 ) -> bool {
     gpu_load_percent.is_none_or(|percent| percent <= BUSY_GPU_PERCENT)
         && one_minute_load_average.is_none_or(|load| load <= BUSY_LOAD_AVERAGE)
         && other_processes.is_none_or(<[String]>::is_empty)
         && busy_processes.is_none_or(<[String]>::is_empty)
         && machine_warnings.is_empty()
-        && gpu_frame_p95_over_neighbours.is_some_and(|ratio| ratio < QUIET_P95_OVER_MEDIAN)
+}
+
+impl Provenance {
+    /// Whether the scene's GPU frames spread less than
+    /// `QUIET_P95_OVER_MEDIAN` about their neighbours; unmeasured frames do
+    /// not.
+    pub(super) fn holds_steady(&self) -> bool {
+        self.gpu_frame_p95_over_neighbours
+            .is_some_and(|ratio| ratio < QUIET_P95_OVER_MEDIAN)
+    }
 }
 
 /// The source a checkout holds.
@@ -546,10 +555,9 @@ mod tests {
     }
 
     #[test]
-    fn a_run_is_quiet_only_when_preflight_would_warn_of_nothing_and_its_frames_hold_steady() {
+    fn a_machine_is_quiet_only_when_preflight_would_warn_of_nothing_and_no_process_is_busy() {
         let none: &[String] = &[];
         let other = &["praxis 42".to_owned()][..];
-        let steady = Some(1.02);
         let battery = &["power: on battery".to_owned()][..];
         let busy = &["end: /usr/bin/indexer 78 at 97%".to_owned()][..];
         assert!(is_quiet(
@@ -557,60 +565,21 @@ mod tests {
             Some(BUSY_LOAD_AVERAGE),
             Some(none),
             Some(none),
-            none,
-            steady
+            none
         ));
         // Unknown load and processes are preflight notes, not warnings.
-        assert!(is_quiet(None, None, None, None, none, steady));
+        assert!(is_quiet(None, None, None, None, none));
         assert!(!is_quiet(
             Some(BUSY_GPU_PERCENT + 1),
             None,
             Some(none),
             Some(none),
-            none,
-            steady
+            none
         ));
-        assert!(!is_quiet(
-            Some(0),
-            None,
-            Some(other),
-            Some(none),
-            none,
-            steady
-        ));
-        assert!(!is_quiet(
-            Some(0),
-            None,
-            Some(none),
-            Some(busy),
-            none,
-            steady
-        ));
-        assert!(!is_quiet(
-            Some(0),
-            None,
-            Some(none),
-            Some(none),
-            battery,
-            steady
-        ));
-        assert!(!is_quiet(
-            Some(0),
-            None,
-            Some(none),
-            Some(none),
-            none,
-            Some(QUIET_P95_OVER_MEDIAN)
-        ));
-        assert!(!is_quiet(Some(0), None, Some(none), Some(none), none, None));
-        assert!(!is_quiet(
-            Some(0),
-            Some(2.5),
-            Some(none),
-            Some(none),
-            none,
-            steady
-        ));
+        assert!(!is_quiet(Some(0), None, Some(other), Some(none), none));
+        assert!(!is_quiet(Some(0), None, Some(none), Some(busy), none));
+        assert!(!is_quiet(Some(0), None, Some(none), Some(none), battery));
+        assert!(!is_quiet(Some(0), Some(2.5), Some(none), Some(none), none));
     }
 
     fn idle_start() -> BenchStart {
@@ -629,7 +598,7 @@ mod tests {
     }
 
     #[test]
-    fn a_run_whose_gpu_frames_drift_is_quiet_and_one_whose_frames_spike_is_not() {
+    fn gpu_frames_that_drift_hold_steady_and_frames_that_spike_do_not_whatever_the_machine() {
         let adapter = wgpu::AdapterInfo::new(wgpu::DeviceType::IntegratedGpu, wgpu::Backend::Metal);
         let provenance = |gpu_frame_microseconds: &[f64]| {
             idle_start()
@@ -651,19 +620,23 @@ mod tests {
         let drifting = provenance(&drifting);
         assert_eq!(drifting.gpu_frame_p95_over_median, Some(5898.0 / 4998.0));
         assert_eq!(drifting.gpu_frame_p95_over_neighbours, Some(1.0));
-        assert!(drifting.quiet);
+        assert!(drifting.holds_steady());
         // One frame in ten half as slow again, as on a machine that shares
-        // its GPU.
+        // its GPU, or in a scene whose own frames grew uneven.
         let spiking: Vec<f64> = (0..1000)
             .map(|frame| if frame % 10 == 0 { 6000.0 } else { 4000.0 })
             .collect();
         let spiking = provenance(&spiking);
         assert_eq!(spiking.gpu_frame_p95_over_neighbours, Some(1.5));
-        assert!(!spiking.quiet);
+        assert!(!spiking.holds_steady());
+        assert!(spiking.quiet);
         let unmeasured = provenance(&[0.0; 40]);
         assert_eq!(unmeasured.gpu_frame_p95_over_median, None);
         assert_eq!(unmeasured.gpu_frame_p95_over_neighbours, None);
-        assert!(!unmeasured.quiet);
+        assert!(!unmeasured.holds_steady());
+        let mut at_the_threshold = drifting;
+        at_the_threshold.gpu_frame_p95_over_neighbours = Some(QUIET_P95_OVER_MEDIAN);
+        assert!(!at_the_threshold.holds_steady());
     }
 
     #[test]
