@@ -762,12 +762,12 @@ pub(crate) struct ChunkStreaming {
 /// as prepare, the upload and the static TLAS take each one on the main
 /// thread in that frame; sized in `docs/performance.md`, "Measurements behind
 /// the code".
-const INSTANCES_STREAMED_PER_FRAME: usize = 131_072;
+const INSTANCES_STREAMED_PER_FRAME: usize = 32_768;
 
 /// The Chunks and Far proxies a frame loads, as each load's sizing and pool writes take the
 /// main thread whatever it places or writes; sized in
 /// `docs/performance.md`, "Measurements behind the code".
-const LOADS_PER_FRAME: usize = 3;
+const LOADS_PER_FRAME: usize = 2;
 
 /// Cooks a Chunk, by Asset ID, and the Assets it names, where missing or
 /// stale.
