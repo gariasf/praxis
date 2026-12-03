@@ -1339,7 +1339,7 @@ pub(crate) mod tests {
             RenderSwitches::default(),
         )
         .expect("texture_wall loads");
-        state.streaming.set_instances_placed_per_frame(1);
+        state.streaming.set_instances_streamed_per_frame(1);
         let position = glam::dvec3(10.0, 5.0, 30.0);
         state
             .simulation
