@@ -90,13 +90,23 @@ pub struct MaterialData {
     pub extra: [u32; 4],              // x=emissive Layer, yzw=pad
 }
 
-/// The Bounce colour of a Material without Textures.
-fn bounce_colour_of_factors(data: &MaterialData) -> BounceColour {
+/// The Bounce colour of a Material whose albedo, metallic and emissive
+/// Textures' means are `albedo`, `metallic` and `emissive`, 1 where it has
+/// none: glTF's diffuse colour, the base colour less the share its metal
+/// reflects only specularly [ref:gltf-2.0-metal-and-dielectric-brdf], and its
+/// emissive.
+fn bounce_colour_of(
+    data: &MaterialData,
+    albedo: glam::Vec3,
+    metallic: f32,
+    emissive: glam::Vec3,
+) -> BounceColour {
     let [red, green, blue, _] = data.base_color;
     let [emissive_red, emissive_green, emissive_blue, _] = data.emissive;
+    let metal = data.metallic_roughness[0] * metallic;
     BounceColour {
-        base_color: glam::vec3(red, green, blue),
-        emissive: glam::vec3(emissive_red, emissive_green, emissive_blue),
+        diffuse_colour: glam::vec3(red, green, blue) * albedo * (1.0 - metal),
+        emissive: glam::vec3(emissive_red, emissive_green, emissive_blue) * emissive,
     }
 }
 
@@ -383,8 +393,10 @@ struct LoadedTexture {
     shape: TextureShape,
     placement: TexturePlacement,
     resident_level: u32,
-    /// White for a data Channel's.
-    mean_colour: glam::Vec3,
+    /// A colour Channel's in linear light, a two-channel one's red and green,
+    /// a metallic-roughness Texture's roughness and metallic, and white for
+    /// an occlusion one's.
+    mean_texel: glam::Vec3,
     users: u32,
 }
 
@@ -773,7 +785,7 @@ impl MaterialPool {
         staging: &mut LoadStaging,
         data: MaterialData,
     ) -> Option<MaterialHandle> {
-        let bounce_colour = bounce_colour_of_factors(&data);
+        let bounce_colour = bounce_colour_of(&data, glam::Vec3::ONE, 1.0, glam::Vec3::ONE);
         self.insert_as(staging, data, bounce_colour, MaterialUse::Ordinary)
     }
 
@@ -1086,13 +1098,14 @@ impl MaterialPool {
         let mean = |channel: MaterialChannel| {
             let texture = material.textures[channel as usize];
             let loaded = texture.and_then(|texture| self.loaded_textures.get(&texture));
-            loaded.map_or(glam::Vec3::ONE, |texture| texture.mean_colour)
+            loaded.map_or(glam::Vec3::ONE, |texture| texture.mean_texel)
         };
-        let factors = bounce_colour_of_factors(&data);
-        let bounce_colour = BounceColour {
-            base_color: factors.base_color * mean(MaterialChannel::Albedo),
-            emissive: factors.emissive * mean(MaterialChannel::Emissive),
-        };
+        let bounce_colour = bounce_colour_of(
+            &data,
+            mean(MaterialChannel::Albedo),
+            mean(MaterialChannel::MetallicRoughness).y,
+            mean(MaterialChannel::Emissive),
+        );
         let handle = self
             .insert_as(staging, data, bounce_colour, material_use)
             .with_context(|| format!("the Material pool refused Material {id}"))?;
@@ -1159,7 +1172,7 @@ impl MaterialPool {
             shape: TextureShape::of(&texture),
             placement,
             resident_level,
-            mean_colour: texture.coarsest_colour().unwrap_or(glam::Vec3::ONE),
+            mean_texel: texture.coarsest_texel().unwrap_or(glam::Vec3::ONE),
             users: 1,
         };
         self.loaded_textures.insert(id, loaded);

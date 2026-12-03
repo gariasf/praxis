@@ -797,11 +797,71 @@ mod tests {
             cache.write(id, "key", &material.to_blob()).unwrap();
             let handle = pool.load(&context.device, &mut staging, &cache, id);
             let colour = pool.bounce_colour(handle.unwrap()).unwrap();
-            let base_color = colour.base_color / (glam::vec3(0.8, 0.4, 0.2) * share);
+            let base_color = colour.diffuse_colour / (glam::vec3(0.8, 0.4, 0.2) * share);
             let emissive = colour.emissive / (glam::vec3(100.0, 200.0, 400.0) * share);
             for ratio in [base_color, emissive] {
                 assert!((ratio - 1.0).abs().max_element() < 0.01, "{id}: {colour:?}");
             }
+        }
+        std::fs::remove_dir_all(&directory).ok();
+    }
+
+    /// A Material's Bounce colour is glTF's diffuse colour: black for metallic
+    /// 1, half its base colour for metallic 0.5, and half for metallic 1 under
+    /// a metallic-roughness Texture half metal and half not. Its emissive
+    /// stays its factor. Within 1%, the coarsest mip's 8 bits.
+    #[test]
+    fn a_materials_bounce_colour_is_its_diffuse_colour() {
+        let Some(context) = crate::assets::pools::tests::gpu_context() else {
+            return;
+        };
+        let directory =
+            std::env::temp_dir().join(format!("praxis-diffuse-colour-{}", std::process::id()));
+        let cache = CookedCache::new(&directory);
+        let metallic_roughness = AssetId(1);
+        let image = || LoadedImage {
+            pixels: [[0, 255, 0, 255], [0, 255, 255, 255]]
+                .as_flattened()
+                .repeat(32),
+            width: 8,
+            height: 8,
+        };
+        let source = TextureSource::generated(
+            metallic_roughness,
+            MaterialChannel::MetallicRoughness,
+            "stripes".into(),
+            std::sync::Arc::new(image),
+        );
+        let blob = source.cook(&CookSettings::default(), 1).unwrap();
+        cache.write(metallic_roughness, "key", &blob).unwrap();
+        let mut staging = LoadStaging::new(context.device.clone());
+        let (memory, capacities) = (gpu_memory(&context), PoolCapacities::checked_in());
+        let mut pool =
+            MaterialPool::new(&context.device, &memory, &mut staging, &capacities, false);
+        let textured = [None, None, Some(metallic_roughness), None, None];
+        for (id, metallic, textures, share) in [
+            (2, 1.0, [None; 5], 0.0),
+            (3, 0.5, [None; 5], 0.5),
+            (4, 1.0, textured, 0.5),
+        ] {
+            let material = CookedMaterial {
+                base_color: [0.8, 0.4, 0.2, 1.0],
+                metallic,
+                roughness: 1.0,
+                emissive: [100.0, 200.0, 400.0],
+                normal_scale: 1.0,
+                textures,
+            };
+            let id = AssetId(id);
+            cache.write(id, "key", &material.to_blob()).unwrap();
+            let handle = pool.load(&context.device, &mut staging, &cache, id);
+            let colour = pool.bounce_colour(handle.unwrap()).unwrap();
+            let diffuse_colour = glam::vec3(0.8, 0.4, 0.2) * share;
+            assert!(
+                (colour.diffuse_colour - diffuse_colour).abs().max_element() < 0.01 * 0.8,
+                "{id}: {colour:?}"
+            );
+            assert_eq!(colour.emissive, glam::vec3(100.0, 200.0, 400.0), "{id}");
         }
         std::fs::remove_dir_all(&directory).ok();
     }

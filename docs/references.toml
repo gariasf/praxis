@@ -229,6 +229,12 @@ section = "ITU-R BT.709-6, Part 1, item 3.2, Derivation of luminance signal"
 quote = '''3.2 Derivation of luminance signal E′_Y: E′_Y = 0.2126 E′_R + 0.7152 E′_G + 0.0722 E′_B'''
 checked = 2026-10-26
 
+["khronos-dfs-bc4"]
+url = "https://registry.khronos.org/DataFormat/specs/1.3/dataformat.1.3.html#rgtc_bc4"
+section = "Khronos Data Format Specification 1.3, §19.1 BC4 unsigned: the block's bytes, the texel's control code and Table 108; §19.3 BC5 unsigned"
+quote = '''Each red image data block is encoded as a sequence of 8 bytes, called (in order of increasing address): red₀, red₁, bits₀, bits₁, bits₂, bits₃, bits₄, bits₅ [...] red0 and red1 are 8-bit unsigned integers that are unpacked to red values RED0 and RED1 by multiplying by 1/255. bits is a 48-bit unsigned integer, from which a three-bit control code is extracted for a texel at location (x, y) in the block using: code(x,y) = bits[3 × (4 × y + x) + 2 … 3 × (4 × y + x) + 0] where bits[47] is the most-significant and bits[0] is the least-significant bit. [...] Table 108. Block decoding for BC4 R value [...] RED0: red0 > red1, code(x, y) = 0 / RED1: red0 > red1, code(x, y) = 1 / (6 × RED0 + RED1) / 7: red0 > red1, code(x, y) = 2 [...] (RED0 + 6 × RED1) / 7: red0 > red1, code(x, y) = 7 / RED0: red0 ≤ red1, code(x, y) = 0 / RED1: red0 ≤ red1, code(x, y) = 1 / (4 × RED0 + RED1) / 5: red0 ≤ red1, code(x, y) = 2 [...] (RED0 + 4 × RED1) / 5: red0 ≤ red1, code(x, y) = 5 / REDmin: red0 ≤ red1, code(x, y) = 6 / REDmax: red0 ≤ red1, code(x, y) = 7 / REDmin and REDmax are 0.0 and 1.0 respectively. [...] The first 64 bits of compressed red are decoded exactly like BC4 unsigned above. The second 64 bits of compressed green are decoded exactly like BC4 unsigned above except the decoded value R for this second block is considered the resulting green value G.'''
+checked = 2026-12-03
+
 ["khronos-dfs-bc7"]
 url = "https://registry.khronos.org/DataFormat/specs/1.3/dataformat.1.3.html#bptc_bc7"
 section = "Khronos Data Format Specification 1.3, §20.1 BC7: Tables 109 and 110 (the modes' fields), the endpoints' order, Table 119 (the weights), the interpolation and Table 120 (rotation)"
