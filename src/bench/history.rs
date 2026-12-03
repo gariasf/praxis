@@ -14,7 +14,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use anyhow::Context;
 
-use super::provenance::{Checkout, git, source_hash};
+use super::provenance::{Checkout, Provenance, git, source_hash};
 use super::{Configuration, Counter, Measurements, Spread, adapter_key};
 use crate::scenes::ReferenceScene;
 
@@ -72,9 +72,14 @@ This branch holds data only and is never merged.
 
 A machine is quiet when preflight warned of no GPU load over 10%, one-minute
 load average over 2, other praxis process, battery power or busy display at
-the run's start, no process outside praxis held 50% of a core or more at the
-scene's start or end, and the run's GPU frames, each over the median of
-the 31 around it, stayed under 1.06 at their p95.
+the run's start, and no process outside praxis held 50% of a core or more at
+the scene's start or end. A scene's GPU frames held steady when, each over
+the median of the 31 around it, they stayed under 1.06 at their p95. A record
+from a quiet machine joins its Series when its frames held steady, or when
+they did not but every other scene published with it, at least one, held
+steady: the unevenness is then the scene's own, not the machine's. A scene
+published alone, or among scenes that also spread, is tagged machine not
+quiet.
 
 lavapipe's records hold CPU, GPU and pass times like any other, but lavapipe
 renders on a shared runner's CPU, so the page draws only its counters and its
@@ -637,15 +642,22 @@ fn bench_records<'results>(
     experiment: Option<&'results str>,
 ) -> impl Iterator<Item = BenchRecord> + 'results {
     results.iter().filter_map(move |measurements| {
-        record(repository, measurements, main, main_source_hash, experiment)
-            .inspect_err(|error| {
-                tracing::warn!(
-                    scene = measurements.scene,
-                    error = format!("{error:#}"),
-                    "bench result not published"
-                )
-            })
-            .ok()
+        record(
+            repository,
+            measurements,
+            results,
+            main,
+            main_source_hash,
+            experiment,
+        )
+        .inspect_err(|error| {
+            tracing::warn!(
+                scene = measurements.scene,
+                error = format!("{error:#}"),
+                "bench result not published"
+            )
+        })
+        .ok()
     })
 }
 
@@ -754,11 +766,13 @@ fn push(
     }
 }
 
-/// `measurements` as a Bench record, tagged with every reason it is kept
-/// off a Series, in the Experiment `experiment` when named.
+/// `measurements`, one of the results `run` publishes together, as a Bench
+/// record, tagged with every reason it is kept off a Series, in the
+/// Experiment `experiment` when named.
 fn record(
     repository: &Path,
     measurements: &Measurements,
+    run: &[Measurements],
     main: &str,
     main_source_hash: &str,
     experiment: Option<&str>,
@@ -783,7 +797,7 @@ fn record(
                 scene: &measurements.scene,
                 adapter: &measurements.adapter,
                 profile: &measurements.profile,
-                quiet: provenance.quiet,
+                quiet: quiet_in_run(provenance, &measurements.scene, run),
                 width: measurements.width,
                 height: measurements.height,
                 measured_frames: measurements.measured_frames,
@@ -795,6 +809,29 @@ fn record(
         record.join_experiment(repository, name, &checkout.commit, main)?;
     }
     Ok(record)
+}
+
+/// Whether the run of `scene` that `provenance` describes was quiet enough
+/// for a Series, among the results `run` publishes with it: on a quiet
+/// machine, with GPU frames that held steady, or that were measured and
+/// uneven while every other scene of `run`, at least one, held steady, so
+/// that the unevenness was the scene's own rather than the machine's.
+fn quiet_in_run(provenance: &Provenance, scene: &str, run: &[Measurements]) -> bool {
+    let mut other_scenes_steady = run
+        .iter()
+        .filter(|other| other.scene != scene)
+        .map(|other| {
+            other
+                .provenance
+                .as_ref()
+                .is_some_and(Provenance::holds_steady)
+        })
+        .peekable();
+    provenance.quiet
+        && (provenance.holds_steady()
+            || (provenance.gpu_frame_p95_over_neighbours.is_some()
+                && other_scenes_steady.peek().is_some()
+                && other_scenes_steady.all(|steady| steady)))
 }
 
 /// `build` as a Bench record beside `results`, which must all be one
@@ -1616,6 +1653,82 @@ mod tests {
         let publication = publish(&fixture.checkout, &[noisy, counters], None).unwrap();
         assert_eq!(publication.dropped, 2);
         assert_eq!((paths("records/"), paths("tagged/")), (1, 0));
+    }
+
+    #[test]
+    fn a_scene_uneven_among_steady_ones_joins_its_series_and_alone_or_among_uneven_ones_does_not() {
+        let fixture = Fixture::new("uneven");
+        let scene = |name: &str, p95_over_neighbours: Option<f64>| {
+            let mut result = Measurements {
+                scene: name.to_owned(),
+                ..result(&fixture.checkout, "Apple M4 Pro", 1.02)
+            };
+            result
+                .provenance
+                .as_mut()
+                .unwrap()
+                .gpu_frame_p95_over_neighbours = p95_over_neighbours;
+            result
+        };
+        let mut busy = scene("orrery", Some(1.11));
+        busy.provenance.as_mut().unwrap().quiet = false;
+        let mut earlier_source = scene("house", Some(1.11));
+        earlier_source
+            .provenance
+            .as_mut()
+            .unwrap()
+            .checkout
+            .source_hash = "0123abcd".to_owned();
+        for run in [
+            vec![
+                scene("crowd", Some(1.11)),
+                scene("town", Some(1.02)),
+                scene("shadows", Some(1.01)),
+            ],
+            vec![busy, scene("helmet", Some(1.02))],
+            vec![
+                scene("far-coplanar", None),
+                scene("normal-tangent", Some(1.02)),
+            ],
+            vec![
+                scene("uv-grid", Some(1.11)),
+                scene("minification", Some(1.08)),
+            ],
+            vec![scene("texture-wall", Some(1.11))],
+            vec![earlier_source, scene("house", Some(1.02))],
+        ] {
+            publish(&fixture.checkout, &run, None).unwrap();
+        }
+        let scenes_in = |directory: &str| -> Vec<String> {
+            fixture
+                .files()
+                .iter()
+                .filter_map(|path| path.strip_prefix(&format!("{directory}/apple-m4-pro-metal/")))
+                .map(|path| path.split('/').next().unwrap().to_owned())
+                .collect()
+        };
+        assert_eq!(
+            scenes_in(ON_SERIES),
+            [
+                "crowd",
+                "helmet",
+                "house",
+                "normal-tangent",
+                "shadows",
+                "town"
+            ]
+        );
+        assert_eq!(
+            scenes_in(TAGGED),
+            [
+                "far-coplanar",
+                "house",
+                "minification",
+                "orrery",
+                "texture-wall",
+                "uv-grid"
+            ]
+        );
     }
 
     #[test]
