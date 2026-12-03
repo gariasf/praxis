@@ -921,8 +921,10 @@ impl ChunkStreaming {
             self.fast_travel.jumped(Instant::now());
         }
         let streamed = self.stream(world, renderer, settle, teleported);
+        let probe_started = std::time::Instant::now();
         let frees =
             renderer.mesh_pool.take_frame_frees() + renderer.material_pool.take_frame_frees();
+        crate::stats::probe("sc.frame_frees", probe_started);
         let mut streamed = streamed?;
         streamed.pool_entries_freed = frees as u32;
         streamed.meshes_refused = renderer.mesh_pool.take_refusals();
@@ -943,7 +945,9 @@ impl ChunkStreaming {
         let mut streamed = StreamedFrame::default();
         let mut placed_instances = 0;
         let reads_far_proxy_mips = renderer.material_pool.streams_mips();
+        let probe_started = std::time::Instant::now();
         renderer.mesh_pool.poll_or_await_blases(settle);
+        crate::stats::probe("sc.poll_blases", probe_started);
         loop {
             let Self {
                 streamer,
@@ -990,7 +994,9 @@ impl ChunkStreaming {
                 waiting: HashSet::new(),
                 loads_ended: false,
             };
+            let probe_started = std::time::Instant::now();
             let frame = streamer.update(camera, teleported, &mut frame_io);
+            crate::stats::probe("sc.chunk_streamer", probe_started);
             streamed.holding = frame.holding;
             streamed.late_chunks += frame.late_chunks;
             streamed.chunks_loaded += frame.loaded.len() as u32;
@@ -1000,9 +1006,11 @@ impl ChunkStreaming {
             let mut loaded_chunks = world.resource_mut::<LoadedChunks>();
             let chunks = &mut loaded_chunks.bypass_change_detection().0;
             let (finished, pools) = (&mut *frame_io.finished, &mut *frame_io.pools);
+            let probe_started = std::time::Instant::now();
             if keep_loaded_chunks(chunks, frame, &[], finished, pools, MeshUse::DrawnAndTraced) {
                 loaded_chunks.set_changed();
             }
+            crate::stats::probe("sc.keep_chunks", probe_started);
             if let Some(far_proxies) = far_proxies {
                 let drawn_chunks = &mut far_proxies.drawn_chunks;
                 drawn_chunks.clear();
@@ -1010,7 +1018,9 @@ impl ChunkStreaming {
                 drawn_chunks.extend(drawn.map(|chunk| chunk.coordinates));
                 drawn_chunks.sort_unstable();
                 frame_io.serve_far_proxies(&mut far_proxies.awaiting_placement);
+                let probe_started = std::time::Instant::now();
                 let frame = (far_proxies.streamer).update(camera, teleported, &mut frame_io);
+                crate::stats::probe("sc.far_proxy_streamer", probe_started);
                 streamed.late_far_proxies += frame.late_chunks;
                 streamed.far_proxies_holding = Some(frame.holding);
                 settled &= frame.settled;
@@ -1035,7 +1045,9 @@ impl ChunkStreaming {
                 drawn_chunks,
                 load_bytes_per_frame: *load_bytes_per_frame,
             };
+            let probe_started = std::time::Instant::now();
             let mips_settled = mip_streaming.stream(world, &mut streamed);
+            crate::stats::probe("sc.mips", probe_started);
             if !settle || (settled && mips_settled) {
                 return Ok(streamed);
             }
@@ -1073,12 +1085,14 @@ impl MipStreaming<'_> {
         if !self.renderer.material_pool.streams_mips() {
             return true;
         }
+        let probe_started = std::time::Instant::now();
         if !self.settle {
             self.io.receive();
             self.apply(streamed);
         } else if self.io.in_flight == 0 {
             self.apply(streamed);
         }
+        crate::stats::probe("sc.mips_apply", probe_started);
         let camera = world.resource::<Camera>().position;
         let chunks = world
             .get_resource::<LoadedChunks>()
@@ -1321,7 +1335,9 @@ where
         if *self.written_bytes == 0 {
             return Ok(true);
         }
+        let probe_started = std::time::Instant::now();
         let bytes = self.most_written_bytes(decoded)?;
+        crate::stats::probe("sc.most_written_bytes", probe_started);
         Ok(*self.written_bytes + bytes <= self.load_bytes_per_frame)
     }
 
@@ -1332,7 +1348,9 @@ where
         #[cfg(debug_assertions)]
         let most_written_bytes = self.most_written_bytes(&decoded)?;
         let written_before = self.load_staging_written_bytes();
+        let probe_started = std::time::Instant::now();
         let loaded = self.load_into_pools(&decoded);
+        crate::stats::probe("sc.load_into_pools", probe_started);
         let written_bytes = self.load_staging_written_bytes() - written_before;
         #[cfg(debug_assertions)]
         assert!(
@@ -1532,10 +1550,12 @@ where
     }
 
     fn take_finished(&mut self) -> Option<FinishedLoad> {
+        let probe_started = std::time::Instant::now();
         self.io.receive();
         for decoded in self.io.ready.values_mut().flatten() {
             self.decoded.extend(std::mem::take(&mut decoded.assets));
         }
+        crate::stats::probe("sc.receive", probe_started);
         if self.settle && self.io.in_flight > 0 {
             return None;
         }

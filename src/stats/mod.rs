@@ -9,6 +9,15 @@ use crate::render::readback::PassLog;
 
 pub(crate) mod gpu_memory;
 
+thread_local! {
+    static PROBE_STAGES: std::cell::RefCell<Vec<(&'static str, Duration)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+pub fn probe(name: &'static str, started: Instant) {
+    let time = started.elapsed();
+    PROBE_STAGES.with(|stages| stages.borrow_mut().push((name, time)));
+}
+
 pub use gpu_memory::{Charge, Counted, GpuMemory, GpuMemoryBudgets, GpuMemoryKind};
 
 /// What one frame cost.
@@ -336,6 +345,7 @@ impl FrameRecorder {
     pub(crate) fn begin(&mut self) {
         self.systems.reset();
         self.stages.clear();
+        PROBE_STAGES.with(|stages| stages.borrow_mut().clear());
         self.counters = FrameStats::default();
         self.allocations_at_start = thread_allocations();
         self.tlas_build_allocations_at_start = thread_tlas_build_allocations();
@@ -357,6 +367,12 @@ impl FrameRecorder {
     /// Ends the frame `begin` started.
     pub(crate) fn end(&mut self) {
         self.counters.cpu_frame_time = self.started.elapsed();
+        for (name, time) in PROBE_STAGES.with(|stages| std::mem::take(&mut *stages.borrow_mut())) {
+            match self.stages.iter_mut().find(|(stage, _)| *stage == name) {
+                Some((_, recorded)) => *recorded += time,
+                None => self.stages.push((name, time)),
+            }
+        }
         self.counters.heap_allocations = thread_allocations() - self.allocations_at_start;
         self.counters.tlas_build_allocations =
             thread_tlas_build_allocations() - self.tlas_build_allocations_at_start;
