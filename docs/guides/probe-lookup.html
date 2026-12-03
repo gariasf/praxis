@@ -624,7 +624,7 @@ fn lookup_normal(normal: vec3&lt;f32&gt;, direction: vec3&lt;f32&gt;) -&gt; vec3
     </tbody>
   </table>
   </div>
-  <p class="note">Medians of GPU time over three interleaved rounds of <code>praxis bench</code> on 2026-12-02, from one release build whose lit pass leaves the lookup out under an environment variable, its lookup and lit pass the same as at the commit above. The gate and the frame overlap with the Probe update on Metal, so their differences are not the lit pass's.</p>
+  <p class="note">Medians of GPU time over three interleaved rounds of <code>praxis bench</code> on 2026-12-02, from one release build whose lit pass leaves the lookup out under an environment variable, its lookup and lit pass the same as at the commit above; each run was stamped not quiet, at a one-minute load of 2.2 to 2.5 from other work. The gate and the frame overlap with the Probe update on Metal, so their differences are not the lit pass's.</p>
 </section>
 
 <section class="part prose" id="why">
@@ -665,6 +665,8 @@ fn lookup_normal(normal: vec3&lt;f32&gt;, direction: vec3&lt;f32&gt;) -&gt; vec3
     <dt><a href="https://advances.realtimerendering.com/s2025/content/Advances%202025%20-%20Raytracing%20the%20world%20of%20Assassin's%20Creed%20Shadows.pdf">Leblanc and Conte, Ray Tracing the World of Assassin's Creed Shadows, SIGGRAPH 2025 Advances</a></dt><dd>the crush below 0.2; <code>leblanc-conte-2025-acs-probe-weights</code></dd>
     <dt><a href="https://developer.nvidia.com/gpugems/gpugems3/part-ii-light-and-shadows/chapter-8-summed-area-variance-shadow-maps">Lauritzen, Summed-Area Variance Shadow Maps, GPU Gems 3, chapter 8, 2007</a></dt><dd>Chebyshev's one-tailed bound on two moments, as variance shadow maps test a shadow; <code>lauritzen-2007-vsm-chebyshev</code></dd>
     <dt><a href="https://jcgt.org/published/0008/02/01/">Majercik, Guertin, Nowrouzezahrai and McGuire, Dynamic Diffuse Global Illumination with Ray-Traced Irradiance Fields, JCGT 8(2), 2019</a></dt><dd>the octahedral maps of irradiance and depth moments a Probe holds, which the lookup samples, and their gutters; <code>majercik-2019-ddgi-probe-encoding</code>; its soft threshold on the normal, given in words; <code>majercik-2019-ddgi-lookup-weights</code>; a hit lit by the Probes of the frame before, &sect;5.3; <code>majercik-2019-ddgi-multiple-bounces</code></dd>
+    <dt>Patry, Real-Time Samurai Cinema, SIGGRAPH 2021 Advances</dt><dd>a surface's mask value blended over probe sets, which a point's shares of its belongings follow; <code>patry-2021-got-interior-mask-blend</code></dd>
+    <dt><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/shaders/environment/gi.glsl#L315-L366">Godot 4.7.2, SDFGI, gi.glsl</a></dt><dd>a cascade faded into the next over two cells, as the Cascades are; registry key godot-4.7.2-sdfgi-cascade-blend</dd>
   </dl>
   <h3>History</h3>
   <p class="note">The lookup came in the sixth milestone, once the Probe update filled a Cascade: until then every surface took the scene's constant ambient whatever stood over it, and with the switch off it still does.</p>
