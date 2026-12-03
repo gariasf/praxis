@@ -1,3 +1,4 @@
+pub(crate) mod bc4;
 pub(crate) mod bc7;
 pub mod cooked;
 pub mod loader;

@@ -435,15 +435,25 @@ impl CookedTexture {
         Ok(texture.levels)
     }
 
-    /// A colour Channel's coarsest mip in linear light, the mean of its
-    /// texels where its sides are powers of two; none for a data Channel's.
-    pub fn coarsest_colour(&self) -> Option<glam::Vec3> {
-        if self.format != wgpu::TextureFormat::Bc7RgbaUnormSrgb {
-            return None;
+    /// The coarsest mip, the mean of the Texture's texels where its sides are
+    /// powers of two: a colour Channel's in linear light, a two-channel one's
+    /// red and green with blue 0, each half of its BC5 block a BC4 block
+    /// [ref:khronos-dfs-bc4]; none for an occlusion Texture's.
+    pub fn coarsest_texel(&self) -> Option<glam::Vec3> {
+        let level = self.levels.last()?;
+        match self.format {
+            wgpu::TextureFormat::Bc7RgbaUnormSrgb => {
+                let [red, green, blue, _] = super::bc7::first_texel(*level.first_chunk()?);
+                Some(glam::Vec3::from([red, green, blue].map(srgb_to_linear)))
+            }
+            wgpu::TextureFormat::Bc5RgUnorm => {
+                let block: &[u8; 16] = level.first_chunk()?;
+                let [red, green] = [block.first_chunk()?, block.last_chunk()?]
+                    .map(|half| super::bc4::first_texel(*half));
+                Some(glam::vec3(red, green, 0.0))
+            }
+            _ => None,
         }
-        let block = self.levels.last()?.first_chunk()?;
-        let [red, green, blue, _] = super::bc7::first_texel(*block);
-        Some(glam::Vec3::from([red, green, blue].map(srgb_to_linear)))
     }
 
     /// Parses a Texture Blob, decoding its mips from the one `first_level`

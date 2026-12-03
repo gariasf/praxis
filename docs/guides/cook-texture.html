@@ -126,7 +126,7 @@ dl.reading dd { margin: 0 0 4px; color: var(--ink-soft); font-size: 16px; }
       <dt>Writes</dt><dd>One Blob per Texture into the <span class="concept" data-term="Cooked cache" data-tip="The store of Blobs plus the index from Asset ID to Blob. Disposable: it can always be rebuilt from sources.">Cooked cache</span> in <code>cooked/</code>, with the index entry that names it under its <span class="concept" data-term="Asset ID" data-tip="The stable name of an Asset, derived from its source file's GUID, or a procedural Reference scene's name. It survives moving and editing the source, except an edit that renames the Asset inside it, gives another item its name, or moves it while its name is missing or shared (the glTF index then names it).">Asset ID</span> and Cook key.</dd>
       <dt>Formats</dt><dd>Albedo and emissive <code>Bc7RgbaUnormSrgb</code>; normal and metallic-roughness <code>Bc5RgUnorm</code>; occlusion <code>Bc4RUnorm</code>. Every mip, from the full size down to 1 texel on the longer side. A Far proxy's albedo atlas encodes BC7 at the encoder's <code>ultra_fast</code> profile, every other Texture at <code>basic</code>.</dd>
       <dt>Counted</dt><dd>Not in Frame stats: the cook runs outside the frame. Each cook logs how many Assets it cooked and how many it found up to date (<code>cook complete</code>).</dd>
-      <dt>Where in the code</dt><dd><code>TextureSource::cook</code>, <code>TextureSource::mips</code>, <code>TextureSource::cook_key</code> with <code>held_cook_keys</code>, and their helpers in <code>src/cook/texture.rs</code>; the batches in <code>cook_sources</code>, a Far proxy's atlases in <code>cook_far_proxy</code> and its sources' mips in <code>source_material</code>, <code>src/cook/mod.rs</code>; the Blob, its decoders and <code>coarsest_colour</code> in <code>CookedTexture</code>, <code>src/assets/cooked.rs</code>; the load in <code>MaterialPool::load_texture</code> and <code>ChannelTextures::push</code>, <code>src/assets/material.rs</code>.</dd>
+      <dt>Where in the code</dt><dd><code>TextureSource::cook</code>, <code>TextureSource::mips</code>, <code>TextureSource::cook_key</code> with <code>held_cook_keys</code>, and their helpers in <code>src/cook/texture.rs</code>; the batches in <code>cook_sources</code>, a Far proxy's atlases in <code>cook_far_proxy</code> and its sources' mips in <code>source_material</code>, <code>src/cook/mod.rs</code>; the Blob, its decoders and <code>coarsest_texel</code> in <code>CookedTexture</code>, <code>src/assets/cooked.rs</code>; the load in <code>MaterialPool::load_texture</code> and <code>ChannelTextures::push</code>, <code>src/assets/material.rs</code>.</dd>
       <dt>Files</dt><dd><code>src/cook/texture.rs</code>, <code>src/assets/cooked.rs</code></dd>
     </dl>
   </aside>
@@ -386,7 +386,7 @@ let bc7_settings = match (has_alpha, fastest_bc7) {
 </section>
 
 <section class="part prose" id="blob">
-  <div class="part-mark">6 &middot; <code>CookedTexture::to_blob</code> &middot; <code>resident_tail_from_blob</code> &middot; <code>ChannelTextures::push</code> &middot; <code>coarsest_colour</code></div>
+  <div class="part-mark">6 &middot; <code>CookedTexture::to_blob</code> &middot; <code>resident_tail_from_blob</code> &middot; <code>ChannelTextures::push</code> &middot; <code>coarsest_texel</code></div>
   <h2>The Blob and its load</h2>
   <p class="key-idea">A Texture Blob is KTX2: a header, a level index, a data format descriptor, one key-value entry with the format version, then each level's blocks zstd-compressed on its own, the smallest mip first. The runtime refuses a Blob of another version, format, size or mip count, decodes all its levels or only those it needs, and writes the Resident tail into a slice of the tail's own Texture class, then any finer mips it decoded into a slice of the class of its mips from the finest, with the tail copied over. It keeps a colour Texture's coarsest texel as the Texture's mean colour.</p>
   <p>The key-value entry is <code>PXTXVERSION</code>, its NUL and <code>TEXTURE_FORMAT_VERSION</code>, 2, as a little-endian u32. The key and its NUL are 12 bytes, a multiple of the value's 4, as KTX 2.0 requires of a key whose value starts with a multi-byte number. The levels follow in reverse, so the smallest mips are one contiguous byte range: the <span class="concept" data-term="Resident tail" data-tip="The smallest mips of a texture, which stay in GPU memory for as long as the texture is loaded, so a texture whose finer mips are not loaded shows blurred, never missing.">Resident tail</span> that streaming will keep loaded, read in one span.</p>
@@ -444,8 +444,8 @@ let placement = TexturePlacement {
 Some((placement, texture.first_level))</code></pre>
   <p class="code-source"><code>ChannelTextures::push</code>, <code>src/assets/material.rs</code>. The text handed to <code>place</code> is what the Texture keeps when its Channel has no room, for the log.</p>
   <h3>The mean a hit reads</h3>
-  <p>The load also keeps each colour Texture's mean, read from the coarsest mip, which every decode a load reads includes, a Resident tail alone too. <code>CookedTexture::coarsest_colour</code> decodes the first texel of that mip's first BC7 block, the mean of section 3, and takes it into linear light through <code>srgb_to_linear</code>; a data Channel's Texture has none.</p>
-<pre class="code"><code>pub fn coarsest_colour(&amp;self) -&gt; Option&lt;glam::Vec3&gt; {
+  <p>The load also keeps each colour Texture's mean, read from the coarsest mip, which every decode a load reads includes, a Resident tail alone too. <code>CookedTexture::coarsest_texel</code> decodes the first texel of that mip's first BC7 block, the mean of section 3, and takes it into linear light through <code>srgb_to_linear</code>; a data Channel's Texture has none.</p>
+<pre class="code"><code>pub fn coarsest_texel(&amp;self) -&gt; Option&lt;glam::Vec3&gt; {
     if self.format != wgpu::TextureFormat::Bc7RgbaUnormSrgb {
         return None;
     }
@@ -453,7 +453,7 @@ Some((placement, texture.first_level))</code></pre>
     let [red, green, blue, _] = super::bc7::first_texel(*block);
     Some(glam::Vec3::from([red, green, blue].map(srgb_to_linear)))
 }</code></pre>
-  <p class="code-source"><code>CookedTexture::coarsest_colour</code>, <code>src/assets/cooked.rs</code>.</p>
+  <p class="code-source"><code>CookedTexture::coarsest_texel</code>, <code>src/assets/cooked.rs</code>.</p>
   <p><code>MaterialPool::load_texture</code> keeps it with the loaded Texture, white where there is none or the Texture was refused, and <code>MaterialPool::load</code> multiplies a Material's base colour factor by its albedo Texture's mean and its emissive factor by its emissive Texture's: the Material's share of the <span class="concept" data-term="Bounce colour" data-tip="The one base colour and emissive that a ray's hit reads for an Instance: the mean of its Mesh's Materials, or of the Material its Renderable or Placement overrides them with; a Shadow proxy's is that of the Renderable it stands for.">Bounce colour</span> that a probe ray's hit reads (<a href="probe-update.html#trace">The Probe update</a>). Nothing of it is cooked: the Blob, its Cook key and its format are as they were.</p>
 </section>
 

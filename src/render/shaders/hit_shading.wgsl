@@ -1,16 +1,16 @@
 // What a hit reads for its Instance, the emissive in cd/m².
 struct BounceColour {
-    base_color: vec3<f32>,
+    diffuse_colour: vec3<f32>,
     emissive: vec3<f32>,
 }
 
 // A Bounce colour as Rust's PackedBounceColour holds it, its emissive in
 // RGB9E5 [ref:ext-texture-shared-exponent].
 fn unpack_bounce_colour(packed: vec2<u32>) -> BounceColour {
-    let base_color = vec3<u32>(packed.x, packed.x >> 11u, packed.x >> 22u) & vec3<u32>(2047u, 2047u, 1023u);
+    let diffuse_colour = vec3<u32>(packed.x, packed.x >> 11u, packed.x >> 22u) & vec3<u32>(2047u, 2047u, 1023u);
     let mantissas = vec3<u32>(packed.y, packed.y >> 9u, packed.y >> 18u) & vec3<u32>(511u);
     return BounceColour(
-        vec3<f32>(base_color) / vec3<f32>(2047.0, 2047.0, 1023.0),
+        vec3<f32>(diffuse_colour) / vec3<f32>(2047.0, 2047.0, 1023.0),
         vec3<f32>(mantissas) * ldexp(1.0, i32(packed.y >> 27u) - 24)
     );
 }
