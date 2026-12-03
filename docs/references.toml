@@ -14085,3 +14085,163 @@ url = "https://cgg.mff.cuni.cz/~jaroslav/papers/2013-mlstar/eg2013star_manylight
 section = "Dachsbacher, Křivánek, Hašan, Arbree, Walter and Novák, Scalable Realistic Rendering with Many-Light Methods, Eurographics 2013 State of the Art Report, §5 Lighting in Many-Light Methods, pp. 6-7"
 quote = '''The geometry term G(x, y) used when connecting a VPL to a surface point contains a singularity, namely the inverse squared distance between the shading point and the VPL. [...] In practice, this leads to degraded rendering quality due to distracting artifacts visible as high intensity splotches (Fig. 9). [...] A straightforward and popular approach to avoid these artifacts is to bound the geometry term to a user-defined maximum b. We will denote this as the bounded geometry term: Gb(x, y) = min(G(x, y), b). By substituting Gb(x, y) for G(x, y) in the estimator in Eq. (8), we avoid the artifacts, however, we partly suppress the short distance light transport, and thus obtain a biased solution. Images rendered with the bounded geometry term suffer from darkened regions, in particular in cavities and corners'''
 checked = 2026-12-02
+
+["jimenez-2016-gtao-sampling"]
+url = "https://www.activision.com/cdn/research/Practical_Real_Time_Strategies_for_Accurate_Indirect_Occlusion_NEW%20VERSION_COLOR.pdf#page=6"
+section = "Jimenez, Wu, Pesce and Jarabo, Practical Real-Time Strategies for Accurate Indirect Occlusion, Activision technical memo ATVI-TR-16-01 (SIGGRAPH 2016 Physically Based Shading course), Figure 1 caption (p. 1) and §5, Spatio-temporal sampling approach (p. 6)"
+quote = '''the baseline GTAO + GI rendering in just 0.5 ms on a PS4 at 1080p (for a standard halfres occlusion buffer). [...] This is done by using a radiometrically-correct formulation of the ambient occlusion equation [...] give results close to the ray-traced ground truth, and have been integrated in recent AAA console titles. [...] We compute our ambient occlusion on half-resolution, which is later bilaterally upsampled to full resolution. [...] in only one direction per pixel (including both sides of a direction, with 12 steps in total) but use the information gathered on a neighborhood of 4 × 4 using a bilateral filter for reconstruction [...] we make aggressive use of temporal coherency by alternating between 6 different rotations and reprojecting the results, using an exponential accumulation buffer. All this gives a total of 4 × 4 × 6 = 96 effective sampled directions per pixel.'''
+checked = 2026-12-03
+cost = '''the baseline GTAO + GI rendering in just 0.5 ms on a PS4 at 1080p (for a standard halfres occlusion buffer)'''
+
+["jimenez-2016-gtao-near-field"]
+url = "https://www.activision.com/cdn/research/Practical_Real_Time_Strategies_for_Accurate_Indirect_Occlusion_NEW%20VERSION_COLOR.pdf#page=6"
+section = "Jimenez, Wu, Pesce and Jarabo, Practical Real-Time Strategies for Accurate Indirect Occlusion, Activision technical memo ATVI-TR-16-01, §5, Bounding the sampling area and Height-field assumption considerations, p. 6"
+quote = '''we only want to calculate local ambient occlusion, as larger-range low-frequency occlusion can be computed using baked irradiance or occlusion. [...] combine it with baked far-field occlusion by calculating their minimum. [...] thin features at depth discontinuities cast too much occlusion.'''
+checked = 2026-12-03
+
+["jimenez-2016-gtao-multibounce"]
+url = "https://www.activision.com/cdn/research/Practical_Real_Time_Strategies_for_Accurate_Indirect_Occlusion_NEW%20VERSION_COLOR.pdf#page=14"
+section = "Jimenez, Wu, Pesce and Jarabo, Practical Real-Time Strategies for Accurate Indirect Occlusion, Activision technical memo ATVI-TR-16-01, abstract (p. 1) and Appendix B, Polynomial Fitting of Global Illumination, eq. (33) (p. 14)"
+quote = '''our technique incorporates the energy lost by missing interreflections by using an efficient, accurate physically-based parametric form [...] we fit this mapping using a cubic polynomial for each albedo [...] a(ρ) = 2.0404 ρ − 0.3324, b(ρ) = 4.7951 ρ − 0.6417, c(ρ) = 2.7552 ρ + 0.6903.'''
+checked = 2026-12-03
+
+["therrien-2023-visibility-bitmask"]
+url = "https://arxiv.org/pdf/2301.11376v2#page=7"
+section = "Therrien, Levesque and Gilet, Screen Space Indirect Lighting with Visibility Bitmask, The Visual Computer (2023), arXiv v2: abstract (p. 1), §4 (p. 6) and Table 1 with the text before it (p. 7)"
+quote = '''It allows light to pass behind surfaces of constant thickness while keeping the efficiency of horizon-based methods. [...] All benchmarks use one hemisphere slices per pixel jittered over multiple frames. [...] Both techniques are composed of a sampling pass and a denoising pass. Only the results of the sampling pass are included in the table since it’s the only one impacted by our method. The denoising pass has a constant cost of 0.3 ms in 1080p.'''
+checked = 2026-12-03
+cost = '''Table 1 (Radius, Sample Count, GTAO, Our Method): 0.8, 8, 0.49 ms, 0.51 ms; 1, 12, 0.75 ms, 0.77 ms; 1, 16, 0.95 ms, 0.97 ms; 2, 16, 1.12 ms, 1.13 ms; 3, 16, 1.12 ms, 1.13 ms. Render time of the sampling pass for GTAO and our method with various radius and sample parameters, at 1920x1080, with 32 visibility sectors per hemisphere slice. Benchmarks are done on an Nvidia RTX 2080 GPU.'''
+
+["therrien-2023-visibility-bitmask-thickness"]
+url = "https://arxiv.org/pdf/2301.11376v2#page=4"
+section = "Therrien, Levesque and Gilet, Screen Space Indirect Lighting with Visibility Bitmask, arXiv v2, §3 on the thickness t (p. 4) and §5, Conclusion (p. 10)"
+quote = '''Ideally we would want to use the per-pixel surface thickness of objects as value for t, unfortunately this is more expensive to compute in realtime and impossible to know precisely using a single layer depth buffer. We propose using a small constant value since artifacts of over-occlusion around thin objects are much more noticeable than light leaks behind thick objects.'''
+checked = 2026-12-03
+
+["xegtao-a5b1686-spatial-only"]
+url = "https://github.com/GameTechDev/XeGTAO/blob/a5b1686c7ea37788eeb3576b5be47f7c03db532c/README.md"
+section = "Intel, XeGTAO README at commit a5b1686 (MIT): introduction, Denoising and Sample count"
+quote = '''XeGTAO is an open source, MIT licensed, DirectX/HLSL implementation of the [...] performs input depth conversion to viewspace and generation of depth MIP chain [...] High quality preset, computed at full resolution, costs roughly 1.4ms at 3840x2160 on RTX 3070, 0.56ms at 1920x1080 on RTX 2060 and 2.39ms at 1920x1080 on 11th Gen Intel(R) Core(TM) i7-1195G7 integrated graphics. [...] our current approach uses only a 5x5 depth-aware spatial denoising filter and relies on TAA for the temporal component, when available. This is a compromise that allows for the effect to still be used by codebases that do not employ TAA. [...] We default to running at full resolution, 3 slices per pixel with 6 samples (3 per side) each for a total of 18spp'''
+checked = 2026-12-03
+cost = '''High quality preset, computed at full resolution, costs roughly 1.4ms at 3840x2160 on RTX 3070, 0.56ms at 1920x1080 on RTX 2060 and 2.39ms at 1920x1080 on 11th Gen Intel(R) Core(TM) i7-1195G7 integrated graphics.'''
+
+["xegtao-a5b1686-noise"]
+url = "https://github.com/GameTechDev/XeGTAO/blob/a5b1686c7ea37788eeb3576b5be47f7c03db532c/README.md"
+section = "Intel, XeGTAO README at commit a5b1686 (MIT), Sampling noise"
+quote = '''to drive slice rotations and individual sample noise offsets. This worked well for spatial-only noise but adding temporal offsets/rotations caused overlaps which would often show as temporal artifacts.'''
+checked = 2026-12-03
+
+["xegtao-a5b1686-probe-attenuation"]
+url = "https://github.com/GameTechDev/XeGTAO/blob/a5b1686c7ea37788eeb3576b5be47f7c03db532c/README.md"
+section = "Intel, XeGTAO README at commit a5b1686 (MIT), Thin occluder conundrum and Usage"
+quote = '''The main difficulty of approximating AO from the depth buffer is that the depth buffer is effectively a viewspace heightmap and does not correctly represent the actual scene geometry. [...] we use the AO term to attenuate diffuse and specular irradiance from light probes using the multi-bounce diffuse and GTSO approaches detailed in the original GTAO work. We also attenuate unshadowed direct lighting using the micro-shadowing approximation'''
+checked = 2026-12-03
+
+["microsoft-dxsamples-f07dd94-rtao"]
+url = "https://github.com/microsoft/DirectX-Graphics-Samples/blob/f07dd946f12850a735847a3eff51e1245a2327aa/Samples/Desktop/D3D12Raytracing/src/D3D12RaytracingRealTimeDenoisedAmbientOcclusion/readme.md"
+section = "Microsoft, DirectX-Graphics-Samples at commit f07dd94 (MIT), D3D12 Raytracing Real-Time Denoised Ambient Occlusion sample, readme: introduction, Motivation and Sampling"
+quote = '''It employs spatio-temporal accumulation and denoising of AO rays cast at 1 (or 0.5) sample rays per pixel (spp). [...] Screen-space limitations can create false dark halos, omit occlusion from off-screen geometry, and destabilize occlusion around screen borders. Raytraced AO evaluates visibility against scene geometry instead of only screen-space data. [...] This estimate is noisy at low sample counts and can require hundreds of rays per pixel to approach a ground-truth result. [...] Instead the sample generates sample sets for NxN pixels (i.e. 8x8). Then each pixel from NxN pixel set randomly picks a unique sample from this set at raytrace time.'''
+checked = 2026-12-03
+
+["laine-karras-2010-ray-cast-ao"]
+url = "https://research.nvidia.com/sites/default/files/pubs/2010-06_Two-Methods-for/laine2010egsr_paper.pdf#page=2"
+section = "Laine and Karras, Two Methods for Fast Ray-Cast Ambient Occlusion, Eurographics Symposium on Rendering 2010 (Computer Graphics Forum 29(4)), §2, p. 2"
+quote = '''The expensive part is the casting of the rays, but limiting their length to 𝑟 makes them faster than generic rays. In production rendering, 𝑁 may be set as high as 1024 for obtaining noise-free results.'''
+checked = 2026-12-03
+
+["unity-hdrp-17-ssao-without-history"]
+url = "https://docs.unity3d.com/Packages/com.unity.render-pipelines.high-definition@17.0/manual/reference-ambient-occlusion.html"
+section = "Unity, High Definition Render Pipeline 17.0.4 manual, Screen Space Ambient Occlusion (SSAO) volume override reference, Screen-space properties"
+quote = '''Direct Lighting Strength Use this slider to change how much the occlusion affects direct diffuse lighting. [...] Note: HDRP clamps the radius in screen space to the value you set in Maximum Radius in Pixels. [...] Temporal Accumulation Indicates whether HDRP accumulates the result of ambient occlusion over time. This leads to better quality, but might result in artifacts like non-instant convergence and ghosting. [...] - Direction Count Determines how many directions are searched for occlusion, increasing this will impact performance considerably. This property only appears if you disable Temporal Accumulation. - Blur sharpness Determines the sharpness of the non-temporal blur.'''
+checked = 2026-12-03
+
+["unity-hdrp-17-rtao-properties"]
+url = "https://docs.unity3d.com/Packages/com.unity.render-pipelines.high-definition@17.0/manual/reference-ambient-occlusion.html"
+section = "Unity, High Definition Render Pipeline 17.0.4 manual, Screen Space Ambient Occlusion (SSAO) volume override reference, Ray-traced properties"
+quote = '''- Max Ray Length Controls the maximal ray length of the rays that HDRP uses for ray traced ambient occlusion. This allows you to have smaller scale, local, ambient occlusion. - Sample Count Controls the number of rays that HDRP uses per pixel, per frame. Increasing this value increases execution time linearly. - Denoise Enables the spatio-temporal filter that HDRP uses to remove noise from the ambient occlusion.'''
+checked = 2026-12-03
+
+["quilez-2006-sphere-ambient-occlusion"]
+url = "https://iquilezles.org/articles/sphereao/"
+section = "Quilez, Sphere ambient occlusion (article, 2006), the closing paragraph"
+quote = '''So the result is amazingly simple (and intuitive!) Just an inversesqrt() (RSQ), a dot product and few muls! [...] 2] it's fully dynamic, so you can move the sphere.'''
+checked = 2026-12-03
+
+["ue-5.9-capsule-shadows"]
+url = "https://dev.epicgames.com/documentation/en-us/unreal-engine/capsule-shadows-overview-in-unreal-engine"
+section = "Epic Games, Unreal Engine 5.9 documentation, Capsule Shadows Overview: Capsule Shadow Settings, Performance and Limitations (documentation only; the engine's source was not read)"
+quote = '''Capsule Indirect Shadow This will enable soft shadowing from precomputed lighting (lightmaps and skylight) when the capsule representation is assigned to the Skeletal Mesh's Shadow Physics Asset slot. [...] This implementation is very efficient, since it computes shadowing at half resolution with a depth-aware upsample, while using screen tile culling to reduce the amount of shadowing work to only happen where it is needed. [...] Self-shadowing artifacts can exist for arbitrary mesh shapes. Can only use Capsule (Sphyl) and Sphere bodies for capsule representation. [...] When capsule shadows get so soft that they become ambient occlusion, there's an artifact in the shadowing that causes a hard line.'''
+checked = 2026-12-03
+cost = '''Using a Radeon 7870 at 1080p, for example: GPU Cost with 10 Capsules: A single character on screen: 0.29 ms; Each additional character on screen: 0.05 ms'''
+
+["ue-5.5-distance-field-ao"]
+url = "https://dev.epicgames.com/documentation/en-us/unreal-engine/distance-field-ambient-occlusion-in-unreal-engine?application_version=5.5"
+section = "Epic Games, Unreal Engine 5.5 documentation, Distance Field Ambient Occlusion: overview, Performance, Smooth Sampling and Limitations (documentation only; the engine's source was not read)"
+quote = '''Unlike Screen Space Ambient Occlusion (SSAO), occlusion is computed from world-space occluders, so there are no artifacts from missing data off-screen. [...] In this example is a Fortnite level at midday. [...] The cost of Distance Field AO on PlayStation 4 for a full game scene is around 3.7ms. [...] The smooth sampling requires a longer history filter, which can contribute to "ghosting" (or a trail behind a moving object), especially when shadow casters are moved. [...] Shadows only cast from rigid meshes. For Skeletal Meshes, use Capsule Shadows for indirectly lit areas.'''
+checked = 2026-12-03
+cost = '''The cost of Distance Field AO on PlayStation 4 for a full game scene is around 3.7ms.'''
+
+["wright-2015-distance-field-occlusion"]
+url = "https://advances.realtimerendering.com/s2015/DynamicOcclusionWithSignedDistanceFields.pdf#page=48"
+section = "Wright (Epic Games), Dynamic Occlusion with Signed Distance Fields, SIGGRAPH 2015 Advances in Real-Time Rendering in Games, slides 4, 42, 48, 49 and 54 with speaker notes"
+quote = '''Precomputed AO volumes - low resolution for self shadowing, difficulty avoiding over occlusion from multiple objects [...] 9 cones is the lowest we could go and still get good quality sky occlusion. [...] Cone tracing computed at 1/8th in each dim [...] Heavy reliance on this temporal filter causes stale occlusion behind moving objects'''
+checked = 2026-12-03
+cost = '''Performance breakdown on Radeon 7870 for 1080p (actual PS4 cost was 3.7ms) – 3.44ms DistanceFieldLighting [...] 1.68ms ConeTraceObjects [...] 0.31ms UpdateHistory'''
+
+["kontkanen-laine-2005-ao-fields"]
+url = "https://users.aalto.fi/~laines9/publications/kontkanen2005i3d_paper.pdf#page=5"
+section = "Kontkanen and Laine, Ambient Occlusion Fields, ACM Symposium on Interactive 3D Graphics and Games 2005, abstract and §1 (p. 1) and Combining Occluders (p. 5)"
+quote = '''For each occluding object, we precompute a field in the surrounding space that encodes an approximation of the occlusion caused by the object. [...] The proposed method can be used for computing real-time ambient occlusion cast by rigid bodies. [...] In practice, our choice is simply multiplicatively blend 1 − A for each occluder to the framebuffer.'''
+checked = 2026-12-03
+cost = '''The scene runs 136 fps at 1024 × 768 resolution on a Pentium 4 with ATI Radeon 9800XT graphics board.'''
+
+["mcguire-2010-ao-volumes"]
+url = "https://research.nvidia.com/sites/default/files/pubs/2010-06_Ambient-Occlusion-Volumes/McGuire10AOV.pdf"
+section = "McGuire, Ambient Occlusion Volumes, High Performance Graphics 2010, abstract and §1 (pp. 1-2), §6 (p. 6) and §6.1 (p. 7)"
+quote = '''the effective occlusion distance of each surface is limited to some small artist-selected distance, e.g., δ = 1m for human-scale scenes. This is desirable because it allows a combination of local and global illumination, whether from a precomputed ambient or environment map term or truly dynamic, without double-counting sources [...] Its main limitations are that it requires tessellating curved surfaces into meshes and it over-counts occlusion where thin objects are stacked.'''
+checked = 2026-12-03
+cost = '''GPU algorithms executed on a GeForce GT 280 GPU. All images are at 1280×720 [...] Secret War produces 1.5M occlusion volumes, but only a quarter pass the frustum and depth test and AOV renders it in 31 ms. With sparse sampling one can drive the time as low as 4 ms while maintaining low error.'''
+
+["malmer-2007-precomputed-ao-grids"]
+url = "https://www.cse.chalmers.se/~uffe/Fast%20Precomputed%20Ambient%20Occlusion%20for%20Proximity%20Shadows-jgt.pdf"
+section = "Malmer, Malmer, Assarsson and Holzschuch, Fast Precomputed Ambient Occlusion for Proximity Shadows, journal of graphics tools 12(2), 2007: abstract (p. 1), §1 (pp. 2-3) and §3.2 (p. 5)"
+quote = '''we store and retrieve unprocessed ambient occlusion values in a 3D grid. [...] with a computational cost being as low as 5 fragment shader instructions per pixel, [...] For the same resolution, the memory cost of our algorithm is of 32 Kb if we only store ambient occlusion [...] the influence of the occluder is also visible where it should not, such as a character moving on the other side of a wall'''
+checked = 2026-12-03
+
+["hammersley-2026-f1-25-ao-modulation"]
+url = "https://media.gdcvault.com/gdc2026/Slides/Hammersley_Tom_EA_SPORTS_F1_25_Path_Tracing_at_200mph+2026-03-26+16.59.00.pdf#page=66"
+section = "Hammersley (Codemasters), EA SPORTS F1 25: Path Tracing at 200 mph, GDC 2026, slides on cavity mapping (p. 56) and on the DDGI used as the path tracer's radiance cache (pp. 66-67), speaker notes"
+quote = '''people are used to AO and expect it as a grounding visual cue. [...] When we run out of bounces, we add on the DDGI result multiplied by path throughput [...] Eg, your nearest probe is in open, unoccluded space. But it’s the only one available to light an area which is quite occluded. Without a tweak, it’s too bright. [...] It wasn’t a strict direct multiply by AO because AO is an approximation and sometimes it was wrong. So, we modulated the AO results Clearly this isn’t scientific.'''
+checked = 2026-12-03
+
+["majercik-2019-ddgi-local-occlusion"]
+url = "https://jcgt.org/published/0008/02/01/paper-lowres.pdf#page=13"
+section = "Majercik, Guertin, Nowrouzezahrai and McGuire, Dynamic Diffuse Global Illumination with Ray-Traced Irradiance Fields, JCGT 8(2), 2019, §5 (p. 13) and Figure 11's caption (p. 18)"
+quote = '''To compensate for the fact that the incident diffuse irradiance at a probe location does not account for local occlusion around a shading point, we (optionally) modulate outgoing diffuse reflection by a screen-space ambient occlusion variant [...] Note, however, that we do not include this local occlusion when computing surfel shading updates [...] As the resolution of the probe grid increases, the indirect shadow approaches the pathtraced reference without the overdarkened look of SSAO.'''
+checked = 2026-12-03
+
+["leblanc-conte-2025-acs-occlusion-layers"]
+url = "https://advances.realtimerendering.com/s2025/content/Advances%202025%20-%20Raytracing%20the%20world%20of%20Assassin's%20Creed%20Shadows.pdf#page=110"
+section = "Leblanc and Conte (Ubisoft), Ray Tracing the World of Assassin's Creed Shadows, SIGGRAPH 2025 Advances, slides Indirect occlusion (Probe AO) (p. 110) and Occlusion (pp. 112-115), with speaker notes"
+quote = '''By comparing the traced distance of our ray to the probe’s range, we assume that any distance shorter than the range means some micro-visibility was missed during probe evaluation. [...] We first add the previously explained probe AO that takes into account ray lengths shorter than our probe spacings. [...] We then add a RTAO, a per-pixel AO that comes from our denoiser, although more an artistic occlusion [...] Our GTAO is parametrized to bring back microdetails lost in filtering and from missing objects in our BVH.'''
+checked = 2026-12-03
+
+["bavoil-sainz-2008-hbao"]
+url = "https://developer.download.nvidia.com/presentations/2008/SIGGRAPH/HBAO_SIG08b.pdf#page=26"
+section = "Bavoil and Sainz (NVIDIA), Image-Space Horizon-Based Ambient Occlusion, SIGGRAPH 2008 talk, slides 5, 26, 27, 29 and 33"
+quote = '''Z-Buffer = Heightfield [...] randomization generates noise [...] Depth-dependent Gaussian blur [...] Can render the AO in half resolution'''
+checked = 2026-12-03
+cost = '''Half-Resolution AO: Image Size 1600x1200, AO Resolution 800x600, Blur Resolution 1600x1200; GeForce GTX 280: Geometry 1.0 ms, AO 3.5 ms, Blur 2.5 ms, Total 7.0 ms, 143 fps; 6 directions per pixel, 6 steps per direction, 15x15 Blur Size'''
+
+["godot-4.7.2-environment-ssao"]
+url = "https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/doc/classes/Environment.xml#L258-L276"
+section = "Godot 4.7.2 at commit ed1daf0, doc/classes/Environment.xml, members ssao_ao_channel_affect, ssao_enabled and ssao_light_affect"
+quote = '''getter="get_ssao_ao_channel_affect" default="0.0"> The screen-space ambient occlusion intensity on materials that have an AO texture defined. Values higher than [code]0[/code] will make the SSAO effect visible in areas darkened by AO textures. [...] Godot uses a form of SSAO called Adaptive Screen Space Ambient Occlusion which is itself a form of Horizon Based Ambient Occlusion. [...] getter="get_ssao_direct_light_affect" default="0.0"> The screen-space ambient occlusion intensity in direct light. In real life, ambient occlusion only applies to indirect light, which means its effects can't be seen in direct light.'''
+checked = 2026-12-03
+
+["godot-4.7.2-ssao-licence"]
+url = "https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/shaders/effects/ssao.glsl#L1-L17"
+section = "Godot 4.7.2 at commit ed1daf0, servers/rendering/renderer_rd/shaders/effects/ssao.glsl, header"
+quote = '''// Copyright (c) 2016, Intel Corporation
+// Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated [...] // 2020-12-05: clayjohn: convert to Vulkan and Godot'''
+checked = 2026-12-03
