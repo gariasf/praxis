@@ -69,9 +69,45 @@ about 0.3 m, while praxis's rises by 41%, from 0.27 EV over Cycles' to
 at 2560×1440). At columns 1700 to 1740, praxis is 1.42 EV over Cycles at
 0.3 m. Cycles' own irradiance half a metre into the room,
 where the Probes stand, is twice the wall's, which is 0.99 EV of that gap.
-The other 0.43 EV, light the lowest Probes hold beyond Cycles' at their
-place, is #1221's. Over a metre above the floor, where the gallery reads the sun
-patch's bounce, praxis stays within 0.5 EV.
+The other 0.43 EV is light the lowest Probes hold beyond Cycles' at their
+place, and the wall takes it as its Probe holds it: the finest Cascade's
+Probe at (1.5, 0.5, 1.5) from the house's centre, read back, holds 0.334
+(exposed) in the texel the wall reads, 13° off −z, and the wall 0.336.
+Along −z it holds 0.324 against the 0.258 of a white Lambertian card 10 cm
+wide that Cycles renders at its place (0.250 at x 1.45, where the figures
+above take it), 0.33 EV over; the Probe at
+(2.5, 0.5, 1.5) holds 0.376 against 0.281, 0.42 EV over, and the one at
+(0.5, 0.5, 1.5) stands in a crate and is disabled. It is no leak: with the
+window's Opening, which blends the yard's Probes into room B's beside it,
+taken away, none of the 35 Probes read in room B moves by 2%. Two things
+add it.
+
+The sun's first bounce, the light of the few sunlit surfaces, is Cycles'
+on average but not in the fixed set of 128 rays every Probe traces.
+Averaged over 16 sets turned at random, with the sun the only light, the
+first bounce at (1.5, 0.5, 1.5) is 0.167 against Cycles' 0.164, where the
+fixed set holds 0.193. With all the light, the fixed set reads room B's
+Probes from 0.29 EV under to 0.27 EV over the turned sets' mean: 0.12 EV
+over at (1.5, 0.5, 1.5) and 0.27 EV over at (2.5, 0.5, 1.5). A set turned
+each update would average that away, and flickers at the Probes'
+hysteresis (`docs/performance.md`, Measurements behind the code).
+
+The later bounces return more than Cycles': with the sun the only light,
+the turned sets' mean holds 22 to 42% more than Cycles' past the first
+bounce at x 1.5 and 2.5, z 1.5, at the three heights the Probes stand at,
+where its first bounce is within 0.16 EV of Cycles'. A ray's hit takes the
+Probes' light, which, as on the wall above, is the light found up to half
+a metre from it, more than its own where surfaces meet. With all the
+light, room B's Probes read from 0.10 to 0.59 EV over Cycles on the turned
+sets' mean, 0.29 EV over on the mean of 21 places, and most where later
+bounces carry all the light: 0.59 EV at (3.5, 0.5, 1.5), 9 cm from the
+ball, where no sunlit surface is in view. With the finest Cascade's
+spacing halved, its Probes read 0.20 EV over on the mean of 30 places of
+their own. Cycles' surfaces made ideally Lambertian, as a Probe's hits
+are, move neither mean by 0.02 EV.
+
+Over a metre above the floor, where the gallery reads the sun patch's
+bounce, praxis stays within 0.5 EV.
 
 The Probes' light is reflected as the ambient's is, E/π times the base
 colour, so no surface reflects another's light specularly. Cycles renders
