@@ -116,11 +116,11 @@ them on, the shadow the freestanding wall casts on the yard at frame 750,
 seen at a grazing angle, reads 0.56 EV under Cycles, and 0.08 EV under it
 with them off.
 
-A smooth metal takes a lit neighbour's light the same way, as a matte patch,
-where Cycles, its glossy bounces off, reflects that neighbour black. The
-smoothest metal helmet of `helmet`'s lower row, on its side towards its
-sunlit neighbour, reads a mean of 93 (8-bit) in a 30 × 40 box at (670, 1095),
-against 38 under the constant ambient and Cycles' 14.
+A smooth metal takes the Probes' light the same way, as a matte patch, where
+Cycles, its glossy bounces off, reflects the sky alone, black where a
+neighbour hides it. The smoothest metal helmet of `helmet`'s lower row, on
+its side towards its neighbour, reads a mean of 25.5 (8-bit) in a 30 × 40 box
+at (670, 1095), against 38 under the constant ambient and Cycles' 14.
 
 ![Room B's window wall at frame 1320, at 1x: praxis's light rises towards the floor, Cycles' falls](differences/probe-light-wall-foot.png)
 

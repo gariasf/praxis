@@ -2790,11 +2790,11 @@ fn a_bounce_colour_unpacks_to_what_rust_packed() {
         return;
     };
     let largest = glam::Vec3::splat(65_408.0);
-    let packed = |base_color: [f32; 3], emissive: [f32; 3]| {
+    let packed = |diffuse_colour: [f32; 3], emissive: [f32; 3]| {
         let mut colour = BounceColour::default();
-        (colour.base_color, colour.emissive) = (base_color.into(), emissive.into());
+        (colour.diffuse_colour, colour.emissive) = (diffuse_colour.into(), emissive.into());
         let emissive = colour.emissive.min(largest);
-        (colour.packed(), colour.base_color, emissive)
+        (colour.packed(), colour.diffuse_colour, emissive)
     };
     let cases = [
         ([u32::MAX, u32::MAX], glam::Vec3::ONE, largest),
@@ -2814,7 +2814,7 @@ fn a_bounce_colour_unpacks_to_what_rust_packed() {
         let ([first_low, first_high], [second_low, second_high]) = (halves(first), halves(second));
         [[first_low, second_low, first_high, second_high]]
     });
-    let unpacked = ["base_color", "emissive"].map(|field| {
+    let unpacked = ["diffuse_colour", "emissive"].map(|field| {
         let words = "vec2<u32>(inputs[0].xy) | (vec2<u32>(inputs[0].zw) << vec2<u32>(16u))";
         let expression = format!("vec4<f32>(unpack_bounce_colour({words}).{field}, 0.0)");
         evaluate_cases::<1>(&context, &expression, &inputs, &[])
@@ -2822,11 +2822,12 @@ fn a_bounce_colour_unpacks_to_what_rust_packed() {
             .map(|result| glam::Vec4::from(result).truncate())
             .collect::<Vec<_>>()
     });
-    for (case, ([_, emissive_word], base_color, emissive)) in cases.into_iter().enumerate() {
-        let base_steps = (unpacked[0][case] - base_color) * glam::vec3(2047.0, 2047.0, 1023.0);
+    for (case, ([_, emissive_word], diffuse_colour, emissive)) in cases.into_iter().enumerate() {
+        let diffuse_steps =
+            (unpacked[0][case] - diffuse_colour) * glam::vec3(2047.0, 2047.0, 1023.0);
         let emissive_step = f32::exp2((emissive_word >> 27) as f32 - 24.0);
         let emissive_steps = (unpacked[1][case] - emissive) / emissive_step;
-        for steps in [base_steps, emissive_steps] {
+        for steps in [diffuse_steps, emissive_steps] {
             let colours = (unpacked[0][case], unpacked[1][case]);
             assert!(steps.abs().max_element() < 0.51, "case {case}: {colours:?}");
         }

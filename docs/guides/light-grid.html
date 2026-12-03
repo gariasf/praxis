@@ -262,7 +262,7 @@ dl.reading dd { margin: 0 0 4px; color: var(--ink-soft); font-size: 16px; }
         if dot(normal, to_light) &gt; 0.0 {
             let blocker = first_intersection(RAY_FLAG_TERMINATE_ON_FIRST_HIT, 0xffu, origin, to_light, 0.0, ray_end);
             if blocker.kind == RAY_QUERY_INTERSECTION_NONE {
-                radiance += lambertian_radiance(colour.base_color, normal, to_light, illuminance);
+                radiance += lambertian_radiance(colour.diffuse_colour, normal, to_light, illuminance);
             }
         }
     }

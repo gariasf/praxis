@@ -45,7 +45,7 @@ fn finest_light_grid_cell(from_camera: vec3<f32>) -> u32 {
 fn shade_hit(colour: BounceColour, position: vec3<f32>, normal: vec3<f32>, direction: vec3<f32>, ray_length: f32, offset: f32) -> vec3<f32> {
     let origin = position + normal * offset;
     let from_camera = camera_relative_position(camera.tlas_anchor, vec3<f32>(0.0), camera.anchor, camera.offset, position);
-    var radiance = colour.emissive + colour.base_color / PI * hit_indirect_illuminance(from_camera, normal, direction);
+    var radiance = colour.emissive + colour.diffuse_colour / PI * hit_indirect_illuminance(from_camera, normal, direction);
     let cell = finest_light_grid_cell(from_camera);
     var entry_count = light.directional_light_count;
     if cell != NO_LIGHT_GRID_CELL {
@@ -78,7 +78,7 @@ fn shade_hit(colour: BounceColour, position: vec3<f32>, normal: vec3<f32>, direc
         if dot(normal, to_light) > 0.0 {
             let blocker = first_intersection(RAY_FLAG_TERMINATE_ON_FIRST_HIT, 0xffu, origin, to_light, 0.0, ray_end);
             if blocker.kind == RAY_QUERY_INTERSECTION_NONE {
-                radiance += lambertian_radiance(colour.base_color, normal, to_light, illuminance);
+                radiance += lambertian_radiance(colour.diffuse_colour, normal, to_light, illuminance);
             }
         }
     }

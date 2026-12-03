@@ -1,16 +1,16 @@
 use crate::assets::{MaterialPool, MeshPool};
 use crate::render::{InstanceData, NO_MATERIAL, NO_MESH};
 
-/// The one base colour and emissive a ray's hit reads for an Instance, in
+/// The one diffuse colour and emissive a ray's hit reads for an Instance, in
 /// linear light, the emissive in cd/m².
 #[derive(Copy, Clone, Debug, Default, PartialEq)]
 pub struct BounceColour {
-    pub base_color: glam::Vec3,
+    pub diffuse_colour: glam::Vec3,
     pub emissive: glam::Vec3,
 }
 
 /// A Bounce colour as the GPU holds it, which WGSL's `unpack_bounce_colour`
-/// reads: the base colour as unorms of 11, 11 and 10 bits, lowest first; and
+/// reads: the diffuse colour as unorms of 11, 11 and 10 bits, lowest first; and
 /// the emissive as three 9-bit mantissas, lowest first, of one 5-bit exponent
 /// whose bias is 15 (RGB9E5).
 pub type PackedBounceColour = [u32; 2];
@@ -21,25 +21,26 @@ impl BounceColour {
         let mut sum = Self::default();
         let mut count = 0.0;
         for colour in colours {
-            sum.base_color += colour.base_color;
+            sum.diffuse_colour += colour.diffuse_colour;
             sum.emissive += colour.emissive;
             count += 1.0;
         }
         let share = 1.0 / f32::max(count, 1.0);
         Self {
-            base_color: sum.base_color * share,
+            diffuse_colour: sum.diffuse_colour * share,
             emissive: sum.emissive * share,
         }
     }
 
     pub fn packed(self) -> PackedBounceColour {
         let steps = glam::vec3(2047.0, 2047.0, 1023.0);
-        let [red, green, blue] = (self.base_color.clamp(glam::Vec3::ZERO, glam::Vec3::ONE) * steps)
+        let [red, green, blue] = (self.diffuse_colour.clamp(glam::Vec3::ZERO, glam::Vec3::ONE)
+            * steps)
             .round()
             .as_uvec3()
             .to_array();
-        let base_color = red | (green << 11) | (blue << 22);
-        [base_color, shared_exponent(self.emissive)]
+        let diffuse_colour = red | (green << 11) | (blue << 22);
+        [diffuse_colour, shared_exponent(self.emissive)]
     }
 }
 
