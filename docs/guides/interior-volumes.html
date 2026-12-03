@@ -116,18 +116,18 @@ dl.reading dd { margin: 0 0 4px; color: var(--ink-soft); font-size: 16px; }
   <div class="series-home"><a href="index.html">&larr; Praxis engine reference</a></div>
   <div class="eyebrow">Praxis &middot; the frame &middot; <code>src/render/interior_volumes.rs</code></div>
   <h1>Interior volumes</h1>
-  <p class="definition">Boxes a scene authors to say which points of its Game world are the inside of one interior: each <span class="concept" data-term="Probe" data-tip="A point of a Cascade that holds the indirect light arriving there from every direction and how far the surfaces around it lie, refreshed from rays over frames (Temporal class b).">Probe</span> and each shaded point belongs to one <span class="concept" data-term="Interior volume" data-tip="Authored oriented boxes under one identity that mark one interior of a Game world. A point inside it takes indirect light only from Probes inside it, and a point outside every Interior volume only from Probes outside them all. A point's belonging is the Interior volume whose boxes hold it, the one of lowest identity where several do, or none.">Interior volume</span>, or to none, and a point reads only the Probes of its own, so a wall thinner than the Probes' spacing does not let the yard's light into a room, nor one room's into the next.</p>
-  <p class="describes"><b>Describes</b> <code>main</code> at 53d68c3f (2026-11-29), with the volumes' own change: <code>probes</code> on; it ships off. A change to the volumes rewrites this page and moves the commit; nothing is appended. <b>Read first:</b> <a href="probe-update.html">The Probe update</a> for the Cascade, its states and what fills them, <a href="probe-lookup.html">The probe lookup</a> for the cage and its weights, <a href="camera-relative-placement.html">Camera-relative placement</a> for the frame the boxes and the points are compared in.</p>
+  <p class="definition">Boxes a scene authors to say which points of its Game world are the inside of one interior: each <span class="concept" data-term="Probe" data-tip="A point of a Cascade that holds the indirect light arriving there from every direction and how far the surfaces around it lie, refreshed from rays over frames (Temporal class b). One whose own rays put it inside geometry is disabled: it lights nothing, and the Probe update passes it over but to find that it has left.">Probe</span> and each shaded point belongs to one <span class="concept" data-term="Interior volume" data-tip="Authored oriented boxes under one identity that mark one interior of a Game world. A point inside it takes indirect light only from Probes inside it, and a point outside every Interior volume only from Probes outside them all, but for a band at an Opening. A point's belonging is the Interior volume whose boxes hold it, the one of lowest identity where several do, or none.">Interior volume</span>, or to none, and a point reads only the Probes of its own, and near an <span class="concept" data-term="Opening" data-tip="An authored rectangle on a face of an Interior volume's boxes, as at a doorway or a window, where its belonging meets the one past it, another volume's or none. Within its reach a point takes a share of the Probes past it, half at the rectangle and none at the reach; one that is shut reaches nowhere.">Opening</span> a share of those past it, so a wall thinner than the Probes' spacing does not let the yard's light into a room, nor one room's into the next.</p>
+  <p class="describes"><b>Describes</b> <code>main</code> at 82b6d1e0 (2026-12-03). A change to the volumes rewrites this page and moves the commit; nothing is appended. <b>Read first:</b> <a href="probe-update.html">The Probe update</a> for the Cascades, their states and what fills them, <a href="probe-lookup.html">The probe lookup</a> for the cage, its weights and the next Cascade's share, <a href="camera-relative-placement.html">Camera-relative placement</a> for the frame the boxes and the points are compared in.</p>
   <aside class="interface" aria-labelledby="interface">
     <h2 id="interface">Interface</h2>
     <dl>
-      <dt>Runs</dt><dd>Prepare fills the boxes every frame, whatever the switches. With the <code>probes</code> Render switch on, the Probe update writes each Probe's belonging as it blends its rays, and the lit pass's and the Probe update's trace's lookups find the point's as they read their cage.</dd>
-      <dt>Reads</dt><dd>The <code>InteriorVolume</code> components and their entities' World transforms; on the GPU, the boxes and the alpha of the Cascade's irradiance.</dd>
-      <dt>Writes</dt><dd>Prepare, <code>FrameData</code>'s <code>interior_boxes</code>; the Probe update's irradiance pass, the belonging of each Probe it updates, into the alpha of every texel of its irradiance map.</dd>
+      <dt>Runs</dt><dd>Prepare fills the boxes and the Openings every frame, whatever the switches. With the <code>probes</code> Render switch on, the default, the Probe update writes each Probe's belonging as it blends its rays, and the lit pass's and the Probe update's trace's lookups find the point's, and its share past an Opening, as they read their cages.</dd>
+      <dt>Reads</dt><dd>The <code>InteriorVolume</code> and <code>InteriorOpening</code> components and their entities' World transforms; on the GPU, the boxes, the Openings and the alpha of the Cascades' irradiance.</dd>
+      <dt>Writes</dt><dd>Prepare, <code>FrameData</code>'s <code>interior_boxes</code> and <code>interior_openings</code>; the Probe update's irradiance pass, the belonging of each Probe it updates, into the alpha of every texel of its irradiance map.</dd>
       <dt>Dispatches</dt><dd>None: a second draw of the irradiance's render pass, 2,048 quads, and a term in the trace's dispatch and the lit pass's fragments.</dd>
-      <dt>Bind groups</dt><dd>Group 3 of the Probe update's blends, of its trace and of the main pass, each with the boxes' uniform, and of the blends with the camera and the Cascades. The trace's stage binds eight storage buffers.</dd>
-      <dt>Shader</dt><dd><code>src/render/shaders/interior_volumes.wgsl</code> for a box and the belonging it gives a point, <code>src/render/shaders/interior_belonging.wgsl</code> for the loop over the frame's, parts of the <code>MAIN_WITH_PROBES</code>, <code>PROBE_TRACE</code> and <code>PROBE_BLEND</code> modules.</dd>
-      <dt>Counted</dt><dd>Frame stats count the volumes held, <code>interior_volumes</code>, and those the boxes had no room for, <code>interior_volumes_refused</code>; the uniform's 4,096 bytes count under the <code>probes</code> kind of GPU memory.</dd>
+      <dt>Bind groups</dt><dd>Group 3 of the Probe update's blends, with the boxes' uniform, the camera and the Cascades; group 3 of its trace and of the main pass, each with the boxes' and the Openings' uniforms. The trace's stage binds nine storage buffers.</dd>
+      <dt>Shader</dt><dd><code>src/render/shaders/interior_volumes.wgsl</code> for a box, the belonging it gives a point, an Opening's share and the shares a cage's Probes have, <code>src/render/shaders/interior_belonging.wgsl</code> for the loop over the frame's boxes, parts of the <code>MAIN_WITH_PROBES</code>, <code>PROBE_TRACE</code> and <code>PROBE_BLEND</code> modules.</dd>
+      <dt>Counted</dt><dd>Frame stats count the volumes held, <code>interior_volumes</code>, and those the boxes had no room for, <code>interior_volumes_refused</code>; the boxes' 4,096 bytes and the Openings' 5,120 count under the <code>probes</code> kind of GPU memory. An Opening past the 64 is warned about once and not counted.</dd>
       <dt>Files</dt><dd><code>src/render/interior_volumes.rs</code>, <code>src/render/shaders/interior_volumes.wgsl</code>, <code>src/render/shaders/interior_belonging.wgsl</code></dd>
     </dl>
   </aside>
@@ -136,38 +136,48 @@ dl.reading dd { margin: 0 0 4px; color: var(--ink-soft); font-size: 16px; }
     <a href="#authored">2 &middot; What a scene authors</a>
     <a href="#boxes">3 &middot; From components to boxes</a>
     <a href="#point">4 &middot; A point's belonging</a>
-    <a href="#probe">5 &middot; A Probe's belonging</a>
-    <a href="#lookup">6 &middot; In the lookup</a>
-    <a href="#tests">7 &middot; How it is tested</a>
-    <a href="#cost">8 &middot; What it costs</a>
-    <a href="#why">9 &middot; Why this way</a>
-    <a href="#limits">10 &middot; Limits</a>
+    <a href="#opening">5 &middot; At an Opening</a>
+    <a href="#probe">6 &middot; A Probe's belonging</a>
+    <a href="#lookup">7 &middot; In the lookup</a>
+    <a href="#tests">8 &middot; How it is tested</a>
+    <a href="#cost">9 &middot; What it costs</a>
+    <a href="#why">10 &middot; Why this way</a>
+    <a href="#limits">11 &middot; Limits</a>
     <a href="#sources">Sources</a>
   </nav>
 </header>
 
 <section class="part prose" id="seen">
-  <div class="part-mark">1 &middot; <code>praxis capture house &lt;png&gt; --probes</code></div>
+  <div class="part-mark">1 &middot; <code>praxis capture house &lt;png&gt;</code></div>
   <h2>What it shows</h2>
   <p class="key-idea">A room that no light reaches reads dark to its corners, where the Chebyshev test alone let the yard's light through its walls.</p>
   <div class="compare">
     <figure><img src="img/interior-volumes/house-frame-110-without.png" alt="Room A of the house, dark but for glowing edges of the corner, the floor's rim and the table's feet" width="640" height="360"><figcaption><b>Without.</b> Room A, frame 110 of <code>house</code>, its door shut and its lamp off: the yard's light comes through where its walls meet.</figcaption></figure>
     <figure><img src="img/interior-volumes/house-frame-110.png" alt="The same view, entirely black" width="640" height="360"><figcaption><b>With the Interior volumes.</b> The same frame: no light reaches the room.</figcaption></figure>
     <figure><img src="img/interior-volumes/house-frame-1320-without.png" alt="Room B of the house, its corners and the edge between floor and wall lit by a pale glow" width="640" height="360"><figcaption><b>Without.</b> Room B, frame 1320: the corners take light from beyond the walls.</figcaption></figure>
-    <figure><img src="img/interior-volumes/house-frame-1320.png" alt="The same room without the glow; the gap between the crate and the wall beside it is black" width="640" height="360"><figcaption><b>With.</b> The glow is gone; the black gap beside the crate is the <a href="#limits">fallback's</a>.</figcaption></figure>
+    <figure><img src="img/interior-volumes/house-frame-1320.png" alt="The same room without the glow; the gap between the crate and the wall beside it is dim" width="640" height="360"><figcaption><b>With.</b> The glow is gone; the gap beside the crate, whose cage has no usable Probe of room B, takes <a href="#lookup">the next Cascade's</a> light.</figcaption></figure>
   </div>
-  <p class="note"><code>house</code> captured at 1280&times;720 on the Apple M4 Pro and shown at 640&times;360, with <code>--probes</code>, <code>--frame 110</code> and <code>--frame 1320</code>; the pictures without are of the commit above without the volumes' change.</p>
+  <p class="note"><code>house</code> captured at 1280&times;720 on the Apple M4 Pro and shown at 640&times;360, with <code>--frame 110</code> and <code>--frame 1320</code>, the Probes on; the pictures without are of the commit above with <code>house</code>'s Interior volumes and Openings left unspawned.</p>
 </section>
 
 <section class="part prose" id="authored">
   <div class="part-mark">2 &middot; <code>InteriorVolume</code></div>
   <h2>What a scene authors</h2>
-  <p class="key-idea">A component of pure data: the boxes of one interior, about its entity's Transform. An author gives no identity: prepare gives each entity one.</p>
+  <p class="key-idea">Components of pure data: the boxes of one interior, about its entity's Transform, and an Opening's rectangle on their faces. An author gives no identity: prepare gives each volume's entity one, and finds the belongings an Opening joins.</p>
 <pre class="code"><code>/// One interior of the Game world: a point in any of its boxes, placed by its
-/// entity's `Transform`, takes indirect light only from Probes in one of them.
+/// entity's `Transform`, takes indirect light only from Probes in one of them,
+/// but near an `InteriorOpening`.
 #[derive(Component, Clone)]
 pub struct InteriorVolume {
     pub boxes: Vec&lt;OrientedBox&gt;,
+}
+
+/// A rectangle in its entity's XY plane, on a face of the boxes whose belongings
+/// it joins; shut at a reach of 0.
+#[derive(Component, Clone, Copy)]
+pub struct InteriorOpening {
+    pub half_extents: glam::Vec2,
+    pub reach_metres: f32,
 }
 
 /// A box turned any way, in metres about its entity.
@@ -178,7 +188,7 @@ pub struct OrientedBox {
     pub half_extents: glam::Vec3,
 }</code></pre>
   <p class="code-source"><code>src/components.rs</code>.</p>
-  <p><code>house</code> spawns one for room A and one for room B, a box each; no other scene has any. The boxes' faces run through the middles of the walls and the roof and 10 cm under the yard, so no surface lies on one: a point on a face rounds to either side of it as the camera moves. Each side of a wall takes its own side's light: its inner half the room's, its outer half the yard's.</p>
+  <p><code>house</code> spawns an Interior volume for room A and one for room B, a box each; no other scene has any. The boxes' faces run through the middles of the walls and the roof and 10 cm under the yard, so no surface lies on one: a point on a face rounds to either side of it as the camera moves. Each side of a wall takes its own side's light: its inner half the room's, its outer half the yard's.</p>
 <pre class="code"><code>fn interior_volumes() -&gt; [InteriorVolume; 2] {
     let wall_x = (END_WALL_INNER_X + END_WALL_OUTER_X) / 2.0;
     let wall_z = (SIDE_WALL_INNER_Z + SIDE_WALL_OUTER_Z) / 2.0;
@@ -196,6 +206,10 @@ pub struct OrientedBox {
     })
 }</code></pre>
   <p class="code-source"><code>src/scenes/house.rs</code>.</p>
+  <p>It spawns two Openings, each in the middle of the wall its doorway or window is in, on the boxes' face: room A's doorway, shut, of no reach, until its door opens, when <code>open_door</code> gives it half a metre, and room B's window, which reaches half a metre from the start.</p>
+<pre class="code"><code>world.spawn((opening(DOORWAY_X, 0.0..DOORWAY_TOP_Y, 0.0), Doorway));
+world.spawn(opening(WINDOW_X, WINDOW_Y, OPENING_REACH_METRES));</code></pre>
+  <p class="code-source"><code>spawn_house</code>, <code>src/scenes/house.rs</code>.</p>
 </section>
 
 <section class="part prose" id="boxes">
@@ -270,11 +284,67 @@ pub struct OrientedBox {
     return belonging;
 }</code></pre>
   <p class="code-source"><code>interior_belonging.wgsl</code>.</p>
-  <p>The boxes are closed, so a point two volumes hold could take either: taking the lower identity makes the result the same for a fragment, a Probe and a hit whatever the order prepare met the volumes in. The lit pass asks it once, before it reads any Cascade, and the trace as often at a hit.</p>
+  <p>The boxes are closed, so a point two volumes hold could take either: taking the lower identity makes the result the same for a fragment, a Probe and a hit whatever the order prepare met the volumes in. The lit pass asks it once, before it reads any Cascade, and the trace as often at a hit; the Openings then weigh it (<a href="#opening">At an Opening</a>).</p>
+</section>
+
+<section class="part prose" id="opening">
+  <div class="part-mark">5 &middot; <code>prepare_interior_openings</code>, <code>blend_at_opening</code></div>
+  <h2>At an Opening</h2>
+  <p class="key-idea">An Opening joins the belongings on either side of its rectangle: within its reach a point of either side takes a share of the Probes of the other, half at the rectangle and none at the reach, so no line crosses a doorway or a sill.</p>
+<pre class="code"><code>for (transform, opening) in query.iter(world) {
+    let opening_axes = transform.0.matrix3 * f64::from(opening.reach_metres);
+    if opening.reach_metres &lt;= 0.0 || opening_axes.determinant() == 0.0 {
+        continue;
+    }
+    let centre = transform.0.translation - camera_position;
+    let side = (transform.0.matrix3 * glam::DVec3::Z).normalize() * OPENING_SIDE_METRES;
+    let first_belonging = belonging(boxes, centre - side);
+    let second_belonging = belonging(boxes, centre + side);
+    if first_belonging == second_belonging {
+        continue;
+    }
+    if openings.len() == INTERIOR_OPENING_CAPACITY as usize {
+        refused += 1;
+        continue;
+    }
+    openings.push(InteriorOpeningData {
+        to_opening: padded_columns(opening_axes.inverse().as_mat3()),
+        from_camera: centre.as_vec3().to_array(),
+        first_belonging,
+        half_extents: (opening.half_extents / opening.reach_metres).to_array(),
+        second_belonging,
+        reached_squared: reached_squared(transform, opening),
+    });
+}</code></pre>
+  <p class="code-source"><code>prepare_interior_openings</code>, <code>src/render/interior_volumes.rs</code>.</p>
+  <p>Prepare finds the belongings 1 cm either side of the rectangle's centre, along its normal, from the frame's boxes, and keeps an Opening whose two sides differ. One that is shut, of no reach, or whose transform has no inverse is left out, and so is one whose two sides share a belonging, as one set off its boxes' face does. The centre is relative to the camera, subtracted in f64 as a box's is, and the matrix takes an offset from it to the rectangle's axes in reaches. <code>reached_squared</code> bounds, as a squared distance from the centre, every point the blend reaches: the rectangle's corner plus the reach. Up to 64 fit, then, where there is room, one whose sides share a belonging, where the shader's loop ends; one past them is refused and warned about once.</p>
+<pre class="code"><code>// A quarter of the reach past the rectangle's edges, so the blend keeps off the closed wall beside it.
+const OPENING_EDGE_STEEPNESS: f32 = 4.0;
+
+// Half of each side's at the rectangle, so a point takes no step through it.
+fn blend_at_opening(blend: BelongingBlend, opening: InteriorOpeningData, position: vec3&lt;f32&gt;) -&gt; BelongingBlend {
+    let from_centre = position - opening.from_camera;
+    if dot(from_centre, from_centre) &gt; opening.reached_squared {
+        return blend;
+    }</code></pre>
+  <p class="code-source"><code>interior_volumes.wgsl</code>.</p>
+  <p>The blend measures a point's distance from the rectangle in reaches, with what lies past its edges counted four times over, so it reaches a quarter as far past a jamb or a sill as across the opening and keeps off the closed wall beside it. Its share of the Probes past the Opening is 1 &minus; smoothstep(&minus;1, 1, distance): a half at the rectangle, from either side, and none at the reach. A point of a belonging the Opening does not join takes none, and of two Openings that reach a point, the one that gives it the larger share, the nearer, wins.</p>
+<pre class="code"><code>fn interior_blend(position: vec3&lt;f32&gt;) -&gt; BelongingBlend {
+    let belonging = interior_belonging(position);
+    var blend = BelongingBlend(belonging, belonging, 0.0);
+    for (var index = 0u; index &lt; INTERIOR_OPENING_CAPACITY; index++) {
+        if interior_openings[index].first_belonging == interior_openings[index].second_belonging {
+            break;
+        }
+        blend = blend_at_opening(blend, interior_openings[index], position);
+    }
+    return blend;
+}</code></pre>
+  <p class="code-source"><code>interior_blend</code>, <code>probe_lookup.wgsl</code>, the lookup's; the loop ends at the Opening of one belonging prepare leaves after the frame's last.</p>
 </section>
 
 <section class="part prose" id="probe">
-  <div class="part-mark">5 &middot; <code>vs_probe_map</code>, <code>write_belonging</code></div>
+  <div class="part-mark">6 &middot; <code>vs_probe_map</code>, <code>write_belonging</code></div>
   <h2>A Probe's belonging</h2>
   <p class="key-idea">The irradiance's alpha is free, so the update keeps a Probe's belonging there: a second draw over the map of each Probe it updates writes the identity, and the blend before it, whose alpha is the share it replaces, is overwritten.</p>
 <pre class="code"><code>fn vs_probe_map(@builtin(vertex_index) vertex: u32, @builtin(instance_index) slot: u32) -&gt; ProbeMapVertex {
@@ -306,19 +376,54 @@ fn write_belonging(in: ProbeMapVertex) -&gt; @location(0) vec4&lt;f32&gt; {
 </section>
 
 <section class="part prose" id="lookup">
-  <div class="part-mark">6 &middot; <code>probe_moments_toward</code></div>
+  <div class="part-mark">7 &middot; <code>belonging_share</code>, <code>usable_share</code></div>
   <h2>In the lookup</h2>
-  <p class="key-idea">The irradiance sample the lookup takes anyway brings the Probe's belonging in its alpha. A Probe of another belonging is read with a disabled Probe's depth moments, so its weight is the zero a disabled Probe's is, and the other Probes of the <span class="concept" data-term="Cage" data-tip="The eight Probes of a Cascade around a shaded point or a ray's hit: the lit pass and the Probe update blend the light of those of the point's own belonging not disabled there, by weights that sum to one.">cage</span> share the whole light.</p>
-<pre class="code"><code>    let moments = textureSampleLevel(probe_depth_moments, probe_sampler, coordinates, cascade, 0.0).rg;
-    return select(vec2&lt;f32&gt;(DISABLED_PROBE_DEPTH, 0.0), moments, round(held) == f32(belonging));</code></pre>
-  <p class="code-source"><code>probe_moments_toward</code>, <code>probe_lookup.wgsl</code>; <code>belonging</code> is the point&rsquo;s and <code>held</code> the irradiance sample&rsquo;s alpha.</p>
-  <p>The bilinear taps of one Probe's map hold one alpha, so it comes back whole, and rounding it undoes the filter's error. Identities are small, from 1, and fp16 holds 2,048 of them exactly. The lit pass reads it, and so does the Probe update's trace for the light at a hit, with the same function: without it, hits on a wall read the Probes past it, and that light comes back into the room over the frames that follow. The belonging is of the point itself, not of the sample point its bias moves; it limits which Probes a point reads, not what a ray sees, so light through an open door arrives by rays.</p>
+  <p class="key-idea">The irradiance sample the lookup takes anyway brings each Probe's belonging in its alpha. Each Probe's weight in the <span class="concept" data-term="Cage" data-tip="The eight Probes of a Cascade around a shaded point or a ray's hit: the lit pass and the Probe update blend the light of those usable there, not disabled and of the point's own belonging or, near an Opening, of the one past it, by weights that sum to one, and the next Cascade gives the share of a belonging none of them is of.">cage</span> is scaled by the share its belonging has of the point's light: all of it for the point's own, none for another's, and near an Opening a share for each side; what a belonging none of the cage's usable Probes is of would give, the next Cascade gives.</p>
+<pre class="code"><code>let held = array&lt;u32, 8&gt;(
+    u32(round(stored[0].a)),
+    u32(round(stored[1].a)),
+    u32(round(stored[2].a)),
+    u32(round(stored[3].a)),
+    u32(round(stored[4].a)),
+    u32(round(stored[5].a)),
+    u32(round(stored[6].a)),
+    u32(round(stored[7].a))
+);</code></pre>
+  <p class="code-source"><code>probe_illuminance</code>, <code>probe_lookup.wgsl</code>; <code>stored</code> holds the cage&rsquo;s eight irradiance samples, each Probe&rsquo;s belonging in its alpha.</p>
+  <p>The bilinear taps of one Probe's map hold one alpha, so it comes back whole, and rounding it undoes the filter's error. Identities are small, from 1, and fp16 holds 2,048 of them exactly. The lit pass reads it, and so does the Probe update's trace for the light at a hit, with the same function: without it, hits on a wall read the Probes past it, and that light comes back into the room over the frames that follow. So a lamp's light, which a hit takes from <a href="light-grid.html">the Light grid</a>, stays in its room: with the door shut, room A's lamp changes what room B's Probes hold by at most 1/1,024 of its change in room A's. The belonging is of the point itself, not of the sample point its bias moves; it limits which Probes a point reads, not what a ray sees, so light through an open door arrives by rays.</p>
+<pre class="code"><code>// [ref:patry-2021-got-interior-mask-blend]
+fn belonging_share(blend: BelongingBlend, held: u32) -&gt; f32 {
+    let beyond_share = select(0.0, blend.beyond_share, held == blend.beyond_belonging);
+    return select(beyond_share, 1.0 - blend.beyond_share, held == blend.belonging);
+}</code></pre>
+  <p class="code-source"><code>interior_volumes.wgsl</code>; <code>held</code> is a Probe&rsquo;s belonging.</p>
+  <p>The share multiplies the Probe's own weight in the one blend over the cage, whose weights are then divided by their sum (<a href="probe-lookup.html#weights">The probe lookup</a>): a Probe of another belonging weighs nothing, and near an Opening the two sides' Probes split the light by the point's distance to it, with no second lookup and no more texture samples.</p>
+<pre class="code"><code>// The share of a point's light that the Probes of a cage, of belongings `held`, have: that of each of the
+// point's belongings which one Probe not disabled is of.
+fn usable_share(blend: BelongingBlend, held: array&lt;u32, 8&gt;, moments: array&lt;vec2&lt;f32&gt;, 8&gt;) -&gt; f32 {
+    let lower_held = vec4&lt;u32&gt;(held[0], held[1], held[2], held[3]);
+    let upper_held = vec4&lt;u32&gt;(held[4], held[5], held[6], held[7]);
+    let lower_usable = vec4&lt;f32&gt;(moments[0].x, moments[1].x, moments[2].x, moments[3].x) &gt;= vec4&lt;f32&gt;(0.0);
+    let upper_usable = vec4&lt;f32&gt;(moments[4].x, moments[5].x, moments[6].x, moments[7].x) &gt;= vec4&lt;f32&gt;(0.0);
+    let own = vec4&lt;u32&gt;(blend.belonging);
+    let beyond = vec4&lt;u32&gt;(blend.beyond_belonging);
+    let has_own = any((lower_usable &amp; (lower_held == own)) | (upper_usable &amp; (upper_held == own)));
+    let has_beyond = any((lower_usable &amp; (lower_held == beyond)) | (upper_usable &amp; (upper_held == beyond)));
+    return select(0.0, 1.0 - blend.beyond_share, has_own) + select(0.0, blend.beyond_share, has_beyond);
+}</code></pre>
+  <p class="code-source"><code>interior_volumes.wgsl</code>; a disabled Probe's depth moments start at &minus;1.</p>
+<pre class="code"><code>return CageLight(
+    probe_blend(cage.from_first, normal, moments, shares, irradiance) / PROBE_LIGHT_SCALE,
+    usable_share(belongings, held, moments)
+);</code></pre>
+  <p class="code-source"><code>probe_illuminance</code>, <code>probe_lookup.wgsl</code>.</p>
+  <p>A Probe is usable to a point when it is not disabled and is of one of the point's belongings. A cage gives its Cascade's share of the point's light times its usable share, the shares of the point's belongings that one of its usable Probes is of, and the next Cascade gives the rest (<a href="probe-lookup.html#sum">The probe lookup</a>): a cage with a usable Probe of each of the point's belongings gives its whole share, and one with none passes the point on whole. Where no Cascade has a usable Probe of it, nothing gives that share: the sky's light in a room would be a leak.</p>
 </section>
 
 <section class="part prose" id="tests">
-  <div class="part-mark">7 &middot; <code>cargo test</code></div>
+  <div class="part-mark">8 &middot; <code>cargo test</code></div>
   <h2>How it is tested</h2>
-  <p class="key-idea">The belonging against boxes and points by hand; the lookup against a wall that leaks without it; the whole against <code>house</code>'s shut room.</p>
+  <p class="key-idea">The belonging and an Opening's share against boxes and points by hand; the lookup against a wall that leaks without it; the whole against <code>house</code>'s shut room, its lamp, its doorway, its window and the gap beside its crate.</p>
   <div class="table-wrap">
   <table class="facts compact">
     <thead><tr><th>Test</th><th>Where</th><th>What it pins</th></tr></thead>
@@ -326,62 +431,93 @@ fn write_belonging(in: ProbeMapVertex) -&gt; @location(0) vec4&lt;f32&gt; {
       <tr><td><code>a_point_belongs_to_the_volume_whose_box_holds_it</code></td><td><code>src/render/shader_function_tests.rs</code></td><td>the belonging function inside a box, on its faces and at its corner, past each, inside a turned box and beside one, and on the face two volumes share, in either order, a frame's boxes about a point of the camera's</td></tr>
       <tr><td><code>an_interior_volumes_boxes_stand_where_its_transform_puts_them_under_one_identity</code></td><td><code>src/render/prepare.rs</code></td><td>a box's centre relative to a camera 3 m off, 100 km from the origin, and its matrix, one identity for a volume's boxes unlike the next volume's, which keeps its own when the first is gone, and the first's taken by the next to come</td></tr>
       <tr><td><code>a_volume_past_the_box_capacity_is_left_out_whole_counted_and_warned_about_once</code></td><td><code>src/render/prepare.rs</code></td><td>what a volume with no room costs, and that its place comes back once another leaves</td></tr>
+      <tr><td><code>an_opening_joins_the_belongings_on_either_side_of_its_rectangle</code></td><td><code>src/render/prepare.rs</code></td><td>the two belongings an Opening joins, its place relative to the camera 100 km out, its reach and its matrix; one in no face and one that is shut left out; the 64 Openings past which one is refused and warned about once</td></tr>
+      <tr><td><code>a_point_near_an_opening_takes_a_share_of_the_probes_past_it</code></td><td><code>src/render/shader_function_tests.rs</code></td><td>the shares of a turned Opening: a half at the rectangle from either side, 5/32 half the reach off it and an eighth of the reach past an edge, none at the reach, none to a third belonging, and none to a point of a belonging it does not join</td></tr>
+      <tr><td><code>a_point_blends_at_the_nearest_opening</code></td><td><code>src/render/shader_function_tests.rs</code></td><td>of two Openings in reach, the nearer one's belonging, in either order</td></tr>
+      <tr><td><code>a_cage_has_the_shares_of_the_belongings_its_usable_probes_are_of</code></td><td><code>src/render/shader_function_tests.rs</code></td><td>the usable share with Probes of both belongings, of the point's own alone, of the one past the Opening alone and of neither usable, each corner in turn</td></tr>
       <tr><td><code>a_fragment_takes_no_light_from_a_probe_of_another_belonging</code></td><td><code>src/render/renderer.rs</code></td><td>a 4 cm wall whose one face emits: the ground beyond reads as with the face black where the point and the lit Probes differ in belonging, and leaks where they share one or have none</td></tr>
       <tr><td><code>no_light_of_the_yard_reaches_room_a_with_its_door_shut_and_its_lamp_off</code></td><td><code>src/render/interior_volumes.rs</code></td><td><code>house</code> before its lamp comes on: room A's Probes hold at most 1/1,024 of what those of the shaded yard do, and more once the volumes are despawned</td></tr>
+      <tr><td><code>room_as_lamp_lights_room_as_probes_in_proportion_and_leaves_room_bs</code></td><td><code>src/render/light_grid.rs</code></td><td><code>house</code> with its door shut: room A's lamp changes what room B's Probes hold by at most 1/1,024 of its change in room A's, and by over ten times that once the volumes are despawned</td></tr>
+      <tr><td><code>no_light_of_the_yard_crosses_the_foot_of_the_shut_door</code></td><td><code>src/render/interior_volumes.rs</code></td><td>seen from inside room A with no sun, the boards before the shut leaf read under half an 8-bit level, and over 60 with the door open</td></tr>
+      <tr><td><code>no_step_crosses_houses_doorway_or_its_windows_sill</code></td><td><code>src/render/interior_volumes.rs</code></td><td>with the door open and no sun, at most 2 levels between neighbouring rows across the boards, the grass past them and the sill; at least 64 on the grass and the sill once the Openings are despawned</td></tr>
+      <tr><td><code>an_opening_lights_no_floor_behind_the_closed_wall_beside_it</code></td><td><code>src/render/interior_volumes.rs</code></td><td>the floor behind the wall beside the open doorway reads within a level with the Openings and without them</td></tr>
+      <tr><td><code>a_point_whose_cage_has_no_usable_probe_takes_the_next_cascades_light</code></td><td><code>src/render/interior_volumes.rs</code></td><td>the wall beside room B's crate, whose cage's one Probe of room B above the ground stands disabled in the crate, reads over 20 levels with the door shut and no sun</td></tr>
       <tr><td><code>a_probe_holds_the_sky_from_above_in_the_open_and_less_under_the_roof</code></td><td><code>tests/house.rs</code></td><td>a Probe in the middle of room A holds under 1 lx from below</td></tr>
-      <tr><td><code>structs_shared_with_the_cpu_match_their_rust_twins</code>, <code>every_binding_is_visible_to_exactly_the_stages_that_use_it</code></td><td><code>src/render/shader_tests.rs</code></td><td>the box's layout, and the stages that read the boxes and the states</td></tr>
+      <tr><td><code>structs_shared_with_the_cpu_match_their_rust_twins</code>, <code>every_binding_is_visible_to_exactly_the_stages_that_use_it</code></td><td><code>src/render/shader_tests.rs</code></td><td>the box's and the Opening's layouts, and the stages that read the boxes, the Openings and the states</td></tr>
     </tbody>
   </table>
   </div>
-  <p class="note">Test names at the commit above with the volumes' change; <code>cargo test</code> runs them all, the GPU ones on any adapter that meets the capability floor.</p>
+  <p class="note">Test names at the commit above; <code>cargo test</code> runs them all, the GPU ones on any adapter that meets the capability floor.</p>
 </section>
 
 <section class="part prose" id="cost">
-  <div class="part-mark">8</div>
+  <div class="part-mark">9</div>
   <h2>What it costs</h2>
-  <p class="key-idea">Nothing as Praxis ships: with the <code>probes</code> switch off the lit pass runs the shader it ran before, and the boxes fill a vector on the CPU.</p>
-  <p>With it on, every fragment the Cascades light tests the frame's boxes once and compares the belonging of the Probes it reads, as a hit's lookup does; a Probe asks for its own in the blends. <code>town</code> holds no box, so its fragments take one test that ends the loop and the comparisons; <code>house</code> holds two boxes.</p>
+  <p class="key-idea">No pass of its own: a term in the lit pass's fragments and in the trace's hits, and a second draw in the blends, so the Baselines time it inside <code>lit_pass</code> and <code>probe_update</code>; with the Probes off no shader reads the boxes or the Openings, and they fill two vectors on the CPU.</p>
+  <p>With the Probes on, the default, every fragment of the lit pass tests the frame's boxes once and its Openings once, and weighs each Probe it reads by its belonging's share, as a hit's lookup does; a Probe asks for its own belonging in the blends. <code>town</code> holds no box and no Opening, so its fragments take one test that ends each loop; <code>house</code> holds two boxes and two Openings. The boxes' and the Openings' uniforms are 9,216 of the bytes the <code>probes</code> kind holds.</p>
   <div class="table-wrap">
   <table class="facts compact">
-    <thead><tr><th>Apple M4 Pro, 2560&times;1440, medians of three rounds, &micro;s</th><th class="n">Without the volumes</th><th class="n">With them</th><th class="n">Difference</th></tr></thead>
+    <thead><tr><th>Scene</th><th>Adapter, the Probes on</th><th class="n"><code>lit_pass</code>, &micro;s</th><th class="n"><code>probe_update</code>, &micro;s</th><th class="n">GPU frame, &micro;s</th><th class="n"><code>probes</code>, bytes</th></tr></thead>
     <tbody>
-      <tr><td><code>house</code>, <code>--probes</code>, GPU frame</td><td class="n">7,999.7</td><td class="n">8,201.8</td><td class="n">+202.1</td></tr>
-      <tr><td><code>house</code>, <code>--probes</code>, gate, rays off</td><td class="n">1,835.4</td><td class="n">1,991.4</td><td class="n">+156.0</td></tr>
-      <tr><td><code>house</code>, <code>--probes</code>, <code>lit_pass</code></td><td class="n">1,471.2</td><td class="n">1,626.5</td><td class="n">+155.3</td></tr>
-      <tr><td><code>house</code>, <code>--probes</code>, <code>probe_update</code></td><td class="n">2,789.0</td><td class="n">2,944.5</td><td class="n">+155.5</td></tr>
-      <tr><td><code>town</code>, <code>--probes</code>, GPU frame</td><td class="n">20,067.9</td><td class="n">20,176.2</td><td class="n">+108.3</td></tr>
-      <tr><td><code>town</code>, <code>--probes</code>, gate, rays off</td><td class="n">7,233.5</td><td class="n">7,288.5</td><td class="n">+55.0</td></tr>
-      <tr><td><code>town</code>, <code>--probes</code>, <code>lit_pass</code></td><td class="n">4,217.4</td><td class="n">4,276.4</td><td class="n">+59.0</td></tr>
-      <tr><td><code>town</code>, as shipped, gate, rays off</td><td class="n">6,729.9</td><td class="n">6,736.4</td><td class="n">+6.5</td></tr>
-      <tr><td><code>town</code>, as shipped, <code>lit_pass</code></td><td class="n">3,393.6</td><td class="n">3,395.4</td><td class="n">+1.8</td></tr>
+      <tr><td><code>house</code></td><td>Apple M4 Pro, Metal</td><td class="n">2,000.1</td><td class="n">3,211.9</td><td class="n">8,285.4</td><td class="n">110,095,912</td></tr>
+      <tr><td><code>town</code></td><td>Apple M4 Pro, Metal</td><td class="n">4,429.5</td><td class="n">5,821.5</td><td class="n">19,673.0</td><td class="n">110,095,912</td></tr>
     </tbody>
   </table>
   </div>
-  <p class="note">Medians of GPU time over three interleaved rounds of <code>praxis bench</code>, from one build of the commit above and one with the volumes' change. The gate and the frame overlap with the update on Metal, so their differences are not a sum. An earlier form of <code>house</code> with five boxes took 147 &micro;s more of its frame than the two-box form did, about 49 &micro;s a box.</p>
+  <p class="note">Medians from <code>bench/baselines/&lt;adapter&gt;/&lt;scene&gt;.json</code> at the commit above, from engine source 6bb1c689, release builds at 2560&times;1440 with 4x MSAA. CI's lavapipe Baselines, whose counters alone are judged, are left out. The RTX 2070 SUPER's Baselines are from earlier sources with the Probes off, where no shader reads the boxes. The Baselines time the passes, not the volumes' term in them, which A/B builds measured on the M4 Pro: the volumes against the commit before them, 53d68c3f, and the Openings against theirs, ec7f855c.</p>
+  <div class="table-wrap">
+  <table class="facts compact">
+    <thead><tr><th>Apple M4 Pro, 2560&times;1440, medians of three rounds, &micro;s</th><th class="n">Without</th><th class="n">With</th><th class="n">Difference</th></tr></thead>
+    <tbody>
+      <tr><td>The volumes, <code>house</code>, Probes on, GPU frame</td><td class="n">7,999.7</td><td class="n">8,201.8</td><td class="n">+202.1</td></tr>
+      <tr><td>The volumes, <code>house</code>, Probes on, gate, rays off</td><td class="n">1,835.4</td><td class="n">1,991.4</td><td class="n">+156.0</td></tr>
+      <tr><td>The volumes, <code>house</code>, Probes on, <code>lit_pass</code></td><td class="n">1,471.2</td><td class="n">1,626.5</td><td class="n">+155.3</td></tr>
+      <tr><td>The volumes, <code>house</code>, Probes on, <code>probe_update</code></td><td class="n">2,789.0</td><td class="n">2,944.5</td><td class="n">+155.5</td></tr>
+      <tr><td>The volumes, <code>town</code>, Probes on, GPU frame</td><td class="n">20,067.9</td><td class="n">20,176.2</td><td class="n">+108.3</td></tr>
+      <tr><td>The volumes, <code>town</code>, Probes on, gate, rays off</td><td class="n">7,233.5</td><td class="n">7,288.5</td><td class="n">+55.0</td></tr>
+      <tr><td>The volumes, <code>town</code>, Probes on, <code>lit_pass</code></td><td class="n">4,217.4</td><td class="n">4,276.4</td><td class="n">+59.0</td></tr>
+      <tr><td>The volumes, <code>town</code>, Probes off, gate, rays off</td><td class="n">6,729.9</td><td class="n">6,736.4</td><td class="n">+6.5</td></tr>
+      <tr><td>The volumes, <code>town</code>, Probes off, <code>lit_pass</code></td><td class="n">3,393.6</td><td class="n">3,395.4</td><td class="n">+1.8</td></tr>
+      <tr><td>The Openings, <code>house</code>, Probes on, GPU frame</td><td class="n">8,204.8</td><td class="n">8,430.6</td><td class="n">+225.8</td></tr>
+      <tr><td>The Openings, <code>house</code>, Probes on, gate, rays off</td><td class="n">1,999.7</td><td class="n">2,186.5</td><td class="n">+186.8</td></tr>
+      <tr><td>The Openings, <code>house</code>, Probes on, <code>lit_pass</code></td><td class="n">1,628.2</td><td class="n">1,793.4</td><td class="n">+165.2</td></tr>
+      <tr><td>The Openings, <code>house</code>, Probes on, <code>probe_update</code></td><td class="n">2,945.1</td><td class="n">3,114.0</td><td class="n">+168.9</td></tr>
+      <tr><td>The Openings, <code>town</code>, Probes on, GPU frame</td><td class="n">20,185.4</td><td class="n">20,292.1</td><td class="n">+106.7</td></tr>
+      <tr><td>The Openings, <code>town</code>, Probes on, gate, rays off</td><td class="n">7,298.5</td><td class="n">7,393.5</td><td class="n">+95.0</td></tr>
+      <tr><td>The Openings, <code>town</code>, Probes on, <code>lit_pass</code></td><td class="n">4,279.2</td><td class="n">4,370.8</td><td class="n">+91.6</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="note">Medians of GPU time over three interleaved rounds of <code>praxis bench</code>, each from a build of the commit before and one with the change. The gate and the frame overlap with the update on Metal, so their differences are not a sum.</p>
 
 </section>
 
 <section class="part prose" id="why">
-  <div class="part-mark">9 &middot; ADRs 0014, 0020</div>
+  <div class="part-mark">10 &middot; ADRs 0014, 0020</div>
   <h2>Why this way</h2>
   <p><b>An identity per volume, not inside and outside.</b> Assassin's Creed Shadows classes probes and points as interior or exterior against planes, and Ghost of Y&#333;tei marks each probe by the surfaces it sees and each surface against its volume geometry, two states each; Ghost of Y&#333;tei finds &ldquo;no good way to prevent light leaking between adjacent interior areas&rdquo;. The same comparison with an identity closes the leak between two rooms.</p>
   <p><b>No rule on a wall's thickness.</b> The volumes decide, so a thin wall under a volume holds the light, and one under none leaks, which <a href="#limits">Limits</a> measures.</p>
   <p><b>The belonging at the point, not a ray toward each Probe.</b> A ray toward each of the eight Probes a pixel reads is 29.5 million a frame at 2560&times;1440 (ADR 0020).</p>
   <p><b>Boxes, not a mask per surface.</b> Ghost of Tsushima and Ghost of Y&#333;tei author a fraction on each surface; a box names no surface, and needs no value per vertex or Material.</p>
+  <p><b>An Opening authored, not found.</b> Its rectangle is authored, and a shut door sets its reach to 0; reading the door's state from what the Probes see was not tried.</p>
+  <p><b>Shares in one blend, not two lookups.</b> Ghost of Tsushima weights interior probes by its mask and exterior ones by one less it, in one normalised blend; an Opening's share takes the mask's place, each Probe counting by its belonging, so the light stays continuous where a cage loses a belonging's Probes. Two lookups, each normalised over its own belonging, would step where a cage loses one belonging's Probes, and the source's fallback to the unmasked weights where all are zero would light a room with the Probes past its wall; the code takes a missing belonging's share from the next Cascade instead (ADR 0020, and <code>docs/audit/deviations.md</code>).</p>
   <p><b>In the irradiance's alpha, not beside the state.</b> The Probes' states are a buffer the update's compute pass writes. With the lit pass reading it, Metal holds that whole pass until the lit pass ends, and the two no longer overlap: the GPU frame took 0.43 ms more on <code>house</code> and 0.47 ms more on <code>town</code>, with the Probes on, on the M4 Pro. The alpha the lit pass samples already costs no binding, and the passes that write it are the render passes that the lit pass already waits for.</p>
 </section>
 
 <section class="part prose" id="limits">
-  <div class="part-mark">10</div>
+  <div class="part-mark">11</div>
   <h2>Limits</h2>
-  <p><b>A thin wall under no volume leaks.</b> <code>house</code>'s freestanding brick wall, 10 cm thick, stands in the open yard with no volume about it. The lookup's weights, evaluated on the CPU from the Probes read back at frame 119 on the M4 Pro with bilinear maps, give the light at points on the wall and on the ground beside it, from 190 viewing directions on each face and 288 on the ground, against what the Probes on the point's own side of the wall give alone. The shaded west face takes none measurable from beyond. The sunlit east face reads up to 12.8% too dark, 0.9% on average. The shaded ground 2 to 50 cm west of the wall reads up to 36% too bright, 11,211 lx against 8,226, 0.7% on average; the sunlit ground as far east of it up to 32% too dark, 4% on average. A volume that covers one side of the wall stops it.</p>
-  <p><b>A cage with no Probe of the point's belonging gives no light.</b> The whole cage is of another belonging, or disabled, and the sum of its weights is zero. <code>house</code> shows it: past 1.5 m south of the house's middle, the gap between room B's crate and the wall it shares with room A has in its cage one Probe of room B above the ground, the one in the crate, which is disabled, so the gap reads black there, with a hard edge, where it leaked before. The finest cage that holds the point takes its whole share, usable Probes or none; a coarser Cascade's may hold one of the point's belonging, and the point does not pass on to it yet.</p>
-  <p><b>A door in a box's face has the room on both its sides.</b> Room A's box ends in the middle of its wall, past the door leaf, so the yard's side of the shut door takes the room's light and not the yard's. No frame of <code>house</code>'s path sees it shut from the yard.</p>
-  <p><b>A loop over every box at every fragment.</b> Nothing culls the boxes to those near the fragment. On the M4 Pro each of <code>house</code>'s boxes costs its frame about 49 &micro;s at 2560&times;1440; a scene of many interiors needs them culled.</p>
+  <p><b>A thin wall under no volume leaks.</b> <code>house</code>'s freestanding brick wall, 10 cm thick, stands in the open yard with no volume about it. The lookup's weights, evaluated on the CPU from the Probes read back at frame 119 on the M4 Pro with bilinear maps, at the commit that brought the volumes, 3dc3b22d, give the light at points on the wall and on the ground beside it, from 190 viewing directions on each face and 288 on the ground, against what the Probes on the point's own side of the wall give alone. The shaded west face takes none measurable from beyond. The sunlit east face reads up to 12.8% too dark, 0.9% on average. The shaded ground 2 to 50 cm west of the wall reads up to 36% too bright, 11,211 lx against 8,226, 0.7% on average; the sunlit ground as far east of it up to 32% too dark, 4% on average. A volume that covers one side of the wall stops it.</p>
+  <p><b>A step where a point's own Probes leave its cage.</b> Where the last usable Probe of a point's belonging drops out of its cage, the point takes the next Cascade's coarser light, with a step at the cage's face. <code>house</code> shows it faintly at the edge of the gap between room B's crate and the wall it shares with room A, whose cage's one Probe of room B above the ground is disabled in the crate.</p>
+  <p><b>No usable Probe in any Cascade, no light.</b> A point that no Cascade holding it has a usable Probe of its belonging for takes nothing for that belonging's share, and the sky's light keeps only the weight the Cascades' edges leave it.</p>
+  <p><b>A door in a box's face has the room on both its sides.</b> Room A's box ends in the middle of its wall, past the door leaf, so the yard's side of the shut door takes the room's light and not the yard's, with a line at the box's face, which the doorway's Opening, shut, does not blend. No frame of <code>house</code>'s path sees it shut from the yard.</p>
+  <p><b>A loop over every box and every Opening at every fragment.</b> Nothing culls them to those near the fragment. A scene of many interiors needs them culled.</p>
   <p><b>A volume moves with its Tick.</b> Prepare takes its entity's newest World transform, not the blend between two Ticks that a moving Instance is drawn at.</p>
-  <p><b>A moved volume lags its Probes.</b> Points read the frame's boxes at once and Probes take theirs at their Cascade's next cycle of updates, or at their next test for a disabled one, which weighs nothing meanwhile. Until then a point a volume left may find no Probe of its belonging and read black, and one a volume reached may read Probes of the belonging it had. A volume that takes an identity another just left can match the Probes that still hold it, for as long.</p>
-  <p><b>The switch is hard.</b> A point on one side of a volume's face reads one belonging and a point on the other the next, with nothing between, so an edge shows at an opening.</p>
-  <p><b>64 boxes.</b> Prepare fills no more, in the order the ECS World gives the volumes, so which volume is left out past them is not the farthest.</p>
+  <p><b>A moved volume lags its Probes.</b> Points read the frame's boxes at once and Probes take theirs at their Cascade's next cycle of updates, or at their next test for a disabled one, which weighs nothing meanwhile. Until then a point a volume left may find no usable Probe of its belonging and take a coarser Cascade's light, or none, and one a volume reached may read Probes of the belonging it had. A volume that takes an identity another just left can match the Probes that still hold it, for as long.</p>
+  <p><b>The switch is hard away from an Opening.</b> A point on one side of a volume's face reads one belonging and a point on the other the next, with nothing between, so an edge shows at an opening no Opening is authored on.</p>
+  <p><b>The nearer Opening wins.</b> A point in the reach of two Openings to different belongings takes the share of the one nearer, with a step where they are as near.</p>
+  <p><b>An Opening off its face blends nothing.</b> Prepare looks for its belongings 1 cm either side of its rectangle, so one set further than that from its boxes' face finds one belonging on both sides and is left out, with no warning.</p>
+  <p><b>64 boxes and 64 Openings.</b> Prepare fills no more, in the order the ECS World gives them, so which volume or Opening is left out past them is not the farthest.</p>
   <p><b>A volume is its entity.</b> Two entities cannot share one identity, so an interior larger than its entity is not split among Chunks.</p>
 </section>
 
@@ -392,11 +528,11 @@ fn write_belonging(in: ProbeMapVertex) -&gt; @location(0) vec4&lt;f32&gt; {
   <dl class="reading">
     <dt>Leblanc and Conte, Ray Tracing the World of Assassin's Creed Shadows, SIGGRAPH 2025 Advances</dt><dd>planes that class probes and points as interior or exterior; registry key leblanc-conte-2025-acs-interior-classification</dd>
     <dt>Wohllaib, Ambient Diffuse Lighting in Ghost of Y&#333;tei, GDC 2026</dt><dd>two-state interior meshes, with leaks between adjacent interiors unsolved; registry key wohllaib-2026-yotei-probes-and-interiors; a fraction authored on each surface, as Ghost of Tsushima's, wohllaib-2026-yotei-interior-blend</dd>
-    <dt>Patry, Real-Time Samurai Cinema, SIGGRAPH 2021 Advances</dt><dd>a mask value per surface over probe sets, and its blend; registry keys patry-2021-got-interior-mask and patry-2021-got-interior-mask-blend</dd>
+    <dt>Patry, Real-Time Samurai Cinema, SIGGRAPH 2021 Advances</dt><dd>a mask value per surface over probe sets, and its blend, which an Opening's shares follow; registry keys patry-2021-got-interior-mask and patry-2021-got-interior-mask-blend</dd>
   </dl>
   <h3>History</h3>
   <p class="note">The volumes came in the sixth milestone, once the Probes lit hits from earlier frames and rooms behind thin walls held what the walls let through.</p>
-  <footer class="sources">Written from <code>src/render/interior_volumes.rs</code>, <code>src/render/shaders/interior_volumes.wgsl</code>, <code>src/render/shaders/interior_belonging.wgsl</code>, <code>src/render/shaders/probe_lookup.wgsl</code>, <code>src/render/shaders/probe_blend.wgsl</code>, <code>src/render/shaders/probes.wgsl</code>, <code>src/components.rs</code>, <code>src/scenes/house.rs</code>, <code>src/render/prepare.rs</code>, <code>src/render/probe_update_pass.rs</code>, <code>src/render/main_pass.rs</code>, the tests named above, ADRs 0014 and 0020, <code>docs/research/probe-lookup-and-leaks.md</code> and the sources above, all at <code>main</code> 53d68c3f with the volumes' own change.</footer>
+  <footer class="sources">Written from <code>src/render/interior_volumes.rs</code>, <code>src/render/shaders/interior_volumes.wgsl</code>, <code>src/render/shaders/interior_belonging.wgsl</code>, <code>src/render/shaders/probe_lookup.wgsl</code>, <code>src/render/shaders/probe_blend.wgsl</code>, <code>src/render/shaders/probes.wgsl</code>, <code>src/render/shaders/mod.rs</code>, <code>src/components.rs</code>, <code>src/scenes/house.rs</code>, <code>src/render/prepare.rs</code>, <code>src/render/probe_update_pass.rs</code>, <code>src/render/main_pass.rs</code>, <code>src/render/bind_groups.rs</code>, <code>src/stats/mod.rs</code>, the tests named above, the Baselines, ADRs 0014 and 0020, <code>docs/audit/deviations.md</code>, <code>docs/research/probe-lookup-and-leaks.md</code> and the sources above, all at <code>main</code> 82b6d1e0.</footer>
 </section>
 
 <nav class="series" aria-label="Praxis field guides"><a href="probe-lookup.html">Previous: The probe lookup</a><a href="index.html">All field guides</a><a href="light-grid.html">Next: The Light grid</a></nav>
