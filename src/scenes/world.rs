@@ -199,10 +199,14 @@ pub(crate) fn camera_at(frame: u32) -> Camera {
         let frames_flown = frame - FAST_TRAVEL_FRAME;
         (centre.x - BLOCK_PITCH_METRES / 2.0, centre.z, frames_flown)
     };
+    let speed: f64 = std::env::var("PRAXIS_PROBE_SPEED")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(1.0);
     let position = glam::dvec3(
         street_x,
         CAMERA_HEIGHT_METRES,
-        start_z - CAMERA_METRES_PER_FRAME * f64::from(frames_flown),
+        start_z - speed * CAMERA_METRES_PER_FRAME * f64::from(frames_flown),
     );
     let gaze = glam::dvec3(0.0, -CAMERA_HEIGHT_METRES, -GAZE_METRES);
     Camera {
