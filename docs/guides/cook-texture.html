@@ -117,16 +117,16 @@ dl.reading dd { margin: 0 0 4px; color: var(--ink-soft); font-size: 16px; }
   <div class="eyebrow">Praxis &middot; before the frame &middot; <code>src/cook/texture.rs</code></div>
   <h1>Texture cooking</h1>
   <p class="definition">The cook of one <span class="concept" data-term="Texture" data-tip="One Channel's image with its mips. A Layer refers to one Texture.">Texture</span>: it takes a source image into linear light, reduces it by means of 2&times;2 boxes down to a single texel, widens a metallic-roughness Texture's roughness at each mip by how far its normal Texture's normals spread there, after Toksvig, encodes every mip in its <span class="concept" data-term="Channel" data-tip="One texture role of a Material: albedo, normal, metallic-roughness, occlusion or emissive. Albedo and emissive are the colour Channels, encoded sRGB; normal, metallic-roughness and occlusion are the data Channels, encoded linear. Each kind has its own sampler.">Channel</span>'s BC format, and stores the chain as a KTX2 <span class="concept" data-term="Blob" data-tip="One cooked Asset's bytes, named by their content hash.">Blob</span>, each level zstd-compressed on its own, smallest first. The same filtering hands a Far proxy's bake each source Texture's mips in linear light, and cooks the two atlases the bake makes.</p>
-  <p class="describes"><b>Describes</b> <code>main</code> at 61426980 (2026-11-25). A change to the Texture cook rewrites this page and moves the commit; nothing is appended. <b>Read first:</b> <a href="staging.html">Staging</a> for the load staging the loader writes each mip through, <a href="cook-far-proxy.html">Far proxy cooking</a> for the bake that reads and writes Textures here.</p>
+  <p class="describes"><b>Describes</b> <code>main</code> at dc65b1bd (2026-12-03). A change to the Texture cook rewrites this page and moves the commit; nothing is appended. <b>Read first:</b> <a href="staging.html">Staging</a> for the load staging the loader writes each mip through, <a href="cook-far-proxy.html">Far proxy cooking</a> for the bake that reads and writes Textures here.</p>
   <aside class="interface" aria-labelledby="interface">
     <h2 id="interface">Interface</h2>
     <dl>
       <dt>Runs</dt><dd>Before the frame, never during it: in <code>praxis cook</code>, over every manifest source and every <span class="concept" data-term="Reference scene" data-tip="A Scene paired with a fixed camera path and injected time, so that every run produces the same frames. Used for Goldens and Baselines.">Reference scene</span> but <code>world</code>, whose library of more than 8 GB cooks only as <code>praxis cook world</code> or on a miss, one Texture per core at a time; and in each dev launch, each Texture of its scene whose Blob is missing or stale, alone, when a load first asks for it. In both, only for a Texture whose <span class="concept" data-term="Cook key" data-tip="The hash of everything that determines a Blob: what it cooks from, dependencies, settings and cooker versions. A changed Cook key means the Asset is cooked again.">Cook key</span> changed. Also for each Far proxy whose Cook key changed: its albedo and metallic-roughness atlases, cooked beside its Mesh, and the mips of each source Texture its bake samples.</dd>
-      <dt>Reads</dt><dd>A <code>TextureSource</code>: a PNG or JPEG's bytes that a glTF Material samples, or a procedural scene's generator of RGBA8 pixels, run each time the Texture's Cook key or Blob is made, so that a scene's Textures are never all in memory at once, or a Far proxy's baked atlas; for a metallic-roughness Texture, also the normal Texture of the Material that samples it.</dd>
+      <dt>Reads</dt><dd>A <code>TextureSource</code>: a PNG or JPEG's bytes that a glTF Material samples, or a procedural scene's generator of RGBA8 pixels, run when the Texture's Blob is made and when the process first finds its Cook key, so that a scene's Textures are never all in memory at once, or a Far proxy's baked atlas; for a metallic-roughness Texture, also the normal Texture of the Material that samples it.</dd>
       <dt>Writes</dt><dd>One Blob per Texture into the <span class="concept" data-term="Cooked cache" data-tip="The store of Blobs plus the index from Asset ID to Blob. Disposable: it can always be rebuilt from sources.">Cooked cache</span> in <code>cooked/</code>, with the index entry that names it under its <span class="concept" data-term="Asset ID" data-tip="The stable name of an Asset, derived from its source file's GUID, or a procedural Reference scene's name. It survives moving and editing the source, except an edit that renames the Asset inside it, gives another item its name, or moves it while its name is missing or shared (the glTF index then names it).">Asset ID</span> and Cook key.</dd>
       <dt>Formats</dt><dd>Albedo and emissive <code>Bc7RgbaUnormSrgb</code>; normal and metallic-roughness <code>Bc5RgUnorm</code>; occlusion <code>Bc4RUnorm</code>. Every mip, from the full size down to 1 texel on the longer side. A Far proxy's albedo atlas encodes BC7 at the encoder's <code>ultra_fast</code> profile, every other Texture at <code>basic</code>.</dd>
       <dt>Counted</dt><dd>Not in Frame stats: the cook runs outside the frame. Each cook logs how many Assets it cooked and how many it found up to date (<code>cook complete</code>).</dd>
-      <dt>Where in the code</dt><dd><code>TextureSource::cook</code>, <code>TextureSource::mips</code> and their helpers in <code>src/cook/texture.rs</code>; the batches in <code>cook_sources</code>, a Far proxy's atlases in <code>cook_far_proxy</code> and its sources' mips in <code>source_material</code>, <code>src/cook/mod.rs</code>; the Blob and its decoders in <code>CookedTexture</code>, <code>src/assets/cooked.rs</code>; the load in <code>ChannelTextures::push</code>, <code>src/assets/material.rs</code>.</dd>
+      <dt>Where in the code</dt><dd><code>TextureSource::cook</code>, <code>TextureSource::mips</code>, <code>TextureSource::cook_key</code> with <code>held_cook_keys</code>, and their helpers in <code>src/cook/texture.rs</code>; the batches in <code>cook_sources</code>, a Far proxy's atlases in <code>cook_far_proxy</code> and its sources' mips in <code>source_material</code>, <code>src/cook/mod.rs</code>; the Blob, its decoders and <code>coarsest_colour</code> in <code>CookedTexture</code>, <code>src/assets/cooked.rs</code>; the load in <code>MaterialPool::load_texture</code> and <code>ChannelTextures::push</code>, <code>src/assets/material.rs</code>.</dd>
       <dt>Files</dt><dd><code>src/cook/texture.rs</code>, <code>src/assets/cooked.rs</code></dd>
     </dl>
   </aside>
@@ -173,7 +173,28 @@ for batch in stale.chunks(threads) {
 }</code></pre>
   <p class="code-source"><code>cook_sources</code>, <code>src/cook/mod.rs</code>.</p>
   <p>A batch holds as many Textures as <code>available_parallelism</code> reports cores, and its Textures' encoders each take that count divided by the batch's size, rounded up. Each Blob is written when its batch has joined, on the calling thread, one after another: <code>CookedCache::write</code> stores the Blob under the SHA-256 of its bytes, unless a Blob of those bytes is already there, then the index entry that points the Asset ID at it, each file written whole, synced to the drive and renamed into place, so a reader or a concurrent cook sees the old file or the new one.</p>
-  <p>A dev launch cooks no batch: <code>CookingLoader</code> cooks each Texture whose Blob is missing or stale on its own, as a load first asks for it, its encoder on every core, before the load reads it.</p>
+  <p>A dev launch cooks no batch: <code>CookingLoader</code> cooks each Texture whose Blob is missing or stale on its own, as a load first asks for it, its encoder on every core, before the load reads it. A launch finds each Texture's Cook key once, through <code>Sources::texture_cook_key</code>, whether the Texture's own load or a Far proxy's key asks for it first.</p>
+  <p>A generated image's key costs its image: hashing the pixels means generating them first, and <code>world</code>'s facades are 2,048 texels a side. An image a scene generates is fixed by the build, its pixels decided by its Asset ID and the code alone, so its key cannot change while the process runs. <code>read_sources</code> marks each such Texture <code>with_image_fixed_by_build</code>, and <code>cook_key</code> holds the key it finds for one in <code>held_cook_keys</code>, a map for the whole process, by the Asset ID and the digest of everything the key hashes ahead of the image. A later launch in the same process, as <code>praxis capture world --golden-frames</code> makes two, takes the held key and generates nothing for it; a launch with other settings hashes another digest ahead of the image and finds a key of its own.</p>
+<pre class="code"><code>SourceImage::Generated(generate) =&gt; {
+    let hashed_ahead = hex(&amp;hasher.clone().finalize());
+    let identity = (self.id, hashed_ahead);
+    if self.image_fixed_by_build
+        &amp;&amp; let Some(cook_key) = held_cook_keys().get(&amp;identity)
+    {
+        return cook_key.clone();
+    }
+    let image = generate();
+    hasher.update(image.width.to_le_bytes());
+    hasher.update(image.height.to_le_bytes());
+    hasher.update(&amp;image.pixels);
+    let cook_key = hex(&amp;hasher.finalize());
+    if self.image_fixed_by_build {
+        held_cook_keys().insert(identity, cook_key.clone());
+    }
+    cook_key
+}</code></pre>
+  <p class="code-source"><code>TextureSource::cook_key</code>, <code>src/cook/texture.rs</code>.</p>
+  <p>The freshness check itself is unchanged: a held key is still compared with the index, and a Blob found stale under it is cooked again, its image generated for the cook. A file's image is never held, as the file can change between launches, nor is a Far proxy's atlas or a test's Texture.</p>
   <p>A Far proxy's atlases are not among the sources: its bake makes them. <code>cook_far_proxy</code> wraps each baked image as a generated <code>TextureSource</code> encoded <code>with_fastest_bc7</code>, cooks it on every core and writes its Blob under the proxy's Cook key, which hashes <code>hash_cook_settings</code> and the bake's settings, the profile among them, with its sources' keys, so the atlas is cooked again exactly when its proxy is (<a href="cook-far-proxy.html">Far proxy cooking</a>).</p>
   <p>Which Textures a cook reads is decided by its callers. <code>read_gltf</code> adds each image a glTF Material samples once per Channel, and pairs a metallic-roughness Texture with its Material's normal Texture through <code>with_normal_texture</code>; the first Material's, when several share the image. A procedural scene's <code>textures</code> pairs its own the same way; <code>minification</code>'s gloss Texture is the only one paired so.</p>
 </section>
@@ -196,17 +217,16 @@ for batch in stale.chunks(threads) {
 <pre class="code"><code>let mips = image.width.max(image.height).ilog2() as usize + 1;</code></pre>
   <p class="code-source"><code>TextureSource::filtered_levels</code>, <code>src/cook/texture.rs</code>.</p>
   <p><code>linearise</code> turns the decoded texels into a <code>Level</code>, floats in linear light with a count of components per texel: albedo and emissive keep RGBA with the colour decoded and alpha scaled to 0 to 1; a normal keeps x, y and z, each mapped to &minus;1 to 1; metallic-roughness keeps glTF's green and blue, roughness then metallic; occlusion keeps glTF's red.</p>
-<pre class="code"><code>let srgb_to_linear: Vec&lt;f32&gt; = (0..=255u8)
-    .map(|value| {
-        let encoded = value as f32 / 255.0;
-        if encoded &lt;= 0.04045 {
-            encoded / 12.92
-        } else {
-            ((encoded + 0.055) / 1.055).powf(2.4)
-        }
-    })
-    .collect();</code></pre>
-  <p class="code-source"><code>linearise</code>, <code>src/cook/texture.rs</code>: the sRGB curve's inverse, the one the specification gives, once per byte value.</p>
+<pre class="code"><code><span class="comment">/// The sRGB EOTF, ≤ at the knee [ref:khronos-dfs-srgb-eotf].</span>
+pub(crate) fn srgb_to_linear(value: u8) -&gt; f32 {
+    let encoded = value as f32 / 255.0;
+    if encoded &lt;= 0.04045 {
+        encoded / 12.92
+    } else {
+        ((encoded + 0.055) / 1.055).powf(2.4)
+    }
+}</code></pre>
+  <p class="code-source"><code>srgb_to_linear</code>, <code>src/assets/cooked.rs</code>: the sRGB EOTF, the specification's curve from stored value to light. <code>linearise</code> tabulates it once per byte value, <code>(0..=255).map(srgb_to_linear)</code>, and the load takes a Texture's mean colour through it (section 6).</p>
   <p>Averaging the stored values of a fine black and white checker gives 128, which displays too dark; averaging the light gives half of it, which sRGB stores as about 188. A cook test checks for 188.</p>
 </section>
 
@@ -265,6 +285,7 @@ for batch in stale.chunks(threads) {
     })
 }</code></pre>
   <p class="code-source"><code>Level::downsample</code>, <code>src/cook/texture.rs</code>.</p>
+  <p>Where both sides are powers of two no texel falls outside a box and each weighs the same in its box, so each texel of each mip is the mean, in linear light, of the source texels it covers, and the last mip's one texel is the mean of the whole Texture. The load reads it as that (section 6).</p>
   <p>A normal mip's mean vector is shorter than 1 where its box's normals disagree, so <code>Level::renormalise</code> scales each back to unit length before it is encoded, and a mean of zero length becomes +Z. The shortening is not lost: the spread of section 4 keeps it, from the normal Texture's own finest normals.</p>
   <h3>The mips a bake reads</h3>
   <p>A Far proxy's bake samples its sources' albedo and metallic-roughness Textures as their cook filters them, a roughness widened by its normal Texture included, so the atlas holds what the sources would draw. <code>TextureSource::mips</code> decodes the source again and keeps, as a <code>Mips</code>, every level from the one the bake's finest sample reads to the coarsest. A sample that spans u UV units reads the finest mip whose texels are no smaller than it, mip &lceil;log<sub>2</sub>(u &middot; side)&rceil;, no finer than mip 0 and no coarser than the last; <code>Mips::sample</code> filters it bilinearly, repeating at its edges, as a sampler set to repeat would.</p>
@@ -365,9 +386,9 @@ let bc7_settings = match (has_alpha, fastest_bc7) {
 </section>
 
 <section class="part prose" id="blob">
-  <div class="part-mark">6 &middot; <code>CookedTexture::to_blob</code> &middot; <code>resident_tail_from_blob</code> &middot; <code>ChannelTextures::push</code></div>
+  <div class="part-mark">6 &middot; <code>CookedTexture::to_blob</code> &middot; <code>resident_tail_from_blob</code> &middot; <code>ChannelTextures::push</code> &middot; <code>coarsest_colour</code></div>
   <h2>The Blob and its load</h2>
-  <p class="key-idea">A Texture Blob is KTX2: a header, a level index, a data format descriptor, one key-value entry with the format version, then each level's blocks zstd-compressed on its own, the smallest mip first. The runtime refuses a Blob of another version, format, size or mip count, decodes all its levels or only those it needs, and writes the Resident tail into a slice of the tail's own Texture class, then any finer mips it decoded into a slice of the class of its mips from the finest, with the tail copied over.</p>
+  <p class="key-idea">A Texture Blob is KTX2: a header, a level index, a data format descriptor, one key-value entry with the format version, then each level's blocks zstd-compressed on its own, the smallest mip first. The runtime refuses a Blob of another version, format, size or mip count, decodes all its levels or only those it needs, and writes the Resident tail into a slice of the tail's own Texture class, then any finer mips it decoded into a slice of the class of its mips from the finest, with the tail copied over. It keeps a colour Texture's coarsest texel as the Texture's mean colour.</p>
   <p>The key-value entry is <code>PXTXVERSION</code>, its NUL and <code>TEXTURE_FORMAT_VERSION</code>, 2, as a little-endian u32. The key and its NUL are 12 bytes, a multiple of the value's 4, as KTX 2.0 requires of a key whose value starts with a multi-byte number. The levels follow in reverse, so the smallest mips are one contiguous byte range: the <span class="concept" data-term="Resident tail" data-tip="The smallest mips of a texture, which stay in GPU memory for as long as the texture is loaded, so a texture whose finer mips are not loaded shows blurred, never missing.">Resident tail</span> that streaming will keep loaded, read in one span.</p>
 <pre class="code"><code>let data_offset = key_value_offset + key_value_entry.len();
 for (level, texels) in self.levels.iter().enumerate().rev() {
@@ -422,6 +443,18 @@ let placement = TexturePlacement {
 };
 Some((placement, texture.first_level))</code></pre>
   <p class="code-source"><code>ChannelTextures::push</code>, <code>src/assets/material.rs</code>. The text handed to <code>place</code> is what the Texture keeps when its Channel has no room, for the log.</p>
+  <h3>The mean a hit reads</h3>
+  <p>The load also keeps each colour Texture's mean, read from the coarsest mip, which every decode a load reads includes, a Resident tail alone too. <code>CookedTexture::coarsest_colour</code> decodes the first texel of that mip's first BC7 block, the mean of section 3, and takes it into linear light through <code>srgb_to_linear</code>; a data Channel's Texture has none.</p>
+<pre class="code"><code>pub fn coarsest_colour(&amp;self) -&gt; Option&lt;glam::Vec3&gt; {
+    if self.format != wgpu::TextureFormat::Bc7RgbaUnormSrgb {
+        return None;
+    }
+    let block = self.levels.last()?.first_chunk()?;
+    let [red, green, blue, _] = super::bc7::first_texel(*block);
+    Some(glam::Vec3::from([red, green, blue].map(srgb_to_linear)))
+}</code></pre>
+  <p class="code-source"><code>CookedTexture::coarsest_colour</code>, <code>src/assets/cooked.rs</code>.</p>
+  <p><code>MaterialPool::load_texture</code> keeps it with the loaded Texture, white where there is none or the Texture was refused, and <code>MaterialPool::load</code> multiplies a Material's base colour factor by its albedo Texture's mean and its emissive factor by its emissive Texture's: the Material's share of the <span class="concept" data-term="Bounce colour" data-tip="The one base colour and emissive that a ray's hit reads for an Instance: the mean of its Mesh's Materials, or of the Material its Renderable or Placement overrides them with; a Shadow proxy's is that of the Renderable it stands for.">Bounce colour</span> that a probe ray's hit reads (<a href="probe-update.html#trace">The Probe update</a>). Nothing of it is cooked: the Blob, its Cook key and its format are as they were.</p>
 </section>
 
 <section class="part prose" id="tests">
@@ -439,6 +472,11 @@ Some((placement, texture.first_level))</code></pre>
       <tr><td><code>a_texture_size_not_a_multiple_of_4_or_above_8192_is_refused</code></td><td><code>tests/cook.rs</code></td><td>6&times;4 and 8196&times;4 sources are refused with the reason</td></tr>
       <tr><td><code>a_changed_cook_setting_re_cooks_exactly_the_assets_it_covers</code></td><td><code>tests/cook.rs</code></td><td>another zstd level re-cooks every Texture and no Material, and the decompressed levels are unchanged</td></tr>
       <tr><td><code>a_scene_cook_cooks_exactly_what_its_scene_references_and_changed</code></td><td><code>tests/cook.rs</code></td><td>a touched embedded normal Texture re-cooks itself and the metallic-roughness Texture it widens, nothing else</td></tr>
+      <tr><td><code>each_texture_a_scene_generates_has_an_image_fixed_by_the_build</code></td><td><code>src/cook/texture.rs</code></td><td>every Texture <code>read_sources</code> reads for <code>minification</code> and <code>world</code> is marked fixed by the build</td></tr>
+      <tr><td><code>a_launch_takes_a_held_cook_key_and_still_re_cooks_a_stale_blob_under_it</code></td><td><code>src/cook/launch.rs</code></td><td>over three launches in one process, a generated 16&times;16 Texture's image is generated twice in the first, for its key and its cook, not at all in the second, and once in the third, whose index entry was made stale, for its cook under the held key</td></tr>
+      <tr><td><code>a_launch_with_other_settings_takes_no_key_of_another_launchs</code></td><td><code>src/cook/launch.rs</code></td><td>two launches at zstd levels 1 and 2 find two keys, and each generates the image for its own key and its cook</td></tr>
+      <tr><td><code>a_changed_texture_not_fixed_by_the_build_re_cooks_on_the_next_launch</code></td><td><code>src/cook/launch.rs</code></td><td>an unmarked generated Texture whose pixels change between two launches in one process cooks other levels on the second</td></tr>
+      <tr><td><code>a_materials_bounce_colour_is_its_factors_times_its_textures_means</code></td><td><code>src/cook/texture.rs</code></td><td>two Materials sharing an 8&times;8 albedo Texture half black and half white and an emissive one of sRGB 188 each take a Bounce colour within 1% of their factors times 0.5 and 0.5029, those Textures' means in linear light; a Material without Textures keeps its factors</td></tr>
       <tr><td><code>the_cook_key_covers_the_format_version</code></td><td><code>src/cook/texture.rs</code></td><td>a Texture's Cook key changes with <code>TEXTURE_FORMAT_VERSION</code></td></tr>
       <tr><td><code>a_texture_at_the_fastest_bc7_profile_has_blocks_and_a_cook_key_of_its_own</code></td><td><code>src/cook/texture.rs</code></td><td>a mottled 16&times;16 albedo Texture <code>with_fastest_bc7</code> has another Cook key and other bytes than the same Texture at <code>basic</code></td></tr>
       <tr><td><code>a_sample_reads_the_finest_mip_whose_texels_are_no_smaller_than_it</code></td><td><code>src/cook/texture.rs</code></td><td>on a 16&times;4 Texture, samples of 0 to 1 texel read mip 0, of 1.5 mip 1, of 3 and 4 mip 2, and of 100 or infinitely many the last, mip 4; <code>Mips</code> kept from mip 2 reads mip 2 for every finer sample, and samples it as the whole chain does</td></tr>
@@ -456,7 +494,7 @@ Some((placement, texture.first_level))</code></pre>
 <section class="part prose" id="cost">
   <div class="part-mark">8 &middot; <code>praxis cook</code></div>
   <h2>What it costs</h2>
-  <p class="key-idea">The Texture cook costs cook time and bytes, never frame time: a launch whose Textures are up to date only hashes them. A whole cold <code>praxis cook</code> is dominated in count by <code>texture-wall</code>, whose 10,000 Textures were 10,000 of the 10,193 Assets it cooked at b3d764b4.</p>
+  <p class="key-idea">The Texture cook costs cook time and bytes, never frame time: a launch whose Textures are up to date only finds their Cook keys, generating a scene's image for its key once per process. A whole cold <code>praxis cook</code> is dominated in count by <code>texture-wall</code>, whose 10,000 Textures were 10,000 of the 10,193 Assets it cooked at b3d764b4.</p>
   <p>Two cold runs of <code>praxis cook</code>, each into an empty <code>cooked/</code>, at b3d764b4. In both, user plus system time is less than half the wall clock, so the cook spent much of its wall clock off the CPU; the runs do not say where, though the cook test's own comment puts <code>texture-wall</code>'s 20,000 files, each flushed to the drive as it is written, at 84 s cold on the M4 Pro. The code filters and encodes in parallel, one Texture per core, and writes the Blobs and index entries one at a time on the calling thread, each synced before its rename; <code>texture-wall</code>'s Textures are two files each.</p>
   <div class="table-wrap">
   <table class="facts compact">
@@ -468,6 +506,20 @@ Some((placement, texture.first_level))</code></pre>
   </table>
   </div>
   <p class="note">One cold <code>praxis cook</code> each on the Apple M4 Pro at b3d764b4, two runs while peers were building, so both are noisy; the load average is the one-minute figure. The Assets are every Reference scene's and every manifest source's, as <code>praxis cook</code> counts them: Textures, Materials and Meshes, each a Blob, though two Assets of the same bytes share one. <code>texture-wall</code> alone gives 10,101 of them, 10,000 Textures (<code>TEXTURE_WALL_TEXTURES</code>), 100 Materials and one Mesh.</p>
+  <p>A dev launch of <code>world</code> on a full Cooked cache spends most of its start finding its Blobs fresh, and of that most on Texture Cook keys: the facades' images, generated and hashed. Held keys and a facade generator that copies each brick course's row, in place of shading every texel, took a capture's two launches to under a third of their time:</p>
+  <div class="table-wrap">
+  <table class="facts compact">
+    <thead><tr><th><code>praxis capture world --golden-frames</code>, two launches, s</th><th class="n">Every key found, at fec4f068</th><th class="n">Keys held, at 3bca2ab4</th></tr></thead>
+    <tbody>
+      <tr><td>the whole capture</td><td class="n">23.72</td><td class="n">6.99</td></tr>
+      <tr><td>all freshness checks</td><td class="n">22.11</td><td class="n">5.41</td></tr>
+      <tr class="focus"><td>Texture Cook keys</td><td class="n">20.64</td><td class="n">3.95</td></tr>
+      <tr><td>of which generating images (962, then 550)</td><td class="n">14.52</td><td class="n">0.46</td></tr>
+      <tr><td>of which hashing images</td><td class="n">6.12</td><td class="n">3.48</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="note">Medians of three interleaved rounds of each build, dev builds on the Apple M4 Pro on mains power, one-minute load 1.8 to 2.1, read by a timing probe applied to both and never merged; the measurement made when the keys came to be held. The second launch generates no image for a key, and the images the first still generates cost less with the row copy, which gives the same pixels.</p>
   <p>On disk and in GPU memory a Texture costs its blocks. A BC block covers 4&times;4 texels; its size is wgpu's <code>block_copy_size</code>, which <code>level_bytes</code> multiplies by the level's blocks. A full chain adds a quarter, a sixteenth and so on to mip 0, about a third in all, until the levels shrink below a block and each still takes a whole one. The Blob then zstd-compresses each level; the sizes below are before that.</p>
   <div class="table-wrap">
   <table class="facts compact">
@@ -505,6 +557,8 @@ Some((placement, texture.first_level))</code></pre>
   <p><b>The bake reads the cook's own mips.</b> A Far proxy's bake reads each source Texture through <code>filtered_levels</code>, the loop that makes its Blob's mips, so the atlas averages what the Texture would draw, its roughness widened as the Blob's is, and no second filter can disagree with the first.</p>
   <p><b>Refused, not resized.</b> A source whose sides are not multiples of 4, or exceed 8,192, is refused (ADR 0018): every Texture a Blob holds is then one wgpu creates as BC, and no cook rescales an artist's image.</p>
   <p><b>Keyed by content.</b> The Cook key covers the source bytes, the normal Texture's key, the settings, the encoder and the format version (ADR 0018), so a cook redoes exactly what changed and deleting <code>cooked/</code> is always safe.</p>
+  <p><b>A generated image's key held for the process.</b> ADR 0018 has each dev launch find the key of each Texture it loads, and ADR 0026 of each Texture a Far proxy it loads bakes from; for a generated image that meant generating it, the most of a <code>world</code> launch's start. Both clauses let a process find such a key once, since its image cannot change while the process runs. Only the key is held, not the verdict, so a Blob changed under it is still found stale; and the key is held by the digest of what it hashes ahead of the image as well as the Asset ID, so that what decides the key besides the image cannot fall out of step with what decides the hold.</p>
+  <p><b>The mean read at load, not cooked.</b> The Bounce colour needs each colour Texture's mean, and the box chain already ends in it where the sides are powers of two. Decoding one texel at load changes no Blob, Cook key or format, where a cooked mean would have cooked every Texture again. Every BC7 sRGB Texture in the M4 Pro's Cooked cache, 23,539 when the Bounce colour was added, had sides that are powers of two.</p>
 </section>
 
 <section class="part prose" id="limits">
@@ -518,6 +572,8 @@ Some((placement, texture.first_level))</code></pre>
   <p><b>Small Textures and small mips.</b> Every level below 4&times;4 takes a whole block, which for a 4&times;4 Texture triples its bytes.</p>
   <p><b>The atlas's profile.</b> A Far proxy's albedo atlas loses quality to its <code>ultra_fast</code> encode that a Texture at <code>basic</code> keeps.</p>
   <p><b>Images the cook skips.</b> A glTF image given as a data URI is warned of and not cooked.</p>
+  <p><b>A mean only where the sides are powers of two.</b> The cooker requires sides that are multiples of 4, not powers of two. A colour Texture with a side that is not halves to an odd side whose last row or column no box covers, and its coarsest texel, which its Bounce colour reads, leaves those texels out. The mean is also the coarsest mip's 8-bit sRGB value after its BC7 encode, not the float the cook averaged.</p>
+  <p><b>A held key trusts the build.</b> A Texture marked fixed by the build keeps the first key the process found for it; a generator whose pixels changed while the process ran would keep a stale key. Only a scene's generators are marked, whose pixels the Asset ID and the code decide.</p>
 </section>
 
 <section class="part prose" id="sources">
@@ -530,13 +586,15 @@ Some((placement, texture.first_level))</code></pre>
     <dt><a href="https://www.jp.square-enix.com/tech/library/pdf/ImprovedGeometricSpecularAA.pdf#page=3">Tokuyoshi and Kaplanyan, Improved Geometric Specular Antialiasing, I3D 2019</a></dt><dd>the same sum applied to GGX, and the cap of 0.18 on the added term that the cook leaves out, &sect;2.2 and eq. 1; <code>tokuyoshi-2019-roughness-matrix</code></dd>
     <dt><a href="https://github.com/KhronosGroup/glTF/blob/7cee0fcddd5730e90d488bfb5aa2e52171483dde/specification/2.0/Specification.adoc#L3622-L3627">glTF 2.0 specification, Appendix B, Microfacet Surfaces</a></dt><dd>&alpha; is roughness squared, so the widening works on roughness to the fourth power; <code>gltf-2.0-roughness-mapping</code></dd>
     <dt><a href="https://registry.khronos.org/DataFormat/specs/1.3/dataformat.1.3.html#TRANSFER_SRGB_INVEOTF">Khronos Data Format Specification 1.3, &sect;13.3.2 sRGB EOTF&#8315;&sup1;</a></dt><dd>the sRGB encoding <code>Level::to_texels</code> applies, with &le; at the knee; <code>khronos-dfs-srgb</code></dd>
+    <dt><a href="https://registry.khronos.org/DataFormat/specs/1.3/dataformat.1.3.html#TRANSFER_SRGB_EOTF">Khronos Data Format Specification 1.3, &sect;13.3.1 sRGB EOTF</a></dt><dd>the curve from a stored value to light that <code>srgb_to_linear</code> takes, with &le; at the knee, for <code>linearise</code> and the mean colour; <code>khronos-dfs-srgb-eotf</code></dd>
+    <dt><a href="https://registry.khronos.org/DataFormat/specs/1.3/dataformat.1.3.html#bptc_bc7">Khronos Data Format Specification 1.3, &sect;20.1 BC7</a></dt><dd>the modes' fields, the endpoints and the weights that <code>first_texel</code> decodes, and the anchor at index zero, which puts a block's first texel in the first subset of every partition; <code>khronos-dfs-bc7</code></dd>
     <dt><a href="https://github.com/GameTechDev/ISPCTextureCompressor/blob/79ddbc90334fc31edd438e68ccb0fe99b4e15aab/readme.md#L1-L16">ISPC Texture Compressor readme</a></dt><dd>the encoder <code>intel_tex_2</code> binds, for BC7, BC4 and BC5 among its formats; Intel no longer maintains it. The registry holds the quote, which the asset compression research cites.</dd>
     <dt><a href="https://github.com/gfx-rs/wgpu/blob/v30.0.1/wgpu-core/src/device/resource.rs#L1436-L1457">wgpu-core 30.0.1, <code>Device::create_texture_inner</code></a></dt><dd>a compressed Texture's mip 0 must be whole blocks wide and high, so a Texture class starts only at such a mip; <code>wgpu-core-30-compressed-texture-whole-blocks</code>, which ADR 0017 cites</dd>
     <dt><a href="https://github.com/KhronosGroup/KTX-Specification/blob/ac39917e8240f51db97715a2453134a42ff959fd/ktxspec.adoc?plain=1#L598-L600">KTX 2.0 specification</a>: levelCount, supercompressionScheme, Level Index, Key/Value Data</dt><dd>level data runs from the smallest mip to the largest; supercompression applies to each level on its own; a supercompressed level needs no alignment; a key whose value starts with a multi-byte number is sized to align it; <code>ktx2-level-order</code>, <code>ktx2-supercompression-per-level</code>, <code>ktx2-level-alignment</code>, <code>ktx2-key-value-alignment</code></dd>
   </dl>
   <h3>History</h3>
-  <p class="note">The Texture cook took its present form over two weeks of the third milestone: BC encoding with mips in linear light first, then the Toksvig widening of metallic-roughness mips and, the same day, the runtime reading cooked Textures and Materials; then the procedural scenes' Textures paired with their normal Textures, for the minification floor; a sources audit that tied each step of the widening to its paper and said where it departs from them; and the KTX2 key-value entry aligned as KTX 2.0 requires, which moved the format to version 2. The load then wrote each Texture's Resident tail first and moved it to its whole chain's class, and later split the two across frames: a Chunk's Textures load as their tails, and their finer mips stream in by priority. With the far field the cook learned to hand a Far proxy's bake its filtered mips in linear light and to cook the bake's atlases, the albedo at the encoder's fastest profile, and the IO pool to read an atlas down to the mip its distance needs. Before the cook, Textures were uncompressed RGBA8 without mips. The scenes that pin it, the floor and the wall, are on <a href="reference-scenes.html#minification">The Reference scenes</a>; <a href="box-filtering.html">Box filtering</a> explains what a mean of texels lets through and why a supersampled reference rewards blur; <a href="lit-pass.html#specular">The lit pass</a> describes what the widening leaves to the lit pass. This page describes the mechanism as it is.</p>
-  <footer class="sources">Written from <code>src/cook/texture.rs</code>, <code>src/cook/mod.rs</code>, <code>src/cook/launch.rs</code>, <code>src/streaming/io.rs</code>, <code>src/assets/cooked.rs</code>, <code>src/assets/material.rs</code>, <code>src/render/staging.rs</code>, <code>src/scenes/mod.rs</code>, <code>src/cook/far_proxy/bake.rs</code>, the tests named above, <code>CONTEXT.md</code>, ADRs 0008, 0010, 0011, 0017, 0018 and 0026, and the sources above, all at <code>main</code> 61426980, two cold cooks timed at b3d764b4, and the encoder profiles' measurement made when the Far proxy's was chosen.</footer>
+  <p class="note">The Texture cook took its present form over two weeks of the third milestone: BC encoding with mips in linear light first, then the Toksvig widening of metallic-roughness mips and, the same day, the runtime reading cooked Textures and Materials; then the procedural scenes' Textures paired with their normal Textures, for the minification floor; a sources audit that tied each step of the widening to its paper and said where it departs from them; and the KTX2 key-value entry aligned as KTX 2.0 requires, which moved the format to version 2. The load then wrote each Texture's Resident tail first and moved it to its whole chain's class, and later split the two across frames: a Chunk's Textures load as their tails, and their finer mips stream in by priority. With the far field the cook learned to hand a Far proxy's bake its filtered mips in linear light and to cook the bake's atlases, the albedo at the encoder's fastest profile, and the IO pool to read an atlas down to the mip its distance needs. With the Probes, the load came to keep each colour Texture's coarsest texel as its mean, for the Bounce colour a probe ray's hit reads; and once <code>world</code>'s launches were found to spend most of their start generating facades to hash them, a process came to hold the key of each image a scene generates. Before the cook, Textures were uncompressed RGBA8 without mips. The scenes that pin it, the floor and the wall, are on <a href="reference-scenes.html#minification">The Reference scenes</a>; <a href="box-filtering.html">Box filtering</a> explains what a mean of texels lets through and why a supersampled reference rewards blur; <a href="lit-pass.html#specular">The lit pass</a> describes what the widening leaves to the lit pass. This page describes the mechanism as it is.</p>
+  <footer class="sources">Written from <code>src/cook/texture.rs</code>, <code>src/cook/mod.rs</code>, <code>src/cook/launch.rs</code>, <code>src/streaming/io.rs</code>, <code>src/assets/cooked.rs</code>, <code>src/assets/bc7.rs</code>, <code>src/assets/material.rs</code>, <code>src/render/staging.rs</code>, <code>src/scenes/mod.rs</code>, <code>src/cook/far_proxy/bake.rs</code>, the tests named above, <code>CONTEXT.md</code>, ADRs 0008, 0010, 0011, 0017, 0018 and 0026, and the sources above, all at <code>main</code> dc65b1bd, two cold cooks timed at b3d764b4, the launches timed at fec4f068 and 3bca2ab4, and the encoder profiles' measurement made when the Far proxy's was chosen.</footer>
 </section>
 
 <nav class="series" aria-label="Praxis field guides"><a href="reference-scenes.html">Previous: The Reference scenes</a><a href="index.html">All field guides</a><a href="box-filtering.html">Next: Box filtering</a></nav>
