@@ -86,7 +86,7 @@ The sun's first bounce, the light of the few sunlit surfaces, is Cycles'
 on average but not in the fixed set of 128 rays every Probe traces.
 Averaged over 16 sets turned at random, with the sun the only light, the
 first bounce at (1.5, 0.5, 1.5) is 0.167 against Cycles' 0.164, where the
-fixed set holds 0.194. With all the light, the fixed set reads room B's
+fixed set holds 0.193. With all the light, the fixed set reads room B's
 Probes from 0.29 EV under to 0.27 EV over the turned sets' mean: 0.12 EV
 over at (1.5, 0.5, 1.5) and 0.27 EV over at (2.5, 0.5, 1.5). A set turned
 each update would average that away, and flickers at the Probes'
