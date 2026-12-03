@@ -116,12 +116,12 @@ dl.reading dd { margin: 0 0 4px; color: var(--ink-soft); font-size: 16px; }
   <div class="series-home"><a href="index.html">&larr; Praxis engine reference</a></div>
   <div class="eyebrow">Praxis &middot; the frame &middot; <code>src/render/depth_pyramid_pass.rs</code></div>
   <h1>The depth pyramid pass</h1>
-  <p class="definition">A compute pass that reduces the depth pre-pass's 4x MSAA depth, level by level, into the depth pyramid, whose every texel holds the minimum depth over its share of the screen: under reverse Z, the farthest surface drawn anywhere beneath it. Phase two of the culling pass reads four of its texels per <span class="concept" data-term="Instance" data-tip="One Renderable's or Placement's data on the GPU: its World transform, as an Anchor plus an f32 offset, its Mesh, and the Material ID that overrides its Mesh's Materials, if any, in a slot of the Instance buffer that the Renderable keeps while it is one, or in its Chunk's range of slots while the Chunk is loaded.">Instance</span> to cull those hidden behind what phase one drew.</p>
-  <p class="describes"><b>Describes</b> <code>main</code> at 62052fe8 (2026-11-21). A change to the pass rewrites this page and moves the commit; nothing is appended. <b>Read with:</b> <a href="culling-pass.html">The culling pass</a>, whose phase two reads the pyramid.</p>
+  <p class="definition">A compute pass that reduces the depth pre-pass's 4x MSAA depth, level by level, into the depth pyramid, whose every texel holds the minimum depth over its share of the screen: under reverse Z, the farthest surface drawn anywhere beneath it. Phase two of the culling pass reads four of its texels per <span class="concept" data-term="Instance" data-tip="One Renderable's or Placement's data on the GPU: its World transform, as an Anchor plus an f32 offset, its Mesh, and the Material ID that overrides its Mesh's Materials, if any, in a slot of the Instance buffer that the Renderable keeps while it is one and draws the same Mesh, or in its Chunk's range of slots while the Chunk is loaded. A freed slot waits, with no Mesh, until the static TLAS that rays trace no longer names it.">Instance</span> to cull those hidden behind what phase one drew.</p>
+  <p class="describes"><b>Describes</b> <code>main</code> at dc65b1bd (2026-12-03). A change to the pass rewrites this page and moves the commit; nothing is appended. <b>Read with:</b> <a href="culling-pass.html">The culling pass</a>, whose phase two reads the pyramid.</p>
   <aside class="interface" aria-labelledby="interface">
     <h2 id="interface">Interface</h2>
     <dl>
-      <dt>Runs</dt><dd>Every frame, after the depth pre-pass has drawn phase one's Instances and before phase two of the culling pass, whatever the <span class="concept" data-term="Render switches" data-tip="The variants a Renderer is created with and keeps: whether Instances are culled, whether lights are culled into Froxels or all reach every pixel, whether shadow rays are traced, whether a pass counts each lit pixel's point lights, and the form the crowd scene's deforming meshes take in the TLAS. Their defaults are what ships; scene content such as ambient and background is not a switch.">Render switches</span>.</dd>
+      <dt>Runs</dt><dd>Every frame, after the depth pre-pass has drawn phase one's Instances and before phase two of the culling pass, whatever the <span class="concept" data-term="Render switches" data-tip="The variants a Renderer is created with and keeps: whether Instances are culled, whether lights are culled into Froxels or all reach every pixel, whether shadow rays are traced, whether a pass counts each lit pixel's point lights, the form the crowd scene's deforming meshes take in the TLAS, whether Textures hold back the mips finer than their Resident tails (residency), whether a frame waits for the static TLAS's worker, as captures do, the LOD every Instance draws where one is forced, rather than the one selected for it, whether the Cascades of Probes are created and updated and light the lit pass (probes), whether their update goes on once every Cascade is filled or stops there, frozen, the Probes keeping what they hold while their Cascades follow the camera (probe_update, what a bench prices the update against), whether the lit pass draws a sphere at each Probe of the finest lit by what the Probe holds, a disabled one's magenta (the probe view, probe_view), and which Buffer view, if any, a pass draws over the target. Their defaults are what ships; scene content such as ambient and background is not a switch.">Render switches</span>.</dd>
       <dt>Reads</dt><dd>The depth target, 4x MSAA, every sample of every pixel; each later level, the level below it.</dd>
       <dt>Writes</dt><dd>The depth pyramid, an <code>R32Float</code> texture of every level from level 0, half the targets' size rounded down and at least 1, to 1&times;1.</dd>
       <dt>Dispatches</dt><dd>One per level, in order, in one compute pass: <code>reduce_depth</code> for level 0 in workgroups of 16&times;16 pixels, each writing 8&times;8 texels; <code>reduce_level</code> for every later level in workgroups of 8&times;8 texels. Eleven at 2560&times;1440.</dd>
@@ -150,16 +150,16 @@ dl.reading dd { margin: 0 0 4px; color: var(--ink-soft); font-size: 16px; }
   <div class="part-mark">1 &middot; <code>src/render/renderer.rs</code></div>
   <h2>Where it sits in the frame</h2>
   <p class="key-idea">The pyramid is built from the depth of the Instances phase one drew, the ones visible the frame before, so that phase two can test every other Instance in view against it within the same frame.</p>
-  <p class="order-label">The frame's passes with shadow rays on, in the order the GPU receives them</p>
+  <p class="order-label">The frame's passes with shadow rays and the Probes on, as Praxis ships, in the order the GPU receives them</p>
   <ol class="pass-order">
-    <li>dynamic TLAS build</li><li>bend pass</li><li class="warm">culling, phase one</li><li>Froxel pass</li><li class="warm">depth pre-pass</li><li class="focus">depth pyramid pass</li><li class="warm">culling, phase two</li><li>phase two's depth pass</li><li>shadow mask pass</li><li>lit pass</li><li>tonemapping pass</li>
+    <li>dynamic TLAS build</li><li>bend pass</li><li class="warm">culling, phase one</li><li>Froxel pass</li><li class="warm">depth pre-pass</li><li class="focus">depth pyramid pass</li><li class="warm">culling, phase two</li><li>phase two's depth pass</li><li>shadow mask pass</li><li>lit pass</li><li>tonemapping pass</li><li>Probe update</li>
   </ol>
   <p>The depth pre-pass clears the depth target to 0, the far plane, draws phase one's Instances into it with depth compared <code>Greater</code>, and stores it. The pyramid pass then reduces it, and phase two reads the result. Nothing after phase two reads the pyramid, so it is built fresh each frame and holds nothing of phase two's own Instances.</p>
   <p>The pass records one compute pass of one dispatch per level, each level's bind group holding the level it writes and what it reduces:</p>
 <pre class="code"><code><span class="comment">// Level 0 reduces the depth target, each later level the one below,
 // a workgroup per tile of texels: level 0's with an invocation per
 // pixel of the tile, the others' per texel.</span>
-for (index, (bind_group, size)) in self.levels.iter().enumerate() {
+for (index, (bind_group, size)) in target_groups.levels.iter().enumerate() {
     pass.set_pipeline(if index == 0 {
         &amp;self.reduce_depth
     } else {
@@ -173,6 +173,7 @@ for (index, (bind_group, size)) in self.levels.iter().enumerate() {
     );
 }</code></pre>
   <p class="code-source"><code>DepthPyramidPass::record</code>, <code>src/render/depth_pyramid_pass.rs</code>.</p>
+  <p>The level groups come in with the call, built by <code>DepthPyramidPass::target_groups</code> (section 5), and so does the frame's <code>FrameTimestamps</code>: the pass asks it for the queries of the Timed pass <code>depth_pyramid_pass</code>, and turning them into its timestamp writes logs the pass as run that frame; given none, in a frame whose GPU stats readback is skipped or in its test, it runs untimed.</p>
   <p>wgpu tracks each dispatch's use of every texture in a usage scope of its own, so it orders a level's writes before the next dispatch reads that level; the pass records no barrier itself. Both dispatch forms take the level's size over <code>DEPTH_PYRAMID_TILE_SIZE</code>, 8, as their workgroup counts: level 0's workgroups cover 16&times;16 pixels, which reduce to 8&times;8 texels.</p>
 </section>
 
@@ -252,8 +253,8 @@ textureStore(level, texel.xy, vec4&lt;f32&gt;(minimum));</code></pre>
 <section class="part prose" id="resize">
   <div class="part-mark">5 &middot; <code>DepthPyramidPass::target_groups</code></div>
   <h2>Recreated on resize</h2>
-  <p class="key-idea">The pyramid's size follows the targets', so it lives with them and is created again on every resize; the passes whose bind groups hold it rebuild those groups, since a bind group keeps the textures it was built with.</p>
-  <p><code>Renderer::resize</code> creates every render target again, then calls <code>target_groups</code> on each pass whose groups read one: the pyramid pass, which rebuilds a group per level with that level's size, and the culling pass, whose group 3 holds the whole pyramid for phase two, among others. Left bound to the old targets, the pyramid pass would go on reducing the old depth into the old pyramid, and phase two would read texels the frame never wrote.</p>
+  <p class="key-idea">The pyramid's size follows the targets', so it lives with them and is created again on every resize, and so are the bind groups that hold it, since a bind group keeps the textures it was built with: no pass holds one, so none can outlive its targets.</p>
+  <p><code>DepthPyramidPass::new</code> takes the device alone and builds the two pipelines and their layouts. <code>Renderer::resize</code> replaces the Renderer's targets and groups together, by the function that built them at creation: it creates every render target again, then calls <code>target_groups</code> on each pass whose groups read one, the pyramid pass, which builds a group per level with that level's size, and the culling pass, whose group 3 holds the whole pyramid for phase two, among others, and keeps what each returns beside the targets. Each pass is handed its groups when it records, so the pyramid pass cannot go on reducing an old depth into an old pyramid, nor phase two read texels the frame never wrote.</p>
 </section>
 
 <section class="part prose" id="reader">
@@ -271,11 +272,11 @@ textureStore(level, texel.xy, vec4&lt;f32&gt;(minimum));</code></pre>
   <table class="facts compact">
     <thead><tr><th>Test</th><th>Where</th><th>What it pins</th></tr></thead>
     <tbody>
-      <tr><td><code>each_depth_pyramid_texel_holds_the_minimum_depth_of_its_share_of_the_screen</code></td><td><code>depth_pyramid_pass.rs</code></td><td>the pass, created at 16&times;16 and rebound to targets at 37&times;23, where levels 0 to 2 reduce an odd side, and at 64&times;48, where they halve exactly: five triangles at several depths drawn as the pre-pass draws, and every texel of every level equal to a CPU reduction of every sample of the read-back depth, which keeps each texel below whose share overlaps by an integer test rather than by the shader's formula</td></tr>
+      <tr><td><code>each_depth_pyramid_texel_holds_the_minimum_depth_of_its_share_of_the_screen</code></td><td><code>depth_pyramid_pass.rs</code></td><td>the pass, bound to targets created at 37&times;23, where levels 0 to 2 reduce an odd side, and at 64&times;48, where they halve exactly: five triangles at several depths drawn as the pre-pass draws, and every texel of every level equal to a CPU reduction of every sample of the read-back depth, which keeps each texel below whose share overlaps by an integer test rather than by the shader's formula</td></tr>
       <tr><td><code>an_instance_hidden_behind_a_nearer_one_is_culled_by_phase_two_until_it_reappears</code></td><td><code>renderer.rs</code></td><td>the pyramid through phase two, in a Renderer created at another size and resized first, so a pyramid or bind group left at the old size culls wrongly</td></tr>
       <tr><td><code>a_resized_renderer_draws_as_one_created_at_its_new_size</code></td><td><code>renderer.rs</code></td><td>a resized Renderer's frame equals one created at its new size</td></tr>
       <tr><td><code>capture_reports_the_pbr_sweep_frame_stats</code></td><td><code>tests/frame_stats.rs</code></td><td>the pass timed by name, and the closed-form GPU memory with the pyramid's 80&times;45 to 1&times;1 levels in it</td></tr>
-      <tr><td><code>reference_scenes_match_their_goldens</code></td><td><code>tests/goldens.rs</code></td><td>each Reference scene's frame with culling off matches its frame with culling on, <code>town</code> at eight frames of its path, <code>world</code> at its four Golden frames: no pixel may differ on hardware, one a frame on a software driver</td></tr>
+      <tr><td><code>reference_scenes_match_their_goldens</code></td><td><code>tests/goldens.rs</code></td><td>each Reference scene's frame with culling off matches its frame with culling on, both with the Probes off, <code>town</code> at eight frames of its path, <code>world</code> and <code>house</code> at their four Golden frames: no pixel may differ on hardware, one a frame on a software driver</td></tr>
     </tbody>
   </table>
   </div>
@@ -285,52 +286,55 @@ textureStore(level, texel.xy, vec4&lt;f32&gt;(minimum));</code></pre>
 <section class="part prose" id="cost">
   <div class="part-mark">8 &middot; <code>praxis report bench/baselines/&lt;adapter&gt;</code></div>
   <h2>What it costs</h2>
-  <p class="key-idea">The pass costs about the same on every scene of an adapter, since it reads every sample of the same-sized depth whatever the scene draws; level 0 is most of it, and on the M4 Pro it reads at that GPU's bandwidth floor.</p>
-  <p>Medians in microseconds from the committed <span class="concept" data-term="Baseline" data-tip="The recorded measurements of a Reference scene on one adapter and backend: the reference machine, where Budgets are judged against it; CI's lavapipe, where only its counters are judged; or the RTX 2070 SUPER, the hardware floor benched for comparison, on Vulkan and on DX12.">Baselines</span>, release builds at 2560&times;1440 with 4x MSAA over 1,800 measured frames, 3,352 on <code>world</code>, as <code>praxis report</code> prints them; the live figures are the Series on the <a href="https://gariasf.github.io/praxis/bench/">Bench history</a> page. The gate is ADR 0019's, from culling phase one to the end of the lit pass with shadow rays off, which the pass is part of.</p>
+  <p class="key-idea">The pass costs about the same on every scene of an adapter, since it reads every sample of the same-sized depth whatever the scene draws; level 0 is most of it, and on the M4 Pro it reads at that GPU's bandwidth floor. <code>crowd</code> on the M4 Pro is the exception: its median nearly doubled, to 405.8 &micro;s, in the Baselines recorded with the Probes on, as no other scene's did, though the pass reads the same depth.</p>
+  <p>Medians in microseconds from the committed <span class="concept" data-term="Baseline" data-tip="The recorded measurements of a Reference scene on one adapter and backend: the reference machine, where Budgets are judged against it; CI's lavapipe, where only its counters are judged; or the RTX 2070 SUPER, the hardware floor benched for comparison, on Vulkan and on DX12. A commit re-measures one when it changes a timing the Baseline held or its Harness version, and only that starts a line on its Series or covers a Regression; a commit that re-records its counters alone, as praxis history rerecord does, does neither.">Baselines</span>, release builds at 2560&times;1440 with 4x MSAA over 1,800 measured frames, 3,352 on <code>world</code>, as <code>praxis report</code> prints them; the live figures are the Series on the <a href="https://gariasf.github.io/praxis/bench/">Bench history</a> page. The gate is ADR 0019's, from culling phase one to the end of the lit pass with shadow rays off, which the pass is part of.</p>
   <div class="table-wrap">
   <table class="facts compact">
     <thead><tr><th>Scene</th><th>Adapter</th><th class="n"><code>depth_pyramid_pass</code></th><th class="n">Gate, rays off</th><th class="n">GPU frame</th></tr></thead>
     <tbody>
-      <tr><td><code>shadows</code></td><td>Apple M4 Pro, Metal</td><td class="n">211.7</td><td class="n">879.4</td><td class="n">4,164.4</td></tr>
-      <tr><td><code>shadows</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">142.5</td><td class="n">686.5</td><td class="n">2,419.0</td></tr>
-      <tr><td><code>shadows</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">164.0</td><td class="n">749.6</td><td class="n">2,353.1</td></tr>
-      <tr><td><code>helmet</code></td><td>Apple M4 Pro, Metal</td><td class="n">205.6</td><td class="n">1,243.8</td><td class="n">6,733.5</td></tr>
-      <tr><td><code>helmet</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">133.7</td><td class="n">870.7</td><td class="n">2,740.9</td></tr>
-      <tr><td><code>helmet</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">159.7</td><td class="n">909.3</td><td class="n">2,727.7</td></tr>
-      <tr><td><code>pbr-sweep</code></td><td>Apple M4 Pro, Metal</td><td class="n">204.0</td><td class="n">792.7</td><td class="n">3,950.0</td></tr>
-      <tr><td><code>pbr-sweep</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">133.7</td><td class="n">546.6</td><td class="n">1,718.9</td></tr>
-      <tr><td><code>pbr-sweep</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">157.3</td><td class="n">576.9</td><td class="n">1,617.7</td></tr>
-      <tr><td><code>normal-tangent</code></td><td>Apple M4 Pro, Metal</td><td class="n">204.1</td><td class="n">839.8</td><td class="n">3,723.8</td></tr>
-      <tr><td><code>normal-tangent</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">137.8</td><td class="n">570.2</td><td class="n">1,741.8</td></tr>
-      <tr><td><code>normal-tangent</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">159.4</td><td class="n">599.7</td><td class="n">1,644.5</td></tr>
-      <tr><td><code>uv-grid</code></td><td>Apple M4 Pro, Metal</td><td class="n">204.0</td><td class="n">780.2</td><td class="n">2,938.2</td></tr>
-      <tr><td><code>uv-grid</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">138.2</td><td class="n">541.0</td><td class="n">1,748.8</td></tr>
-      <tr><td><code>uv-grid</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">159.7</td><td class="n">567.1</td><td class="n">1,692.4</td></tr>
-      <tr><td><code>minification</code></td><td>Apple M4 Pro, Metal</td><td class="n">214.5</td><td class="n">857.0</td><td class="n">3,009.4</td></tr>
-      <tr><td><code>minification</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">138.7</td><td class="n">639.2</td><td class="n">1,941.1</td></tr>
-      <tr><td><code>minification</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">160.9</td><td class="n">726.4</td><td class="n">1,828.0</td></tr>
-      <tr><td><code>far-coplanar</code></td><td>Apple M4 Pro, Metal</td><td class="n">214.1</td><td class="n">738.0</td><td class="n">2,638.6</td></tr>
-      <tr><td><code>far-coplanar</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">137.0</td><td class="n">863.0</td><td class="n">1,809.3</td></tr>
-      <tr><td><code>far-coplanar</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">160.0</td><td class="n">958.2</td><td class="n">1,732.6</td></tr>
-      <tr><td><code>orrery</code></td><td>Apple M4 Pro, Metal</td><td class="n">202.4</td><td class="n">648.1</td><td class="n">2,966.7</td></tr>
-      <tr><td><code>orrery</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">126.0</td><td class="n">422.9</td><td class="n">1,435.8</td></tr>
-      <tr><td><code>orrery</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">151.8</td><td class="n">450.7</td><td class="n">1,107.5</td></tr>
-      <tr><td><code>texture-wall</code></td><td>Apple M4 Pro, Metal</td><td class="n">204.0</td><td class="n">623.2</td><td class="n">2,308.7</td></tr>
-      <tr><td><code>texture-wall</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">139.2</td><td class="n">454.7</td><td class="n">1,226.1</td></tr>
-      <tr><td><code>texture-wall</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">159.8</td><td class="n">490.9</td><td class="n">1,098.8</td></tr>
-      <tr><td><code>crowd</code></td><td>Apple M4 Pro, Metal</td><td class="n">215.0</td><td class="n">843.4</td><td class="n">3,380.0</td></tr>
-      <tr><td><code>crowd</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">140.0</td><td class="n">844.2</td><td class="n">2,235.6</td></tr>
-      <tr><td><code>crowd</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">161.8</td><td class="n">928.4</td><td class="n">1,976.8</td></tr>
-      <tr class="focus"><td><code>town</code></td><td>Apple M4 Pro, Metal</td><td class="n">210.2</td><td class="n">6,891.7</td><td class="n">19,123.8</td></tr>
-      <tr class="focus"><td><code>town</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">153.8</td><td class="n">4,972.3</td><td class="n">9,686.6</td></tr>
-      <tr class="focus"><td><code>town</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">174.6</td><td class="n">5,273.4</td><td class="n">9,281.7</td></tr>
-      <tr class="focus"><td><code>world</code></td><td>Apple M4 Pro, Metal</td><td class="n">215.8</td><td class="n">1,573.5</td><td class="n">6,033.7</td></tr>
-      <tr class="focus"><td><code>world</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">139.6</td><td class="n">1,081.9</td><td class="n">3,060.7</td></tr>
-      <tr class="focus"><td><code>world</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">159.9</td><td class="n">1,218.5</td><td class="n">2,819.1</td></tr>
+      <tr><td><code>shadows</code></td><td>Apple M4 Pro, Metal</td><td class="n">211.0</td><td class="n">1,901.4</td><td class="n">6,403.0</td></tr>
+      <tr><td><code>shadows</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">142.7</td><td class="n">713.1</td><td class="n">2,442.6</td></tr>
+      <tr><td><code>shadows</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">163.8</td><td class="n">765.0</td><td class="n">2,357.2</td></tr>
+      <tr><td><code>helmet</code></td><td>Apple M4 Pro, Metal</td><td class="n">206.0</td><td class="n">2,097.6</td><td class="n">9,357.9</td></tr>
+      <tr><td><code>helmet</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">133.7</td><td class="n">900.6</td><td class="n">2,792.0</td></tr>
+      <tr><td><code>helmet</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">159.5</td><td class="n">909.5</td><td class="n">2,714.7</td></tr>
+      <tr><td><code>pbr-sweep</code></td><td>Apple M4 Pro, Metal</td><td class="n">205.5</td><td class="n">1,195.1</td><td class="n">5,425.0</td></tr>
+      <tr><td><code>pbr-sweep</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">133.7</td><td class="n">574.0</td><td class="n">1,743.2</td></tr>
+      <tr><td><code>pbr-sweep</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">156.4</td><td class="n">589.5</td><td class="n">1,620.0</td></tr>
+      <tr><td><code>normal-tangent</code></td><td>Apple M4 Pro, Metal</td><td class="n">205.3</td><td class="n">1,222.6</td><td class="n">5,210.1</td></tr>
+      <tr><td><code>normal-tangent</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">137.4</td><td class="n">595.1</td><td class="n">1,760.3</td></tr>
+      <tr><td><code>normal-tangent</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">158.6</td><td class="n">609.7</td><td class="n">1,632.3</td></tr>
+      <tr><td><code>uv-grid</code></td><td>Apple M4 Pro, Metal</td><td class="n">204.8</td><td class="n">1,222.6</td><td class="n">4,431.3</td></tr>
+      <tr><td><code>uv-grid</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">137.7</td><td class="n">565.9</td><td class="n">1,775.1</td></tr>
+      <tr><td><code>uv-grid</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">159.1</td><td class="n">580.3</td><td class="n">1,699.5</td></tr>
+      <tr><td><code>minification</code></td><td>Apple M4 Pro, Metal</td><td class="n">213.5</td><td class="n">1,767.8</td><td class="n">4,937.7</td></tr>
+      <tr><td><code>minification</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">138.4</td><td class="n">667.7</td><td class="n">1,989.0</td></tr>
+      <tr><td><code>minification</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">159.8</td><td class="n">735.8</td><td class="n">1,828.9</td></tr>
+      <tr><td><code>far-coplanar</code></td><td>Apple M4 Pro, Metal</td><td class="n">212.1</td><td class="n">1,202.9</td><td class="n">4,118.7</td></tr>
+      <tr><td><code>far-coplanar</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">137.2</td><td class="n">800.1</td><td class="n">1,741.6</td></tr>
+      <tr><td><code>far-coplanar</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">159.7</td><td class="n">821.8</td><td class="n">1,552.9</td></tr>
+      <tr><td><code>orrery</code></td><td>Apple M4 Pro, Metal</td><td class="n">205.4</td><td class="n">836.2</td><td class="n">4,166.9</td></tr>
+      <tr><td><code>orrery</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">126.1</td><td class="n">452.5</td><td class="n">1,482.3</td></tr>
+      <tr><td><code>orrery</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">152.5</td><td class="n">462.7</td><td class="n">1,117.1</td></tr>
+      <tr><td><code>texture-wall</code></td><td>Apple M4 Pro, Metal</td><td class="n">204.8</td><td class="n">1,020.8</td><td class="n">3,687.5</td></tr>
+      <tr><td><code>texture-wall</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">138.3</td><td class="n">484.9</td><td class="n">1,248.4</td></tr>
+      <tr><td><code>texture-wall</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">159.7</td><td class="n">507.4</td><td class="n">1,125.8</td></tr>
+      <tr><td><code>crowd</code></td><td>Apple M4 Pro, Metal</td><td class="n">405.8</td><td class="n">1,788.3</td><td class="n">5,293.5</td></tr>
+      <tr><td><code>crowd</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">139.2</td><td class="n">669.5</td><td class="n">2,045.0</td></tr>
+      <tr><td><code>crowd</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">162.0</td><td class="n">729.4</td><td class="n">1,774.9</td></tr>
+      <tr class="focus"><td><code>town</code></td><td>Apple M4 Pro, Metal</td><td class="n">214.3</td><td class="n">7,433.5</td><td class="n">19,673.0</td></tr>
+      <tr class="focus"><td><code>town</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">152.4</td><td class="n">4,123.1</td><td class="n">8,605.4</td></tr>
+      <tr class="focus"><td><code>town</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">173.7</td><td class="n">4,363.3</td><td class="n">8,077.6</td></tr>
+      <tr class="focus"><td><code>world</code></td><td>Apple M4 Pro, Metal</td><td class="n">213.7</td><td class="n">3,203.4</td><td class="n">8,362.4</td></tr>
+      <tr class="focus"><td><code>world</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">143.3</td><td class="n">1,465.2</td><td class="n">3,785.9</td></tr>
+      <tr class="focus"><td><code>world</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">164.6</td><td class="n">1,572.2</td><td class="n">3,403.5</td></tr>
+      <tr><td><code>house</code></td><td>Apple M4 Pro, Metal</td><td class="n">212.7</td><td class="n">2,365.0</td><td class="n">8,285.4</td></tr>
+      <tr><td><code>house</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">141.0</td><td class="n">771.5</td><td class="n">3,021.6</td></tr>
+      <tr><td><code>house</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">166.5</td><td class="n">871.4</td><td class="n">2,903.4</td></tr>
     </tbody>
   </table>
   </div>
-  <p class="note"><code>bench/baselines/apple-m4-pro</code>, <code>nvidia-geforce-rtx-2070-super</code> and <code>nvidia-geforce-rtx-2070-super-dx12</code> at the commit above. The RTX 2070 SUPER's were recorded from an earlier engine source than the M4 Pro's, before LOD selection, so a row compares with the rows of its own adapter; the pass itself is the same in both.</p>
+  <p class="note"><code>bench/baselines/apple-m4-pro</code>, <code>nvidia-geforce-rtx-2070-super</code> and <code>nvidia-geforce-rtx-2070-super-dx12</code> at the commit above. The M4 Pro's were recorded on 2026-12-02 with the Probes on, as Praxis ships, and the RTX 2070 SUPER's on 2026-11-24, <code>house</code>'s on 2026-11-28, from earlier engine sources with the Probes off, so a row compares with the rows of its own adapter; the pass's shader and dispatches are the same in both.</p>
   <p>The pyramid's memory is a byte and a third per pixel: 4 bytes a texel over a level 0 of a quarter of the pixels, and a third more for the levels after it. It reads, each frame, the depth target's 16 bytes a pixel, 58,982,400 bytes at 1440p; on the Apple M4 Pro level 0 measured at that GPU's bandwidth floor for those bytes (<code>docs/performance.md</code>, the depth pyramid and culling against their sources).</p>
   <div class="table-wrap">
   <table class="facts compact">
@@ -376,7 +380,7 @@ textureStore(level, texel.xy, vec4&lt;f32&gt;(minimum));</code></pre>
   </dl>
   <h3>History</h3>
   <p class="note">The pass was built in the third milestone with the two-phase culling that reads it: the pyramid first, with its even shares and every sample at level 0 written out as explicit loads, then phase two's test of it. A later comparison of its cost with the published figures found level 0 at the M4 Pro's bandwidth floor and the sources reading less input, and moved level 0 to an invocation per pixel. The development narrative, with each step's measurements, was the notebook's volume Depth Pyramid Explained, which this page replaces; <code>docs/performance.md</code> keeps the measurements.</p>
-  <footer class="sources">Written from <code>src/render/depth_pyramid_pass.rs</code>, <code>src/render/shaders/depth_pyramid.wgsl</code>, <code>culling.wgsl</code>, <code>src/render/targets.rs</code>, <code>bind_groups.rs</code>, <code>renderer.rs</code>, the tests named above, <code>docs/performance.md</code>, <code>CONTEXT.md</code>, ADRs 0015 and 0019, the committed Baselines, and the sources above, all at <code>main</code> 62052fe8.</footer>
+  <footer class="sources">Written from <code>src/render/depth_pyramid_pass.rs</code>, <code>src/render/shaders/depth_pyramid.wgsl</code>, <code>culling.wgsl</code>, <code>src/render/targets.rs</code>, <code>bind_groups.rs</code>, <code>readback.rs</code>, <code>renderer.rs</code>, the tests named above, <code>docs/performance.md</code>, <code>CONTEXT.md</code>, ADRs 0015 and 0019, the committed Baselines, and the sources above, all at <code>main</code> dc65b1bd.</footer>
 </section>
 
 <nav class="series" aria-label="Praxis field guides"><a href="depth-prepass.html">Previous: The depth pre-pass</a><a href="index.html">All field guides</a><a href="shadow-mask.html">Next: The shadow mask pass</a></nav>
