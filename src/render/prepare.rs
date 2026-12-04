@@ -322,9 +322,9 @@ struct InstanceSlots {
     /// Ranges unloaded Chunks gave back, less the slots Renderables took from
     /// their ends, in slot order, none empty or touching another.
     free_ranges: Vec<Range<u32>>,
-    /// Ranges freed this frame, which take Instances with no Mesh before
-    /// they wait.
-    freed_ranges: Vec<Range<u32>>,
+    /// Ranges freed this frame, each as its Chunk last wrote it, which take
+    /// Instances with no Mesh, but a held Chunk's, before they wait.
+    freed_ranges: Vec<ChunkSlots>,
     /// Slots freed this frame, which take an Instance with no Mesh before
     /// they wait.
     freed: Vec<u32>,
@@ -356,8 +356,8 @@ impl InstanceSlots {
         let waiting = |slots| Waiting { freed_in, slots };
         self.waiting.extend(self.freed.drain(..).map(waiting));
         let waiting = |slots| Waiting { freed_in, slots };
-        self.waiting_ranges
-            .extend(self.freed_ranges.drain(..).map(waiting));
+        let freed_ranges = self.freed_ranges.drain(..).map(|freed| freed.range);
+        self.waiting_ranges.extend(freed_ranges.map(waiting));
         while let Some(slot) = Waiting::take_traced(&mut self.waiting, traced_through) {
             self.free.push(slot);
         }
@@ -412,8 +412,10 @@ impl InstanceSlots {
     }
 
     /// `chunk`'s range, taking one of `count` slots if it has none, and
-    /// whether it already had one whose Instances were last written `held`,
-    /// which they are recorded as from now; None when refused one.
+    /// whether its Instances already read as written `held`, which they are
+    /// recorded as from now: a range it had, last written so, or a free
+    /// range it takes held, whose slots hold Instances with no Mesh; None
+    /// when refused one.
     fn get_or_take_range(
         &mut self,
         chunk: AssetId,
@@ -425,11 +427,12 @@ impl InstanceSlots {
             slots.held = held;
             return Some((slots.range.clone(), already_written));
         }
+        let fresh_from = self.end;
         let range = self.take_range(chunk, count)?;
         if let Some(taken) = self.by_chunk.get_mut(&chunk) {
             taken.held = held;
         }
-        Some((range, false))
+        Some((range.clone(), held && range.end <= fresh_from))
     }
 
     fn refuses_a_chunk(&self) -> bool {
@@ -479,23 +482,30 @@ impl InstanceSlots {
     }
 
     /// Gives back the ranges of the Chunks `loaded` no longer holds, but empty
-    /// ones, into `freed_ranges`, and returns the slots freed into it this
-    /// frame, each to take an Instance with no Mesh.
+    /// ones, into `freed_ranges`, and returns their slots, each to take an
+    /// Instance with no Mesh: but a held Chunk's, which hold such Instances
+    /// already, unless `every_range`.
     fn free_unloaded<'chunks>(
         &mut self,
         loaded: impl Iterator<Item = &'chunks LoadedChunk>,
+        every_range: bool,
     ) -> impl Iterator<Item = u32> {
         let loaded: HashSet<AssetId> = loaded.map(|chunk| chunk.id).collect();
         let freed_ranges = &mut self.freed_ranges;
         self.by_chunk.retain(|chunk, slots| {
             let kept = loaded.contains(chunk);
             if !kept && slots.range.start < slots.range.end {
-                freed_ranges.push(slots.range.clone());
+                freed_ranges.push(ChunkSlots {
+                    range: slots.range.clone(),
+                    held: slots.held,
+                });
             }
             kept
         });
         self.refused_chunks.retain(|chunk| loaded.contains(chunk));
-        self.freed_ranges.iter().flat_map(Range::clone)
+        let emptied = self.freed_ranges.iter();
+        let emptied = emptied.filter(move |freed| every_range || !freed.held);
+        emptied.flat_map(|freed| freed.range.clone())
     }
 
     /// Moves the waiting ranges that Frame data up to `traced_through` freed
@@ -861,7 +871,8 @@ impl FramePreparer {
         frame.number += 1;
         instance_slots.begin_frame(frame.number, traced_through);
         if chunks_changed {
-            for slot in instance_slots.free_unloaded(chunks_and_far_field()) {
+            let every_range = *rewrite_every_instance;
+            for slot in instance_slots.free_unloaded(chunks_and_far_field(), every_range) {
                 frame.write_instance(slot, no_mesh_instance(), false);
             }
         }
@@ -1686,6 +1697,66 @@ mod tests {
             .push(chunk(6, 1));
         assert_eq!(frames.prepare(), [2]);
         assert_eq!(frames.preparer.frame().instance_slot_count, 9);
+    }
+
+    /// Slots that already hold Instances with no Mesh are not written again:
+    /// a held Chunk's when it unloads, and a free range's when a held Chunk
+    /// takes it. Fresh slots a held Chunk takes, and a drawn Chunk's when it
+    /// unloads, are.
+    #[test]
+    fn slots_already_without_a_mesh_are_not_written_again() {
+        let mut frames = Frames::new();
+        let mesh = frames.mesh;
+        let chunk = |id: u128, placements: u32, held: bool| LoadedChunk {
+            id: AssetId(id),
+            coordinates: [id as i32, 0],
+            placements: (0..placements)
+                .map(|x| ChunkPlacement {
+                    transform: Transform::from_translation(glam::dvec3(x.into(), 0.0, 0.0)),
+                    mesh,
+                    material: None,
+                })
+                .collect(),
+            lights: Vec::new(),
+            meshes: Vec::new(),
+            materials: Vec::new(),
+            held,
+        };
+        let drawn = |frames: &Frames| -> Vec<bool> {
+            let instances = &frames.preparer.frame().instances;
+            instances
+                .iter()
+                .map(|instance| instance.mesh != NO_MESH)
+                .collect()
+        };
+        frames
+            .world
+            .insert_resource(LoadedChunks(vec![chunk(1, 3, false), chunk(2, 2, false)]));
+        assert_eq!(frames.prepare(), [0, 1, 2, 3, 4]);
+        frames.world.resource_mut::<LoadedChunks>().0[0].held = true;
+        assert_eq!(frames.prepare(), [0, 1, 2]);
+
+        frames.world.resource_mut::<LoadedChunks>().0.remove(0);
+        assert!(frames.prepare().is_empty());
+        let mut chunks = frames.world.resource_mut::<LoadedChunks>();
+        chunks.0.push(chunk(3, 3, true));
+        chunks.0.push(chunk(4, 2, true));
+        assert_eq!(frames.prepare(), [5, 6]);
+        assert_eq!(drawn(&frames), [false; 2]);
+
+        frames.world.resource_mut::<LoadedChunks>().0[1].held = false;
+        assert_eq!(frames.prepare(), [0, 1, 2]);
+        assert_eq!(drawn(&frames), [true; 3]);
+        frames.world.resource_mut::<LoadedChunks>().0.remove(1);
+        assert_eq!(frames.prepare(), [0, 1, 2]);
+        assert_eq!(drawn(&frames), [false; 3]);
+
+        // Writes lost on the GPU leave no slot trusted to hold no Mesh.
+        frames.preparer.rewrite_all_instances();
+        frames.world.resource_mut::<LoadedChunks>().0.remove(1);
+        let mut rewritten = frames.prepare();
+        rewritten.sort_unstable();
+        assert_eq!(rewritten, (0..7).collect::<Vec<_>>());
     }
 
     /// A Resident Far proxy takes a slot after the loaded Chunks' ranges and
