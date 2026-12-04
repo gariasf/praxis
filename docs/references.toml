@@ -5256,6 +5256,12 @@ section = "Ruskin, Streaming in Sunset Overdrive's Open World, GDC 2015, speaker
 quote = '''If we teleport the player (or the camera) to a location outside the currently loaded zones, he’ll find himself surrounded by low- res stand-ins and no ground to stand on. The engine has to scramble to immediately load *all seven* of the surrounding zones at once rather than streaming just two or three as happens during normal movement.'''
 checked = 2026-11-05
 
+["o3de-asset-job-escalation"]
+url = "https://github.com/o3de/o3de.org/blob/42d16c328140ff7f4d785c6f7f7bef179d183d2c/content/docs/user-guide/assets/asset-processor/interface.md?plain=1#L36"
+section = "Open 3D Engine documentation at commit 42d16c3, User Guide, Asset Processor Interface, Jobs (line 36 of the page's source)"
+quote = '''Asset processor supports job escalation for assets that are referenced before they have been processed. When you first launch O3DE Editor, it waits until all critical assets have processed, then O3DE Editor opens. Asset Processor continues processing non-critical assets in the background. If your interactions with O3DE Editor reference an asset that has not been processed, the job for the referenced asset is escalated so that the asset can be processed and loaded quickly.'''
+checked = 2026-12-04
+
 ["ue-5.7-world-partition-grid"]
 url = "https://web.archive.org/web/20251205223725/https://dev.epicgames.com/documentation/en-us/unreal-engine/world-partition-in-unreal-engine"
 section = "Unreal Engine 5.7 documentation, World Partition, Using World Partition and Runtime Grid Settings"
