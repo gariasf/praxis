@@ -325,16 +325,16 @@ let mut claim = |asset: AssetId| {
 <pre class="code"><code>fn place_next(&amp;mut self) -&gt; Option&lt;LoadedChunk&gt; {
     let next = (self.awaiting_placement.iter())
         .position(|chunk| self.settle || self.blases_ready(chunk))?;
-    let instances = *self.placed_instances + self.awaiting_placement[next].placements.len();
-    let past_cap = instances &gt; self.instances_placed_per_frame;
-    if !self.settle &amp;&amp; *self.placed_instances &gt; 0 &amp;&amp; past_cap {
+    let instances = *self.streamed_instances + self.awaiting_placement[next].placements.len();
+    let past_cap = instances &gt; self.instances_streamed_per_frame;
+    if !self.settle &amp;&amp; *self.streamed_instances &gt; 0 &amp;&amp; past_cap {
         return None;
     }
-    *self.placed_instances = instances;
+    *self.streamed_instances = instances;
     Some(self.awaiting_placement.remove(next))
 }</code></pre>
   <p class="code-source"><code>FrameIo::place_next</code>. While settling, every load is placed, and the frame's upload waits for its BLASes.</p>
-  <p>A load whose Meshes are ready may be placed before an earlier one still waiting. A placed load is the <code>FinishedLoad</code> the streamer sees, so Late Chunks, the hold and the lead all count to placement. The cap, <code>INSTANCES_PLACED_PER_FRAME</code>, 131,072, counts each load's Placements; like the bytes, a load that alone places more is placed alone.</p>
+  <p>A load whose Meshes are ready may be placed before an earlier one still waiting. A placed load is the <code>FinishedLoad</code> the streamer sees, so Late Chunks, the hold and the lead all count to placement. The cap, <code>INSTANCES_STREAMED_PER_FRAME</code>, 131,072, counts each load's Placements; like the bytes, a load that alone places more is placed alone.</p>
   <p>Each placed Placement becomes an Instance in its Chunk's slot range when prepare first sees the Chunk (<a href="prepare.html">Prepare</a>), and its point lights, which <code>load_cooked_chunk</code> places at the Chunk's origin plus their translations, join the frame's lights while the Chunk is drawn. Each has <code>bounces</code> set, as a Chunk Blob holds no such flag, so the hits of the Probe update's rays are lit by it through the <a href="light-grid.html">Light grid</a>. A Chunk placed held, as most loads of a camera in travel are, writes Instances with no Mesh there, which the static TLAS takes no entry for. Its Placements' own Instances, and their entry changes, come in the frame it crosses into the Load radius, a frame that may load nothing, so the cap on placed Instances does not bound them: the world's traversal wrote up to 114,670 such Instances in one frame (<code>docs/performance.md</code>, 2026-11-11). An unloaded Chunk's range takes Instances with no Mesh, and is taken again only once the static TLAS that rays trace holds every change up to the Frame data that freed it, as until then an entry a ray can hit may name its slots (ADR 0003, <a href="prepare.html#slots">Prepare</a>).</p>
 <pre class="code"><code>let frame = streamer.update(camera, teleported, &amp;mut frame_io);
 streamed.holding = frame.holding;
@@ -513,7 +513,7 @@ self.fast_travel.time(Instant::now(), &amp;mut streamed);</code></pre>
   </table>
   </div>
   <p class="note">The Baseline's counters at the commit above.</p>
-  <p>The update's work is the Chunks overlapping the widest request radius's square, clamped to the Game world's bounds, each looked up in the Game world's set, plus every loaded Chunk for the hold radius and the held list, once for the Chunks and, in the world, once for the Far proxies over the View distance's square. At 256 m that is 9 to 25 Chunks examined, and the loaded ones, at most the 20 to 23 within the hold radius. Its lists and sets are cleared each frame, not dropped, so they keep their capacity. A loading frame adds each load's sizing and pool writes on the main thread, which <code>LOADS_PER_FRAME</code> bounds, and a placing frame prepare's Instances and the static TLAS's entry changes, which <code>INSTANCES_PLACED_PER_FRAME</code> bounds.</p>
+  <p>The update's work is the Chunks overlapping the widest request radius's square, clamped to the Game world's bounds, each looked up in the Game world's set, plus every loaded Chunk for the hold radius and the held list, once for the Chunks and, in the world, once for the Far proxies over the View distance's square. At 256 m that is 9 to 25 Chunks examined, and the loaded ones, at most the 20 to 23 within the hold radius. Its lists and sets are cleared each frame, not dropped, so they keep their capacity. A loading frame adds each load's sizing and pool writes on the main thread, which <code>LOADS_PER_FRAME</code> bounds, and a placing frame prepare's Instances and the static TLAS's entry changes, which <code>INSTANCES_STREAMED_PER_FRAME</code> bounds.</p>
 </section>
 
 <section class="part prose" id="why">

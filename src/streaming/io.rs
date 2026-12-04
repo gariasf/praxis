@@ -749,24 +749,27 @@ pub(crate) struct ChunkStreaming {
     /// The bytes a frame's loads may write into the load staging; a Chunk
     /// that alone writes more loads alone.
     load_bytes_per_frame: u64,
-    /// The Instances a frame's Chunk loads may place; a Chunk that alone
-    /// places more loads alone.
-    instances_placed_per_frame: usize,
+    /// The Instances a frame's streamed Chunks may place, or start or stop
+    /// drawing; a Chunk that alone changes more changes alone.
+    instances_streamed_per_frame: usize,
     mips: MipPriority,
     /// The query of the World's Renderables, once the World is first streamed.
     renderables: Option<MipRenderableQuery>,
     fast_travel: FastTravelClock,
 }
 
-/// The Instances a frame's streamed Chunk loads place, as prepare and the
-/// static TLAS take each one on the main thread in the frame it is placed;
-/// sized in `docs/performance.md`, "Measurements behind the code".
-const INSTANCES_PLACED_PER_FRAME: usize = 131_072;
+/// The Instances a frame's streamed Chunks place, or start or stop drawing,
+/// as prepare, the upload and the static TLAS take each one on the main
+/// thread in that frame: the work is spread over frames, as Sunset Overdrive
+/// time-sliced its streamed actors' initialisation
+/// [ref:ruskin-2015-sunset-overdrive-init-cost]; sized in
+/// `docs/performance.md`, "Measurements behind the code".
+const INSTANCES_STREAMED_PER_FRAME: usize = 32_768;
 
 /// The Chunks and Far proxies a frame loads, as each load's sizing and pool writes take the
 /// main thread whatever it places or writes; sized in
 /// `docs/performance.md`, "Measurements behind the code".
-const LOADS_PER_FRAME: usize = 3;
+const LOADS_PER_FRAME: usize = 2;
 
 /// Cooks a Chunk, by Asset ID, and the Assets it names, where missing or
 /// stale.
@@ -808,7 +811,7 @@ impl ChunkStreaming {
             error: None,
             cook_chunk: None,
             load_bytes_per_frame,
-            instances_placed_per_frame: INSTANCES_PLACED_PER_FRAME,
+            instances_streamed_per_frame: INSTANCES_STREAMED_PER_FRAME,
             mips: MipPriority::default(),
             renderables: None,
             fast_travel: FastTravelClock::default(),
@@ -862,10 +865,11 @@ impl ChunkStreaming {
         self.load_bytes_per_frame = bytes;
     }
 
-    /// Places at most `most_instances` a frame through Chunk loads instead.
+    /// Places, or starts or stops drawing, at most `most_instances` a frame
+    /// through streamed Chunks instead.
     #[cfg(test)]
-    pub(crate) fn set_instances_placed_per_frame(&mut self, most_instances: usize) {
-        self.instances_placed_per_frame = most_instances;
+    pub(crate) fn set_instances_streamed_per_frame(&mut self, most_instances: usize) {
+        self.instances_streamed_per_frame = most_instances;
     }
 
     /// Waits until the IO pool has read every Chunk requested so far.
@@ -941,7 +945,11 @@ impl ChunkStreaming {
     ) -> anyhow::Result<StreamedFrame> {
         let camera = world.resource::<Camera>().position - self.shift;
         let mut streamed = StreamedFrame::default();
-        let mut placed_instances = 0;
+        let mut streamed_instances = StreamedInstances::new(if settle {
+            usize::MAX
+        } else {
+            self.instances_streamed_per_frame
+        });
         let reads_far_proxy_mips = renderer.material_pool.streams_mips();
         renderer.mesh_pool.poll_or_await_blases(settle);
         loop {
@@ -959,7 +967,7 @@ impl ChunkStreaming {
                 error,
                 cook_chunk,
                 load_bytes_per_frame,
-                instances_placed_per_frame,
+                instances_streamed_per_frame: _,
                 mips,
                 renderables,
                 fast_travel: _,
@@ -980,11 +988,10 @@ impl ChunkStreaming {
                 pools: renderer,
                 settle,
                 load_bytes_per_frame: *load_bytes_per_frame,
-                instances_placed_per_frame: *instances_placed_per_frame,
                 loads_per_frame: LOADS_PER_FRAME,
                 loads: 0,
                 written_bytes: &mut streamed.written_bytes,
-                placed_instances: &mut placed_instances,
+                streamed_instances: &mut streamed_instances,
                 bytes_read: &mut streamed.bytes_read,
                 error,
                 waiting: HashSet::new(),
@@ -1000,7 +1007,17 @@ impl ChunkStreaming {
             let mut loaded_chunks = world.resource_mut::<LoadedChunks>();
             let chunks = &mut loaded_chunks.bypass_change_detection().0;
             let (finished, pools) = (&mut *frame_io.finished, &mut *frame_io.pools);
-            if keep_loaded_chunks(chunks, frame, &[], finished, pools, MeshUse::DrawnAndTraced) {
+            let mesh_use = MeshUse::DrawnAndTraced;
+            let streamed_instances = &mut *frame_io.streamed_instances;
+            if keep_loaded_chunks(
+                chunks,
+                frame,
+                &[],
+                finished,
+                pools,
+                mesh_use,
+                streamed_instances,
+            ) {
                 loaded_chunks.set_changed();
             }
             if let Some(far_proxies) = far_proxies {
@@ -1018,7 +1035,17 @@ impl ChunkStreaming {
                 let mut resident = world.resource_mut::<ResidentFarProxies>();
                 let proxies = &mut resident.bypass_change_detection().0;
                 let mesh_use = MeshUse::FarProxy;
-                if keep_loaded_chunks(proxies, frame, drawn_chunks, finished, pools, mesh_use) {
+                // Capped, a Far proxy and its Chunk could draw together or not at all.
+                let streamed_instances = &mut StreamedInstances::new(usize::MAX);
+                if keep_loaded_chunks(
+                    proxies,
+                    frame,
+                    drawn_chunks,
+                    finished,
+                    pools,
+                    mesh_use,
+                    streamed_instances,
+                ) {
                     resident.set_changed();
                 }
             }
@@ -1176,10 +1203,11 @@ impl MipStreaming<'_> {
 }
 
 /// Moves the loads the streamer took this frame from `finished` into
-/// `chunks`, removes those it unloaded, marks as held those it holds and
-/// those at `also_held`, coordinates in order, and gives back the pool
-/// users, of Meshes loaded for `mesh_use`, of those it unloaded or dropped.
-/// Returns whether `chunks` changed.
+/// `chunks`, held if it holds them or they are at `also_held`, coordinates
+/// in order; removes those it unloaded; holds or draws the others as it
+/// does, within `streamed`; and gives back the pool users, of Meshes loaded
+/// for `mesh_use`, of those it unloaded or dropped. Returns whether `chunks`
+/// changed.
 fn keep_loaded_chunks(
     chunks: &mut Vec<LoadedChunk>,
     frame: &ChunkFrame,
@@ -1187,11 +1215,19 @@ fn keep_loaded_chunks(
     finished: &mut BTreeMap<[i32; 2], LoadedChunk>,
     renderer: &mut Renderer,
     mesh_use: MeshUse,
+    streamed: &mut StreamedInstances,
 ) -> bool {
+    let held = |coordinates: [i32; 2]| {
+        frame.held.binary_search(&coordinates).is_ok()
+            || also_held.binary_search(&coordinates).is_ok()
+    };
     let mut changed = false;
+    let mut taken = 0;
     for coordinates in &frame.loaded {
-        if let Some(chunk) = finished.remove(coordinates) {
+        if let Some(mut chunk) = finished.remove(coordinates) {
+            chunk.held = held(chunk.coordinates);
             chunks.push(chunk);
+            taken += 1;
             changed = true;
         }
     }
@@ -1208,13 +1244,57 @@ fn keep_loaded_chunks(
         });
         changed = true;
     }
-    for chunk in chunks.iter_mut() {
-        let held = frame.held.binary_search(&chunk.coordinates).is_ok()
-            || also_held.binary_search(&chunk.coordinates).is_ok();
-        changed |= chunk.held != held;
-        chunk.held = held;
+    let kept = chunks.len() - taken;
+    changed | hold_as_streamed(&mut chunks[..kept], held, streamed)
+}
+
+/// Holds each of `chunks` that `held` names and draws the rest, those that
+/// start drawing before those that stop, in order, each while its
+/// Placements fit `streamed`; the others keep what they drew for a later
+/// frame. Returns whether any changed.
+fn hold_as_streamed(
+    chunks: &mut [LoadedChunk],
+    held: impl Fn([i32; 2]) -> bool,
+    streamed: &mut StreamedInstances,
+) -> bool {
+    let mut changed = false;
+    for were_held in [true, false] {
+        for chunk in chunks.iter_mut() {
+            let holds = held(chunk.coordinates);
+            if chunk.held != were_held || holds == were_held {
+                continue;
+            }
+            if streamed.take(chunk.placements.len()) {
+                chunk.held = holds;
+                changed = true;
+            }
+        }
     }
     changed
+}
+
+/// The Instances a frame's streamed Chunks placed, or started or stopped
+/// drawing, so far, against the most the frame may: the first change of a
+/// frame is taken whatever its size.
+struct StreamedInstances {
+    streamed: usize,
+    most: usize,
+}
+
+impl StreamedInstances {
+    fn new(most: usize) -> Self {
+        Self { streamed: 0, most }
+    }
+
+    /// Whether `instances` more fit the frame, which then counts them.
+    fn take(&mut self, instances: usize) -> bool {
+        let streamed = self.streamed + instances;
+        if self.streamed > 0 && streamed > self.most {
+            return false;
+        }
+        self.streamed = streamed;
+        true
+    }
 }
 
 fn remove_users(renderer: &mut Renderer, chunk: &LoadedChunk, mesh_use: MeshUse) {
@@ -1249,15 +1329,14 @@ struct FrameIo<'a, Pools> {
     pools: &'a mut Pools,
     settle: bool,
     load_bytes_per_frame: u64,
-    instances_placed_per_frame: usize,
     loads_per_frame: usize,
     /// The loads the frame made so far, Chunks and Far proxies, those that
     /// failed among them.
     loads: usize,
     /// The bytes the frame's loads wrote into the load staging so far.
     written_bytes: &'a mut u64,
-    /// The Instances the frame's loads placed so far.
-    placed_instances: &'a mut usize,
+    /// The Instances the frame's streamed Chunks changed so far.
+    streamed_instances: &'a mut StreamedInstances,
     bytes_read: &'a mut u64,
     error: &'a mut Option<anyhow::Error>,
     /// The ready Chunks that wait this frame on a read in flight.
@@ -1373,18 +1452,15 @@ where
     }
 
     /// Takes the first Chunk loaded and not placed whose BLASes are ready,
-    /// or, while settling, the first: None when there is none, or when it
-    /// would take the frame's placed Instances past their cap after another
-    /// placed some.
+    /// or, while settling, the first: None when there is none, or when its
+    /// Placements do not fit the frame's streamed Instances.
     fn place_next(&mut self) -> Option<LoadedChunk> {
         let next = (self.awaiting_placement.iter())
             .position(|chunk| self.settle || self.blases_ready(chunk))?;
-        let instances = *self.placed_instances + self.awaiting_placement[next].placements.len();
-        let past_cap = instances > self.instances_placed_per_frame;
-        if !self.settle && *self.placed_instances > 0 && past_cap {
+        let placements = self.awaiting_placement[next].placements.len();
+        if !self.streamed_instances.take(placements) {
             return None;
         }
-        *self.placed_instances = instances;
         Some(self.awaiting_placement.remove(next))
     }
 }
@@ -1582,7 +1658,10 @@ where
 #[cfg(all(test, feature = "cook"))]
 mod tests {
     use super::*;
+    use crate::assets::MeshHandle;
+    use crate::components::Transform;
     use crate::cooked::CookedMaterial;
+    use crate::streaming::chunks::ChunkPlacement;
 
     /// An IO pool without threads, with the end its requests arrive at and
     /// the end that finishes them.
@@ -1723,11 +1802,10 @@ mod tests {
                 pools: &mut NoPools { refused, unready },
                 settle,
                 load_bytes_per_frame: u64::MAX,
-                instances_placed_per_frame: usize::MAX,
                 loads_per_frame: 4,
                 loads: 0,
                 written_bytes: &mut 0,
-                placed_instances: &mut 0,
+                streamed_instances: &mut StreamedInstances::new(usize::MAX),
                 bytes_read: &mut 0,
                 error: &mut None,
                 waiting: HashSet::new(),
@@ -1800,6 +1878,64 @@ mod tests {
                 vec![[1, 1]],
             ]
         );
+    }
+
+    /// Chunks start drawing, then stop, in their order, while the Instances
+    /// the frame streamed stay within its cap after the first; the rest keep
+    /// what they drew for a later frame. Placements count towards the same
+    /// cap, and a settling frame has none.
+    #[test]
+    fn chunks_start_or_stop_drawing_within_the_frames_cap_on_streamed_instances() {
+        let chunk = |x: i32, placements: usize, held: bool| LoadedChunk {
+            id: AssetId(x as u128),
+            coordinates: [x, 0],
+            placements: (0..placements)
+                .map(|_| ChunkPlacement {
+                    transform: Transform::from_translation(DVec3::ZERO),
+                    mesh: MeshHandle {
+                        index: 0,
+                        generation: 0,
+                    },
+                    material: None,
+                })
+                .collect(),
+            lights: Vec::new(),
+            meshes: Vec::new(),
+            materials: Vec::new(),
+            held,
+        };
+        let held_after = |coordinates: [i32; 2]| coordinates[0] % 2 == 1;
+        let held =
+            |chunks: &[LoadedChunk]| chunks.iter().map(|chunk| chunk.held).collect::<Vec<_>>();
+        let mut chunks = vec![
+            chunk(0, 3, true),
+            chunk(1, 2, false),
+            chunk(2, 2, true),
+            chunk(3, 1, false),
+        ];
+
+        let mut streamed = StreamedInstances::new(4);
+        assert!(hold_as_streamed(&mut chunks, held_after, &mut streamed));
+        assert_eq!(held(&chunks), [false, false, true, true]);
+        let mut streamed = StreamedInstances::new(4);
+        assert!(hold_as_streamed(&mut chunks, held_after, &mut streamed));
+        assert_eq!(held(&chunks), [false, true, false, true]);
+        let mut streamed = StreamedInstances::new(4);
+        assert!(!hold_as_streamed(&mut chunks, held_after, &mut streamed));
+
+        let mut chunks = vec![chunk(0, 5, true), chunk(2, 1, true)];
+        let mut streamed = StreamedInstances::new(4);
+        assert!(streamed.take(1));
+        assert!(hold_as_streamed(&mut chunks, held_after, &mut streamed));
+        assert_eq!(held(&chunks), [true, false]);
+        let mut streamed = StreamedInstances::new(4);
+        assert!(hold_as_streamed(&mut chunks, held_after, &mut streamed));
+        assert_eq!(held(&chunks), [false, false]);
+
+        let mut chunks = vec![chunk(0, 5, true), chunk(2, 5, true)];
+        let mut settling = StreamedInstances::new(usize::MAX);
+        assert!(hold_as_streamed(&mut chunks, held_after, &mut settling));
+        assert_eq!(held(&chunks), [false, false]);
     }
 
     /// A load the pools refuse is one of its frame's four: the nearest
@@ -1892,11 +2028,10 @@ mod tests {
                 },
                 settle: false,
                 load_bytes_per_frame: u64::MAX,
-                instances_placed_per_frame: usize::MAX,
                 loads_per_frame: 4,
                 loads: 0,
                 written_bytes: &mut 0,
-                placed_instances: &mut 0,
+                streamed_instances: &mut StreamedInstances::new(usize::MAX),
                 bytes_read: &mut 0,
                 error: &mut None,
                 waiting: HashSet::new(),
