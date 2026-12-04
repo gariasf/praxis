@@ -7176,8 +7176,8 @@ checked = 2026-11-14
 ["ue-5.9-preview-lumen-world-cache"]
 url = "https://web.archive.org/web/20261109222503/https://dev.epicgames.com/documentation/unreal-engine/lumen-world-cache-in-unreal-engine"
 section = "Epic Games, Lumen World Cache in Unreal Engine, documentation of Unreal Engine 5.9 Preview (snapshot of 2026-11-09)"
-quote = '''Every frame, Lumen fills the cache by tracing paths from the screen. It picks one random pixel in each 8 × 8 pixel tile and traces a path of up to three bounces from it. [...] Lighting in each cell is averaged over up to 16 frames to reduce noise. Cells that no path has reached for 64 frames are removed to make room for new ones. [...] Lighting lags behind changes. Each cell averages lighting over several frames, and newly seen areas need a few frames to fill in, so lighting changes can take a moment to appear. [...] so it needs ray tracing material shaders and isn't available in Inline mode [...] The World Cache is off by default.'''
-checked = 2026-12-03
+quote = '''Every frame, Lumen fills the cache by tracing paths from the screen. It picks one random pixel in each 8 × 8 pixel tile and traces a path of up to three bounces from it. At each surface a path hits, Lumen evaluates the hit material, adds its emissive light, samples one light with a shadow ray, and stores the result in the cell at that point. [...] To choose which light to sample, the World Cache uses the energy-based light culling that 5.9 shares between MegaLights, Lumen hit lighting, LumenPT and the World Cache. [...] Lighting in each cell is averaged over up to 16 frames to reduce noise. Cells that no path has reached for 64 frames are removed to make room for new ones. [...] Lighting lags behind changes. Each cell averages lighting over several frames, and newly seen areas need a few frames to fill in, so lighting changes can take a moment to appear. [...] so it needs ray tracing material shaders and isn't available in Inline mode [...] The World Cache is off by default.'''
+checked = 2026-12-04
 
 ["ue-5.8-release-notes-lumen-lite"]
 url = "https://web.archive.org/web/20261014191625/https://dev.epicgames.com/documentation/en-us/unreal-engine/unreal-engine-5-8-release-notes"
@@ -13869,6 +13869,12 @@ section = "Godot 4.7.2-stable (commit ed1daf0), servers/rendering/renderer_rd/sh
 quote = '''// Raytrace light [...] for (uint i = 0; i < params.light_count; i++) { [...] while (advance < max_advance) { //read how much to advance from SDF'''
 checked = 2026-12-03
 
+["godot-4.7.2-voxel-gi-light-trace"]
+url = "https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/shaders/environment/voxel_gi.glsl#L297-L331"
+section = "Godot 4.7.2-stable (commit ed1daf0), servers/rendering/renderer_rd/shaders/environment/voxel_gi.glsl, L297-L331, in compute_light_at_pos: a voxel's segment to each light that casts a shadow is raymarched through the distance field, from the light's end"
+quote = '''if (lights.data[index].has_shadow) { [...] light_pos = to - light_dir * distance; [...] float occlusion = raymarch(distance, distance_adv, light_pos, light_dir);'''
+checked = 2026-12-04
+
 ["majercik-2019-ddgi-lookup-weights"]
 url = "https://jcgt.org/published/0008/02/01/paper-lowres.pdf#page=13"
 section = "Majercik, Guertin, Nowrouzezahrai and McGuire, Dynamic Diffuse Global Illumination with Ray-Traced Irradiance Fields, JCGT 8(2), 2019, §5.2, pp. 13-15, with Figures 6 and 7: the weights of the eight-probe cage"
@@ -13933,8 +13939,8 @@ checked = 2026-12-03
 ["mcguire-2017-light-field-probes-visibility"]
 url = "https://casual-effects.com/research/McGuire2017LightField/McGuire2017LightField.pdf#page=6"
 section = "McGuire, Mara, Nowrouzezahrai and Luebke, Real-Time Global Illumination using Precomputed Light Field Probes, I3D 2017, the authors' copy, §5, pp. 6-7"
-quote = '''a clamped dot product of the shading point’s surface normal and the direction towards each probe center (i.e., projected area, corresponding to a spatiallysmooth backface test), and by a Chebyshev visibility test of the local radiance distance distribution, using the two filtered moments as spherical analogues of a variance shadow map test [Donnelly and Lauritzen 2006] [...] first, when a probe (or texel or voxel) lies inside an object, it is completely black and leaks darkness around itself; second, when the probe is in free space but illumination conditions vary rapidly around it (i.e., due to occlusions) then light can leak, e.g., through the wall.'''
-checked = 2026-11-28
+quote = '''a clamped dot product of the shading point’s surface normal and the direction towards each probe center (i.e., projected area, corresponding to a spatially-smooth backface test), and by a Chebyshev visibility test of the local radiance distance distribution, using the two filtered moments as spherical analogues of a variance shadow map test [Donnelly and Lauritzen 2006] [...] first, when a probe (or texel or voxel) lies inside an object, it is completely black and leaks darkness around itself; second, when the probe is in free space but illumination conditions vary rapidly around it (i.e., due to occlusions) then light can leak, e.g., through the wall.'''
+checked = 2026-12-04
 
 ["lauritzen-2007-vsm-light-bleeding"]
 url = "https://developer.nvidia.com/gpugems/gpugems3/part-ii-light-and-shadows/chapter-8-summed-area-variance-shadow-maps"
@@ -14029,8 +14035,8 @@ checked = 2026-12-03
 ["wohllaib-2026-yotei-interior-blend"]
 url = "https://media.gdcvault.com/gdc2026/Slides/Wohllaib_Eric_Ambient_Diffuse_Lighting_in_Ghost_of_Yotei.pdf#page=40"
 section = "Wohllaib (Sucker Punch Productions), Ambient Diffuse Lighting in Ghost of Yōtei, GDC 2026, slides on Tsushima's masking (p. 6), the interior mask (pp. 40-41), interior volume geometry (pp. 43, 47) and dynamic objects (pp. 52-53), with speaker notes"
-quote = '''Interior probes affected interior surfaces, and exterior probes affected exterior surfaces, with some surfaces having a blend of both for transitions. [...] For doors, windows, or cave mouths, we want to have a smooth transition between interior and exterior, so those surfaces are marked up as a blend. [...] If a probe can see mostly interior surfaces, we mark it as interior, and the same for exterior. [...] At runtime, we would take this geometry and render it similar to classic stenciled shadows. [...] The only downside is that it’s pixel perfect, with no blending. [...] So we still had to vertex paint windows and doors. [...] To ensure this works in motion, we blend with last frame’s result, to help reduce popping as probes are occluded or disoccluded.'''
-checked = 2026-12-03
+quote = '''Interior probes affected interior surfaces, and exterior probes affected exterior surfaces, with some surfaces having a blend of both for transitions. [...] For doors, windows, or cave mouths, we want to have a smooth transition between interior and exterior, so those surfaces are marked up as a blend. [...] If a probe can see mostly interior surfaces, we mark it as interior, and the same for exterior. [...] At runtime, we would take this geometry and render it similar to classic stenciled shadows. [...] Other mark up takes precedent over these volumes, but if none was present, we could default to this. [...] The only downside is that it’s pixel perfect, with no blending. [...] So we still had to vertex paint windows and doors. [...] To ensure this works in motion, we blend with last frame’s result, to help reduce popping as probes are occluded or disoccluded.'''
+checked = 2026-12-04
 
 ["wohllaib-2026-yotei-embedded-probes"]
 url = "https://media.gdcvault.com/gdc2026/Slides/Wohllaib_Eric_Ambient_Diffuse_Lighting_in_Ghost_of_Yotei.pdf#page=21"
