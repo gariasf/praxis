@@ -273,6 +273,11 @@ impl State {
         self.renderer.flush_gpu_frame_stats()
     }
 
+    pub(crate) fn probe_camera(&self) -> (glam::DVec3, f32) {
+        let camera = self.simulation.world.resource::<crate::camera::Camera>();
+        (camera.position, camera.speed)
+    }
+
     /// The last frame's CPU frame, which `frame_stats` gives among copies of
     /// every system's and stage's name.
     pub(crate) fn cpu_frame_time(&self) -> Duration {

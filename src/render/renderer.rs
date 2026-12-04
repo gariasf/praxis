@@ -833,7 +833,9 @@ impl Renderer {
         // Loads staged since the last frame land before its copies and
         // draws, and their BLASes are compacted before the static TLAS
         // takes them: a deferred one's Instances are placed once it is.
+        let probe_started = std::time::Instant::now();
         recorder.counters.uploaded_bytes += self.load_staging.submit(&self.queue);
+        crate::stats::probe("up.load_staging_submit", probe_started);
         let compacting = Instant::now();
         let compaction_time = if self.mesh_pool.compact_blases(&self.queue) {
             recorder.stage(BLAS_COMPACTION, compacting)
@@ -900,9 +902,11 @@ impl Renderer {
         .chain(slot_count_upload)
         .chain(probe_uploads.into_iter().flatten())
         .chain(self.ray_scene.footprint_uploads());
+        let probe_started = std::time::Instant::now();
         let uploaded_bytes = self
             .frame_staging
             .write(&self.device, &mut encoder, uploads);
+        crate::stats::probe("up.frame_staging_write", probe_started);
         recorder.counters.uploaded_bytes += uploaded_bytes;
         recorder.counters.instance_slots_in_use = frame.instance_slot_count;
         // 0 bytes: the staging slot failed to map, as logged, and the
@@ -936,7 +940,9 @@ impl Renderer {
             .frame_encoder
             .take()
             .unwrap_or_else(|| create_frame_encoder(&self.device));
+        let probe_started = std::time::Instant::now();
         self.material_pool.refresh_bind_group(&self.device);
+        crate::stats::probe("enc.refresh_bind_group", probe_started);
 
         let mut timestamps = self.gpu_stats.begin_frame(&mut encoder, recorder);
         // Bent Meshes take their shapes before any pass reads their vertices.
@@ -1065,7 +1071,9 @@ impl Renderer {
             self.probe_update.as_ref().map(ProbeUpdatePass::counts),
         );
 
+        let probe_started = std::time::Instant::now();
         let command_buffer = encoder.finish();
+        crate::stats::probe("enc.finish", probe_started);
         recorder.stage("encode", started);
 
         // Its own submit, timed on its own: the dynamic build's CPU cost is

@@ -790,6 +790,7 @@ pub fn run(
         "a run of {frame_count} frames stops before the counter frames {COUNTER_FRAMES:?} end"
     );
     let (frames, scene_content_hash) = render_run(context, scene, configuration, switches)?;
+    probe_dump(scene, "main", &frames, configuration.warm_up_frames as usize)?;
     let frozen_probes_frames = (switches.probes)
         .then(|| {
             let frozen = RenderSwitches {
@@ -857,6 +858,106 @@ pub fn run(
         frozen_probes_gpu_frame_microseconds,
         ..measurements
     })
+}
+
+fn probe_dump(scene: ReferenceScene, run: &str, frames: &[FrameStats], warm_up_frames: usize) -> anyhow::Result<()> {
+    let Ok(prefix) = std::env::var("PRAXIS_PROBE_FRAMES") else {
+        return Ok(());
+    };
+    let mut rows = String::from("frame,cpu_frame_us,gpu_frame_us,chunks_loaded,chunks_unloaded,bytes_read,uploaded_bytes,instances_written,pool_entries_freed,holding,far_field_filling,late_mips,late_chunks,static_instances_left_out,static_tlas_build_us,heap_allocations,texture_pool_bytes,acceleration_structure_bytes,gpu_memory_bytes,stages\n");
+    for (index, stats) in frames.iter().enumerate() {
+        let stages: Vec<String> = (stats.cpu_times.iter())
+            .map(|(stage, time)| format!("{stage}={:.1}", time.as_secs_f64() * 1e6))
+            .collect();
+        rows += &format!(
+            "{index},{:.1},{:.1},{},{},{},{},{},{},{},{},{},{},{},{:.1},{},{},{},{},{}\n",
+            stats.cpu_frame_time.as_secs_f64() * 1e6,
+            stats.gpu.as_ref().map_or(0.0, |gpu| gpu.frame_time.as_secs_f64() * 1e6),
+            stats.chunks_loaded,
+            stats.chunks_unloaded,
+            stats.bytes_read,
+            stats.uploaded_bytes,
+            stats.instances_written,
+            stats.pool_entries_freed,
+            stats.holding,
+            stats.far_field_filling,
+            stats.late_mips,
+            stats.late_chunks,
+            stats.static_instances_left_out,
+            stats.static_tlas_build_time.as_secs_f64() * 1e6,
+            stats.heap_allocations,
+            stats.gpu_memory_bytes_by_kind[GpuMemoryKind::TexturePool as usize],
+            stats.gpu_memory_bytes_by_kind[GpuMemoryKind::AccelerationStructures as usize],
+            stats.gpu_memory_bytes,
+            stages.join(" "),
+        );
+    }
+    std::fs::write(format!("{prefix}-{}-{run}.csv", scene.name()), rows)?;
+    let microseconds = |time: Duration| time.as_secs_f64() * 1e6;
+    let stage_sums = |stats: &FrameStats| {
+        let mut sums: Vec<(String, f64)> = Vec::new();
+        for (stage, time) in &stats.cpu_times {
+            match sums.iter_mut().find(|(name, _)| name == stage) {
+                Some((_, sum)) => *sum += microseconds(*time),
+                None => sums.push((stage.clone(), microseconds(*time))),
+            }
+        }
+        sums
+    };
+    let measured = &frames[warm_up_frames.min(frames.len())..];
+    let mut cpu: Vec<f64> = measured.iter().map(|stats| microseconds(stats.cpu_frame_time)).collect();
+    cpu.sort_by(f64::total_cmp);
+    let median = cpu.get(cpu.len() / 2).copied().unwrap_or_default();
+    let mut summary = format!(
+        "{} {run}: {} measured frames, CPU frame median {median:.1} p99 {:.1} maximum {:.1}, frames over twice the median {}
+",
+        scene.name(),
+        cpu.len(),
+        cpu.get(cpu.len() * 99 / 100).copied().unwrap_or_default(),
+        cpu.last().copied().unwrap_or_default(),
+        cpu.iter().filter(|&&time| time > 2.0 * median).count(),
+    );
+    let mut maxima: Vec<(String, f64)> = Vec::new();
+    for stats in measured {
+        for (stage, time) in stage_sums(stats) {
+            match maxima.iter_mut().find(|(name, _)| *name == stage) {
+                Some((_, most)) => *most = most.max(time),
+                None => maxima.push((stage, time)),
+            }
+        }
+    }
+    maxima.sort_by(|left, right| right.1.total_cmp(&left.1));
+    summary += "stage maxima, us:";
+    for (stage, most) in maxima.iter().take(16) {
+        summary += &format!(" {stage}={most:.0}");
+    }
+    summary += "
+slowest frames: frame cpu gpu | loaded unloaded instances_written uploaded_MiB far_field_filling holding | stages over 150 us
+";
+    let mut order: Vec<usize> = (0..measured.len()).collect();
+    order.sort_by(|&left, &right| measured[right].cpu_frame_time.cmp(&measured[left].cpu_frame_time));
+    for &index in order.iter().take(16) {
+        let stats = &measured[index];
+        let mut sums = stage_sums(stats);
+        sums.sort_by(|left, right| right.1.total_cmp(&left.1));
+        let stages: Vec<String> = (sums.iter()).filter(|(_, time)| *time >= 150.0).map(|(stage, time)| format!("{stage}={time:.0}")).collect();
+        summary += &format!(
+            "{} {:.0} {:.0} | {} {} {} {} {} {} | {}
+",
+            index + warm_up_frames,
+            microseconds(stats.cpu_frame_time),
+            stats.gpu.as_ref().map_or(0.0, |gpu| microseconds(gpu.frame_time)),
+            stats.chunks_loaded,
+            stats.chunks_unloaded,
+            stats.instances_written,
+            stats.uploaded_bytes >> 20,
+            stats.far_field_filling,
+            stats.holding,
+            stages.join(" "),
+        );
+    }
+    std::fs::write(format!("{prefix}-{}-{run}-summary.txt", scene.name()), summary)?;
+    Ok(())
 }
 
 /// Renders the world's traversal, at the reference size and Hz as the bench

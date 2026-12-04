@@ -169,6 +169,27 @@ struct WindowShell {
     last_frame: Option<Instant>,
     title: WindowTitle,
     state: State,
+    probe: Option<WindowProbe>,
+}
+
+struct WindowProbe {
+    frames: std::io::BufWriter<std::fs::File>,
+    gpu: std::io::BufWriter<std::fs::File>,
+    frame: u64,
+    started: Instant,
+}
+
+impl WindowProbe {
+    fn from_environment() -> Option<Self> {
+        use std::io::Write as _;
+        let prefix = std::env::var("PRAXIS_PROBE_WINDOW").ok()?;
+        let create = |suffix: &str| std::fs::File::create(format!("{prefix}-{suffix}.csv")).ok().map(std::io::BufWriter::new);
+        let mut frames = create("frames")?;
+        let mut gpu = create("gpu")?;
+        writeln!(frames, "frame,seconds,interval_us,acquire_us,cpu_frame_us,present_us,speed,x,z,chunks_loaded,chunks_unloaded,uploaded_bytes,instances_written,pool_entries_freed,holding,far_field_filling,late_chunks,late_mips,stages").ok()?;
+        writeln!(gpu, "frame,gpu_frame_us").ok()?;
+        Some(Self { frames, gpu, frame: 0, started: Instant::now() })
+    }
 }
 
 impl WindowShell {
@@ -212,6 +233,7 @@ impl WindowShell {
             last_frame: None,
             title: WindowTitle::new(scene),
             state,
+            probe: WindowProbe::from_environment(),
         })
     }
 
@@ -247,12 +269,16 @@ impl WindowShell {
         // Measured before acquire (ADR 0022) and on every redraw, so time
         // while no frame is drawn is dropped rather than replayed at once.
         let now = Instant::now();
+        let interval = self.last_frame.map_or(Duration::ZERO, |last_frame| now - last_frame);
         let frame_delta = self.last_frame.map_or(Duration::ZERO, |last_frame| {
             clamp_frame_delta(now - last_frame)
         });
         self.last_frame = Some(now);
 
-        let (status, output) = match self.surface.get_current_texture() {
+        let acquire_started = Instant::now();
+        let acquired = self.surface.get_current_texture();
+        let acquire = acquire_started.elapsed();
+        let (status, output) = match acquired {
             wgpu::CurrentSurfaceTexture::Success(surface_texture) => {
                 (wgpu::SurfaceStatus::Good, Some(surface_texture))
             }
@@ -283,7 +309,49 @@ impl WindowShell {
             .texture
             .create_view(&wgpu::TextureViewDescriptor::default());
         let _ = self.state.render(&view);
+        let present_started = Instant::now();
         self.queue.present(output);
+        let present = present_started.elapsed();
+        if let Some(probe) = self.probe.as_mut() {
+            use std::io::Write as _;
+            let stats = self.state.frame_stats();
+            let (position, speed) = self.state.probe_camera();
+            let microseconds = |time: Duration| time.as_secs_f64() * 1e6;
+            let stages: Vec<String> = (stats.cpu_times.iter())
+                .map(|(stage, time)| format!("{stage}={:.1}", microseconds(*time)))
+                .collect();
+            let _ = writeln!(
+                probe.frames,
+                "{},{:.4},{:.1},{:.1},{:.1},{:.1},{:.1},{:.1},{:.1},{},{},{},{},{},{},{},{},{},{}",
+                probe.frame,
+                probe.started.elapsed().as_secs_f64(),
+                microseconds(interval),
+                microseconds(acquire),
+                microseconds(stats.cpu_frame_time),
+                microseconds(present),
+                speed,
+                position.x,
+                position.z,
+                stats.chunks_loaded,
+                stats.chunks_unloaded,
+                stats.uploaded_bytes,
+                stats.instances_written,
+                stats.pool_entries_freed,
+                stats.holding,
+                stats.far_field_filling,
+                stats.late_chunks,
+                stats.late_mips,
+                stages.join(" "),
+            );
+            for gpu in self.state.gpu_frame_stats() {
+                let _ = writeln!(probe.gpu, "{},{:.1}", gpu.frame, microseconds(gpu.frame_time));
+            }
+            probe.frame += 1;
+            if probe.frame % 120 == 0 {
+                let _ = probe.frames.flush();
+                let _ = probe.gpu.flush();
+            }
+        }
 
         let gpu_frames = self.state.gpu_frame_stats().iter();
         let title = self.title.frame_presented(

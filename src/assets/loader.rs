@@ -164,6 +164,7 @@ impl PoolLoader<'_> {
         material_use: MaterialUse,
     ) -> anyhow::Result<MaterialHandle> {
         let freed_for_room = (material_use == MaterialUse::FarProxy).then_some(MeshUse::FarProxy);
+        let probe_started = std::time::Instant::now();
         let loaded = self.material_pool.load_making_room(
             self.device,
             self.staging,
@@ -172,6 +173,7 @@ impl PoolLoader<'_> {
             material_use,
             &mut free_unused_mesh(self.mesh_pool, freed_for_room),
         );
+        crate::stats::probe("ld.material_load", probe_started);
         self.forget_freed_meshes();
         loaded
     }
@@ -182,13 +184,18 @@ impl PoolLoader<'_> {
         if let Some(handle) = self.mesh_pool.add_user(id, mesh_use) {
             return Ok(handle);
         }
+        let probe_started = std::time::Instant::now();
         let mesh = self.reader.mesh(id)?;
+        crate::stats::probe("ld.read_mesh", probe_started);
+        let probe_started = std::time::Instant::now();
         let materials = if mesh_use.drawn() {
             self.materials(id, &mesh, mesh_use)?
         } else {
             vec![None; mesh.primitives.len()]
         };
+        crate::stats::probe("ld.materials", probe_started);
         let mut released_materials = Vec::new();
+        let probe_started = std::time::Instant::now();
         let handle = self.mesh_pool.load_asset(
             self.staging,
             id,
@@ -198,6 +205,7 @@ impl PoolLoader<'_> {
             self.defers_blases,
             &mut released_materials,
         );
+        crate::stats::probe("ld.mesh_load_asset", probe_started);
         for material in released_materials {
             self.material_pool.remove_user(material);
         }
