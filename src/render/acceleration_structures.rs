@@ -1334,7 +1334,7 @@ fn set_cells(row: &mut [u32], first_column: usize, last_column: usize) {
     let last_mask = u32::MAX >> (31 - last_column % 32);
     if first_word == last_word {
         row[first_word] |= first_mask & last_mask;
-    } else {
+    } else if first_word < last_word {
         row[first_word] |= first_mask;
         row[first_word + 1..last_word].fill(u32::MAX);
         row[last_word] |= last_mask;
@@ -1842,31 +1842,30 @@ pub(crate) mod tests {
         assert_eq!(built(&mut tlas), None);
     }
 
-    /// Turned, stretched and placed boxes, and a light along no axis: a line
-    /// along the light through any point of a cell the footprint leaves
-    /// clear, or off its grid, meets none of the boxes, each tested in its
-    /// own frame; and the line through each box's centre lies in a cell it
-    /// sets. The cells beside a set cell are each read at 25 points, where
-    /// the bound is tightest, and one cell in 97 of the others at its centre.
+    /// Each span, within a word, across words and reversed, sets exactly
+    /// its own cells, as the per-cell loop it replaced did.
     #[test]
     fn set_cells_sets_its_span_and_keeps_every_other_bit() {
         let spans = [
             (0, 0),
             (5, 5),
             (31, 31),
+            (33, 62),
             (31, 32),
             (0, 31),
             (32, 63),
             (3, 70),
             (0, 1023),
             (1000, 1023),
+            (40, 3),
+            (9, 4),
         ];
-        let held = 0x8000_0001;
+        let bits_before = 0x8000_0001;
         for (first_column, last_column) in spans {
-            let mut row = vec![held; FOOTPRINT_CELLS_PER_SIDE / 32];
+            let mut row = vec![bits_before; FOOTPRINT_CELLS_PER_SIDE / 32];
             set_cells(&mut row, first_column, last_column);
             for column in 0..FOOTPRINT_CELLS_PER_SIDE {
-                let was_set = (held >> (column % 32)) & 1 == 1;
+                let was_set = (bits_before >> (column % 32)) & 1 == 1;
                 let expected = was_set || (first_column..=last_column).contains(&column);
                 let set = (row[column / 32] >> (column % 32)) & 1 == 1;
                 assert_eq!(
@@ -1877,6 +1876,12 @@ pub(crate) mod tests {
         }
     }
 
+    /// Turned, stretched and placed boxes, and a light along no axis: a line
+    /// along the light through any point of a cell the footprint leaves
+    /// clear, or off its grid, meets none of the boxes, each tested in its
+    /// own frame; and the line through each box's centre lies in a cell it
+    /// sets. The cells beside a set cell are each read at 25 points, where
+    /// the bound is tightest, and one cell in 97 of the others at its centre.
     #[test]
     fn a_line_along_the_light_through_a_clear_cell_meets_no_box() {
         let direction = glam::vec3(0.3, -0.8, 0.5).normalize();
