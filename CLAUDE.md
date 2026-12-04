@@ -285,6 +285,12 @@ When reviewing changes, check for:
       a new glossary term is grepped against `pub struct`/`enum` names
       and a same-named item of another meaning goes in its `_Avoid_`
       line
+- [ ] An ADR clause that restates what a function does keeps each
+      qualifier its doc comment states (a floor, a fill-time exception,
+      a condition), or says it leaves it out
+- [ ] A shipping default, or a "since" or "until" on behaviour, is
+      dated by the commit that changed the code (`git log -S`), not by
+      the decision or the PR's opening
 - [ ] Frame data holds no borrow into the ECS World, and only the
       main thread submits, presents or polls (ADR 0016)
 - [ ] Whatever changes what an Instance holds makes prepare write its
