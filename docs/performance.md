@@ -39,6 +39,206 @@ its commit.
 | `WHOLE_VIEW_ARRAY_BYTES` (`src/assets/material.rs`) | wgpu's zero-fill of a new Texture class's array took 6.6 to 7.1 µs of `submit` and 18.0 to 21.5 µs of GPU a MiB (two 2,048² classes of 64 slices, 672 MiB: 4.4 and 12.1 ms; of 128 slices, 1,344 MiB: 9.6 and 28.9 ms); a view of the slices placed on every array instead cost 509 to 510 bind group builds a traversal against 173 to 175, and `world`'s `encode` median 4 to 30 µs | M4 Pro, Metal | f24809ca with the change (2026-11-22, #988) | "The traversal's fill frame" below |
 | `LoadStaging::keep_slots` (`src/render/staging.rs`, called by `State::new` for `world`) | Taking a `StagingBelt` buffer for each Texture write cost 90.6 to 108.9 µs a MiB written, 1.07 to 1.29 ms a frame of the Far field's fill on average and 12.8 ms in one frame, beside a copy of 70.3 to 83.8 µs a MiB; into a kept slot it reads 1.8 to 1.9 µs a frame, and `world`'s CPU p99 3,538.6 to 3,753.0 µs against `main`'s 5,062.5 to 5,524.6 over three interleaved quiet rounds | M4 Pro, Metal | e8922330 with the change (2026-11-23, #989) | "`world`'s CPU p99: a fill frame's Texture writes created and zeroed their staging" below |
 
+## M6 exit (2026-12-05, #1231)
+
+**Verdict.** M6's last changes left every Reference scene's frame where the
+Baselines before measured it: in the Baseline round, every GPU frame median
+reads within 0.4% of its Baseline before and every gate median within 0.6%,
+and `praxis compare` fails only `town`'s five lines, the breach the owner
+accepted with the Probes on (criterion 13). One bound is newly breached: the
+traversal's GPU frame maximum reads 21,527.1 µs, over the 16,667 µs no frame
+may pass, against 15,463.5 µs at M5.5's exit. The top three offenders are `town`'s GPU frame and gate
+(#602), that traversal maximum (#1059), and `world`'s GPU frame p99 and
+maximum on its bench segment, at 97% and 95% of their bounds (#1060).
+
+Apple M4 Pro, macOS 27.2.1, wgpu 30.0.2 on Metal (wgpu-core vendored), a
+release build of `0488122b` (source hash `25a5ec61`, not dirty), the Probes
+on as they ship. `praxis bench <dir> --no-publish` ran at 2560×1440 with 4x
+MSAA, 248 warm-up and 1,800 measured frames per scene (`world` 3,352), under
+`caffeinate -dims`, on AC power, with no other praxis process. Four rounds of
+every scene ran, at 15:01, 15:24, 16:25 and 19:17 UTC, and `praxis traverse`
+at 16:36. Each began once a wait read AC power, a one-minute load under 2.0,
+the GPU at 2% or less in four reads a second apart, Bitdefender and Spotlight
+under half a core together and no process at 30% of a core; round 3's first
+wait gave up after 28 minutes, and a fifth round's never ended in 19. Round 3
+stamps all thirteen scenes quiet, at a load of 1.32 and the GPU at 0%, its
+GPU frames spreading 1.011 to 1.029 about their neighbours. Rounds 1, 2 and 4
+stamp 6, 5 and 4 quiet: a virtual machine outside the praxis sessions ran at
+1.04 to 2.48 cores through them, beside Chrome and Bitdefender, and their
+spreads reach 1.189, 1.271 and 1.144.
+
+The M4 Pro's Baselines are round 3's, all thirteen scenes from one run.
+Against the Baselines before, seven recorded at `c326c456` and six at
+`f7c43396`, the counters over frames 8 to 72 are equal on every scene. Over
+the measured frames, `world`'s `triangles_drawn` moved from 188,366 to
+188,344, with the streaming's timing. The Aliasing counters moved on
+`helmet`, `normal-tangent` and `pbr-sweep`, every round alike: their
+Baselines before were recorded ahead of #1247, which changed what a Probe
+ray's hit on a metal bounces. lavapipe's twelve come whole from `main`'s CI
+run on `060db23b` (its `bench-publish` artifact, run 47502319896), whose
+source hash equals `0488122b`'s; none of their counters moved. The RTX 2070
+SUPER's are re-recorded by #1232, reported there, not gated.
+
+### Measurements
+
+Round 3, the Baseline now, with the range over the four rounds in brackets,
+against the Baselines before:
+
+| Scene | CPU median µs | CPU p99 µs | GPU frame median µs | GPU frame p99 µs | Gate median µs | Shadow-ray time median µs | Culling per-slot median µs | Probe update: GPU frame median updating less frozen, µs | CPU / GPU Baseline before, µs |
+|---|---|---|---|---|---|---|---|---|---|
+| crowd | 932.7 (932.7 to 990.2) | 1,265.4 (1,265.4 to 1,570.1) | 5,282.7 (5,282.7 to 5,318.0) | 5,392.2 (5,392.2 to 6,829.4) | 1,793.9 (1,789.7 to 1,873.6) | 2,115.1 (2,000.0 to 2,140.8) | 78.0 (77.6 to 78.1) | +1,304.0 (+1,108.3 to +1,319.7) | 887.4 / 5,282.9 |
+| far-coplanar | 300.3 (300.3 to 462.5) | 671.0 (671.0 to 728.7) | 4,123.0 (4,123.0 to 4,149.8) | 4,198.7 (4,198.7 to 5,858.9) | 1,210.0 (1,210.0 to 1,211.8) | 1,561.0 (1,561.0 to 1,572.0) | 54.5 (53.5 to 54.5) | +1,299.7 (+1,299.7 to +1,322.2) | 286.7 / 4,118.7 |
+| helmet | 271.4 (263.9 to 349.5) | 629.4 (629.4 to 719.5) | 9,390.2 (9,338.5 to 9,390.2) | 9,783.2 (9,752.1 to 10,401.1) | 2,103.7 (2,103.6 to 2,109.6) | 5,869.7 (5,812.5 to 5,869.7) | 92.3 (91.5 to 92.6) | +1,931.3 (+1,885.6 to +1,931.3) | 261.2 / 9,357.9 |
+| house | 506.8 (506.8 to 959.4) | 785.3 (785.3 to 1,963.4) | 8,299.7 (8,299.7 to 9,309.8) | 9,497.1 (9,497.1 to 11,652.6) | 2,369.6 (2,369.6 to 2,574.2) | 4,777.3 (4,771.5 to 5,118.7) | 53.6 (52.7 to 55.7) | +1,291.0 (+1,266.8 to +1,764.5) | 488.1 / 8,307.4 |
+| minification | 296.2 (296.2 to 330.2) | 592.8 (558.1 to 684.4) | 4,940.8 (4,929.7 to 4,960.5) | 5,053.8 (5,046.6 to 6,248.4) | 1,771.8 (1,771.8 to 1,784.9) | 1,782.4 (1,777.3 to 1,787.0) | 52.7 (52.0 to 52.8) | +1,372.9 (+1,368.2 to +1,393.4) | 300.4 / 4,937.7 |
+| normal-tangent | 263.0 (263.0 to 454.9) | 470.5 (470.5 to 688.4) | 5,221.1 (5,220.8 to 5,229.1) | 5,441.8 (5,441.8 to 6,136.1) | 1,224.6 (1,224.6 to 1,227.1) | 2,640.0 (2,639.2 to 2,645.0) | 65.2 (64.2 to 65.2) | +1,151.6 (+1,140.4 to +1,167.6) | 254.9 / 5,210.1 |
+| orrery | 489.9 (489.9 to 589.3) | 777.7 (777.7 to 927.2) | 4,165.7 (4,162.6 to 4,201.5) | 4,354.4 (4,354.4 to 5,339.8) | 823.9 (823.9 to 835.4) | 1,970.8 (1,964.9 to 1,986.3) | 52.7 (52.7 to 54.0) | +1,119.0 (+1,112.8 to +1,128.6) | 463.7 / 4,160.9 |
+| pbr-sweep | 259.0 (259.0 to 472.6) | 468.0 (468.0 to 678.0) | 5,432.5 (5,432.5 to 5,477.7) | 5,767.9 (5,767.9 to 7,156.7) | 1,196.4 (1,196.4 to 1,210.0) | 2,862.3 (2,850.1 to 2,887.6) | 57.1 (56.9 to 57.1) | +1,166.8 (+1,166.8 to +1,207.0) | 251.8 / 5,425.0 |
+| shadows | 289.8 (289.8 to 542.4) | 527.6 (527.6 to 1,335.1) | 6,392.8 (6,392.8 to 6,542.0) | 6,578.3 (6,578.3 to 8,618.4) | 1,901.2 (1,901.2 to 1,917.3) | 3,102.4 (3,102.4 to 3,174.8) | 56.9 (55.7 to 56.9) | +1,400.6 (+1,400.6 to +1,551.5) | 292.6 / 6,403.0 |
+| texture-wall | 259.7 (259.7 to 333.8) | 493.1 (493.1 to 663.7) | 3,694.8 (3,683.5 to 3,708.7) | 3,759.9 (3,755.9 to 4,936.3) | 1,024.8 (1,023.6 to 1,027.0) | 1,319.1 (1,308.1 to 1,324.7) | 53.3 (52.6 to 53.3) | +1,154.2 (+1,152.4 to +1,170.2) | 269.4 / 3,687.5 |
+| town | 1,747.8 (1,747.8 to 2,183.2) | 2,163.2 (2,163.2 to 3,181.5) | 19,674.2 (19,674.2 to 20,624.8) | 19,934.2 (19,934.2 to 24,402.6) | 7,427.3 (7,427.3 to 7,867.0) | 10,682.4 (10,196.4 to 11,421.2) | 396.4 (396.4 to 408.5) | +1,499.5 (+839.5 to +2,124.8) | 1,652.0 / 19,667.0 |
+| uv-grid | 257.0 (257.0 to 415.2) | 462.8 (462.8 to 742.2) | 4,437.3 (4,437.3 to 4,459.5) | 4,519.2 (4,519.2 to 5,547.8) | 1,226.6 (1,226.6 to 1,231.8) | 1,815.2 (1,815.1 to 1,824.0) | 53.1 (52.8 to 53.2) | +1,225.4 (+1,225.4 to +1,246.0) | 246.0 / 4,428.3 |
+| world | 1,889.3 (1,889.3 to 2,313.5) | 4,444.6 (4,413.8 to 6,730.6) | 8,354.2 (8,354.2 to 8,988.4) | 11,629.8 (11,453.0 to 13,476.8) | 3,187.4 (3,187.4 to 3,362.0) | 3,668.3 (3,520.2 to 3,964.3) | 395.7 (395.7 to 415.0) | +1,733.4 (+1,572.8 to +1,848.1) | 1,895.6 / 8,344.9 |
+
+`world`'s round 3 in full, its Baseline now, against the Baseline before; the rows other than these are in its record:
+
+**world** on Apple M4 Pro, release, 2560x1440, 3352 measured frames; counters of frames 8..72
+
+| Time, µs | Median | p95 | p99 | Maximum | Baseline median | Baseline p95 | Δ median | Ratio | Budget |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| CPU frame | 1,889.3 | 2,828.0 | 4,444.6 | 9,391.2 | 1,895.6 | 2,861.3 | -6.3 | 0.997 | 6,000.0 |
+| Dynamic TLAS, CPU | 819.3 | 925.7 | 1,115.5 | 6,807.3 | 825.9 | 933.5 | -6.6 | 0.992 | 1,100.0 |
+| GPU frame | 8,354.2 | 9,212.2 | 11,629.8 | 15,791.8 | 8,344.9 | 9,204.0 | +9.4 | 1.001 | 12,000.0 |
+| Gate, rays off | 3,187.4 | 3,568.4 | 4,227.5 | 8,539.3 | 3,176.3 | 3,568.0 | +11.1 | 1.003 | 6,000.0 |
+| Shadow-ray time | 3,668.3 | 4,290.0 | 6,276.8 | 10,742.9 | 3,632.3 | 4,317.7 | +36.0 | 1.010 | — |
+| Culling, per-slot stages | 395.7 | 442.7 | 474.9 | 514.0 | 391.7 | 441.5 | +4.0 | 1.010 | 1,000.0 |
+| `dynamic_tlas_build` | 0.0 | 148.9 | 645.6 | 1,413.0 | 0.0 | 145.2 | +0.0 | — | 1,000.0 |
+| `lit_pass` | 2,282.8 | 2,524.0 | 2,983.1 | 5,738.5 | 2,281.8 | 2,526.2 | +1.0 | 1.000 | — |
+| `probe_update` | 3,728.0 | 3,987.4 | 4,884.3 | 8,257.6 | 3,731.4 | 3,985.1 | -3.4 | 0.999 | — |
+| `shadow_mask_pass` | 3,533.3 | 4,081.7 | 4,651.5 | 6,774.6 | 3,535.2 | 4,086.8 | -1.9 | 0.999 | — |
+
+| Probe update, µs | Median | p95 |
+|---|---:|---:|
+| GPU frame, updating | 8,354.2 | 9,212.2 |
+| GPU frame, frozen | 6,620.8 | 7,571.6 |
+| Their medians' difference | +1,733.4 | — |
+
+| Streamed, measured frames | Value |
+|---|---:|
+| Late Chunks | 0 |
+| Late Far proxies | 0 |
+| Late mips | 12 |
+| Chunks loaded | 42 |
+| Fast-travel hold, ms | 72.1 |
+| Fast-travel hold, frames | 10 |
+| Far-field fill, ms | 1,101.6 |
+| Far-field fill, frames | 121 |
+| Frames until traced, most | 5 |
+
+The traversal, `praxis traverse` at 16:36 UTC:
+
+**world** traversal, 28960 frames: a side, the diagonal and a Fast travel at 50 m/s
+
+| Traversal | Value |
+|---|---:|
+| CPU frame p99, µs | 2,955.3 |
+| CPU frame maximum, µs | 8,898.7 |
+| GPU frame p99, µs | 8,208.0 |
+| GPU frame maximum, µs | 21,527.1 |
+| Late Chunks | 0 |
+| Late Far proxies | 0 |
+| Late mips | 0 |
+| Peak GPU memory, bytes | 4,529,519,812 |
+| Meshes refused | 0 |
+| Materials refused | 0 |
+| Textures refused | 0 |
+| Renderables refused, most in a frame | 0 |
+| Lights refused, most in a frame | 0 |
+| Chunks not loaded | 0 |
+| Fast-travel hold, ms | 17.3 |
+| Fast-travel hold, frames | 3 |
+| Far-field fill, ms | 405.5 |
+| Far-field fill, frames | 40 |
+| Probes' fill, ms | 371.1 |
+| Probes' fill, frames | 35 |
+| Frames drawn with unfilled Probes | 0 |
+| Frames until traced, most | 6 |
+
+| GPU memory kind | Peak, bytes | Budget, bytes |
+|---|---:|---:|
+| geometry_arenas | 83,886,072 | 83,886,080 |
+| texture_pool | 3,215,458,304 | 4,294,967,296 |
+| resident_tails | 164,288,440 | 268,435,456 |
+| render_targets | 270,335,860 | 536,870,912 |
+| acceleration_structures | 188,666,342 | 268,435,456 |
+| staging | 268,435,452 | 268,435,456 |
+| scene_and_pass_buffers | 230,891,564 | 234,881,024 |
+| probes | 110,095,912 | 134,217,728 |
+
+### Against the Budgets
+
+- **`town`**: GPU frame median 19,674.2 µs (164% of 12 ms), p99 19,934.2 µs
+  (166%) and maximum 20,033.8 µs (120% of 16,667 µs); gate median 7,427.3 µs
+  (124% of 6 ms) and p99 7,868.8 µs (131%). Each reads at or under its
+  figure with the Probes on in criterion 13's table on the milestone, the
+  breach the owner accepted with the Probes. Rounds 1, 2 and 4, with the
+  virtual machine running, read the GPU frame median up to 20,624.8 µs, its
+  p99 up to 24,402.6 µs and its maximum up to 27,204.2 µs. #602.
+- **`world`, the bench segment**: CPU p99 4,444.6 µs (74% of 6 ms) and
+  maximum 9,391.2 µs (56% of 16,667 µs); GPU p99 11,629.8 µs (97% of 12 ms)
+  and maximum 15,791.8 µs (95%); gate p99 4,227.5 µs (70%); dynamic TLAS,
+  CPU, median 819.3 µs (74% of 1.1 ms). In rounds 1 and 2 the GPU p99 read
+  13,476.8 and 12,050.2 µs and the maximum 18,047.1 and 50,220.0 µs, over
+  their bounds, and round 1's CPU p99 6,730.6 µs and maximum 43,315.7 µs.
+  Frames until traced read 5 or 6, within N = 10. #1060.
+- **The traversal**: CPU frame p99 2,955.3 µs and maximum 8,898.7 µs (53% of
+  16,667 µs); GPU frame p99 8,208.0 µs and maximum 21,527.1 µs (129%); 0 Late
+  Chunks, 0 Late Far proxies, 0 late mips, nothing refused and no Chunk not
+  loaded. It is one run, not probed, begun at a load of 1.12 with the GPU at
+  0%. #1059.
+- **GPU memory, 8 GB**: the traversal peaks at 4,529,519,812 B (57%), each
+  kind within its Budget. `staging` holds 268,435,452 of its 268,435,456 B,
+  `geometry_arenas` peaks 8 bytes under its Budget and
+  `scene_and_pass_buffers` reads 98% of its own, as at M5.5's exit; `probes`
+  reads 110,095,912 of 134,217,728 B (82%).
+- **Culling**: both phases' per-slot stages read 395.7 µs at the median on
+  `world` and 396.4 µs on `town`, under 1 ms.
+- **`crowd`'s dynamic TLAS**, the line criterion 13 names for a cause outside
+  the Probes: its CPU median reads 369.5 µs (34% of 1.1 ms) since 8939a75a (2026-12-05,
+  #1261).
+
+### Top three offenders
+
+Ranked by their share of the bound each breaches or nears. The GPU memory
+kinds are left out, as at M5.5's exit: `geometry_arenas`, `staging` and
+`scene_and_pass_buffers` take their capacities from their Budgets.
+
+1. **`town`'s GPU frame, 19.7 ms, and gate, 7.4 ms** (164% and 124%): shadow
+   rays, 10.68 ms of the frame, and the Probe update, 1.50 ms. #602
+2. **The traversal's GPU frame maximum, 21.5 ms** (129% of 16,667 µs), not
+   placed: the traversal records no per-frame data, and the run was not
+   probed. M5.5's exit read 15.5 ms. #1059
+3. **`world`'s GPU frame p99, 11.6 ms, and maximum, 15.8 ms, on the bench
+   segment** (97% of 12 ms and 95% of 16,667 µs), each over its bound in the
+   two rounds the virtual machine ran through first. #1060
+
+### Also seen
+
+- Round 3's CPU frame medians read 3.6% under to 5.8% over their Baselines
+  before, while every GPU frame median holds within 0.4%. `praxis compare`
+  warns on the CPU frame of `town` (+5.8%), `orrery` (+5.6%) and `crowd`
+  (+5.1%), on `crowd`'s `depth_prepass` (+9.4%) and on
+  `culling_phase_two_triangles` on five scenes, 3.2 to 3.3 µs against 3.0
+  to 3.1 µs. Not placed.
+- The Probe update adds 1,119.0 µs (`orrery`) to 1,931.3 µs (`helmet`) to
+  the GPU frame median in round 3, `town` 1,499.5 µs.
+- `world`'s Fast travel holds 72.1 ms over 10 frames and the Far field fills
+  in 1,101.6 ms over 121 frames, the spans the owner accepted with #1255;
+  over the four rounds the hold reads 72.1 to 84.4 ms and the fill 1,101.6 to
+  1,277.9 ms, the frames alike.
+- The traversal's Probes fill in 371.1 ms over 35 frames, and no frame is
+  drawn with unfilled Probes.
+
 ## `world`'s slowest CPU frames: Chunk streaming piled into one frame (2026-12-04, #1243)
 
 `world`'s slowest CPU frames on the M4 Pro were Chunk streaming frames, each
