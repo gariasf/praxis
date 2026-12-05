@@ -98,9 +98,14 @@ impl State {
                 .map_err(|error| naming_absent_sources(error, &absent_sources))?;
         #[cfg(feature = "cook")]
         {
-            let mut launch_cook = loader.into_cook();
+            let launch_cook = std::sync::Mutex::new(loader.into_cook());
             let cache = cache.clone();
-            streaming.cook_each_chunk(Box::new(move |id| launch_cook.cook_for_scene(&cache, id)));
+            streaming.cook_each_chunk(Box::new(move |id| {
+                let mut launch_cook = launch_cook
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                launch_cook.cook_for_scene(&cache, id)
+            }));
         }
         let preparer = FramePreparer::new(&mut simulation.world, renderer.capacities());
 

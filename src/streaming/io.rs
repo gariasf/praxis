@@ -4,7 +4,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::ops::Range;
 use std::sync::mpsc;
-use std::sync::{Arc, Condvar, Mutex, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, OnceLock, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -301,16 +301,21 @@ struct IoPool {
 }
 
 impl IoPool {
-    fn new(cache: Arc<CookedCache>, claimed: Claimed) -> anyhow::Result<Self> {
+    fn new(
+        cache: Arc<CookedCache>,
+        claimed: Claimed,
+        cook_chunk: Arc<OnceLock<CookChunk>>,
+    ) -> anyhow::Result<Self> {
         let requests = Arc::new(RequestQueue::default());
         let (finished_sender, finished) = mpsc::channel();
         let threads = (0..IO_THREADS)
             .map(|_| {
-                let (requests, finished, cache, claimed) = (
+                let (requests, finished, cache, claimed, cook_chunk) = (
                     requests.clone(),
                     finished_sender.clone(),
                     cache.clone(),
                     claimed.clone(),
+                    cook_chunk.clone(),
                 );
                 std::thread::Builder::new()
                     .name("IO Pool".to_string())
@@ -319,6 +324,7 @@ impl IoPool {
                             let lane = request.lane();
                             let finished_load = match request {
                                 IoRequest::Chunk(load, coordinates, id, camera) => {
+                                    cook_before_read(&cook_chunk, load, coordinates, id);
                                     let decoded = decode_chunk(
                                         &cache,
                                         &claimed,
@@ -427,6 +433,25 @@ impl Drop for IoPool {
         for thread in self.threads.drain(..) {
             thread.join().ok();
         }
+    }
+}
+
+/// Runs a dev launch's cook, where there is one, on the Chunk or Far proxy
+/// `id` at `coordinates` before the IO pool reads it, logging its failure or
+/// its panic, which would otherwise end the thread with the read in flight.
+fn cook_before_read(
+    cook_chunk: &OnceLock<CookChunk>,
+    load: Load,
+    coordinates: [i32; 2],
+    id: AssetId,
+) {
+    let Some(cook_chunk) = cook_chunk.get() else {
+        return;
+    };
+    let cooked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| cook_chunk(id)));
+    if let Err(error) = cooked.unwrap_or_else(|_| Err(anyhow::anyhow!("the cook panicked"))) {
+        let error = format!("{error:#}");
+        tracing::error!(?load, ?coordinates, error, "Chunk or Far proxy not cooked");
     }
 }
 
@@ -745,7 +770,7 @@ pub(crate) struct ChunkStreaming {
     finished: BTreeMap<[i32; 2], LoadedChunk>,
     /// A load's failure while settling, which ends the wait.
     error: Option<anyhow::Error>,
-    cook_chunk: Option<CookChunk>,
+    cook_chunk: Arc<OnceLock<CookChunk>>,
     /// The bytes a frame's loads may write into the load staging; a Chunk
     /// that alone writes more loads alone.
     load_bytes_per_frame: u64,
@@ -773,7 +798,7 @@ const LOADS_PER_FRAME: usize = 2;
 
 /// Cooks a Chunk, by Asset ID, and the Assets it names, where missing or
 /// stale.
-type CookChunk = Box<dyn FnMut(AssetId) -> anyhow::Result<()>>;
+type CookChunk = Box<dyn Fn(AssetId) -> anyhow::Result<()> + Send + Sync>;
 
 impl ChunkStreaming {
     /// Streams `scene`'s Chunks, moved by `shift` metres, from `cache`, those
@@ -787,6 +812,7 @@ impl ChunkStreaming {
         cache: Arc<CookedCache>,
     ) -> anyhow::Result<Self> {
         let claimed = Claimed::default();
+        let cook_chunk = Arc::<OnceLock<CookChunk>>::default();
         let view_distance_metres = scene.view_distance_metres();
         let has_far_field = view_distance_metres > scene.load_radius_metres();
         let far_proxies = has_far_field.then(|| FarProxies {
@@ -800,7 +826,7 @@ impl ChunkStreaming {
         Ok(Self {
             streamer: ChunkStreamer::new(scene.chunk_coordinates(), load_radius_metres),
             far_proxies,
-            io: IoPool::new(cache.clone(), claimed.clone())?,
+            io: IoPool::new(cache.clone(), claimed.clone(), cook_chunk.clone())?,
             scene,
             shift,
             cache,
@@ -809,7 +835,7 @@ impl ChunkStreaming {
             awaiting_placement: Vec::new(),
             finished: BTreeMap::new(),
             error: None,
-            cook_chunk: None,
+            cook_chunk,
             load_bytes_per_frame,
             instances_streamed_per_frame: INSTANCES_STREAMED_PER_FRAME,
             mips: MipPriority::default(),
@@ -818,22 +844,29 @@ impl ChunkStreaming {
         })
     }
 
-    /// Runs `cook_chunk` on each Chunk it requests, on the main thread,
-    /// before the IO pool reads it: a dev launch's cook on a miss.
+    /// Runs `cook_chunk` on each Chunk and Far proxy the IO pool reads, on
+    /// its thread before the read, so the main thread never runs it: a dev
+    /// launch's cook on a miss, which processes an Asset requested before it
+    /// was cooked, as an editor's asset processor does, though on the thread
+    /// that reads it rather than by escalating a queued job
+    /// [ref:o3de-asset-job-escalation].
     #[cfg(feature = "cook")]
     pub(crate) fn cook_each_chunk(&mut self, cook_chunk: CookChunk) {
-        self.cook_chunk = Some(cook_chunk);
+        assert!(
+            self.cook_chunk.set(cook_chunk).is_ok(),
+            "a Chunk streamer takes one cook"
+        );
     }
 
     /// Runs the dev launch's cook, where there is one, on each Chunk within
     /// the hold radius of any of `cameras`, World positions, and on each Far
-    /// proxy within its own, now rather than on the main thread as each is
-    /// requested, so frames that stream time no cook.
+    /// proxy within its own, now rather than on the IO pool as each is
+    /// read, so no load a Settled frame waits for waits on a cook.
     pub(crate) fn cook_ahead(
         &mut self,
         cameras: impl IntoIterator<Item = DVec3>,
     ) -> anyhow::Result<()> {
-        let Some(cook_chunk) = &mut self.cook_chunk else {
+        let Some(cook_chunk) = self.cook_chunk.get() else {
             return Ok(());
         };
         let (mut chunks, mut far_proxies) = (BTreeSet::new(), BTreeSet::new());
@@ -965,7 +998,7 @@ impl ChunkStreaming {
                 awaiting_placement,
                 finished,
                 error,
-                cook_chunk,
+                cook_chunk: _,
                 load_bytes_per_frame,
                 instances_streamed_per_frame: _,
                 mips,
@@ -973,7 +1006,6 @@ impl ChunkStreaming {
                 fast_travel: _,
             } = self;
             let mut frame_io = FrameIo {
-                cook_chunk,
                 io,
                 load: Load::Chunk,
                 reads_far_proxy_mips,
@@ -1310,7 +1342,6 @@ fn remove_users(renderer: &mut Renderer, chunk: &LoadedChunk, mesh_use: MeshUse)
 /// requests go to the IO pool, and its finished reads are loaded into
 /// `Pools`, the Renderer's.
 struct FrameIo<'a, Pools> {
-    cook_chunk: &'a mut Option<CookChunk>,
     io: &'a mut IoPool,
     /// Which of the two the streamer it serves loads.
     load: Load,
@@ -1596,12 +1627,6 @@ where
             Load::Chunk => self.scene.chunk_id(coordinates),
             Load::FarProxy => self.scene.far_proxy_id(coordinates),
         };
-        if let Some(cook_chunk) = self.cook_chunk
-            && let Err(error) = cook_chunk(id)
-        {
-            let error = format!("{error:#}");
-            tracing::error!(?load, ?coordinates, error, "Chunk or Far proxy not cooked");
-        }
         let camera = (load == Load::FarProxy && self.reads_far_proxy_mips).then_some(self.camera);
         self.io
             .request(IoRequest::Chunk(load, coordinates, id, camera));
@@ -1787,7 +1812,6 @@ mod tests {
                 }
             }
             let mut frame_io = FrameIo {
-                cook_chunk: &mut None,
                 io: &mut io,
                 load: Load::Chunk,
                 reads_far_proxy_mips: false,
@@ -2010,7 +2034,6 @@ mod tests {
                 self.finished_sender.send(read(load, coordinates)).unwrap();
             }
             let mut frame_io = FrameIo {
-                cook_chunk: &mut None,
                 io: &mut self.io,
                 load: Load::Chunk,
                 reads_far_proxy_mips: true,
@@ -2229,6 +2252,81 @@ mod tests {
         queue.close();
         assert!(queue.push(mips(13)).is_err());
         assert!(queue.pop().is_none());
+    }
+
+    /// A dev launch cooks a requested Chunk on an IO thread, before its read:
+    /// the request returns while the cook waits, and the read then finds the
+    /// Blob, which an earlier launch cooked and the test removed, afresh.
+    #[cfg(feature = "cook")]
+    #[test]
+    fn a_requested_chunk_whose_blob_is_missing_is_cooked_on_an_io_thread_before_its_read() {
+        use crate::cook::{AssetRecorder, CookSettings, CookingLoader};
+
+        let directory = std::env::temp_dir().join(format!("praxis-io-cook-{}", std::process::id()));
+        let (assets, cache_path) = (directory.join("assets"), directory.join("cooked"));
+        let cache = Arc::new(CookedCache::new(&cache_path));
+        let scene = ReferenceScene::UvGrid;
+        let (coordinates, id) = ([0, 0], scene.chunk_id([0, 0]));
+        let new_launch_cook = || {
+            let mut recorder = AssetRecorder::default();
+            let settings = CookSettings::default();
+            let loader =
+                CookingLoader::new(scene, &assets, &cache, settings, &mut recorder).unwrap();
+            loader.into_cook()
+        };
+        new_launch_cook().cook_for_scene(&cache, id).unwrap();
+        let cooked = cache.chunk(id).unwrap();
+        let blob = cache.entry(id).unwrap().blob;
+        std::fs::remove_file(cache_path.join("index").join(id.to_string())).unwrap();
+        std::fs::remove_file(cache_path.join("blobs").join(blob)).unwrap();
+
+        let (cook_started, started) = mpsc::channel();
+        let (end_cook, cook_ends) = mpsc::channel::<()>();
+        let cook_ends = Mutex::new(cook_ends);
+        let (launch_cook, cook_cache) = (Mutex::new(new_launch_cook()), cache.clone());
+        let timeout = Duration::from_secs(10);
+        let cook_chunk: CookChunk = Box::new(move |id| {
+            let thread_name = std::thread::current().name().map(str::to_owned);
+            cook_started.send(thread_name).unwrap();
+            cook_ends.lock().unwrap().recv_timeout(timeout).ok();
+            launch_cook.lock().unwrap().cook_for_scene(&cook_cache, id)
+        });
+        let mut streaming = ChunkStreaming::new(scene, DVec3::ZERO, 1.0, 1, cache.clone()).unwrap();
+        streaming.cook_each_chunk(cook_chunk);
+        let io = &mut streaming.io;
+
+        io.request(IoRequest::Chunk(Load::Chunk, coordinates, id, None));
+        let thread_name = started.recv_timeout(timeout).expect("no cook ran");
+        assert_eq!(thread_name.as_deref(), Some("IO Pool"));
+        io.receive();
+        assert!(io.ready.is_empty());
+        end_cook.send(()).unwrap();
+        io.receive_all().unwrap();
+        let read = io.ready.remove(&(Load::Chunk, coordinates)).unwrap();
+        assert_eq!(read.unwrap().chunk, Some(cooked));
+        drop(streaming);
+        std::fs::remove_dir_all(&directory).ok();
+    }
+
+    /// A cook that panics ends no IO thread: a read for each thread still
+    /// comes back, failed, as the Cooked cache holds no Blob.
+    #[test]
+    fn a_cook_that_panics_still_finishes_its_read() {
+        let directory =
+            std::env::temp_dir().join(format!("praxis-io-cook-panic-{}", std::process::id()));
+        let cache = Arc::new(CookedCache::new(&directory));
+        let cook_chunk: CookChunk = Box::new(|_| panic!("a cook that panics"));
+        let cook_chunk = Arc::new(OnceLock::from(cook_chunk));
+        let mut io = IoPool::new(cache, Claimed::default(), cook_chunk).unwrap();
+        let reads: Vec<[i32; 2]> = (0..IO_THREADS as i32).map(|x| [x, 0]).collect();
+        for &coordinates in &reads {
+            io.request(IoRequest::Chunk(Load::Chunk, coordinates, AssetId(1), None));
+        }
+
+        io.receive_all().unwrap();
+        for coordinates in reads {
+            assert!(io.ready[&(Load::Chunk, coordinates)].is_err());
+        }
     }
 
     /// A wait for loads fails when the IO pool holds none, and returns when it
