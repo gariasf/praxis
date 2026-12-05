@@ -1291,12 +1291,15 @@ impl DynamicFootprint {
                 .min(FOOTPRINT_CELLS_PER_SIDE - 1)
         };
         for interval in &self.intervals {
-            let reached_columns = cell(interval[0], lowest.x)..=cell(interval[1], lowest.x);
+            let [first_column, last_column] =
+                [interval[0], interval[1]].map(|metres| cell(metres, lowest.x));
             for row in cell(interval[2], lowest.y)..=cell(interval[3], lowest.y) {
                 let row_start = row * row_words;
-                for column in reached_columns.clone() {
-                    self.words[row_start + column / 32] |= 1 << (column % 32);
-                }
+                set_cells(
+                    &mut self.words[row_start..row_start + row_words],
+                    first_column,
+                    last_column,
+                );
             }
         }
         let axis = |axis: glam::Vec3, lowest: f32| {
@@ -1320,6 +1323,21 @@ impl DynamicFootprint {
     /// The grid's words `finish` set.
     pub(crate) fn grid(&self) -> &[u32] {
         &self.words
+    }
+}
+
+/// Sets the bits of `row`'s cells from `first_column` to `last_column`, a
+/// word at a time.
+fn set_cells(row: &mut [u32], first_column: usize, last_column: usize) {
+    let [first_word, last_word] = [first_column, last_column].map(|column| column / 32);
+    let first_mask = u32::MAX << (first_column % 32);
+    let last_mask = u32::MAX >> (31 - last_column % 32);
+    if first_word == last_word {
+        row[first_word] |= first_mask & last_mask;
+    } else if first_word < last_word {
+        row[first_word] |= first_mask;
+        row[first_word + 1..last_word].fill(u32::MAX);
+        row[last_word] |= last_mask;
     }
 }
 
@@ -1822,6 +1840,40 @@ pub(crate) mod tests {
         assert_eq!(built(&mut tlas), Some(0));
         tlas.fill(&empty, &triangle.mesh_pool, LOAD_ANCHOR);
         assert_eq!(built(&mut tlas), None);
+    }
+
+    /// Each span, within a word, across words and reversed, sets exactly
+    /// its own cells, as the per-cell loop it replaced did.
+    #[test]
+    fn set_cells_sets_its_span_and_keeps_every_other_bit() {
+        let spans = [
+            (0, 0),
+            (5, 5),
+            (31, 31),
+            (33, 62),
+            (31, 32),
+            (0, 31),
+            (32, 63),
+            (3, 70),
+            (0, 1023),
+            (1000, 1023),
+            (40, 3),
+            (9, 4),
+        ];
+        let bits_before = 0x8000_0001;
+        for (first_column, last_column) in spans {
+            let mut row = vec![bits_before; FOOTPRINT_CELLS_PER_SIDE / 32];
+            set_cells(&mut row, first_column, last_column);
+            for column in 0..FOOTPRINT_CELLS_PER_SIDE {
+                let was_set = (bits_before >> (column % 32)) & 1 == 1;
+                let expected = was_set || (first_column..=last_column).contains(&column);
+                let set = (row[column / 32] >> (column % 32)) & 1 == 1;
+                assert_eq!(
+                    set, expected,
+                    "{first_column}..={last_column}, column {column}"
+                );
+            }
+        }
     }
 
     /// Turned, stretched and placed boxes, and a light along no axis: a line
