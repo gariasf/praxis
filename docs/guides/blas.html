@@ -117,13 +117,13 @@ dl.reading dd { margin: 0 0 4px; color: var(--ink-soft); font-size: 16px; }
   <div class="eyebrow">Praxis &middot; before the frame &middot; <code>src/assets/pools.rs</code></div>
   <h1>A BLAS per Mesh</h1>
   <p class="definition">Each <span class="concept" data-term="Mesh" data-tip="An ordered list of Primitives that are rendered together. Every LOD of its LOD chain is Resident with it; rays trace its LOD 0.">Mesh</span> that rays trace gets a <span class="concept" data-term="BLAS" data-tip="Bottom-level acceleration structure: the GPU's search structure over one Mesh's triangles, which a TLAS's entries place in the world. A ray that enters an entry walks its BLAS down to the triangles it meets.">BLAS</span> of its <span class="concept" data-term="LOD" data-tip="One of a Mesh's cooked simplifications; LOD 0 is the source.">LOD</span> 0 when it loads, built on the GPU from where the Mesh already lies in the vertex and index <span class="concept" data-term="Arena" data-tip="A GPU buffer of fixed capacity, created at startup and never grown, from which a Pool sub-allocates ranges; the Mesh pool's hold vertices, LOD 0's indices, and every LOD's Meshlets with their vertices and triangles.">Arenas</span>, then compacted into a tighter copy, which no <span class="concept" data-term="TLAS" data-tip="Top-level acceleration structure: the GPU's search structure over Instances, each placing a BLAS, a search structure over one Mesh's triangles. A ray walks it down to the triangles it meets.">TLAS</span> takes until the GPU has finished it: the CPU waits for that at a spawn and in a Settled frame, and a streamed load is placed only once it is; a Mesh loaded to be refitted keeps its BLAS uncompacted, and one only drawn gets none.</p>
-  <p class="describes"><b>Describes</b> <code>main</code> at 61426980 (2026-11-25). A change to the Mesh pool's BLASes rewrites this page and moves the commit; nothing is appended. <b>Read first:</b> <a href="waiting-on-the-gpu.html#order">Waiting on the GPU</a> for why a GPU read of what other GPU work writes needs something to order the two. <a href="static-tlas.html">The static TLAS</a> and <a href="dynamic-tlas.html">the dynamic TLAS</a> place these BLASes; <a href="blas-refit.html">the BLAS refit</a> updates the refitted ones; <a href="chunk-streamer.html">the Chunk streamer</a> places a streamed load once its BLASes are ready.</p>
+  <p class="describes"><b>Describes</b> <code>main</code> at 060db23b (2026-12-05). A change to the Mesh pool's BLASes rewrites this page and moves the commit; nothing is appended. <b>Read first:</b> <a href="waiting-on-the-gpu.html#order">Waiting on the GPU</a> for why a GPU read of what other GPU work writes needs something to order the two. <a href="static-tlas.html">The static TLAS</a> and <a href="dynamic-tlas.html">the dynamic TLAS</a> place these BLASes; <a href="blas-refit.html">the BLAS refit</a> updates the refitted ones; <a href="chunk-streamer.html">the Chunk streamer</a> places a streamed load once its BLASes are ready.</p>
   <aside class="interface" aria-labelledby="interface">
     <h2 id="interface">Interface</h2>
     <dl>
-      <dt>Runs</dt><dd>The build at load, in <code>MeshPool::load_for</code>, for a Mesh whose <code>MeshUse</code> has rays trace it: a spawn's Meshes in <code>State::new</code>, a streamed Chunk's or Far proxy's in the frame that loads it. The compaction in each <code>Renderer::upload</code> while a BLAS awaits it, through <code>MeshPool::compact_blases</code>, before the static TLAS takes the BLASes: waited for when a load's BLASes are not deferred, as a spawn's, in the first frame, and a <span class="concept" data-term="Settled frame" data-tip="A frame rendered only after every load it requested is Resident and placed, so streaming cannot change what it shows. Captures and Goldens render them, and the bench its frames up to the end of the counter frames; a window never waits for one.">Settled frame</span>'s are; otherwise taken a step each upload, with <code>MeshPool::poll_or_await_blases</code> in each frame that streams, until <code>MeshPool::blas_ready</code> lets the streamer place the load.</dd>
+      <dt>Runs</dt><dd>The build at load, in <code>MeshBlases::build</code>, which <code>MeshPool::load_for</code> ends in, for a Mesh whose <code>MeshUse</code> has rays trace it: a spawn's Meshes in <code>State::new</code>, a streamed Chunk's or Far proxy's in the frame that loads it. The compaction in each <code>Renderer::upload</code> while a BLAS awaits it, through <code>MeshPool::compact_blases</code>, before the upload hands the frame to the Ray scene (<code>RayScene::begin_frame</code>), whose static TLAS and dynamic TLAS take the BLASes: waited for when a load's BLASes are not deferred, as a spawn's, in the first frame, and a <span class="concept" data-term="Settled frame" data-tip="A frame rendered only after every load it requested is Resident and placed, so streaming cannot change what it shows. With the Probes on, one whose image a capture reads back is also held, drawn again with nothing moving, until every Cascade has had a fixed count of updates, so the frames drawn before it cannot either. Captures and Goldens render them, and the bench its frames up to the end of the counter frames, which wait for the loads alone; a window never waits for one.">Settled frame</span>'s are; otherwise taken a step each upload, with <code>MeshPool::poll_or_await_blases</code> in each frame that streams, until <code>MeshPool::blas_ready</code> lets the streamer place the load.</dd>
       <dt>Reads</dt><dd>The Mesh's range of the vertex Arena, of which the build sees each vertex's position alone, and its range of the index Arena, which holds the Mesh's LOD 0 index stream only where rays trace it.</dd>
-      <dt>Writes</dt><dd>One <code>wgpu::Blas</code> per traced Mesh, kept at its Handle's index in the Mesh pool and returned by <code>MeshPool::blas</code>; for a refitted Mesh, also a <code>MeshBlas</code>, the BLAS with the build's sizes and ranges, which each refit repeats. Beside it, the pool keeps what the static TLAS reads with a BLAS: the Mesh's Thin Primitive radius (<code>MeshPool::thin_radius_metres</code>) and whether it is a Far proxy's (<code>MeshPool::is_far_proxy</code>).</dd>
+      <dt>Writes</dt><dd>One <code>wgpu::Blas</code> per traced Mesh, kept at its Handle's index by the Mesh pool's <code>MeshBlases</code> with its bytes as built and whether it is compacted (<code>HeldBlas</code>), and returned by <code>MeshPool::blas</code>; for a refitted Mesh, also a <code>MeshBlas</code>, the BLAS with the build's sizes and ranges, which each refit repeats. Beside it, the pool keeps what the static TLAS reads with a BLAS: the Mesh's Thin Primitive radius (<code>MeshPool::thin_radius_metres</code>) and whether it is a Far proxy's (<code>MeshPool::is_far_proxy</code>).</dd>
       <dt>Builds</dt><dd>One <code>build_acceleration_structures</code> call per traced Mesh, recorded into the load encoder after the copies that fill its Arena ranges; one compaction copy per compacted BLAS, which wgpu queues in its pending writes and an empty submit sends.</dd>
       <dt>Bind groups</dt><dd>None: no pass binds a BLAS. A TLAS entry names one, and a ray reaches it through the TLAS.</dd>
       <dt>Shader</dt><dd>None.</dd>
@@ -208,35 +208,17 @@ pub const REFITTED_BLAS_FLAGS: wgpu::AccelerationStructureFlags =
     </tbody>
   </table>
   </div>
-  <p class="note">From <code>src/assets/pools.rs</code>, <code>src/assets/loader.rs</code>, <code>spawn_crowd_as</code> in <code>src/scenes/mod.rs</code>, <code>spawn_world</code> in <code>src/scenes/world.rs</code> and <code>load_far_proxy</code> in <code>src/streaming/chunks.rs</code> at the commit above. The crowd's form is the <code>crowd_form</code> <span class="concept" data-term="Render switches" data-tip="The variants a Renderer is created with and keeps: whether Instances are culled, whether lights are culled into Froxels or all reach every pixel, whether shadow rays are traced, whether a pass counts each lit pixel's point lights, the form the crowd scene's deforming meshes take in the TLAS, whether Textures hold back the mips finer than their Resident tails (residency), whether a frame waits for the static TLAS's worker, as captures do, and the LOD every Instance draws where one is forced, rather than the one selected for it. Their defaults are what ships; scene content such as ambient and background is not a switch.">Render switch</span>; <a href="blas-refit.html">the BLAS refit</a> and <a href="bend-pass.html">the bend pass</a> cover the two refitted forms and the bend.</p>
+  <p class="note">From <code>src/assets/pools.rs</code>, <code>src/assets/loader.rs</code>, <code>spawn_crowd_as</code> in <code>src/scenes/mod.rs</code>, <code>spawn_world</code> in <code>src/scenes/world.rs</code> and <code>load_far_proxy</code> in <code>src/streaming/chunks.rs</code> at the commit above. The crowd's form is the <code>crowd_form</code> <span class="concept" data-term="Render switches" data-tip="The variants a Renderer is created with and keeps: whether Instances are culled, whether lights are culled into Froxels or all reach every pixel, whether shadow rays are traced, whether a pass counts each lit pixel's point lights, the form the `crowd` scene's deforming meshes take in the TLAS, whether Textures hold back the mips finer than their Resident tails (residency), whether a frame waits for the static TLAS's worker, as captures do, the LOD every Instance draws where one is forced, rather than the one selected for it, whether the Cascades of Probes are created and updated and light the lit pass (`probes`), whether their update goes on once every Cascade is filled or stops there, frozen, the Probes keeping what they hold while their Cascades follow the camera (`probe_update`, what a bench prices the update against), whether the lit pass draws a sphere at each Probe of the finest lit by what the Probe holds, a disabled one's magenta (the probe view, `probe_view`), and which Buffer view, if any, a pass draws over the target. Their defaults are what ships; scene content such as ambient and background is not a switch.">Render switch</span>; <a href="blas-refit.html">the BLAS refit</a> and <a href="bend-pass.html">the bend pass</a> cover the two refitted forms and the bend.</p>
   <p>A Mesh loaded drawn alone still takes its vertices and Meshlets, which the main pass draws, but no range of the index Arena and no BLAS: its slot in the pool's BLAS list holds none, so <code>MeshPool::blas</code> returns None and neither TLAS gives its Instances an entry. A Mesh loaded traced alone takes no Meshlet ranges, so the culling pass finds nothing of it to draw. Every LOD's Meshlets load with a drawn Mesh, but only LOD 0's index stream goes into the index Arena: rays trace LOD 0 whichever LOD the culling pass draws.</p>
+  <p><code>MeshUse::shared</code> says which uses keep one entry per Asset ID. <code>MeshPool::load_asset</code> first asks <code>SharedMeshes</code>, the pool's record of which Asset ID and use loaded which Handle: a Mesh already loaded for that Asset ID and use counts one more user and returns its Handle, so every load that names it shares one BLAS; any other loads through <code>load_for</code> and is kept with one user. <code>SharedMeshes</code> holds no GPU value: beside the Handles it keeps each Mesh's users, the Material Asset IDs its Primitives name, and the order in which Meshes were left with no user. A Mesh with no user stays loaded, its BLAS with it, until a load refused for room frees it (<a href="#limits">Limits</a>). A Mesh loaded drawn alone or refitted is never kept: each load of one is a Mesh of its own, and each refitted one has a BLAS of its own.</p>
 </section>
 
 <section class="part prose" id="build">
-  <div class="part-mark">2 &middot; <code>MeshPool::load_for</code> &middot; <code>LoadStaging::build_blas</code></div>
+  <div class="part-mark">2 &middot; <code>MeshPool::load_for</code> &middot; <code>MeshBlases::build</code> &middot; <code>LoadStaging::build_blas</code></div>
   <h2>The build, from the Arenas</h2>
   <p class="key-idea">The BLAS is built from the Mesh where it already lies: its positions in the vertex Arena, its LOD 0 indices in the index Arena, read in place by the GPU after the copies that put them there, with no transform and no second copy of the geometry.</p>
-  <p>Once the Mesh has its Arena ranges and its writes are staged, <code>load_for</code> describes the BLAS's one geometry and its flags, asks the driver how large such a BLAS is, and keeps that size with the Mesh's ranges at its Handle's index; then it creates the BLAS, records its build and adds it to the BLASes awaiting compaction, deferred or not as the pool was told before the load. A Mesh no ray traces counts no bytes and returns before the BLAS.</p>
-<pre class="code"><code>let geometry = wgpu::BlasTriangleGeometrySizeDescriptor {
-    vertex_format: wgpu::VertexFormat::Float32x3,
-    vertex_count: mesh.vertices.len() as u32,
-    index_format: Some(wgpu::IndexFormat::Uint32),
-    index_count: Some(mesh.indices.len() as u32),
-    flags: wgpu::AccelerationStructureGeometryFlags::OPAQUE,
-};
-let refitted = mesh_use == MeshUse::Refitted;
-let flags = if refitted {
-    REFITTED_BLAS_FLAGS
-} else {
-    wgpu::AccelerationStructureFlags::PREFER_FAST_TRACE
-        | wgpu::AccelerationStructureFlags::ALLOW_COMPACTION
-};
-let built_bytes = if mesh_use.traced() {
-    blas_bytes(&amp;self.device, &amp;self.vertex_arena.buffer, flags, &amp;geometry)
-} else {
-    0
-};
-let allocation = MeshAllocation {
+  <p>Once the Mesh has its Arena ranges and its writes are staged, <code>load_for</code> keeps what freeing the Mesh gives back at its Handle's index, then hands the Mesh, its entry of the Mesh table, its use and the load's <code>defer_blas</code> to <code>MeshBlases</code>, the pool's BLASes by Handle:</p>
+<pre class="code"><code>let allocation = MeshAllocation {
     ranges: [
         vertices,
         indices,
@@ -244,8 +226,6 @@ let allocation = MeshAllocation {
         meshlet_vertices,
         meshlet_triangles,
     ],
-    blas_bytes: built_bytes,
-    compacted: false,
     thin_radius_metres: mesh
         .primitives
         .iter()
@@ -257,47 +237,84 @@ let allocation = MeshAllocation {
 let index = handle.index as usize;
 if index == self.allocations.len() {
     self.allocations.push(Some(allocation));
-    self.blases.push(None);
 } else {
     self.allocations[index] = Some(allocation);
 }
-if !mesh_use.traced() {
-    return Ok(handle);
-}
-let blas = self.device.create_blas(
-    &amp;wgpu::CreateBlasDescriptor {
-        label: Some("Mesh BLAS"),
-        flags,
-        update_mode: wgpu::AccelerationStructureUpdateMode::Build,
-    },
-    wgpu::BlasGeometrySizeDescriptors::Triangles {
-        descriptors: vec![geometry.clone()],
-    },
-);
-let mesh_blas = MeshBlas {
-    blas,
-    geometry,
-    first_vertex: vertices.offset,
-    first_index: indices.offset,
-};
-staging.build_blas(&amp;self.blas_build_entry(&amp;mesh_blas));
-
-self.blases[index] = Some(mesh_blas.blas.clone());
-if refitted {
-    self.refitted_blases.push(mesh_blas);
-} else {
-    self.awaiting_compaction.push(AwaitingCompaction {
-        handle,
-        bytes: built_bytes,
-        deferred: self.defers_blases,
-        stage: CompactionStage::Recorded,
-    });
-}
-self.uncompacted_blas_bytes += built_bytes;
-self.charge_blases();
+(self.mesh_blases).build(staging, handle, mesh, &amp;mesh_data, mesh_use, defer_blas);
 Ok(handle)</code></pre>
   <p class="code-source">The end of <code>MeshPool::load_for</code>, <code>src/assets/pools.rs</code>.</p>
-  <p><code>mesh.indices</code> is the cooked Mesh's LOD 0 index stream; each coarser LOD keeps indices of its own, which reach the GPU only as Meshlets. So the BLAS holds LOD 0's triangles, and the index Arena holds LOD 0's indices of each traced Mesh and nothing else. The allocation also keeps two things the static TLAS reads with the BLAS when it gives an Instance an entry, and that play no part in the build: the widest radius of the Mesh's <span class="concept" data-term="Thin Primitive" data-tip="A Primitive declared a tube of a given radius, drawn a pixel wide where it would be narrower. In a Mesh of Thin Primitives alone whose widest tube is 3.125 mm to under 400 mm wide, a Primitive's shadow ends where it would fall between a pixel and half a pixel wide; a narrower tube's shadow ends where its receiver's pixel passes 6.25 mm, and a tube of 400 mm or more, or one in a Mesh with an ordinary Primitive, casts its shadow onto every pixel.">Thin Primitives</span>, where every Primitive of the LOD 0 the BLAS holds is one, and whether the Mesh was loaded as a Far proxy's (<a href="static-tlas.html#entries">the static TLAS, Entries</a>).</p>
+  <p><code>MeshBlases::build</code> has a slot for every Mesh at its Handle's index, and returns with the slot empty for a Mesh no ray traces, which counts no bytes. For a traced one it describes the BLAS's one geometry and its flags, asks the driver how large such a BLAS is, creates the BLAS and records its build; then it keeps the BLAS in the slot with that size, and adds it to the BLASes awaiting compaction, deferred or not as the load said. A refitted Mesh's joins the refitted BLASes instead, with the build's sizes and offsets, which each refit repeats.</p>
+<pre class="code"><code>/// Records into `staging` the build of the BLAS of `mesh`, just loaded
+/// as `handle` with the entry `mesh_data`, where `mesh_use` has rays
+/// trace it; with `deferred`, `compact` does not wait for it.
+fn build(
+    &amp;mut self,
+    staging: &amp;mut LoadStaging,
+    handle: MeshHandle,
+    mesh: &amp;CookedMesh,
+    mesh_data: &amp;MeshData,
+    mesh_use: MeshUse,
+    deferred: bool,
+) {
+    let index = handle.index as usize;
+    if index == self.blases.len() {
+        self.blases.push(None);
+    }
+    if !mesh_use.traced() {
+        return;
+    }
+    let geometry = wgpu::BlasTriangleGeometrySizeDescriptor {
+        vertex_format: wgpu::VertexFormat::Float32x3,
+        vertex_count: mesh.vertices.len() as u32,
+        index_format: Some(wgpu::IndexFormat::Uint32),
+        index_count: Some(mesh.indices.len() as u32),
+        flags: wgpu::AccelerationStructureGeometryFlags::OPAQUE,
+    };
+    let refitted = mesh_use == MeshUse::Refitted;
+    let flags = if refitted {
+        REFITTED_BLAS_FLAGS
+    } else {
+        wgpu::AccelerationStructureFlags::PREFER_FAST_TRACE
+            | wgpu::AccelerationStructureFlags::ALLOW_COMPACTION
+    };
+    let built_bytes = blas_bytes(&amp;self.device, &amp;self.vertex_arena, flags, &amp;geometry);
+    let blas = self.device.create_blas(
+        &amp;wgpu::CreateBlasDescriptor {
+            label: Some("Mesh BLAS"),
+            flags,
+            update_mode: wgpu::AccelerationStructureUpdateMode::Build,
+        },
+        wgpu::BlasGeometrySizeDescriptors::Triangles {
+            descriptors: vec![geometry.clone()],
+        },
+    );
+    let mesh_blas = MeshBlas {
+        blas,
+        geometry,
+        first_vertex: mesh_data.first_vertex,
+        first_index: mesh_data.first_index,
+    };
+    staging.build_blas(&amp;self.blas_build_entry(&amp;mesh_blas));
+
+    self.blases[index] = Some(HeldBlas {
+        blas: mesh_blas.blas.clone(),
+        built_bytes,
+        compacted: false,
+    });
+    if refitted {
+        self.refitted.push(mesh_blas);
+    } else {
+        self.awaiting_compaction.push(AwaitingCompaction {
+            handle,
+            deferred,
+            stage: CompactionStage::Recorded,
+        });
+    }
+    self.uncompacted_blas_bytes += built_bytes;
+    self.charge_blases();
+}</code></pre>
+  <p class="code-source"><code>MeshBlases::build</code>, <code>src/assets/pools.rs</code>.</p>
+  <p><code>mesh.indices</code> is the cooked Mesh's LOD 0 index stream; each coarser LOD keeps indices of its own, which reach the GPU only as Meshlets. So the BLAS holds LOD 0's triangles, and the index Arena holds LOD 0's indices of each traced Mesh and nothing else. The Mesh's allocation, which <code>load_for</code> fills, also keeps two things the static TLAS reads with the BLAS when it gives an Instance an entry, and that play no part in the build: the widest radius of the Mesh's <span class="concept" data-term="Thin Primitive" data-tip="A Primitive declared a tube of a given radius, drawn a pixel wide where it would be narrower. In a Mesh of Thin Primitives alone whose widest tube is 3.125 mm to under 400 mm wide, a Primitive's shadow ends where it would fall between a pixel and half a pixel wide; a narrower tube's shadow ends where its receiver's pixel passes 6.25 mm, and a tube of 400 mm or more, or one in a Mesh with an ordinary Primitive, casts its shadow onto every pixel.">Thin Primitives</span>, where every Primitive of the LOD 0 the BLAS holds is one, and whether the Mesh was loaded as a Far proxy's (<a href="static-tlas.html#entries">the static TLAS, Entries</a>).</p>
 <pre class="code"><code>/// The build of `blas` from its ranges of the vertex and index Arenas:
 /// the position leads each vertex, and the cooked indices count from the
 /// Mesh's first vertex.
@@ -306,10 +323,10 @@ fn blas_build_entry&lt;'a&gt;(&amp;'a self, blas: &amp;'a MeshBlas) -&gt; wgpu::
         blas: &amp;blas.blas,
         geometry: wgpu::BlasGeometries::TriangleGeometries(vec![wgpu::BlasTriangleGeometry {
             size: &amp;blas.geometry,
-            vertex_buffer: &amp;self.vertex_arena.buffer,
+            vertex_buffer: &amp;self.vertex_arena,
             first_vertex: blas.first_vertex,
             vertex_stride: size_of::&lt;CookedVertex&gt;() as u64,
-            index_buffer: Some(self.index_arena()),
+            index_buffer: Some(&amp;self.index_arena),
             first_index: Some(blas.first_index),
             transform_buffer: None,
             transform_buffer_offset: None,
@@ -317,7 +334,7 @@ fn blas_build_entry&lt;'a&gt;(&amp;'a self, blas: &amp;'a MeshBlas) -&gt; wgpu::
     }
 }</code></pre>
   <p class="code-source"><code>MeshBlases::blas_build_entry</code>, <code>src/assets/pools.rs</code>, which <code>rebuild_refitted_blases</code> also builds from.</p>
-  <p>A cooked vertex is 28 bytes, a position of three f32, a uv of two f32 and a QTangent of four i16, as <code>CookedVertex</code> asserts. The build reads <code>Float32x3</code> at a 28-byte stride, so it sees each vertex's leading 12 bytes, the position, and nothing else. <code>first_vertex</code> is the Mesh's offset into the vertex Arena in vertices, which wgpu-core multiplies by the stride; <code>first_index</code> skips the indices before the Mesh's range. The cooked indices count from the Mesh's own first vertex, so with that offset they land on the Mesh's positions.</p>
+  <p>A cooked vertex is 28 bytes, a position of three f32, a uv of two f32 and a QTangent of four i16, as <code>CookedVertex</code> asserts. The build reads <code>Float32x3</code> at a 28-byte stride, so it sees each vertex's leading 12 bytes, the position, and nothing else. <code>first_vertex</code> is the Mesh's offset into the vertex Arena in vertices, which wgpu-core multiplies by the stride; <code>first_index</code> skips the indices before the Mesh's range. The cooked indices count from the Mesh's own first vertex, so with that offset they land on the Mesh's positions. Both offsets are the ones in the Mesh's entry of the Mesh table (<code>MeshData</code>), where the Probe update reads them to fetch a hit's triangle from the same two Arenas (<a href="probe-update.html#hit">the Probe update, Shading a hit</a>). <code>MeshBlases</code> holds handles of its own to the two Arenas' buffers, the <code>vertex_arena</code> and <code>index_arena</code> the build reads.</p>
 <pre class="code"><code>/// Records `entry`'s BLAS build after the copies recorded so far, so it
 /// reads what they write.
 pub fn build_blas(&amp;mut self, entry: &amp;wgpu::BlasBuildEntry&lt;'_&gt;) {
@@ -325,7 +342,7 @@ pub fn build_blas(&amp;mut self, entry: &amp;wgpu::BlasBuildEntry&lt;'_&gt;) {
     encoder.build_acceleration_structures(std::iter::once(entry), std::iter::empty());
 }</code></pre>
   <p class="code-source"><code>LoadStaging::build_blas</code>, <code>src/render/staging.rs</code>.</p>
-  <p><code>LoadStaging</code> holds one encoder for everything a load writes: each Arena write goes through its <code>StagingBelt</code> into a copy on that encoder, and each BLAS build is recorded on the same encoder after them. <code>LoadStaging::submit</code> sends the encoder at the head of the next upload. The builds need two buffer usages: the vertex Arena is created <code>STORAGE | BLAS_INPUT</code>, since the vertex shader pulls from it and builds read it, and the index Arena <code>BLAS_INPUT</code> alone, since no pass draws from it; <code>Arena::new</code> adds <code>COPY_DST</code> to both, for the copies that fill them. Each Arena's capacity is its share of the geometry Arenas' Budget (<code>PoolCapacities::from_budgets</code>).</p>
+  <p><code>LoadStaging</code> holds one encoder for everything a load writes: each Arena write goes through its <code>StagingBelt</code> into a copy on that encoder, and each BLAS build is recorded on the same encoder after them. <code>LoadStaging::submit</code> sends the encoder at the head of the next upload. The builds need two buffer usages: the vertex Arena is created <code>STORAGE | BLAS_INPUT</code>, since the vertex shader pulls from it and builds read it, and the index Arena the same, though no pass draws from it: builds read it, and the Probe update's compute stage fetches a hit's triangle from it; <code>Arena::new</code> adds <code>COPY_DST</code> to both, for the copies that fill them. Each Arena's capacity is its share of the geometry Arenas' Budget (<code>PoolCapacities::from_budgets</code>).</p>
   <p>The size is asked with the same geometry and flags the BLAS is created with, so it is the size wgpu-core creates it at; Meshlets play no part in it. The Mesh's bytes count as uncompacted until compaction moves them, and a Mesh freed from the pool takes them back from whichever sum holds them, and leaves the BLASes awaiting compaction (<a href="#bytes">Counting bytes</a>).</p>
 </section>
 
@@ -334,7 +351,7 @@ pub fn build_blas(&amp;mut self, entry: &amp;wgpu::BlasBuildEntry&lt;'_&gt;) {
   <h2>Flags and opaque triangles</h2>
   <p class="key-idea">A BLAS built once and traced every frame asks the driver to spend build time on fast tracing, and allows compaction; one refitted every frame allows updates instead. Every triangle is opaque, so a hit counts the moment traversal finds it.</p>
   <p><code>PREFER_FAST_TRACE</code> suits geometry that is built once and traced at every lit pixel of every frame. <code>ALLOW_COMPACTION</code> is what lets the copy in the next section run: wgpu-core refuses to compact a BLAS created without it. A refitted Mesh's BLAS is created with <code>REFITTED_BLAS_FLAGS</code>, <code>PREFER_FAST_TRACE</code> with <code>ALLOW_UPDATE</code> in place of compaction, and each refit repeats those flags; wgpu documents a compacted BLAS as one that "may not be rebuilt or compacted", so a BLAS the frame rewrites cannot be one.</p>
-  <p>The geometry is flagged <code>AccelerationStructureGeometryFlags::OPAQUE</code>: no triangle has an alpha test. wgpu-types 30's doc for the flag recommends it, saying that BLASes without it will not have hits, since naga has no candidate intersections. The shadow mask pass's queries also pass <code>RAY_FLAG_FORCE_OPAQUE</code>, so one <code>rayQueryProceed</code> completes a traversal (<a href="shadow-mask.html#ray">the shadow mask pass, One ray</a>).</p>
+  <p>The geometry is flagged <code>AccelerationStructureGeometryFlags::OPAQUE</code>: no triangle has an alpha test. wgpu-types 30's doc for the flag recommends it, saying that BLASes without it will not have hits, since naga has no candidate intersections. The shadow mask pass's rays and the Probe update's all go through one function of the Ray scene's WGSL, <code>first_intersection</code>, which also passes <code>RAY_FLAG_FORCE_OPAQUE</code>, so one <code>rayQueryProceed</code> completes a traversal (<a href="shadow-mask.html#ray">the shadow mask pass, One ray</a>; <a href="probe-update.html#trace">the Probe update, The trace</a>).</p>
 </section>
 
 <section class="part prose" id="compaction">
@@ -354,14 +371,14 @@ fn advance_compaction(&amp;mut self, queue: &amp;wgpu::Queue) {
     let mut finishing: Option&lt;Arc&lt;AtomicBool&gt;&gt; = None;
     for awaiting in &amp;mut self.awaiting_compaction {
         let index = awaiting.handle.index as usize;
-        let Some(blas) = &amp;mut self.blases[index] else {
+        let Some(held) = &amp;mut self.blases[index] else {
             continue;
         };
         match &amp;awaiting.stage {
             CompactionStage::Recorded =&gt; {
                 let prepared = Arc::new(OnceLock::new());
                 let outcome = prepared.clone();
-                blas.prepare_compaction_async(move |result| {
+                held.blas.prepare_compaction_async(move |result| {
                     let _ = outcome.set(result.is_ok());
                 });
                 awaiting.stage = CompactionStage::Building(prepared);
@@ -370,13 +387,11 @@ fn advance_compaction(&amp;mut self, queue: &amp;wgpu::Queue) {
                 let Some(&amp;built) = prepared.get() else {
                     continue;
                 };
-                if built &amp;&amp; blas.ready_for_compaction() {
-                    *blas = queue.compact_blas(blas);
-                    if let Some(allocation) = &amp;mut self.allocations[index] {
-                        allocation.compacted = true;
-                    }
-                    self.uncompacted_blas_bytes -= awaiting.bytes;
-                    self.compacted_blas_bytes += awaiting.bytes;
+                if built &amp;&amp; held.blas.ready_for_compaction() {
+                    held.blas = queue.compact_blas(&amp;held.blas);
+                    held.compacted = true;
+                    self.uncompacted_blas_bytes -= held.built_bytes;
+                    self.compacted_blas_bytes += held.built_bytes;
                 } else {
                     tracing::warn!(
                         mesh = awaiting.handle.index,
@@ -399,11 +414,11 @@ fn advance_compaction(&amp;mut self, queue: &amp;wgpu::Queue) {
   <p class="code-source"><code>MeshBlases::advance_compaction</code>, <code>src/assets/pools.rs</code>.</p>
   <ol class="keypoints">
     <li><b>Ask for each compacted size.</b> <code>prepare_compaction_async</code> on each BLAS whose build is recorded, and submitted by then, since the upload submits the load staging first; wgpu answers through the callback once a poll finds the GPU has built it.</li>
-    <li><b>Replace each built BLAS with its copy.</b> <code>queue.compact_blas</code> returns the compacted BLAS at once and records the copy into the queue's pending writes; the Mesh's allocation is marked compacted, and its built bytes move from the uncompacted sum to the compacted one, which the charge then counts at the adapter's fraction. A BLAS that is not ready keeps its built form, counted as built, and a warning names its Mesh.</li>
+    <li><b>Replace each built BLAS with its copy.</b> <code>queue.compact_blas</code> returns the compacted BLAS at once and records the copy into the queue's pending writes; the BLAS's slot is marked compacted, and its built bytes move from the uncompacted sum to the compacted one, which the charge then counts at the adapter's fraction. A BLAS that is not ready keeps its built form, counted as built, and a warning names its Mesh.</li>
     <li><b>Send the copies, and ask to hear when they are done.</b> Pending writes reach the GPU only with a submission, so an empty <code>queue.submit</code> sends them as a submission of their own; <code>on_submitted_work_done</code> sets one flag, shared by every BLAS this call compacted, once the GPU has finished every submission up to it.</li>
     <li><b>Forget the finished ones.</b> The next call drops each BLAS whose flag is set. <code>MeshPool::blas_ready</code> is true for a Mesh with no entry awaiting, or whose entry's flag is set: the GPU has written its compacted BLAS, or its built one where compaction failed.</li>
   </ol>
-<pre class="code"><code>pub fn compact_blases(&amp;mut self, queue: &amp;wgpu::Queue) -&gt; bool {
+<pre class="code"><code>fn compact(&amp;mut self, queue: &amp;wgpu::Queue) -&gt; bool {
     if self.awaiting_compaction.is_empty() {
         return false;
     }
@@ -427,7 +442,7 @@ fn advance_compaction(&amp;mut self, queue: &amp;wgpu::Queue) {
     }
     true
 }</code></pre>
-  <p class="code-source"><code>MeshPool::compact_blases</code>, <code>src/assets/pools.rs</code>, without its doc comment, which names the missing barrier: wgpu-core 30.0.2 records none after <code>compact_blas</code>'s copy on any backend, and Metal has no acceleration-structure barrier at all (gfx-rs/wgpu#9215).</p>
+  <p class="code-source"><code>MeshBlases::compact</code>, <code>src/assets/pools.rs</code>, whose result <code>MeshPool::compact_blases</code> returns; that method's doc comment names the missing barrier: wgpu-core 30.0.2 records none after <code>compact_blas</code>'s copy on any backend, and Metal has no acceleration-structure barrier at all (gfx-rs/wgpu#9215).</p>
   <p>When any BLAS awaiting is not deferred, <code>compact_blases</code> waits. Its first step asks for the compacted sizes; <code>device.poll(PollType::wait_indefinitely())</code> then blocks the calling thread, the main thread, until the GPU has finished every submission, the load encoder with its builds among them, so the next step finds every BLAS built and compacts it; the second poll blocks until the copies are written, and the step after it forgets them. It forgets whatever is still awaiting, deferred ones included, with a warning, and returns true. When every BLAS awaiting is deferred, it takes one step and returns false without waiting.</p>
   <p>The second wait is there because nothing else orders the copies before the TLAS builds that read them. wgpu-core records no barrier after <code>compact_blas</code>'s copy on any backend, and wgpu-hal's Metal backend records no barrier at all; and a GPU queue orders when its work starts, not when it finishes. Without the wait a TLAS built in the next submission could read a BLAS whose copy had not finished, and the Mesh would cast no shadow until that TLAS was next rebuilt. <a href="waiting-on-the-gpu.html#order">Waiting on the GPU</a> follows the race to its cause. A deferred BLAS meets the same race by not being taken: <code>StaticTlas::entry_changes</code> asserts, in debug builds, that the BLAS of each static Instance it takes is ready.</p>
 <pre class="code"><code>// Loads staged since the last frame land before its copies and
@@ -440,8 +455,8 @@ let compaction_time = if self.mesh_pool.compact_blases(&amp;self.queue) {
 } else {
     std::time::Duration::ZERO
 };</code></pre>
-  <p class="code-source">From <code>Renderer::upload</code>, <code>src/render/renderer.rs</code>, after its first poll retires finished frames.</p>
-  <p>Who defers is the Chunk streamer. It loads each Chunk or Far proxy into the pools through a <code>PoolLoader</code> whose <code>defers_blases</code> is true unless the frame is Settled; a spawn's loads, which run in <code>State::new</code> outside the streamer, are never deferred, and the first frame's upload waits for them. A frame that streams calls <code>MeshPool::poll_or_await_blases</code> first, a poll that does not block, so the callbacks of whatever the GPU has finished run; in a Settled frame that call instead has its upload wait for every BLAS awaiting, the deferred ones too. A loaded Chunk or Far proxy waits for placement until <code>MeshPool::asset_blas_ready</code> holds for each Mesh it names, which takes a few frames: the build, then the copy, each found finished by a later frame's poll. The streamer places the ready ones in the order loaded, and the Chunk counts as loaded only from that frame (<a href="chunk-streamer.html#arrivals">the Chunk streamer, Arrivals</a>); a Settled frame places its loads at once, after the wait its upload will make.</p>
+  <p class="code-source">From <code>Renderer::upload</code>, <code>src/render/renderer.rs</code>, after its first poll retires finished frames and before <code>RayScene::begin_frame</code>, which hands the frame's static Instance changes to the static TLAS and fills the dynamic TLAS.</p>
+  <p>Who defers is the Chunk streamer. It loads each Chunk or Far proxy into the pools through a <code>PoolLoader</code> whose <code>defers_blases</code> is true unless the frame is Settled, and the loader passes it to <code>MeshPool::load_asset</code> as the load's <code>defer_blas</code>; a spawn's loads, which run in <code>State::new</code> outside the streamer, are never deferred, and the first frame's upload waits for them. A frame that streams calls <code>MeshPool::poll_or_await_blases</code> first, a poll that does not block, so the callbacks of whatever the GPU has finished run; in a Settled frame that call instead has its upload wait for every BLAS awaiting, the deferred ones too. A loaded Chunk or Far proxy waits for placement until <code>MeshPool::asset_blas_ready</code> holds for each Mesh it names, which takes a few frames: the build, then the copy, each found finished by a later frame's poll. The streamer places the ready ones in the order loaded, and the Chunk counts as loaded only from that frame (<a href="chunk-streamer.html#arrivals">the Chunk streamer, Arrivals</a>); a Settled frame places its loads at once, after the wait its upload will make.</p>
   <p>A frame that waits records the wait as its CPU stage <code>blas_compaction</code>, and the <code>upload</code> stage leaves that time out, so the bench can read the waits apart (<a href="bench.html#measured">The bench</a>). Those frames are the first, for a spawn's Meshes, and a Settled frame whose loads bring Meshes new to the pool, as captures, Goldens and the bench's frames up to the end of its counter frames are. A frame that streams as a game does records no <code>blas_compaction</code>: its step runs inside <code>upload</code>. Both waits block the main thread, which records and submits the frame, for the whole of the GPU work submitted, the Textures' copies included, since a poll waits for every submission. Refitted BLASes take no part: they are never compacted, and how a frame orders their updates before the dynamic TLAS's build is <a href="blas-refit.html">the BLAS refit</a>'s.</p>
 </section>
 
@@ -525,14 +540,14 @@ pub fn compacted_blas_fraction(adapter: &amp;wgpu::AdapterInfo) -&gt; f64 {
         .set(GpuMemoryKind::AccelerationStructures, bytes);
 }</code></pre>
   <p class="code-source"><code>MeshBlases::charge_blases</code>, <code>src/assets/pools.rs</code>.</p>
-  <p>The Mesh pool keeps two sums of built bytes, compacted and not, and its one charge on the ledger counts the compacted sum at the adapter's fraction, rounded to a whole byte, plus the other. The fraction is picked once, from the adapter, when the ledger is created: an NVIDIA GPU, on Vulkan or DX12, gets the RTX 2070 SUPER's; any other Vulkan adapter gets lavapipe's, whose compaction leaves a BLAS as large as it was; every other adapter, as on Metal, gets the Apple M4 Pro's, the reference machine of ADR 0013. The vendor test reads the PCI vendor ID, which Vulkan and DXGI both report. Each TLAS is counted where it is created, through <code>GpuMemory::create_tlas</code>, at <code>tlas_bytes</code>.</p>
-  <p><span class="concept" data-term="Frame stats" data-tip="What one frame cost, measured by the engine itself: CPU time per system and stage, GPU time per pass and the GPU frame total, and counters such as draw calls, Instances and triangles drawn, lights the shadow mask had no bit for, bytes uploaded, heap allocations and GPU memory.">Frame stats</span> carry the acceleration structures' kind and add it into <code>gpu_memory_bytes</code>. For scale, <code>pbr-sweep</code>'s sphere, one Mesh of 2,208 triangles shared by every sphere, is built at 207,424 bytes on the M4 Pro and counted at 100,402 once compacted.</p>
+  <p><code>MeshBlases</code> keeps two sums of built bytes, compacted and not, and its one charge on the ledger counts the compacted sum at the adapter's fraction, rounded to a whole byte, plus the other. The fraction is picked once, from the adapter, when the ledger is created: an NVIDIA GPU, on Vulkan or DX12, gets the RTX 2070 SUPER's; any other Vulkan adapter gets lavapipe's, whose compaction leaves a BLAS as large as it was; every other adapter, as on Metal, gets the Apple M4 Pro's, the reference machine of ADR 0013. The vendor test reads the PCI vendor ID, which Vulkan and DXGI both report. Each TLAS is counted where it is created, through <code>GpuMemory::create_tlas</code>, at <code>tlas_bytes</code>.</p>
+  <p><span class="concept" data-term="Frame stats" data-tip="What one frame cost, measured by the engine itself: CPU time per system and stage, GPU time per pass, of the dynamic TLAS's build and of the BLAS refit, the GPU frame total (that build, counted from the end of the frame before's last pass, which hides the rest of it, plus, for each submission of the frame's passes, the span from the earliest start of its passes to their latest end), ADR 0019's gate (from the start of culling phase one to the latest end of the passes up to the lit pass), the lit pass's wait (from the latest end of the passes before it, culling phase one's onward, to its start), draw calls, Instances and triangles drawn, Instances the draw had no room for, the Instance slots in use, Instances written, Renderables and Placements refused, lights the light buffer had no room for, lights the Froxel lists had no room for and lights the shadow mask had no bit for, the lit pixels and the point lights their Froxels list and whose range reaches them (where counted), static Instances left out of the static TLAS and Moving Instances left out of the dynamic TLAS, the static TLAS worker's time on a build the frame submitted and, in a frame that binds one, the frames its earliest change waited to be traced, bends the bend pass had no room for, the Interior volumes held and those refused, the Probes of each Cascade the Probe update traced from, its rays, its hits whose fetched triangle misses their point, the Probes disabled in the Cascade it updated, and the lights that the Light grid's cells and its hits had no room for, the frames a Settled frame's hold for the Probes has lasted, bytes uploaded, heap allocations and of them the dynamic TLAS build's, GPU memory, Arena bytes in use, the streaming counters (Late Chunks and Late Far proxies, late mips, Chunks loaded, unloaded and not loaded, bytes read, pool entries freed, and Meshes, Materials and Textures refused) and a Fast travel's hold, Far field fill and Probes' fill, the frames drawn with unfilled Probes after one, dropped time and the readbacks of GPU stats it skipped.">Frame stats</span> carry the acceleration structures' kind and add it into <code>gpu_memory_bytes</code>. For scale, <code>pbr-sweep</code>'s sphere, one Mesh of 2,208 triangles shared by every sphere, is built at 207,424 bytes on the M4 Pro and counted at 100,402 once compacted.</p>
 </section>
 
 <section class="part prose" id="tests">
   <div class="part-mark">6 &middot; <code>cargo test</code></div>
   <h2>How it is tested</h2>
-  <p class="key-idea">A ray query through a one-entry TLAS proves each compacted BLAS holds its Mesh from its own Arena ranges; two eight-device stress tests pin the wait and the deferred form's readiness; the streamer's tests and two captures pin that a streamed load is placed only once its BLASes are ready and never waits; Frame stats and the ledger pin the counted bytes to the driver's sizes; the crowd's tests and Goldens cover the other uses.</p>
+  <p class="key-idea">A ray query through a one-entry TLAS proves each compacted BLAS holds its Mesh from its own Arena ranges; two eight-device stress tests pin the wait and the deferred form's readiness; the streamer's tests and two captures pin that a streamed load is placed only once its BLASes are ready and never waits; Frame stats and the ledger pin the counted bytes to the driver's sizes; the crowd's tests and Goldens cover the other uses; tests that create no device pin which Meshes share an entry and which unused one is freed first.</p>
   <div class="table-wrap">
   <table class="facts compact">
     <thead><tr><th>Test</th><th>Where</th><th>What it pins</th></tr></thead>
@@ -542,7 +557,11 @@ pub fn compacted_blas_fraction(adapter: &amp;wgpu::AdapterInfo) -&gt; f64 {
       <tr><td><code>a_tlas_built_once_a_deferred_blas_is_ready_holds_it_while_other_devices_load_the_gpu</code></td><td><code>src/assets/pools.rs</code></td><td>the same with each BLAS deferred: <code>compact_blases</code> waits for none and the BLAS is not ready at first; polled and stepped, with an empty submission after each step as a frame's later work, it becomes ready, and every trace of it hits</td></tr>
       <tr><td><code>a_mesh_loads_every_lods_meshlets_and_frees_them_with_it</code></td><td><code>src/assets/pools.rs</code></td><td>a Mesh of two LODs takes each LOD's Meshlets but LOD 0's indices alone in the index Arena, and gives every range back when freed; loaded traced alone, it keeps no LOD's Meshlets</td></tr>
       <tr><td><code>a_mesh_past_capacity_is_refused_and_logged_and_changes_nothing</code></td><td><code>src/assets/pools.rs</code></td><td>a Mesh one vertex past the vertex Arena, or one index past the index Arena, is refused and logged, and leaves the pool's memory and ranges as they were</td></tr>
-      <tr><td><code>a_freed_meshs_index_takes_the_next_mesh_and_refuses_the_old_handle</code></td><td><code>src/assets/pools.rs</code></td><td>a freed Mesh gives its BLAS's bytes back to the ledger, and a refitted Mesh is not freed</td></tr>
+      <tr><td><code>a_freed_meshs_index_takes_the_next_mesh_and_refuses_the_old_handle</code></td><td><code>src/assets/pools.rs</code></td><td>a Mesh loaded after a refitted one, so that its index and ranges are not the first, and freed once its one user is gone, gives back its Arena ranges and its BLAS's bytes; its Handle then finds no Mesh and no BLAS, and the next Mesh loaded takes its index with a BLAS of its own</td></tr>
+      <tr><td><code>a_load_into_full_arenas_frees_the_least_recently_used_unused_mesh</code></td><td><code>src/assets/pools.rs</code></td><td>with the Arenas full of Meshes whose users left, the next load frees the one left first and takes its ranges, and the freed Handle finds no Mesh and no BLAS; with every Mesh in use again, a load is refused and logged, and none is freed</td></tr>
+      <tr><td><code>a_bent_mesh_is_never_kept_for_sharing</code></td><td><code>src/assets/pools.rs</code></td><td>with no device, a Mesh handed to <code>SharedMeshes</code> as <code>Drawn</code> or <code>Refitted</code> is not kept, so <code>add_user</code> finds none of it, while <code>DrawnAndTraced</code>, <code>Traced</code> and <code>FarProxy</code> each keep a Mesh of their own under one Asset ID</td></tr>
+      <tr><td><code>the_least_recently_used_unused_mesh_is_freed_first_of_its_use_or_of_any</code></td><td><code>src/assets/pools.rs</code></td><td>with no device, of the Meshes with no user the one left first is freed first, among those kept for one use when a use is given and among all otherwise; a Mesh used again and left again counts from its last leaving, and one in use is not freed</td></tr>
+      <tr><td><code>a_frame_frees_unused_meshes_up_to_its_cap_and_its_counts_renew_when_taken</code></td><td><code>src/assets/pools.rs</code></td><td>with no device, a frame frees <code>ENTRIES_FREED_PER_FRAME</code> unused Meshes and no more until its count of frees is taken</td></tr>
       <tr><td><code>a_load_is_placed_once_its_blases_are_ready_and_dropped_if_its_chunk_left_meanwhile</code></td><td><code>src/streaming/io.rs</code></td><td>over the streamer's IO without a GPU, a frame that loads four Chunks places none while their BLASes are not ready; the next places those ready by then in the order loaded, then its own, ready at once; Chunks the camera left meanwhile are placed for the streamer to drop</td></tr>
       <tr><td><code>a_streamed_chunk_is_placed_once_its_blas_is_ready_and_shadowed_within_ten_frames</code></td><td><code>src/state.rs</code></td><td><code>shadows</code>' Chunk, streamed into frames that do not settle, brings a Mesh of its own: it is placed in a later frame than its load, no frame from the load on records <code>blas_compaction</code>, and its shadow is traced within ten frames of its placement</td></tr>
       <tr><td><code>a_chunk_the_camera_left_before_its_blas_was_ready_is_not_placed_and_frees_its_users</code></td><td><code>src/state.rs</code></td><td><code>texture_wall</code>'s Chunks, left by the camera before any upload could have their Mesh's BLAS ready, are never placed, and each gives back the user it counted of that Mesh</td></tr>
@@ -569,16 +588,16 @@ pub fn compacted_blas_fraction(adapter: &amp;wgpu::AdapterInfo) -&gt; f64 {
       <tr><td><code>minification</code></td><td>Apple M4 Pro, Metal</td><td class="n">155,566,006</td><td class="n">none</td></tr>
       <tr><td><code>pbr-sweep</code></td><td>Apple M4 Pro, Metal</td><td class="n">155,666,098</td><td class="n">none</td></tr>
       <tr><td><code>town</code></td><td>Apple M4 Pro, Metal</td><td class="n">155,632,827</td><td class="n">none</td></tr>
-      <tr class="focus"><td><code>world</code></td><td>Apple M4 Pro, Metal</td><td class="n">184,967,509</td><td class="n">none</td></tr>
+      <tr class="focus"><td><code>world</code></td><td>Apple M4 Pro, Metal</td><td class="n">184,885,540</td><td class="n">none</td></tr>
       <tr><td><code>minification</code></td><td>lavapipe, Vulkan</td><td class="n">129,465,880</td><td class="n">none</td></tr>
       <tr><td><code>pbr-sweep</code></td><td>lavapipe, Vulkan</td><td class="n">129,695,312</td><td class="n">none</td></tr>
       <tr><td><code>town</code></td><td>lavapipe, Vulkan</td><td class="n">129,612,448</td><td class="n">none</td></tr>
-      <tr class="focus"><td><code>world</code></td><td>lavapipe, Vulkan</td><td class="n">173,774,888</td><td class="n">6,905.4, one wait</td></tr>
+      <tr class="focus"><td><code>world</code></td><td>lavapipe, Vulkan</td><td class="n">173,774,888</td><td class="n">7,157.3, one wait</td></tr>
     </tbody>
   </table>
   </div>
-  <p class="note">The acceleration structures' kind of <code>gpu_memory_bytes_by_kind</code> and <code>blas_compaction_microseconds</code> from <code>bench/baselines/apple-m4-pro/&lt;scene&gt;.json</code> and <code>bench/baselines/llvmpipe-llvm-20-1-2-256-bits/&lt;scene&gt;.json</code> at the commit above; "none" where the Baseline has no <code>blas_compaction_microseconds</code>. The M4 Pro's Baselines time frames 248 onward, which stream as a game does; lavapipe's, counters only, measure frames 8 to 71, which are Settled.</p>
-  <p>Every scene's figure holds the two static TLASes and the dynamic TLAS, which are the same size in each scene on one adapter, and the scene's compacted BLASes. <code>minification</code>'s one Mesh is a quad, whose BLAS the M4 Pro's driver sizes at 640 bytes built and the ledger counts at 310 compacted; <code>pbr-sweep</code>'s sphere, one Mesh of 2,208 triangles shared by every sphere, is built at 207,424 bytes and counted at 100,402, so <code>pbr-sweep</code> holds 100,092 bytes more than <code>minification</code> on the M4 Pro. lavapipe compacts nothing, so its difference, 229,432 bytes, is built bytes. <code>world</code>'s figure adds its Chunks' Meshes and its Far proxies' at their counter frames. <a href="static-tlas.html#cost">The static TLAS's cost table</a> gives each scene's <code>gpu_memory_bytes</code> with the static TLASes' share of it.</p>
+  <p class="note">The acceleration structures' kind of <code>gpu_memory_bytes_by_kind</code>, its median over the measured frames, and <code>blas_compaction_microseconds</code> from <code>bench/baselines/apple-m4-pro/&lt;scene&gt;.json</code> and <code>bench/baselines/llvmpipe-llvm-20-1-2-256-bits/&lt;scene&gt;.json</code> at the commit above; "none" where the Baseline has no <code>blas_compaction_microseconds</code>. Every row was recorded with the Probes on, whose bytes count under a kind of their own. The M4 Pro's Baselines time frames 248 onward, which stream as a game does; lavapipe's, counters only, measure frames 8 to 71, which are Settled.</p>
+  <p>Every scene's figure holds the two static TLASes and the dynamic TLAS, which are the same size in each scene on one adapter, and the scene's compacted BLASes. <code>minification</code>'s one Mesh is a quad, whose BLAS the M4 Pro's driver sizes at 640 bytes built and the ledger counts at 310 compacted; <code>pbr-sweep</code>'s sphere, one Mesh of 2,208 triangles shared by every sphere, is built at 207,424 bytes and counted at 100,402, so <code>pbr-sweep</code> holds 100,092 bytes more than <code>minification</code> on the M4 Pro. lavapipe compacts nothing, so its difference, 229,432 bytes, is built bytes. <code>world</code>'s figure adds the BLASes of its Chunks' Meshes and of its Far proxies, at the median of the frames its Baseline measures. <a href="static-tlas.html#cost">The static TLAS's cost table</a> gives each scene's <code>gpu_memory_bytes</code> with the static TLASes' share of it.</p>
   <p>The compacted fractions the engine counts by, from <code>compacted_blas_fraction</code>:</p>
   <div class="table-wrap">
   <table class="facts compact">
@@ -597,12 +616,12 @@ pub fn compacted_blas_fraction(adapter: &amp;wgpu::AdapterInfo) -&gt; f64 {
   <div class="part-mark">8 &middot; ADRs 0013, 0016, 0017, 0020</div>
   <h2>Why this way</h2>
   <p><b>A BLAS per Mesh, at load.</b> ADR 0020 gives each Mesh rays trace a BLAS at load, compacted unless it is loaded to be refitted or rebuilt each frame, and places it through TLAS entries, one per Instance: a Mesh's triangles are built into one structure however many Instances share it, as <code>helmet</code>'s and <code>pbr-sweep</code>'s do.</p>
-  <p><b>LOD 0 alone.</b> ADR 0020 builds every BLAS from its Mesh's LOD 0, a refitted Mesh's included, whichever LOD the main pass draws, so a LOD switch changes no BLAS and starts no static TLAS build; the index Arena, which only BLAS builds and refits read, holds LOD 0's indices alone.</p>
+  <p><b>LOD 0 alone.</b> ADR 0020 builds every BLAS from its Mesh's LOD 0, a refitted Mesh's included, whichever LOD the main pass draws, so a LOD switch changes no BLAS and starts no static TLAS build; the index Arena, which BLAS builds and refits read and from which the Probe update fetches a hit's triangle, holds LOD 0's indices alone.</p>
   <p><b>Built from the Arenas in place.</b> ADR 0017 keeps geometry in fixed Arenas that a Pool sub-allocates; the build reads the Mesh's ranges there, so the geometry exists once on the GPU and no staging copy is kept for it. Keeping the index stream only for traced Meshes leaves the index Arena to the Meshes that need it.</p>
   <p><b>No BLAS for a bent Mesh drawn alone.</b> Its BLAS, built from its rest shape, would cast another shape's shadow; the default crowd form casts the figures' shadows through rigid proxies instead, and the refitted form updates a BLAS each frame, which a compacted BLAS cannot be.</p>
   <p><b>Compaction.</b> A BLAS built once is traced for the rest of the run, so a one-time copy at load buys back over half its memory on the M4 Pro and on NVIDIA, the adapters Budgets and comparisons are judged on.</p>
   <p><b>Ordered by the CPU, not on the GPU.</b> Ordering the copies before the TLAS builds on the GPU would need wgpu to record a barrier after the copy, which wgpu-core 30.0.2 does not on any backend, or Metal shared events through wgpu-hal, the route the per-frame refit takes; a wgpu version that orders the copy is a dependency change and the owner's call. So the CPU orders them: the main thread, the one thread that submits and polls under ADR 0016, either waits or holds the Instances back until it has seen the copy finish.</p>
-  <p><b>Deferred for a streamed load, waited for otherwise.</b> A wait blocks the main thread for all the GPU work submitted, which a frame that streams Meshes in cannot pay every time it loads; deferring trades it for a few frames before the load is placed, while its Chunk counts as not yet loaded. A spawn's loads keep the wait, so the first frame's Meshes are traced from that frame, and a Settled frame keeps it, so captures, Goldens and the bench's counter frames show the same whatever the GPU's timing.</p>
+  <p><b>Deferred for a streamed load, waited for otherwise.</b> A wait blocks the main thread for all the GPU work submitted, which a frame that streams Meshes in cannot pay every time it loads; deferring trades it for a few frames before the load is placed, while its Chunk counts as not yet loaded. A spawn's loads keep the wait, so the first frame's Meshes are traced from that frame, and a Settled frame keeps it, so captures, Goldens and the bench's counter frames show the same whatever the GPU's timing. Which of the two a load gets is the load's own argument, <code>defer_blas</code>: the pool keeps no deferral between calls, so no load is deferred by one before it.</p>
   <p><b>The driver's size, not a measured rate.</b> ADR 0013's GPU memory Budget and ADR 0017's split of it by kind need acceleration structures counted, and wgpu 30 keeps the sizes it creates them at to itself. wgpu-hal answers the same question wgpu-core asks, so asking it as wgpu-core does counts each structure at the size it is created at, on any adapter, where bytes per triangle and per slot measured on three adapters counted every other adapter by one of theirs.</p>
   <p><b>A compacted size estimated.</b> wgpu-core reads a compacted BLAS's size back into its own buffer and keeps it crate-private. wgpu-hal's command encoder could read it again, but only through commands recorded outside wgpu's tracking, with their own barriers on each backend and another wait on the GPU; a new dependency was ruled out. So the built size, which is exact, is scaled by the compaction measured on each kind of adapter.</p>
 </section>
@@ -617,7 +636,7 @@ pub fn compacted_blas_fraction(adapter: &amp;wgpu::AdapterInfo) -&gt; f64 {
   <p><b>Sizes, not allocations.</b> The count is the size the driver asks for; what its allocator rounds that up to, or the scratch each build takes and returns, is not counted.</p>
   <p><b>Compaction can fail.</b> One that is not ready after its build keeps its built size, counted as built, with a warning.</p>
   <p><b>Opaque only.</b> No triangle has an alpha test, so a cutout Material would cast a solid shadow.</p>
-  <p><b>Freed only for room.</b> <code>MeshPool::free</code> drops a Mesh's BLAS and gives back its bytes, and it refuses a refitted Mesh, whose refit scratch holds a region per refitted BLAS in load order. Outside the tests, only a load refused for room, the Mesh pool's own or the Material pool's, frees one: an unused shared Mesh, least recently used first (<code>MeshPool::free_least_recently_used</code>), which a refitted Mesh never is.</p>
+  <p><b>Freed only for room.</b> No call frees a Mesh by its Handle. A load refused for room, the Mesh pool's own or the Material pool's, frees an unused shared Mesh, least recently used first (<code>MeshPool::free_least_recently_used</code>), and at most <code>ENTRIES_FREED_PER_FRAME</code>, 64, in a frame: its ranges go back to their Arenas, the pool drops its BLAS and its bytes leave the ledger. A refitted Mesh is never shared, so it is never freed: the refit's scratch holds a region per refitted BLAS, in load order.</p>
   <p><b>One build per Mesh.</b> Each Mesh's build is its own <code>build_acceleration_structures</code> call on the load encoder; builds are not batched across Meshes.</p>
 </section>
 
@@ -640,7 +659,7 @@ pub fn compacted_blas_fraction(adapter: &amp;wgpu::AdapterInfo) -&gt; f64 {
   </dl>
   <h3>History</h3>
   <p class="note">The Mesh pool gained a compacted BLAS per Mesh on 2026-10-20, with the memory estimate, measured then on the M4 Pro and lavapipe and since 2026-10-26 chosen by adapter, with an RTX 2070 SUPER's figures for NVIDIA. The wait for the compaction's copies followed on 2026-10-23, once a test that traced a triangle sometimes missed it under load and the race proved to be the engine's own. The crowd brought the uses: a Mesh drawn alone with no BLAS, and a shadow proxy traced alone, then on 2026-10-26 the refitted Mesh, built to allow updates and never compacted. Since 2026-11-06 each BLAS and TLAS is counted at the size its driver gives through wgpu-hal, and only compaction is estimated; on 2026-11-08 the compaction's wait became a CPU stage of its own. With LOD chains cooked into the Mesh, the BLAS and the index Arena kept LOD 0 from 2026-11-14 while every LOD's Meshlets load; from 2026-11-15 a streamed load's BLASes were deferred and its Instances placed once they are ready, leaving the wait to a spawn and to Settled frames; and on 2026-11-20 Far proxies, streamed since 2026-11-16 and drawn since 2026-11-18, were traced from BLASes of their own use. The race behind the wait is on <a href="waiting-on-the-gpu.html#order">Waiting on the GPU</a>. This page describes the mechanism as it is.</p>
-  <footer class="sources">Written from <code>src/assets/pools.rs</code>, <code>src/assets/loader.rs</code>, <code>src/assets/cooked.rs</code>, <code>src/render/staging.rs</code>, <code>src/render/acceleration_structures.rs</code>, <code>src/render/renderer.rs</code>, <code>src/stats/gpu_memory.rs</code>, <code>src/streaming/io.rs</code>, <code>src/streaming/chunks.rs</code>, <code>src/state.rs</code>, <code>src/scenes/mod.rs</code>, <code>src/scenes/world.rs</code>, <code>src/bench/mod.rs</code>, the tests named above, the Baselines in <code>bench/baselines/apple-m4-pro</code> and <code>bench/baselines/llvmpipe-llvm-20-1-2-256-bits</code>, the wgpu 30 sources, <code>CONTEXT.md</code>, ADRs 0013, 0016, 0017 and 0020, and the sources above, all at <code>main</code> 61426980.</footer>
+  <footer class="sources">Written from <code>src/assets/pools.rs</code>, <code>src/assets/loader.rs</code>, <code>src/assets/cooked.rs</code>, <code>src/assets/mesh.rs</code>, <code>src/render/staging.rs</code>, <code>src/render/acceleration_structures.rs</code>, <code>src/render/renderer.rs</code>, <code>src/render/ray_scene.rs</code>, <code>src/render/shaders/ray_scene.wgsl</code>, <code>src/render/shaders/probe_trace.wgsl</code>, <code>src/stats/gpu_memory.rs</code>, <code>src/streaming/io.rs</code>, <code>src/streaming/chunks.rs</code>, <code>src/state.rs</code>, <code>src/scenes/mod.rs</code>, <code>src/scenes/world.rs</code>, <code>src/bench/mod.rs</code>, the tests named above, the Baselines in <code>bench/baselines/apple-m4-pro</code> and <code>bench/baselines/llvmpipe-llvm-20-1-2-256-bits</code>, the wgpu 30 sources, <code>CONTEXT.md</code>, ADRs 0013, 0016, 0017 and 0020, and the sources above, all at <code>main</code> 060db23b.</footer>
 </section>
 
 <nav class="series" aria-label="Praxis field guides"><a href="mip-streaming.html">Previous: Mip streaming</a><a href="index.html">All field guides</a><a href="static-tlas.html">Next: The static TLAS</a></nav>
