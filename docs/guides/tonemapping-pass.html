@@ -391,7 +391,7 @@ const DITHER_MASK: &amp;[u8; (DITHER_MASK_SIDE * DITHER_MASK_SIDE) as usize] =
   <h2>Limits</h2>
   <p><b>SDR output only.</b> HDR displays take values above SDR white: EDR on Apple's platforms, scRGB on Windows, PQ for HDR10. wgpu can configure each, and GT7 has a path to any display peak, but the pass writes SDR alone; an HDR path would be a second output with its own tests.</p>
   <p><b>No bloom.</b> Nothing scatters light brighter than white into its surroundings.</p>
-  <p><b>An exposure set by hand.</b> Each Reference scene sets its EV100 by hand, and <code>house</code>, which joins an interior and sunlight, keys it by hand along its camera path; histogram adaptation and local tone mapping wait for the time of day that world content brings.</p>
+  <p><b>An exposure set by hand.</b> Each Reference scene sets its EV100 by hand, and <code>house</code>, which joins an interior and sunlight, keys it along its camera path; histogram adaptation and local tone mapping wait for the time of day that world content brings.</p>
   <p><b>One noise for three channels.</b> The channels tend to move together, so a colour's grain is luminance grain, never chroma.</p>
   <p><b>No grading.</b> GT7 is the only operator and nothing adjusts it per scene.</p>
 </section>
