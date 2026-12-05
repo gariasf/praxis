@@ -2,10 +2,10 @@
 
 Open-world RPG engine in Rust and wgpu, written from scratch.
 
-<img src="docs/images/town-2560x1440.webp" width="100%" alt="town: a procedural town at street level, lit by street lamps">
+<img src="docs/images/town-2560x1440.webp" width="100%" alt="town: a procedural town seen from above its rooftops, a tree-lined street running to the horizon">
 
-`town`: a procedural 1 km town, ~250,000 instances, 1,024 street lamps,
-ray-traced shadows.
+`town` from above its rooftops: a procedural 1 km town, ~250,000 instances,
+1,024 street lamps, ray-traced shadows and probe-lit global illumination.
 
 **Status:** early. It is a renderer for now: no editor, gameplay, physics,
 audio or scripting yet. I build it with coding agents, following
