@@ -116,17 +116,17 @@ dl.reading dd { margin: 0 0 4px; color: var(--ink-soft); font-size: 16px; }
   <div class="series-home"><a href="index.html">&larr; Praxis engine reference</a></div>
   <div class="eyebrow">Praxis &middot; the frame &middot; <code>src/render/tonemapping_pass.rs</code></div>
   <h1>The tonemapping pass</h1>
-  <p class="definition">The frame's last timed pass: one triangle over the target that reads each pixel's exposed colour from the <a href="hdr-target.html">HDR target</a>, undoes the resolve's weighting, maps it through GT7's tone curve to display colour, encodes it as sRGB in the shader and adds two steps of triangular blue-noise dither before the 8-bit target rounds it.</p>
-  <p class="describes"><b>Describes</b> <code>main</code> at 62052fe8 (2026-11-21). A change to the pass rewrites this page and moves the commit; nothing is appended. <b>Read first:</b> <a href="hdr-target.html">The HDR target</a> for what the pass reads, <a href="light-units.html">Light units</a> for the light units and the EV100 exposure that set where mid-grey lands.</p>
+  <p class="definition">The pass that writes the frame's display colour: one triangle over the target that reads each pixel's exposed colour from the <a href="hdr-target.html">HDR target</a>, undoes the resolve's weighting, maps it through GT7's tone curve to display colour, encodes it as sRGB in the shader and adds two steps of triangular blue-noise dither before the 8-bit target rounds it.</p>
+  <p class="describes"><b>Describes</b> <code>main</code> at 060db23b (2026-12-05). A change to the pass rewrites this page and moves the commit; nothing is appended. <b>Read first:</b> <a href="hdr-target.html">The HDR target</a> for what the pass reads, <a href="light-units.html">Light units</a> for the light units and the EV100 exposure that set where mid-grey lands.</p>
   <aside class="interface" aria-labelledby="interface">
     <h2 id="interface">Interface</h2>
     <dl>
-      <dt>Runs</dt><dd>Every frame, after the lit pass, as its own render pass into the frame's target: the window's surface or a capture's texture.</dd>
+      <dt>Runs</dt><dd>Every frame, after the lit pass, as its own render pass into the frame's target: the window's surface or a capture's texture. The Probe update, with the Probes on, the default, records after it, and the buffer view pass, with its Render switch naming a buffer, draws over what it wrote.</dd>
       <dt>Reads</dt><dd>The HDR target, one texel per pixel; the dither mask, a 64&times;64 <code>R8Unorm</code> texture loaded once at creation.</dd>
       <dt>Writes</dt><dd>Every pixel of the target, an 8-bit UNORM format that is not sRGB: <code>Bgra8Unorm</code> or <code>Rgba8Unorm</code> for the surface, <code>Rgba8Unorm</code> for a capture.</dd>
-      <dt>Draws</dt><dd>One triangle of three vertices from <code>vs_full_screen</code>, with no vertex buffer, shaded by <code>fs_tonemap</code>.</dd>
-      <dt>Bind groups</dt><dd>Group 3, tonemapping input: the HDR target and the dither mask, rebuilt by <code>target_groups</code> after every resize.</dd>
-      <dt>Shader</dt><dd><code>src/render/shaders/tonemapping.wgsl</code>, assembled after the HDR, GT7 and display parts: <code>hdr.wgsl</code>, <code>gt7.wgsl</code>, <code>display.wgsl</code>.</dd>
+      <dt>Draws</dt><dd>One triangle of three vertices from <code>vs_full_screen</code>, which the buffer view pass shares, with no vertex buffer, shaded by <code>fs_tonemap</code>.</dd>
+      <dt>Bind groups</dt><dd>Group 3, tonemapping input: the HDR target and the dither mask, built by <code>target_groups</code> with the targets, at creation and after every resize, and held by the Renderer, not the pass.</dd>
+      <dt>Shader</dt><dd><code>src/render/shaders/tonemapping.wgsl</code>, assembled after the HDR, GT7, display and full-screen triangle parts: <code>hdr.wgsl</code>, <code>gt7.wgsl</code>, <code>display.wgsl</code>, <code>full_screen.wgsl</code>.</dd>
       <dt>Counted</dt><dd><code>tonemapping_pass</code> in GPU time; the dither mask's 4,096 bytes in GPU memory, under the scene and pass buffers' kind.</dd>
       <dt>Files</dt><dd><code>src/render/tonemapping_pass.rs</code>, <code>src/render/shaders/tonemapping.wgsl</code>, <code>src/render/shaders/display.wgsl</code>, <code>src/render/shaders/gt7.wgsl</code></dd>
     </dl>
@@ -150,11 +150,11 @@ dl.reading dd { margin: 0 0 4px; color: var(--ink-soft); font-size: 16px; }
   <div class="part-mark">1 &middot; <code>TonemappingPass::record</code> &middot; <code>fs_tonemap</code></div>
   <h2>One triangle over the target</h2>
   <p class="key-idea">The pass draws a single triangle that covers the target and computes each pixel's display colour from that pixel's texel alone: no filter, no neighbours, no history.</p>
-  <p class="order-label">The frame's passes with shadow rays on, in the order the GPU receives them</p>
+  <p class="order-label">The frame's passes with shadow rays and the Probes on, the default, in the order the GPU receives them, and the one that only a Render switch adds after it</p>
   <ol class="pass-order">
-    <li>dynamic TLAS build</li><li>bend pass</li><li>culling, phase one</li><li>Froxel pass</li><li>depth pre-pass</li><li>depth pyramid pass</li><li>culling, phase two</li><li>phase two's depth pass</li><li>shadow mask pass</li><li class="warm">lit pass</li><li class="focus">tonemapping pass</li>
+    <li>dynamic TLAS build</li><li>bend pass</li><li>culling, phase one</li><li>Froxel pass</li><li>depth pre-pass</li><li>depth pyramid pass</li><li>culling, phase two</li><li>phase two's depth pass</li><li>shadow mask pass</li><li class="warm">lit pass</li><li class="focus">tonemapping pass</li><li>Probe update</li><li class="warm">buffer view pass</li>
   </ol>
-  <p>The vertex shader places its three vertices at (&minus;1,&nbsp;&minus;1), (3,&nbsp;&minus;1) and (&minus;1,&nbsp;3) from the vertex index, a triangle whose part inside clip space is the whole target. The render pass clears the target first, since the triangle covers every pixel and a clear spares the load, and stores what the fragment shader writes.</p>
+  <p>The vertex shader places its three vertices at (&minus;1,&nbsp;&minus;1), (3,&nbsp;&minus;1) and (&minus;1,&nbsp;3) from the vertex index, a triangle whose part inside clip space is the whole target. The render pass clears the target first, since the triangle covers every pixel and a clear spares the load, and stores what the fragment shader writes. It times itself: <code>TonemappingPass::record</code> takes the frame's timestamps and asks them for its own pass's writes, under <code>TONEMAPPING_PASS</code>.</p>
 <pre class="code"><code>@fragment
 fn fs_tonemap(@builtin(position) position: vec4&lt;f32&gt;) -&gt; @location(0) vec4&lt;f32&gt; {
     let pixel = vec2&lt;u32&gt;(position.xy);
@@ -167,7 +167,7 @@ fn fs_tonemap(@builtin(position) position: vec4&lt;f32&gt;) -&gt; @location(0) v
 }</code></pre>
   <p class="code-source"><code>tonemapping.wgsl</code>.</p>
   <p>The four steps follow in order: <code>resolve_unweighted</code> turns the resolved texel back into exposed colour (<a href="hdr-target.html#unweighted">The HDR target</a>); <code>tonemap</code> maps exposed colour to display-linear colour in [0,&nbsp;1]; <code>srgb_encode</code> turns that into the encoded values a display expects; and the dither adds noise of up to one 8-bit step either way, which the target's rounding to 8 bits then resolves.</p>
-  <p><code>TonemappingPass::new</code> checks, in debug builds, that the target format is not sRGB, since the shader encodes and an sRGB view would encode again. It creates the pipeline from the module assembled with the Renderer's capacities, the dither mask through the GPU memory ledger, which counts it where it is created, and the bind group that reads the HDR target; <code>target_groups</code> builds that group again whenever a resize creates the targets again.</p>
+  <p><code>TonemappingPass::new</code> checks, in debug builds, that the target format is not sRGB, since the shader encodes and an sRGB view would encode again. It creates the pipeline, from a module assembled with no Render capacity since none of its parts reads one, and the dither mask through the GPU memory ledger, which counts it where it is created. The bind group that reads the HDR target is <code>target_groups</code>'s: the Renderer builds it beside the targets, at creation and whenever a resize creates them again, and hands it to <code>record</code>.</p>
 </section>
 
 <section class="part prose" id="wrap">
@@ -260,7 +260,7 @@ k_A = 2.5 &middot; 0.444 + 2.5 &middot; k  = 2.963, 1.19 times the peak</div>
     );
 }</code></pre>
   <p class="code-source"><code>display.wgsl</code>: IEC 61966-2-1's encoding, as the Khronos Data Format Specification restates it.</p>
-  <p>The window takes the 8-bit UNORM format its surface offers, <code>Bgra8Unorm</code> or <code>Rgba8Unorm</code>, and refuses a surface that offers neither; a capture renders into <code>Rgba8Unorm</code>. An sRGB format would encode again what the shader encoded, so a convention test finds any sRGB format named outside the sampled textures the assets and the cooker make.</p>
+  <p>The window takes the 8-bit UNORM format its surface offers, <code>Bgra8Unorm</code> or <code>Rgba8Unorm</code>, and refuses a surface that offers neither; a capture renders into <code>Rgba8Unorm</code>. An sRGB format would encode again what the shader encoded, so a convention test finds any sRGB format named outside the sampled textures the assets and the cooker make. The buffer view pass, which writes the target in place of this pass's output when its Render switch names a buffer, encodes its <code>hdr</code> view through the same <code>srgb_encode</code>.</p>
 </section>
 
 <section class="part prose" id="dither">
@@ -319,46 +319,49 @@ const DITHER_MASK: &amp;[u8; (DITHER_MASK_SIDE * DITHER_MASK_SIDE) as usize] =
   <table class="facts compact">
     <thead><tr><th>Scene</th><th>Adapter</th><th class="n"><code>tonemapping_pass</code></th><th class="n">GPU frame</th></tr></thead>
     <tbody>
-      <tr><td><code>shadows</code></td><td>Apple M4 Pro, Metal</td><td class="n">318.6</td><td class="n">4,164.4</td></tr>
-      <tr><td><code>shadows</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">184.3</td><td class="n">2,419.0</td></tr>
-      <tr><td><code>shadows</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">190.5</td><td class="n">2,353.1</td></tr>
-      <tr><td><code>helmet</code></td><td>Apple M4 Pro, Metal</td><td class="n">321.2</td><td class="n">6,733.5</td></tr>
-      <tr><td><code>helmet</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">192.5</td><td class="n">2,740.9</td></tr>
-      <tr><td><code>helmet</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">192.5</td><td class="n">2,727.7</td></tr>
-      <tr><td><code>pbr-sweep</code></td><td>Apple M4 Pro, Metal</td><td class="n">318.5</td><td class="n">3,950.0</td></tr>
-      <tr><td><code>pbr-sweep</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">191.9</td><td class="n">1,718.9</td></tr>
-      <tr><td><code>pbr-sweep</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">192.5</td><td class="n">1,617.7</td></tr>
-      <tr><td><code>normal-tangent</code></td><td>Apple M4 Pro, Metal</td><td class="n">318.6</td><td class="n">3,723.8</td></tr>
-      <tr><td><code>normal-tangent</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">187.3</td><td class="n">1,741.8</td></tr>
-      <tr><td><code>normal-tangent</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">192.5</td><td class="n">1,644.5</td></tr>
-      <tr><td><code>uv-grid</code></td><td>Apple M4 Pro, Metal</td><td class="n">321.4</td><td class="n">2,938.2</td></tr>
-      <tr><td><code>uv-grid</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">196.6</td><td class="n">1,748.8</td></tr>
-      <tr><td><code>uv-grid</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">192.5</td><td class="n">1,692.4</td></tr>
-      <tr><td><code>minification</code></td><td>Apple M4 Pro, Metal</td><td class="n">318.5</td><td class="n">3,009.4</td></tr>
-      <tr><td><code>minification</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">188.4</td><td class="n">1,941.1</td></tr>
-      <tr><td><code>minification</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">194.6</td><td class="n">1,828.0</td></tr>
-      <tr><td><code>far-coplanar</code></td><td>Apple M4 Pro, Metal</td><td class="n">321.5</td><td class="n">2,638.6</td></tr>
-      <tr><td><code>far-coplanar</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">186.0</td><td class="n">1,809.3</td></tr>
-      <tr><td><code>far-coplanar</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">192.5</td><td class="n">1,732.6</td></tr>
-      <tr><td><code>orrery</code></td><td>Apple M4 Pro, Metal</td><td class="n">319.1</td><td class="n">2,966.7</td></tr>
-      <tr><td><code>orrery</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">186.1</td><td class="n">1,435.8</td></tr>
-      <tr><td><code>orrery</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">191.5</td><td class="n">1,107.5</td></tr>
-      <tr><td><code>texture-wall</code></td><td>Apple M4 Pro, Metal</td><td class="n">321.5</td><td class="n">2,308.7</td></tr>
-      <tr><td><code>texture-wall</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">186.3</td><td class="n">1,226.1</td></tr>
-      <tr><td><code>texture-wall</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">191.4</td><td class="n">1,098.8</td></tr>
-      <tr><td><code>crowd</code></td><td>Apple M4 Pro, Metal</td><td class="n">322.7</td><td class="n">3,380.0</td></tr>
-      <tr><td><code>crowd</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">187.1</td><td class="n">2,235.6</td></tr>
-      <tr><td><code>crowd</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">192.5</td><td class="n">1,976.8</td></tr>
-      <tr><td><code>town</code></td><td>Apple M4 Pro, Metal</td><td class="n">324.3</td><td class="n">19,123.8</td></tr>
-      <tr><td><code>town</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">187.8</td><td class="n">9,686.6</td></tr>
-      <tr><td><code>town</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">195.7</td><td class="n">9,281.7</td></tr>
-      <tr><td><code>world</code></td><td>Apple M4 Pro, Metal</td><td class="n">367.9</td><td class="n">6,033.7</td></tr>
-      <tr><td><code>world</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">184.5</td><td class="n">3,060.7</td></tr>
-      <tr><td><code>world</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">190.5</td><td class="n">2,819.1</td></tr>
+      <tr><td><code>shadows</code></td><td>Apple M4 Pro, Metal</td><td class="n">321.4</td><td class="n">6,403.0</td></tr>
+      <tr><td><code>shadows</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">184.0</td><td class="n">2,442.6</td></tr>
+      <tr><td><code>shadows</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">189.8</td><td class="n">2,357.2</td></tr>
+      <tr><td><code>helmet</code></td><td>Apple M4 Pro, Metal</td><td class="n">322.9</td><td class="n">9,357.9</td></tr>
+      <tr><td><code>helmet</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">192.5</td><td class="n">2,792.0</td></tr>
+      <tr><td><code>helmet</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">191.4</td><td class="n">2,714.7</td></tr>
+      <tr><td><code>pbr-sweep</code></td><td>Apple M4 Pro, Metal</td><td class="n">318.2</td><td class="n">5,425.0</td></tr>
+      <tr><td><code>pbr-sweep</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">192.2</td><td class="n">1,743.2</td></tr>
+      <tr><td><code>pbr-sweep</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">191.3</td><td class="n">1,620.0</td></tr>
+      <tr><td><code>normal-tangent</code></td><td>Apple M4 Pro, Metal</td><td class="n">318.1</td><td class="n">5,210.1</td></tr>
+      <tr><td><code>normal-tangent</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">186.2</td><td class="n">1,760.3</td></tr>
+      <tr><td><code>normal-tangent</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">191.7</td><td class="n">1,632.3</td></tr>
+      <tr><td><code>uv-grid</code></td><td>Apple M4 Pro, Metal</td><td class="n">320.9</td><td class="n">4,428.3</td></tr>
+      <tr><td><code>uv-grid</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">194.7</td><td class="n">1,775.1</td></tr>
+      <tr><td><code>uv-grid</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">191.4</td><td class="n">1,699.5</td></tr>
+      <tr><td><code>minification</code></td><td>Apple M4 Pro, Metal</td><td class="n">321.5</td><td class="n">4,937.7</td></tr>
+      <tr><td><code>minification</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">187.2</td><td class="n">1,989.0</td></tr>
+      <tr><td><code>minification</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">192.5</td><td class="n">1,828.9</td></tr>
+      <tr><td><code>far-coplanar</code></td><td>Apple M4 Pro, Metal</td><td class="n">318.9</td><td class="n">4,118.7</td></tr>
+      <tr><td><code>far-coplanar</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">186.0</td><td class="n">1,741.6</td></tr>
+      <tr><td><code>far-coplanar</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">191.3</td><td class="n">1,552.9</td></tr>
+      <tr><td><code>orrery</code></td><td>Apple M4 Pro, Metal</td><td class="n">321.7</td><td class="n">4,160.9</td></tr>
+      <tr><td><code>orrery</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">186.5</td><td class="n">1,482.3</td></tr>
+      <tr><td><code>orrery</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">190.5</td><td class="n">1,117.1</td></tr>
+      <tr><td><code>texture-wall</code></td><td>Apple M4 Pro, Metal</td><td class="n">318.8</td><td class="n">3,687.5</td></tr>
+      <tr><td><code>texture-wall</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">184.4</td><td class="n">1,248.4</td></tr>
+      <tr><td><code>texture-wall</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">191.5</td><td class="n">1,125.8</td></tr>
+      <tr><td><code>crowd</code></td><td>Apple M4 Pro, Metal</td><td class="n">323.2</td><td class="n">5,282.9</td></tr>
+      <tr><td><code>crowd</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">185.9</td><td class="n">2,045.0</td></tr>
+      <tr><td><code>crowd</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">191.2</td><td class="n">1,774.9</td></tr>
+      <tr><td><code>town</code></td><td>Apple M4 Pro, Metal</td><td class="n">323.2</td><td class="n">19,667.0</td></tr>
+      <tr><td><code>town</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">187.7</td><td class="n">8,605.4</td></tr>
+      <tr><td><code>town</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">194.7</td><td class="n">8,077.6</td></tr>
+      <tr><td><code>world</code></td><td>Apple M4 Pro, Metal</td><td class="n">371.7</td><td class="n">8,344.9</td></tr>
+      <tr><td><code>world</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">186.3</td><td class="n">3,785.9</td></tr>
+      <tr><td><code>world</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">192.0</td><td class="n">3,403.5</td></tr>
+      <tr><td><code>house</code></td><td>Apple M4 Pro, Metal</td><td class="n">321.7</td><td class="n">8,307.4</td></tr>
+      <tr><td><code>house</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">185.0</td><td class="n">3,021.6</td></tr>
+      <tr><td><code>house</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">190.5</td><td class="n">2,903.4</td></tr>
     </tbody>
   </table>
   </div>
-  <p class="note"><code>bench/baselines/apple-m4-pro</code>, <code>nvidia-geforce-rtx-2070-super</code> and <code>nvidia-geforce-rtx-2070-super-dx12</code> at the commit above. <code>world</code>'s reading on the Apple M4 Pro sits above the rest though the pass does the same work there: on Metal a pass's timestamps can share time with the passes around it. The RTX 2070 SUPER's were recorded from an earlier engine source than the M4 Pro's, so a row of one adapter is no ratio of the other's.</p>
+  <p class="note"><code>bench/baselines/apple-m4-pro</code>, <code>nvidia-geforce-rtx-2070-super</code> and <code>nvidia-geforce-rtx-2070-super-dx12</code> at the commit above. The Apple M4 Pro's were recorded with the Probes on, the default, on 2026-12-02, and <code>crowd</code>'s, <code>house</code>'s, <code>orrery</code>'s, <code>town</code>'s, <code>uv-grid</code>'s and <code>world</code>'s again on 2026-12-05, so their GPU frame holds the Probe update; the RTX 2070 SUPER's on 2026-11-24, <code>house</code>'s on 2026-11-28, from earlier engine sources with the Probes off, so a row of one adapter is no ratio of the other's. <code>world</code>'s reading on the Apple M4 Pro sits above the rest though the pass does the same work there: on Metal a pass's timestamps can share time with the passes around it.</p>
   <div class="table-wrap">
   <table class="facts compact">
     <thead><tr><th>Per pixel</th><th>Format</th><th class="n">Bytes</th></tr></thead>
@@ -388,7 +391,7 @@ const DITHER_MASK: &amp;[u8; (DITHER_MASK_SIDE * DITHER_MASK_SIDE) as usize] =
   <h2>Limits</h2>
   <p><b>SDR output only.</b> HDR displays take values above SDR white: EDR on Apple's platforms, scRGB on Windows, PQ for HDR10. wgpu can configure each, and GT7 has a path to any display peak, but the pass writes SDR alone; an HDR path would be a second output with its own tests.</p>
   <p><b>No bloom.</b> Nothing scatters light brighter than white into its surroundings.</p>
-  <p><b>A fixed exposure.</b> Each Reference scene sets its EV100 by hand; histogram adaptation and local tone mapping wait for a scene that joins an interior and sunlight or changes the time of day.</p>
+  <p><b>An exposure set by hand.</b> Each Reference scene sets its EV100 by hand, and <code>house</code>, which joins an interior and sunlight, keys it by hand along its camera path; histogram adaptation and local tone mapping wait for the time of day that world content brings.</p>
   <p><b>One noise for three channels.</b> The channels tend to move together, so a colour's grain is luminance grain, never chroma.</p>
   <p><b>No grading.</b> GT7 is the only operator and nothing adjusts it per scene.</p>
 </section>
@@ -407,8 +410,8 @@ const DITHER_MASK: &amp;[u8; (DITHER_MASK_SIDE * DITHER_MASK_SIDE) as usize] =
     <dt><a href="https://hajim.rochester.edu/ece/sites/zduan/teaching/ece472/reading/Lipshitz_1992.pdf#page=18">Lipshitz, Wannamaker and Vanderkooy, Quantization and Dither: A Theoretical Survey, 1992</a></dt><dd>triangular dither of two steps peak to peak removes noise modulation with the least added noise; <code>lipshitz-1992-triangular-dither</code></dd>
   </dl>
   <h3>History</h3>
-  <p class="note">The pass came with the move to photometric light in the third milestone, in steps measured against each other: a clamp-only pass over a new fp16 target, then the weighted resolve, GT7, the shader's own sRGB encoding and the dither, after a survey of operators, targets, dithers, displays and bloom chose each. Since then its dither mask is counted where it is created, and its module is assembled with the Renderer's capacities, as every module is. The volumes that narrated each step, with its measurements, the operator sweep and the live demos, are retired: this page, <a href="hdr-target.html">The HDR target</a> and <a href="light-units.html">Light units</a> describe the chain as it is.</p>
-  <footer class="sources">Written from <code>src/render/tonemapping_pass.rs</code>, <code>src/render/shaders/tonemapping.wgsl</code>, <code>gt7.wgsl</code>, <code>display.wgsl</code>, <code>hdr.wgsl</code>, <code>src/render/shaders/mod.rs</code>, <code>src/gpu/mod.rs</code>, the tests named above, ADRs 0008, 0018, 0021 and 0023, the committed Baselines, and the sources above, all at <code>main</code> 62052fe8.</footer>
+  <p class="note">The pass came with the move to photometric light in the third milestone, in steps measured against each other: a clamp-only pass over a new fp16 target, then the weighted resolve, GT7, the shader's own sRGB encoding and the dither, after a survey of operators, targets, dithers, displays and bloom chose each. Since then its dither mask is counted where it is created. The volumes that narrated each step, with its measurements, the operator sweep and the live demos, are retired: this page, <a href="hdr-target.html">The HDR target</a> and <a href="light-units.html">Light units</a> describe the chain as it is.</p>
+  <footer class="sources">Written from <code>src/render/tonemapping_pass.rs</code>, <code>src/render/shaders/tonemapping.wgsl</code>, <code>gt7.wgsl</code>, <code>display.wgsl</code>, <code>hdr.wgsl</code>, <code>full_screen.wgsl</code>, <code>buffer_view.wgsl</code>, <code>src/render/shaders/mod.rs</code>, <code>src/render/renderer.rs</code>, <code>src/gpu/mod.rs</code>, <code>src/scenes/mod.rs</code>, the tests named above, ADRs 0008, 0018, 0021 and 0023, the committed Baselines, and the sources above, all at <code>main</code> 060db23b.</footer>
 </section>
 
 <nav class="series" aria-label="Praxis field guides"><a href="hdr-target.html">Previous: The HDR target</a><a href="index.html">All field guides</a><a href="probe-update.html">Next: The Probe update</a></nav>
