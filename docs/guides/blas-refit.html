@@ -117,11 +117,11 @@ dl.reading dd { margin: 0 0 4px; color: var(--ink-soft); font-size: 16px; }
   <div class="eyebrow">Praxis &middot; the frame &middot; <code>src/render/blas_refit.rs</code></div>
   <h1>The BLAS refit</h1>
   <p class="definition">In the <code>crowd</code> scene's refit form, the step that brings each bent figure's <span class="concept" data-term="BLAS" data-tip="Bottom-level acceleration structure: the GPU's search structure over one Mesh's triangles, which each Instance of a TLAS places. A ray walks the TLAS down to the BLASes it reaches and meets their triangles.">BLAS</span> to the shape the bend pass gave it, by refitting it in place through wgpu-hal on Metal, before the dynamic TLAS is built over it; its rebuild form does the same through wgpu as the oracle, and the shipping form, the shadow proxies, needs neither.</p>
-  <p class="describes"><b>Describes</b> <code>main</code> at 61426980 (2026-11-25). A change to the refit rewrites this page and moves the commit; nothing is appended. <b>Read first:</b> <a href="bend-pass.html">Bend Pass</a> for the shapes the refit follows, <a href="blas.html">BLAS</a> for how a Mesh's BLAS is built at load, <a href="dynamic-tlas.html">Dynamic TLAS</a> for the build that reads the refitted BLASes, <a href="waiting-on-the-gpu.html">Waiting on the GPU</a> for why Metal needs an explicit order here.</p>
+  <p class="describes"><b>Describes</b> <code>main</code> at 060db23b (2026-12-05). A change to the refit rewrites this page and moves the commit; nothing is appended. <b>Read first:</b> <a href="bend-pass.html">Bend Pass</a> for the shapes the refit follows, <a href="blas.html">BLAS</a> for how a Mesh's BLAS is built at load, <a href="dynamic-tlas.html">Dynamic TLAS</a> for the build that reads the refitted BLASes, <a href="waiting-on-the-gpu.html">Waiting on the GPU</a> for why Metal needs an explicit order here.</p>
   <aside class="interface" aria-labelledby="interface">
     <h2 id="interface">Interface</h2>
     <dl>
-      <dt>Runs</dt><dd>With the <code>crowd_form</code> <span class="concept" data-term="Render switches" data-tip="The variants a Renderer is created with and keeps: whether Instances are culled, whether lights are culled into Froxels or all reach every pixel, whether shadow rays are traced, whether a pass counts each lit pixel's point lights, the form the crowd scene's deforming meshes take in the TLAS, whether Textures hold back the mips finer than their Resident tails (residency), whether a frame waits for the static TLAS's worker, as captures do, and the LOD every Instance draws where one is forced, rather than the one selected for it. Their defaults are what ships; scene content such as ambient and background is not a switch.">Render switch</span> at <code>CrowdForm::Refit</code>, on Metal only, or <code>CrowdForm::Rebuild</code>, on any backend: in each frame that bent anything, in a submission of its own with the frame's commands up to the bend pass, before the dynamic TLAS's build. At the default, <code>CrowdForm::Proxies</code>, the Renderer has none.</dd>
+      <dt>Runs</dt><dd>With the <code>crowd_form</code> <span class="concept" data-term="Render switches" data-tip="The variants a Renderer is created with and keeps: whether Instances are culled, whether lights are culled into Froxels or all reach every pixel, whether shadow rays are traced, whether a pass counts each lit pixel's point lights, the form the `crowd` scene's deforming meshes take in the TLAS, whether Textures hold back the mips finer than their Resident tails (residency), whether a frame waits for the static TLAS's worker, as captures do, the LOD every Instance draws where one is forced, rather than the one selected for it, whether the Cascades of Probes are created and updated and light the lit pass (`probes`), whether their update goes on once every Cascade is filled or stops there, frozen, the Probes keeping what they hold while their Cascades follow the camera (`probe_update`, what a bench prices the update against), whether the lit pass draws a sphere at each Probe of the finest lit by what the Probe holds, a disabled one's magenta (the probe view, `probe_view`), and which Buffer view, if any, a pass draws over the target. Their defaults are what ships; scene content such as ambient and background is not a switch.">Render switch</span> at <code>CrowdForm::Refit</code>, on Metal only, or <code>CrowdForm::Rebuild</code>, on any backend: in each frame that bent anything, in a submission of its own with the frame's commands up to the bend pass, before the dynamic TLAS's build. At the default, <code>CrowdForm::Proxies</code>, the <span class="concept" data-term="Ray scene" data-tip="What a ray is traced against: the static TLAS and the dynamic TLAS in one frame whose origin is the corner of the static TLAS's Anchor, so a ray composed once is traced against both.">Ray scene</span>, which holds the refit beside both TLAS, has none.</dd>
       <dt>Reads</dt><dd>Each <code>MeshUse::Refitted</code> Mesh's ranges of the vertex and index <span class="concept" data-term="Arena" data-tip="A GPU buffer of fixed capacity, created at startup and never grown, from which a Pool sub-allocates ranges; the Mesh pool's hold vertices, LOD 0's indices, and every LOD's Meshlets with their vertices and triangles.">Arenas</span>, its vertices and its LOD 0's indices, as its <code>MeshBlas</code> records them.</dd>
       <dt>Writes</dt><dd>Each refitted BLAS, in place; in the refit form, one scratch region per BLAS and the marker's 4-byte result.</dd>
       <dt>Builds</dt><dd>Refit form: one update per refitted BLAS, all in one wgpu-hal call on a command buffer of its own, then a marker of one invocation, <code>mark_blas_refit</code>, in another. Rebuild form: one full build per BLAS through wgpu, recorded into the frame's head.</dd>
@@ -154,7 +154,7 @@ dl.reading dd { margin: 0 0 4px; color: var(--ink-soft); font-size: 16px; }
   <p>A rebuild makes the tree again from the triangles, as if they were new. A refit, which Vulkan and wgpu call an update, keeps which triangles share a leaf and how the leaves group, and recomputes only the boxes, from the leaves up, around the triangles where they now are. It costs less to make and gives up four things, each of which the code holds to:</p>
   <p><b>The same triangles.</b> A refit repeats its build's description: the same buffers, offsets, counts, stride and formats. Only the positions in those ranges may change.</p>
   <p><b>Built to allow it, and never compacted.</b> A refitted Mesh's BLAS is built with <code>ALLOW_UPDATE</code>, in the one constant both the build and every refit read, and skips the compaction every other BLAS takes after its build.</p>
-  <p><b>Its index stream kept.</b> A bent Mesh loaded as <code>MeshUse::Drawn</code> keeps no index stream, since only a BLAS build reads one; a refitted one is traced, so it keeps its LOD 0's stream for every frame's refit. Its BLAS holds LOD 0 alone, as every BLAS does, whichever LOD the main pass draws from the Meshlets of every LOD it keeps (ADR 0020).</p>
+  <p><b>Its index stream kept.</b> A bent Mesh loaded as <code>MeshUse::Drawn</code> keeps no index stream, since only BLAS builds and the hits of the <span class="concept" data-term="Probe update" data-tip="A frame's work that traces rays from a share of one Cascade's Probes, shades their hits and blends the result into what those Probes hold. Frozen, once every Cascade is filled, a frame does none of that work but counts the update as done, so the Cascades follow the camera as they would.">Probe update</span> read one, of traced Meshes alone; a refitted one is traced, so it keeps its LOD 0's stream, for every frame's refit and for the probe rays that hit it. Its BLAS holds LOD 0 alone, as every BLAS does, whichever LOD the main pass draws from the Meshlets of every LOD it keeps (ADR 0020).</p>
   <p><b>A tree chosen for another shape.</b> The grouping was picked for the shape the BLAS was built in, the rest shape. As the triangles drift from it the boxes grow and overlap, and a ray tests more of them.</p>
 <pre class="code"><code>/// What a Mesh is loaded for: the main pass draws it from its Meshlets, rays
 /// trace it through its BLAS, or both.
@@ -196,15 +196,7 @@ let flags = if refitted {
     wgpu::AccelerationStructureFlags::PREFER_FAST_TRACE
         | wgpu::AccelerationStructureFlags::ALLOW_COMPACTION
 };
-let built_bytes = if mesh_use.traced() {
-    blas_bytes(&amp;self.device, &amp;self.vertex_arena.buffer, flags, &amp;geometry)
-} else {
-    0
-};
-…
-if !mesh_use.traced() {
-    return Ok(handle);
-}
+let built_bytes = blas_bytes(&amp;self.device, &amp;self.vertex_arena, flags, &amp;geometry);
 let blas = self.device.create_blas(
     &amp;wgpu::CreateBlasDescriptor {
         label: Some("Mesh BLAS"),
@@ -218,37 +210,51 @@ let blas = self.device.create_blas(
 let mesh_blas = MeshBlas {
     blas,
     geometry,
-    first_vertex: vertices.offset,
-    first_index: indices.offset,
+    first_vertex: mesh_data.first_vertex,
+    first_index: mesh_data.first_index,
 };
 staging.build_blas(&amp;self.blas_build_entry(&amp;mesh_blas));
 
-self.blases[index] = Some(mesh_blas.blas.clone());
+self.blases[index] = Some(HeldBlas {
+    blas: mesh_blas.blas.clone(),
+    built_bytes,
+    compacted: false,
+});
 if refitted {
-    self.refitted_blases.push(mesh_blas);
+    self.refitted.push(mesh_blas);
 } else {
     self.awaiting_compaction.push(AwaitingCompaction {
-        …
+        handle,
+        deferred,
+        stage: CompactionStage::Recorded,
     });
 }
 self.uncompacted_blas_bytes += built_bytes;
-self.charge_blases();
-Ok(handle)</code></pre>
-  <p class="code-source">Building a Mesh's BLAS at load, <code>MeshPool::load_for</code>. A refitted BLAS goes to <code>refitted_blases</code>, with the <code>MeshBlas</code> that records its build, instead of <code>awaiting_compaction</code>, so its bytes stay in <code>uncompacted_blas_bytes</code>: <code>charge_blases</code> counts them whole under <code>acceleration_structures</code>, at the size wgpu-hal gives for that build (<code>blas_bytes</code>), where a compacted BLAS counts at its adapter's estimated fraction.</p>
-  <p><b>A Mesh of its own, never freed.</b> Renderables share one Mesh pool entry per Asset ID only where <code>shared</code> says so; a refitted Mesh, like a bent one, is its Renderable's own, since the GPU writes its vertices, so each of the crowd's figures loads one. Unshared, it never joins the unused entries a refused load frees, and <code>MeshPool::free</code> refuses it outright, since the refit's scratch holds a region per refitted BLAS in load order:</p>
-<pre class="code"><code>pub fn free(&amp;mut self, handle: MeshHandle) {
-    let refitted = self.blas(handle).is_some_and(|blas| {
-        self.refitted_blases
-            .iter()
-            .any(|refitted| &amp;refitted.blas == blas)
-    });
-    if refitted {
-        tracing::warn!(?handle, "Mesh not freed: its BLAS is refitted");
+self.charge_blases();</code></pre>
+  <p class="code-source">Building a Mesh's BLAS at load, in <code>MeshBlases::build</code>, <code>src/assets/pools.rs</code>, which <code>MeshPool::load_for</code> ends with and which returns before these lines for a Mesh no ray traces. A refitted BLAS goes to <code>refitted</code>, the list <code>MeshPool::refitted_blases</code> reads, with the <code>MeshBlas</code> that records its build, instead of <code>awaiting_compaction</code>, so its bytes stay in <code>uncompacted_blas_bytes</code>: <code>charge_blases</code> counts them whole under <code>acceleration_structures</code>, at the size wgpu-hal gives for that build (<code>blas_bytes</code>), where a compacted BLAS counts at its adapter's estimated fraction.</p>
+  <p><b>A Mesh of its own, never freed.</b> Renderables share one Mesh pool entry per Asset ID only where <code>shared</code> says so; a refitted Mesh, like a bent one, is its Renderable's own, since the GPU writes its vertices, so each of the crowd's figures loads one. The pool frees a Mesh only when a refused load takes back the least recently used of the shared Meshes no load uses, which <code>SharedMeshes</code> keeps, and a refitted Mesh is never among them: <code>insert</code> returns before it keeps one. So <code>release</code>, which frees a Mesh, is never given a refitted one, and the refit's scratch holds a region per refitted BLAS in load order:</p>
+<pre class="code"><code>/// Keeps `handle`, the Mesh `id` just loaded for `mesh_use`, for
+/// `add_user` with one user, and `materials`, the Material Asset IDs its
+/// Primitives name, unless the Mesh is bent.
+fn insert(
+    &amp;mut self,
+    id: AssetId,
+    mesh_use: MeshUse,
+    handle: MeshHandle,
+    materials: impl IntoIterator&lt;Item = AssetId&gt;,
+) {
+    if !mesh_use.shared() {
         return;
     }
-    <span class="comment">// …</span>
+    let shared = SharedMesh {
+        handle,
+        users: 1,
+        unused_since: None,
+        materials: materials.into_iter().collect(),
+    };
+    self.asset_handles.insert((id, mesh_use), shared);
 }</code></pre>
-  <p class="code-source"><code>MeshPool::free</code>, <code>src/assets/pools.rs</code>; the elision is the free itself: the Mesh's ranges go back to their Arenas, its BLAS is dropped, and its Handle finds nothing again.</p>
+  <p class="code-source"><code>SharedMeshes::insert</code>, <code>src/assets/pools.rs</code>, which <code>MeshPool::load_asset</code> ends with. <code>MeshPool::free_least_recently_used</code> hands <code>release</code> the Handle <code>SharedMeshes</code> gives back, and nothing else calls it.</p>
 </section>
 
 <section class="part prose" id="forms">
@@ -307,6 +313,7 @@ impl CrowdForm {
     continue;
 };</code></pre>
   <p class="code-source">A figure in the refit and rebuild forms, in <code>spawn_crowd_as</code>, <code>src/scenes/mod.rs</code>, whose <code>proxy</code> is None in both.</p>
+  <p>Shadow rays are not a figure's only rays. With the <code>probes</code> Render switch on, the default, the Probe update traces the Ray scene through the call the shadow mask pass traces it through, <code>first_intersection</code>, the static TLAS and then the dynamic one, so in the refit and rebuild forms its rays meet the figures' own BLASes too. A hit rebuilds its triangle from its Mesh's ranges of the vertex and index Arenas, here the bent vertices and the LOD 0 stream a refitted Mesh keeps (<a href="probe-update.html#trace">Probe update</a>). In the proxies form the rays meet the shadow proxies, each of which carries its figure's Bounce colour.</p>
   <p>Off Metal, <code>State::new</code> refuses the refit form before it makes a Renderer, failing with the reason <code>unavailable_on</code> gives, and <code>BlasRefit::new</code> refuses it again and logs, returning None:</p>
 <pre class="code"><code>if let Some(reason) = switches.crowd_form.unavailable_on(context.backend()) {
     anyhow::bail!("{:?} is unavailable: {reason}", switches.crowd_form);
@@ -315,37 +322,39 @@ impl CrowdForm {
 </section>
 
 <section class="part prose" id="cut">
-  <div class="part-mark">3 &middot; <code>Renderer::render</code> &middot; <code>BlasRefit::submit</code></div>
+  <div class="part-mark">3 &middot; <code>RayScene::record_builds</code> &middot; <code>BlasRefit::submit</code></div>
   <h2>The frame, cut after the bend pass</h2>
   <p class="key-idea">The refit must sit between the bend pass, which writes the vertices it reads, and the dynamic TLAS's build, which reads the BLASes it writes. So in a frame that bent anything the frame's encoder is cut after the bend pass, and its head goes to the GPU with the updates, in a submission of its own, ahead of the build.</p>
-<pre class="code"><code>let timestamps = timestamps
-    .as_mut()
-    .map(|timestamps| timestamps.pass(BEND_PASS));
-let bent = self
+<pre class="code"><code>let bent = self
     .bend_pass
-    .record(&amp;mut encoder, &amp;frame.bends, timestamps);
+    .record(&amp;mut encoder, &amp;frame.bends, &amp;mut timestamps);
 let encoding = started.elapsed();
-// Their BLASes take them too, in a submission of their own, which
-// the dynamic TLAS's build, recorded after it, follows.
-if let Some(blas_refit) = self.blas_refit.as_mut().filter(|_| bent) {
+// Their BLASes take them too, then the dynamic TLAS's build is
+// recorded, both timed apart from the frame's: `encode` resumes
+// after them.
+self.ray_scene.record_builds(
+    &amp;mut encoder,
+    bent,
+    &amp;self.mesh_pool,
+    &amp;self.device,
+    &amp;self.queue,
+    &amp;mut timestamps,
+    recorder,
+);</code></pre>
+  <p class="code-source"><code>Renderer::render</code>, <code>src/render/renderer.rs</code>. The bend pass turns its own queries into its timestamp writes, from the frame's <code>timestamps</code>, as each <span class="concept" data-term="Timed pass" data-tip="A span of a frame's GPU work that the GPU timestamps at its start and end for Frame stats: a compute or render pass, a span that markers bound (the dynamic TLAS's build, the BLAS refit), or one from a compute pass's start to a later render pass's end (the Probe update). The set and its order are fixed; a frame that does not run one reads it as taking no time, and a bench lists only those its Render switches can run.">Timed pass</span> that <code>render</code> records does, and returns whether it bent a Mesh; the Ray scene takes that with the frame's encoder.</p>
+<pre class="code"><code>if let Some(blas_refit) = self.blas_refit.as_mut().filter(|_| bent) {
     let started = Instant::now();
-    let head = std::mem::replace(&amp;mut encoder, create_frame_encoder(&amp;self.device));
+    let head = std::mem::replace(encoder, create_frame_encoder(device));
     let refit_queries = timestamps
         .as_mut()
         .map(|timestamps| timestamps.pass(BLAS_REFIT_PASS));
-    blas_refit.submit(
-        &amp;self.device,
-        &amp;self.queue,
-        head,
-        &amp;self.mesh_pool,
-        refit_queries,
-    );
-    if let Some(timestamps) = &amp;mut timestamps {
+    blas_refit.submit(device, queue, head, mesh_pool, refit_queries);
+    if let Some(timestamps) = timestamps.as_mut() {
         timestamps.split_submission();
     }
     recorder.stage(BLAS_REFIT, started);
 }</code></pre>
-  <p class="code-source"><code>Renderer::render</code>, <code>src/render/renderer.rs</code>. A fresh encoder takes the rest of the frame; at the default form <code>blas_refit</code> is None and nothing is cut.</p>
+  <p class="code-source">The first step of <code>RayScene::record_builds</code>, <code>src/render/ray_scene.rs</code>. The Ray scene takes the refit's <code>queries</code> from the frame's <code>timestamps</code> and hands them to <code>BlasRefit::submit</code>, which turns them into a timestamp write, and so marks the refit run, only where it records the marker (section 7). A new encoder takes the rest of the frame; at the default form <code>blas_refit</code> is None and nothing is cut.</p>
   <p>The head holds what <code>upload</code> recorded, the frame's copies through staging among it, the start of the frame's GPU stats and the bend pass. <code>BlasRefit::submit</code> does the rest:</p>
 <pre class="code"><code>/// Records the update of `mesh_pool`'s refitted BLASes, submits it with
 /// `head`, the frame's commands up to its bend pass, through `queue`, and
@@ -411,15 +420,15 @@ pub fn rebuild_refitted_blases(&amp;self, encoder: &amp;mut wgpu::CommandEncoder
     let entries: Vec&lt;_&gt; = self
         .refitted_blases()
         .iter()
-        .map(|blas| self.blas_build_entry(blas))
+        .map(|blas| self.mesh_blases.blas_build_entry(blas))
         .collect();
     encoder.build_acceleration_structures(&amp;entries, std::iter::empty());
 }</code></pre>
   <p class="code-source"><code>MeshPool::rebuild_refitted_blases</code>, <code>src/assets/pools.rs</code>.</p>
-  <p>The refit form, on Apple targets, submits the head, the refits' command buffer and, when the frame is timed, the marker's, together. Either way, on Metal, the order's signal is staged just before that submission and its wait just after (section 6), and without a shared event the main thread waits for the submission on the CPU. Then the Renderer records and submits the dynamic TLAS's build, and the rest of the frame after it, as it does in every form.</p>
+  <p>The refit form, on Apple targets, submits the head, the refits' command buffer and, when the frame is timed, the marker's, together. Either way, on Metal, the order's signal is staged just before that submission and its wait just after (section 6), and without a shared event the main thread waits for the submission on the CPU. Then <code>record_builds</code> records the dynamic TLAS's build into a command buffer of its own, and once the rest of the frame is encoded <code>submit_build</code> submits it, ahead of the frame's own submit, as in every form.</p>
   <p class="order-label">One frame of the refit form on Metal, submission by submission</p>
   <ol class="pass-order">
-    <li>head: uploads, bend pass</li><li class="focus">refits</li><li class="focus">marker</li><li class="warm">dynamic TLAS build</li><li>culling &hellip; tonemapping</li>
+    <li>head: uploads, bend pass</li><li class="focus">refits</li><li class="focus">marker</li><li class="warm">dynamic TLAS build</li><li>culling &hellip; tonemapping, Probe update</li>
   </ol>
   <p class="note">Three submissions: the head, the refits and the marker in one; the build in its own; the rest of the frame in a third.</p>
 </section>
@@ -504,7 +513,7 @@ fn record_refits(
     //   complete (its `retain_command_buffer_references`, on by
     //   default [ref:wgpu-30-metal-retain-references]).
     // - Each refit's descriptor is the one wgpu-core built the BLAS from
-    //   (`MeshPool::load_for`), with its flags, which allow updates: the
+    //   (`MeshBlases::build`), with its flags, which allow updates: the
     //   same buffers, offsets, counts, stride and formats.
     // - Each refit has its own scratch region, of the size Metal asks
     //   for its update, in a buffer any usage makes on Metal. The next
@@ -576,7 +585,7 @@ fn record_refits(
   <p><b>Every object outlives its use past its guard.</b> This is what <code>unguarded</code> asks of its caller. The Mesh pool, <code>BlasRefit</code> and the cloned <code>handles</code> hold every resource through the block, and no thread destroys one meanwhile, the static TLAS's worker included: the Mesh pool keeps the Arenas and every refitted BLAS, and <code>BlasRefit</code> the scratch, whatever another thread drops.</p>
   <p><b>The encoder is wgpu-hal's alone.</b> It takes nothing through wgpu, and <code>encoder.finish()</code> ends it, as <code>as_hal_mut</code>'s terms require.</p>
   <p><b>The GPU's use ends before any object is freed.</b> wgpu-core keeps a resource alive until the GPU has run every command buffer that uses it, but learns what a command buffer uses only from what wgpu recorded into it. Here Metal does it: wgpu-hal's Metal backend makes its command buffers with retained references by default (<code>wgpu-30-metal-retain-references</code>), and such a command buffer keeps every resource its commands name until it completes.</p>
-  <p><b>Each refit repeats its BLAS's build.</b> <code>metal::triangles</code> rebuilds wgpu-hal's description of the triangles from the <code>MeshBlas</code> that <code>load_for</code> kept: the same two Arenas, first vertex, vertex count and format, the 28-byte <code>CookedVertex</code> stride, u32 indices from <code>first_index</code>, the geometry's flags, and <code>REFITTED_BLAS_FLAGS</code>, which allow updates.</p>
+  <p><b>Each refit repeats its BLAS's build.</b> <code>metal::triangles</code> rebuilds wgpu-hal's description of the triangles from the <code>MeshBlas</code> that <code>MeshBlases::build</code> kept: the same two Arenas, first vertex, vertex count and format, the 28-byte <code>CookedVertex</code> stride, u32 indices from <code>first_index</code>, the geometry's flags, and <code>REFITTED_BLAS_FLAGS</code>, which allow updates.</p>
   <p><b>Each refit has its own scratch region.</b> All the refits are in one call and may run side by side, so none shares scratch. <code>metal::scratch</code> asks wgpu-hal for each BLAS's update scratch size, rounds it up to <code>SCRATCH_ALIGNMENT</code>, 256 bytes, a margin over the one byte wgpu-hal reports for Metal (<code>wgpu-30-metal-scratch-alignment</code>), and lays the regions end to end in one buffer, made at the first refit. The next frame's refits reuse the regions while the frame before may still run; Metal tracks hazards on a resource by default (<code>metal-hazard-tracking-default</code>), wgpu-hal never opts its buffers out (<code>wgpu-30-metal-buffer-tracked</code>), so the later refits wait.</p>
   <p><b>The bend comes first; the build waits.</b> The bend pass writes the vertex Arena earlier in the queue, and the refits name that buffer, so Metal's hazard tracking orders them after it. The TLAS build that reads the BLASes names them only by ID, so nothing tracked orders it after the refits: that half is section 6.</p>
   <p><b>wgpu-core never learns of the refit, and need not.</b> A TLAS validates against the build index of each BLAS it holds (<code>wgpu-30-tlas-blas-build-order</code>); a refit in place changes no BLAS's handle or build index, so the dynamic TLAS built next still validates. The barriers wgpu-core would have recorded around a write it knew of are empty functions on Metal (<code>wgpu-30-metal-barriers-empty</code>).</p>
@@ -668,7 +677,7 @@ impl Order {
     }
 }</code></pre>
   <p class="code-source"><code>metal::Order</code>, <code>src/render/blas_refit.rs</code>; its <code>Drop</code> destroys the fence through the device that made it.</p>
-  <p><b>Staged for the next submit.</b> wgpu-hal takes no event per command buffer: <code>add_signal_event</code> and <code>add_wait_event</code> stage one for the queue, and whichever submit runs next takes it (<code>wgpu-30-metal-event-staging</code>). So <code>BlasRefit::submit</code> stages the signal right before the head's submission and the wait right after it. Nothing else may submit in between: only the main thread submits (ADR 0016), <code>Renderer::render</code> submits nothing between the update's submission and the build's, and it calls nothing that makes wgpu-core submit on its own there, as mapping a buffer with pending writes would (<code>wgpu-30-core-flush-submit</code>). A staged signal rides on the submission's last command buffer, after its own completion signal.</p>
+  <p><b>Staged for the next submit.</b> wgpu-hal takes no event per command buffer: <code>add_signal_event</code> and <code>add_wait_event</code> stage one for the queue, and whichever submit runs next takes it (<code>wgpu-30-metal-event-staging</code>). So <code>BlasRefit::submit</code> stages the signal right before the head's submission and the wait right after it. Nothing else may submit in between: only the main thread submits (ADR 0016), <code>Renderer::render</code> only encodes the rest of the frame between the update's submission, in <code>record_builds</code>, and the build's, in <code>submit_build</code>, and it calls nothing that makes wgpu-core submit on its own there, as mapping a buffer with pending writes would (<code>wgpu-30-core-flush-submit</code>). A staged signal rides on the submission's last command buffer, after its own completion signal.</p>
   <p><b>Why strict event sync.</b> A staged wait alone is not an order. By default wgpu-hal encodes it on an internal command buffer of its own, committed ahead of the submission's; Metal lets independent command buffers in a queue overlap, so that wait does not gate a command buffer that shares no tracked resource with it, and the build shares none. With strict event sync, every command buffer starts by waiting on an internal relay event, and each submit releases the relay only after the waits staged for it, so every command buffer encoded since the last submit, the build's among them, is held until the refits' value is signalled. Its price, as wgpu-hal documents it, is one extra wait per command buffer and one extra internal command buffer per submit, and once on, the queue stays strict for its lifetime. So <code>BlasRefit::new</code> makes an <code>Order</code>, and turns it on, only in the refit and rebuild forms on Metal.</p>
   <p><b>The CPU wait.</b> If Metal makes no shared event, <code>Order::new</code> returns None, <code>BlasRefit::new</code> warns once that each frame waits on the CPU for its BLAS updates, and <code>submit</code> polls the head's submission to completion before the build is recorded. It is correct and stalls the main thread on the GPU in every frame. Off Metal, the rebuild form adds neither.</p>
 </section>
@@ -684,7 +693,7 @@ impl Order {
 fn mark_blas_refit() {
     marker_result = refit_scratch[0];
 }</code></pre>
-  <p class="code-source"><code>blas_refit_marker.wgsl</code>, whole. Its bindings are declared from <code>BLAS_REFIT_MARKERS</code> in <code>src/render/bind_groups.rs</code>.</p>
+  <p class="code-source"><code>blas_refit_marker.wgsl</code>, whole. Its bindings are declared from <code>BLAS_REFIT_MARKERS</code> in <code>src/render/bind_groups.rs</code>. <code>RefitMarker::new</code> compiles the module <code>BLAS_REFIT_MARKER</code>, which is assembled with no Render capacity, as none of its parts reads one; <code>BlasRefit::new</code> takes the device, the GPU memory ledger, the queue, the backend and the form.</p>
 <pre class="code"><code>/// A command buffer of `device`'s that reads `scratch`, timed into
 /// `timestamp_writes`.
 pub(super) fn record(
@@ -736,32 +745,33 @@ pub(super) fn record(
       <tr><td><code>a_bent_frame_without_a_bracketed_build_spans_from_the_bend_pass</code></td><td><code>readback.rs</code></td><td>a refit that went untimed reads zero, and its frame's span from the bend pass holds the build, which is not added apart</td></tr>
       <tr><td><code>a_mesh_loaded_twice_keeps_one_entry_unless_it_is_bent</code></td><td><code>src/assets/pools.rs</code></td><td>a Mesh loaded twice as <code>MeshUse::Refitted</code> takes two entries, one a Renderable, where the shared uses keep one</td></tr>
       <tr><td><code>an_asset_loaded_twice_keeps_one_entry_and_a_bent_mesh_its_own</code></td><td><code>src/assets/loader.rs</code></td><td>the same through the loader: each <code>refitted_mesh</code> call loads a Mesh of its own</td></tr>
-      <tr><td><code>a_freed_meshs_index_takes_the_next_mesh_and_refuses_the_old_handle</code></td><td><code>src/assets/pools.rs</code></td><td>freeing a refitted Mesh is refused and logged, and the Mesh stays loaded</td></tr>
+      <tr><td><code>a_bent_mesh_is_never_kept_for_sharing</code></td><td><code>src/assets/pools.rs</code></td><td>with no device, <code>SharedMeshes</code> keeps no Mesh inserted as <code>MeshUse::Refitted</code> or <code>MeshUse::Drawn</code>, so none joins the unused Meshes a refused load frees; the three shared uses find theirs</td></tr>
+      <tr><td><code>render_marks_the_passes_each_kind_of_frame_runs</code></td><td><code>readback.rs</code></td><td>rendered through <code>record_builds</code>, a <code>crowd</code> frame in the rebuild form marks its bend pass in a submission ahead of the rest, with no refit and no build timed, and on Metal one in the refit form marks the refit its marker ends and the build, bracketed, ahead of the second submission</td></tr>
       <tr><td><code>every_run_counts_its_measured_frames_and_the_counter_frames</code></td><td><code>src/bench/mod.rs</code></td><td><code>dynamic_tlas_cpu_microseconds</code> sums the <code>BLAS_REFIT</code> stage with the build's recording and submit</td></tr>
       <tr><td><code>every_module_parses_and_validates</code></td><td><code>shader_tests.rs</code></td><td>the marker's module validates, on every platform, as every module does</td></tr>
       <tr><td><code>every_binding_is_visible_to_exactly_the_stages_that_use_it</code></td><td><code>shader_tests.rs</code></td><td>the marker's two bindings are visible to the compute stage that reads them</td></tr>
     </tbody>
   </table>
   </div>
-  <p class="note">Test names at the commit above. A missing order shows only sometimes, and more often under load, so the crowd test contends four devices, <code>DEVICES</code>, for one GPU. A passing run shows the order was not missed that time; what makes the shipped form correct is the API's promise that the build's command buffer waits on the GPU for a value only the refits' completion signals.</p>
+  <p class="note">Test names at the commit above. A missing order shows only sometimes, and more often under load, so the crowd test contends four devices, <code>DEVICES</code>, for one GPU. Both forms are captured with the Probes on, the default, whose rays meet the same BLASes. A passing run shows the order was not missed that time; what makes the shipped form correct is the API's promise that the build's command buffer waits on the GPU for a value only the refits' completion signals.</p>
 </section>
 
 <section class="part prose" id="cost">
   <div class="part-mark">9 &middot; <code>praxis report bench/baselines/&lt;adapter&gt;</code></div>
   <h2>What it costs</h2>
   <p class="key-idea">No committed Baseline measures the refit: every <code>crowd</code> Baseline is of the shipping form, the proxies, where the refit does not run and <code>blas_refit</code> reads zero. <code>praxis bench &lt;directory&gt; --crowd-form refit</code>, on Metal, measures it, into a result named for its form that no Baseline directory holds.</p>
-  <p>Medians in microseconds from the committed <span class="concept" data-term="Baseline" data-tip="The recorded measurements of a Reference scene on one adapter and backend: the reference machine, where Budgets are judged against it; CI's lavapipe, where only its counters are judged; or the RTX 2070 SUPER, the hardware floor benched for comparison, on Vulkan and on DX12.">Baselines</span>, release builds at 2560&times;1440 with 4x MSAA over 1,800 measured frames, in the proxies form: what the shipping form's update costs, the dynamic TLAS's build over the proxies, beside the refit's own column. The live figures are the Series on the <a href="https://gariasf.github.io/praxis/bench/">Bench history</a> page.</p>
+  <p>Medians in microseconds from the committed <span class="concept" data-term="Baseline" data-tip="The recorded measurements of a Reference scene on one adapter and backend: the reference machine, where Budgets are judged against it; CI's lavapipe, where only its counters are judged; or the RTX 2070 SUPER, the hardware floor benched for comparison, on Vulkan and on DX12.">Baselines</span>, release builds at 2560&times;1440 with 4x MSAA over 1,800 measured frames, in the proxies form: what the shipping form's update costs, the dynamic TLAS's build over the proxies, beside the refit's own column. The adapters' Baselines come from different engine sources: the M4 Pro's was recorded on 2026-12-04 with the Probes on, the default, so its GPU frame holds the Probe update and the lit pass's lookup of them, and with sun rays skipping the dynamic TLAS outside its footprint; the RTX 2070 SUPER's on Vulkan and on DX12 on 2026-11-24, from an earlier engine source with the Probes off and no footprint (<code>provenance.started_unix_seconds</code>, <code>provenance.source_hash</code>), so a row compares with the rows of its own adapter only. The live figures are the Series on the <a href="https://gariasf.github.io/praxis/bench/">Bench history</a> page.</p>
   <div class="table-wrap">
   <table class="facts compact">
     <thead><tr><th>Scene</th><th>Adapter</th><th class="n"><code>blas_refit</code></th><th class="n"><code>dynamic_tlas_build</code></th><th class="n">Dynamic TLAS CPU</th><th class="n">GPU frame</th></tr></thead>
     <tbody>
-      <tr><td><code>crowd</code></td><td>Apple M4 Pro, Metal</td><td class="n">0.0</td><td class="n">0.0</td><td class="n">248.1</td><td class="n">3,433.3</td></tr>
+      <tr><td><code>crowd</code></td><td>Apple M4 Pro, Metal</td><td class="n">0.0</td><td class="n">0.0</td><td class="n">345.7</td><td class="n">5,282.9</td></tr>
       <tr><td><code>crowd</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">0.0</td><td class="n">158.7</td><td class="n">671.4</td><td class="n">2,045.0</td></tr>
       <tr><td><code>crowd</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">0.0</td><td class="n">161.5</td><td class="n">679.8</td><td class="n">1,774.9</td></tr>
     </tbody>
   </table>
   </div>
-  <p class="note"><code>bench/baselines/apple-m4-pro</code>, <code>nvidia-geforce-rtx-2070-super</code> and <code>nvidia-geforce-rtx-2070-super-dx12</code>, <code>crowd.json</code>, at the commit above: <code>gpu_pass_microseconds.blas_refit</code>, <code>gpu_pass_microseconds.dynamic_tlas_build</code>, <code>dynamic_tlas_cpu_microseconds</code> and <code>gpu_frame_microseconds</code>. On the M4 Pro the build reads zero because the GPU stats count it from the end of the frame before's last pass, behind which it runs (<a href="dynamic-tlas.html">Dynamic TLAS</a>). <code>praxis compare</code> holds the build's median to the <span class="concept" data-term="Budget" data-tip="A numeric limit on one metric of a Reference scene that a change must not regress: CPU frame ms, GPU frame ms and ADR 0019's gate, each at its median and p99 (the CPU frame at its p95 too), the longest CPU and GPU frame, the dynamic TLAS's CPU and GPU ms, and GPU memory; one on Input latency is planned, once it is measured. The GPU memory Budget splits into one Budget per kind of GPU memory, such as the geometry Arenas, the texture pool and staging, each capping what that kind may hold, and the pools' capacities derive from them at device creation (ADRs 0013, 0017). Counters such as draw calls and bytes uploaded are held to their Baselines instead.">Budget</span>'s <code>dynamic_tlas_gpu_microseconds</code>, and the CPU figure, which in the refit form includes the <code>BLAS_REFIT</code> stage, to <code>dynamic_tlas_cpu_microseconds</code>; no Budget field holds <code>blas_refit</code>'s GPU time.</p>
+  <p class="note"><code>bench/baselines/apple-m4-pro</code>, <code>nvidia-geforce-rtx-2070-super</code> and <code>nvidia-geforce-rtx-2070-super-dx12</code>, <code>crowd.json</code>, at the commit above: <code>gpu_pass_microseconds.blas_refit</code>, <code>gpu_pass_microseconds.dynamic_tlas_build</code>, <code>dynamic_tlas_cpu_microseconds</code> and <code>gpu_frame_microseconds</code>. On the M4 Pro the build reads zero because the GPU stats count it from the end of the frame before's last pass, behind which it runs (<a href="dynamic-tlas.html">Dynamic TLAS</a>). <code>praxis compare</code> holds the build's median to the <span class="concept" data-term="Budget" data-tip="A numeric limit on one metric of a Reference scene that a change must not regress: CPU frame ms, GPU frame ms and ADR 0019's gate, each at its median and p99 (the CPU frame at its p95 too), the longest CPU and GPU frame, the dynamic TLAS's CPU and GPU ms, and GPU memory; one on Input latency is planned, once it is measured. The GPU memory Budget splits into one Budget per kind of GPU memory, such as the geometry Arenas, the texture pool and staging, each capping what that kind may hold, and the pools' capacities, the Instance slots, the light buffer's and the static TLAS's derive from them at device creation, each its share of its kind's Budget at its real bytes per entry, but the Material table's entries for Far proxies' Materials, a fixed count (ADRs 0013, 0017). Counters such as draw calls, bytes uploaded and the lights the light buffer had no room for are held to their Baselines instead.">Budget</span>'s <code>dynamic_tlas_gpu_microseconds</code>, and the CPU figure, which in the refit form includes the <code>BLAS_REFIT</code> stage, to <code>dynamic_tlas_cpu_microseconds</code>; no Budget field holds <code>blas_refit</code>'s GPU time.</p>
   <p>Memory is what the code sets. The refit form's own buffers are small; what it adds is its BLASes, which stay uncompacted, and the index streams it keeps. GPU memory counts each refitted BLAS at the size wgpu-hal gives for its build, which no Baseline holds for this form; the rows below estimate it for <code>crowd</code>'s 100 figures of 5,120 triangles from the M4 Pro's bytes a triangle that <code>compacted_blas_fraction</code> divides:</p>
   <div class="table-wrap">
   <table class="facts compact">
@@ -775,7 +785,7 @@ pub(super) fn record(
     </tbody>
   </table>
   </div>
-  <p class="note"><code>metal::scratch</code> and <code>RefitMarker::new</code> in <code>src/render/blas_refit.rs</code>; the M4 Pro's 94 and 45.5 bytes a triangle in <code>compacted_blas_fraction</code>, <code>src/render/acceleration_structures.rs</code>; <code>MeshPool::load_for</code>. The index streams join <code>arena_bytes_in_use</code>, not GPU memory, which counts each Arena's whole buffer in every form; at the checked-in Budgets the index Arena is 130 thousandths of the geometry Arenas' 83,886,080 bytes (<code>ARENA_PER_MILLE</code>), 10,905,188 bytes, which the figures' streams fit.</p>
+  <p class="note"><code>metal::scratch</code> and <code>RefitMarker::new</code> in <code>src/render/blas_refit.rs</code>; the M4 Pro's 94 and 45.5 bytes a triangle in <code>compacted_blas_fraction</code>, <code>src/render/acceleration_structures.rs</code>; <code>MeshPool::load_for</code> and <code>MeshBlases::build</code>, <code>src/assets/pools.rs</code>. The index streams join <code>arena_bytes_in_use</code>, not GPU memory, which counts each Arena's whole buffer in every form; at the checked-in Budgets the index Arena is 130 thousandths of the geometry Arenas' 83,886,080 bytes (<code>ARENA_PER_MILLE</code>), 10,905,188 bytes, which the figures' streams fit.</p>
 </section>
 
 <section class="part prose" id="why">
@@ -825,7 +835,7 @@ pub(super) fn record(
   </dl>
   <h3>History</h3>
   <p class="note">The refit form arrived in the third milestone, in two steps after the crowd scene and its shadow proxies: first the switch, the refit through wgpu-hal, its order on Metal and the capture test against the rebuild; then the marker that times it and the bench flag for both forms. Benched on the M4 Pro, the proxies' update fit the crowd's Budget and the refits alone did not, and the owner chose the proxies as the form skinning builds on, keeping the refit behind its Render switch as the shapes' reference, as ADR 0020 records. The Metal ordering gap it closes was found at load, in BLAS builds and compaction, which <a href="waiting-on-the-gpu.html#order">Waiting on the GPU</a> and <a href="metal-quirks.html#hazards">Metal quirks</a> describe; the crowd scene itself is on <a href="reference-scenes.html#crowd">The Reference scenes</a>. This page describes the mechanism as it is.</p>
-  <footer class="sources">Written from <code>src/render/blas_refit.rs</code>, <code>src/render/shaders/blas_refit_marker.wgsl</code>, <code>src/render/renderer.rs</code>, <code>readback.rs</code>, <code>bind_groups.rs</code>, <code>acceleration_structures.rs</code>, <code>src/stats/gpu_memory.rs</code>, <code>src/assets/pools.rs</code>, <code>src/assets/loader.rs</code>, <code>src/scenes/mod.rs</code>, <code>src/state.rs</code>, <code>src/bench/mod.rs</code>, the tests named above, <code>CONTEXT.md</code>, ADRs 0007, 0013, 0016 and 0020, <code>docs/research/world-design-pre-mortem.md</code>, <code>docs/performance.md</code>, the committed Baselines, the wgpu and wgpu-hal 30.0.2 sources and the vendored wgpu-core, and the sources above, all at <code>main</code> 61426980.</footer>
+  <footer class="sources">Written from <code>src/render/blas_refit.rs</code>, <code>src/render/shaders/blas_refit_marker.wgsl</code>, <code>ray_scene.wgsl</code>, <code>probe_trace.wgsl</code>, <code>src/render/renderer.rs</code>, <code>ray_scene.rs</code>, <code>readback.rs</code>, <code>bind_groups.rs</code>, <code>acceleration_structures.rs</code>, <code>src/stats/gpu_memory.rs</code>, <code>src/assets/pools.rs</code>, <code>src/assets/loader.rs</code>, <code>src/scenes/mod.rs</code>, <code>src/state.rs</code>, <code>src/bench/mod.rs</code>, the tests named above, <code>CONTEXT.md</code>, ADRs 0007, 0013, 0016 and 0020, <code>docs/research/world-design-pre-mortem.md</code>, <code>docs/performance.md</code>, the committed Baselines, the wgpu and wgpu-hal 30.0.2 sources and the vendored wgpu-core, and the sources above, all at <code>main</code> 060db23b.</footer>
 </section>
 
 <nav class="series" aria-label="Praxis field guides"><a href="bend-pass.html">Previous: The bend pass</a><a href="index.html">All field guides</a><a href="culling-pass.html">Next: The culling pass</a></nav>

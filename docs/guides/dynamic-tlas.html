@@ -116,19 +116,19 @@ dl.reading dd { margin: 0 0 4px; color: var(--ink-soft); font-size: 16px; }
   <div class="series-home"><a href="index.html">&larr; Praxis engine reference</a></div>
   <div class="eyebrow">Praxis &middot; the frame &middot; <code>src/render/acceleration_structures.rs</code></div>
   <h1>The dynamic TLAS</h1>
-  <p class="definition">The <span class="concept" data-term="TLAS" data-tip="Top-level acceleration structure: the GPU's search structure over Instances, each placing a BLAS, a search structure over one Mesh's triangles. A ray walks it down to the triangles it meets.">TLAS</span> of the frame's <span class="concept" data-term="Moving Instance" data-tip="An Instance whose entity the fixed schedule moves, so the entity carries its previous World transform. It is rewritten each frame and rebuilt into the dynamic TLAS; every other Instance is static.">Moving Instances</span>, at most 10,000 of them, rebuilt from scratch every frame in the bound static TLAS's frame, in a command buffer submitted ahead of the frame's commands, with a box that holds its triangles so that a shadow ray which misses the box never queries it.</p>
-  <p class="describes"><b>Describes</b> <code>main</code> at 61426980 (2026-11-25). A change to the dynamic TLAS rewrites this page and moves the commit; nothing is appended. <b>Read first:</b> <a href="static-tlas.html">The static TLAS</a> for the frame both TLAS share, <a href="blas.html">The BLAS</a> for what each entry places, <a href="instance-buffer.html">Instance Buffer Explained</a> for slots, <a href="shadow-mask.html">The shadow mask pass</a> for the rays that query it.</p>
+  <p class="definition">The <span class="concept" data-term="TLAS" data-tip="Top-level acceleration structure: the GPU's search structure over Instances, each placing a BLAS, a search structure over one Mesh's triangles. A ray walks it down to the triangles it meets.">TLAS</span> of the frame's <span class="concept" data-term="Moving Instance" data-tip="An Instance whose entity the fixed schedule moves, so the entity carries its previous World transform. It is rewritten each frame and rebuilt into the dynamic TLAS; every other Instance is static.">Moving Instances</span>, at most 10,000 of them, rebuilt from scratch every frame in the bound static TLAS's frame, in a command buffer submitted ahead of the frame's commands, with a box that holds its triangles, so that a ray which misses the box never queries it, and a footprint of its entries seen along the first directional light, so that a shadow ray toward that light whose line meets none of them skips it.</p>
+  <p class="describes"><b>Describes</b> <code>main</code> at 060db23b (2026-12-05). A change to the dynamic TLAS rewrites this page and moves the commit; nothing is appended. <b>Read first:</b> <a href="static-tlas.html">The static TLAS</a> for the frame both TLAS share, <a href="blas.html">The BLAS</a> for what each entry places, <a href="instance-buffer.html">The Instance buffer</a> for slots, <a href="shadow-mask.html">The shadow mask pass</a> for the shadow rays that query it, <a href="probe-update.html">The Probe update</a> for the probe rays that do.</p>
   <aside class="interface" aria-labelledby="interface">
     <h2 id="interface">Interface</h2>
     <dl>
-      <dt>Runs</dt><dd>Every frame, in three calls. <code>Renderer::upload</code> retires the frames the GPU has finished, then calls <code>prepare_encoder</code> before the frame's encoder is created and <code>fill</code> after the static TLAS's update and before the frame's uploads, since the fill returns the box the camera uniform carries; <code>Renderer::render</code> calls <code>record</code> after the bend pass and any BLAS update, and submits the build on its own just before the frame's command buffer. The GPU builds it in frames that list Moving Instances and once more, empty, in the frame the last one goes; <code>DynamicTlas::new</code> builds it empty once at creation.</dd>
-      <dt>Reads</dt><dd><span class="concept" data-term="Frame data" data-tip="The per-frame collection of changed Instances, lights, camera and the Meshes the GPU bends that the renderer consumes in place of reading the ECS World. It lists no draws: the GPU culls Instances and builds its own.">Frame data</span>'s <code>moving_instances</code> and the <code>instances</code> they index; each Mesh's Handle, BLAS, bounds and thin radius from the Mesh pool; the bound static TLAS's Anchor.</dd>
-      <dt>Writes</dt><dd>Its entries, up to <code>DYNAMIC_TLAS_CAPACITY</code>, each with its slot and its mask bits; the box that holds their triangles, which <code>Renderer::upload</code> writes into the camera uniform beside <code>dynamic_tlas_entries</code>.</dd>
+      <dt>Runs</dt><dd>Every frame, in the Ray scene's three steps (<a href="static-tlas.html#frame">The static TLAS</a>). <code>RayScene::begin_frame</code>, which <code>Renderer::upload</code> calls once it has retired the frames the GPU has finished, calls <code>prepare_encoder</code> before it creates the frame's encoder and <code>fill</code> after the static TLAS's update and before the frame's uploads, since the fill returns the box the camera uniform carries and leaves the footprint those uploads write; <code>RayScene::record_builds</code>, which <code>Renderer::render</code> calls once the bend pass is recorded, calls <code>record</code> after any BLAS update; <code>RayScene::submit_build</code> submits the build on its own just before the frame's command buffer. The GPU builds it in frames that list Moving Instances and once more, empty, in the frame the last one goes; <code>DynamicTlas::new</code> builds it empty once at creation.</dd>
+      <dt>Reads</dt><dd><span class="concept" data-term="Frame data" data-tip="The per-frame collection of changed Instances, lights, camera and the Meshes the GPU bends that the renderer consumes in place of reading the ECS World. It lists no draws: the GPU culls Instances and builds its own.">Frame data</span>'s <code>moving_instances</code> and the <code>instances</code> they index, and, for the footprint, its light uniform's <code>directional_light_count</code> and the first of its <code>lights</code>; each Mesh's Handle, BLAS, bounds and thin radius from the Mesh pool; the bound static TLAS's Anchor.</dd>
+      <dt>Writes</dt><dd>Its entries, up to <code>DYNAMIC_TLAS_CAPACITY</code>, each with its slot and its mask bits; the box that holds their triangles, which <code>Renderer::upload</code> writes into the camera uniform beside <code>dynamic_tlas_entries</code>; the footprint's placement and its grid of 1,024 &times; 1,024 bits, which that upload writes into two buffers of the dynamic TLAS's own while it holds entries.</dd>
       <dt>Builds</dt><dd>One TLAS of 10,000 entries, created once with <code>PREFER_FAST_TRACE</code> and <code>AccelerationStructureUpdateMode::Build</code> and rebuilt in place, between two marker dispatches when the frame is timed.</dd>
-      <dt>Bind groups</dt><dd>The shadow mask pass's group 2, <code>RAY_SCENE</code>, beside a static TLAS, in both of that group's bind groups, one per static TLAS; the markers' group 3, <code>DYNAMIC_TLAS_MARKERS</code>, with the buffer their query writes. No other pass binds it.</dd>
-      <dt>Shader</dt><dd><code>src/render/shaders/dynamic_tlas_marker.wgsl</code>, the markers' <code>mark_dynamic_tlas</code>; the shadow mask pass's <code>first_intersection</code> queries it.</dd>
-      <dt>Counted</dt><dd>In <span class="concept" data-term="Frame stats" data-tip="What one frame cost, measured by the engine itself: CPU time per system and stage, GPU time per pass, of the dynamic TLAS's build and of the BLAS refit, the GPU frame total (that build, counted from the end of the frame before's last pass, which hides the rest of it, plus, for each submission of the frame's passes, the span from the earliest start of its passes to their latest end), ADR 0019's gate (from the start of culling phase one to the latest end of the passes up to the lit pass), the lit pass's wait (from the latest end of the passes before it, culling phase one's onward, to its start), draw calls, Instances and triangles drawn, Instances the draw had no room for, the Instance slots in use, Instances written, Renderables and Placements refused, lights the light buffer had no room for, lights the Froxel lists had no room for and lights the shadow mask had no bit for, the lit pixels and the point lights their Froxels list and whose range reaches them (where counted), static Instances left out of the static TLAS and Moving Instances left out of the dynamic TLAS, the static TLAS worker's time on a build the frame submitted and, in a frame that binds one, the frames its earliest change waited to be traced, bends the bend pass had no room for, bytes uploaded, heap allocations and of them the dynamic TLAS build's, GPU memory, Arena bytes in use, dropped time and the readbacks of GPU stats it skipped.">Frame stats</span>: <code>dynamic_tlas_build</code> in GPU time, counted from the end of the frame before's last pass; the CPU stages <code>dynamic_tlas</code> and <code>dynamic_tlas_submit</code>, which the bench sums with <code>blas_refit</code> into <code>dynamic_tlas_cpu_microseconds</code>; <code>moving_instances_left_out</code>; each built entry's backend record in <code>uploaded_bytes</code>; the allocations its encoder's finish makes in <code>tlas_build_allocations</code> as well as in <code>heap_allocations</code>; its size by wgpu-hal's query and the markers' buffer in GPU memory.</dd>
-      <dt>Files</dt><dd><code>src/render/acceleration_structures.rs</code>, <code>src/render/shaders/dynamic_tlas_marker.wgsl</code></dd>
+      <dt>Bind groups</dt><dd>Group 2, <code>RAY_SCENE</code>, which the shadow mask pass and the Probe update's trace set, beside a static TLAS, in both of the Ray scene's bind groups, one per static TLAS; the markers' group 3, <code>DYNAMIC_TLAS_MARKERS</code>, with the buffer their query writes. No other pass binds it. The footprint's two buffers are in the shadow mask pass's group 3, <code>SHADOW_MASK_BUILD</code>, as <code>dynamic_footprint_placement</code> and <code>dynamic_footprint</code>.</dd>
+      <dt>Shader</dt><dd><code>src/render/shaders/dynamic_tlas_marker.wgsl</code>, the markers' <code>mark_dynamic_tlas</code>; <code>first_intersection</code> in <code>src/render/shaders/ray_scene.wgsl</code>, the part both modules that trace take, queries it; <code>misses_dynamic_footprint</code> in <code>shadow_mask.wgsl</code> reads the footprint through the common part's <code>footprint_bit</code>.</dd>
+      <dt>Counted</dt><dd>In <span class="concept" data-term="Frame stats" data-tip="What one frame cost, measured by the engine itself: CPU time per system and stage, GPU time per pass, of the dynamic TLAS's build and of the BLAS refit, the GPU frame total (that build, counted from the end of the frame before's last pass, which hides the rest of it, plus, for each submission of the frame's passes, the span from the earliest start of its passes to their latest end), ADR 0019's gate (from the start of culling phase one to the latest end of the passes up to the lit pass), the lit pass's wait (from the latest end of the passes before it, culling phase one's onward, to its start), draw calls, Instances and triangles drawn, Instances the draw had no room for, the Instance slots in use, Instances written, Renderables and Placements refused, lights the light buffer had no room for, lights the Froxel lists had no room for and lights the shadow mask had no bit for, the lit pixels and the point lights their Froxels list and whose range reaches them (where counted), static Instances left out of the static TLAS and Moving Instances left out of the dynamic TLAS, the static TLAS worker's time on a build the frame submitted and, in a frame that binds one, the frames its earliest change waited to be traced, bends the bend pass had no room for, the Interior volumes held and those refused, the Probes of each Cascade the Probe update traced from, its rays, its hits whose fetched triangle misses their point, the Probes disabled in the Cascade it updated, and the lights that the Light grid's cells and its hits had no room for, the frames a Settled frame's hold for the Probes has lasted, bytes uploaded, heap allocations and of them the dynamic TLAS build's, GPU memory, Arena bytes in use, the streaming counters (Late Chunks and Late Far proxies, late mips, Chunks loaded, unloaded and not loaded, bytes read, pool entries freed, and Meshes, Materials and Textures refused) and a Fast travel's hold, Far field fill and Probes' fill, the frames drawn with unfilled Probes after one, dropped time and the readbacks of GPU stats it skipped.">Frame stats</span>: <code>dynamic_tlas_build</code> in GPU time, counted from the end of the frame before's last pass; the CPU stages <code>dynamic_tlas</code> and <code>dynamic_tlas_submit</code>, which the bench sums with <code>blas_refit</code> into <code>dynamic_tlas_cpu_microseconds</code>; <code>moving_instances_left_out</code>; each built entry's backend record, and the footprint's 131,120 bytes in each frame that holds entries, in <code>uploaded_bytes</code>; the allocations its encoder's finish makes in <code>tlas_build_allocations</code> as well as in <code>heap_allocations</code>; its size by wgpu-hal's query in GPU memory under the acceleration structures' kind, and the markers' buffer and the footprint's two under the scene and pass buffers'.</dd>
+      <dt>Files</dt><dd><code>src/render/acceleration_structures.rs</code>, <code>src/render/ray_scene.rs</code>, <code>src/render/shaders/dynamic_tlas_marker.wgsl</code>, <code>src/render/shaders/ray_scene.wgsl</code></dd>
     </dl>
   </aside>
   <nav class="toc" aria-label="Sections">
@@ -137,47 +137,58 @@ dl.reading dd { margin: 0 0 4px; color: var(--ink-soft); font-size: 16px; }
     <a href="#created">3 &middot; Created once</a>
     <a href="#fill">4 &middot; The fill</a>
     <a href="#box">5 &middot; The box</a>
-    <a href="#build">6 &middot; The build and its markers</a>
-    <a href="#tests">7 &middot; How it is tested</a>
-    <a href="#cost">8 &middot; What it costs</a>
-    <a href="#why">9 &middot; Why this way</a>
-    <a href="#limits">10 &middot; Limits</a>
+    <a href="#footprint">6 &middot; The footprint</a>
+    <a href="#build">7 &middot; The build and its markers</a>
+    <a href="#tests">8 &middot; How it is tested</a>
+    <a href="#cost">9 &middot; What it costs</a>
+    <a href="#why">10 &middot; Why this way</a>
+    <a href="#limits">11 &middot; Limits</a>
     <a href="#sources">Sources</a>
   </nav>
 </header>
 
 <section class="part prose" id="frame">
-  <div class="part-mark">1 &middot; <code>src/render/renderer.rs</code></div>
+  <div class="part-mark">1 &middot; <code>src/render/ray_scene.rs</code></div>
   <h2>Where it sits in the frame</h2>
   <p class="key-idea">Its entries are filled on the CPU while the frame uploads, its build is recorded into a command buffer of its own once the bend pass is recorded, and that command buffer is submitted just before the frame's, so the GPU receives the build first, ahead of every pass that could read it.</p>
-  <p class="order-label">What the GPU receives in a frame of the default crowd form, in order</p>
+  <p>The Ray scene owns both TLAS and orders their work in a frame in three steps (<a href="static-tlas.html#frame">The static TLAS</a>). Each step reaches the dynamic TLAS: <code>begin_frame</code>, which <code>Renderer::upload</code> calls before the frame's uploads, calls <code>prepare_encoder</code> and <code>fill</code>; <code>record_builds</code>, which <code>Renderer::render</code> calls once the bend pass is recorded, calls <code>record</code> and keeps the command buffer it returns; <code>submit_build</code>, which <code>Renderer::render</code> calls just before it submits the frame's command buffer, submits it.</p>
+  <p class="order-label">What the GPU receives in a frame at the default Render switches, the crowd's proxies with shadow rays and the Probes on, in order</p>
   <ol class="pass-order">
-    <li class="focus">dynamic TLAS build</li><li>bend pass</li><li>culling, phase one</li><li>Froxel pass</li><li>depth pre-pass</li><li>depth pyramid pass</li><li>culling, phase two</li><li>phase two's depth pass</li><li class="warm">shadow mask pass</li><li>lit pass</li><li>tonemapping pass</li>
+    <li class="focus">dynamic TLAS build</li><li>bend pass</li><li>culling, phase one</li><li>Froxel pass</li><li>depth pre-pass</li><li>depth pyramid pass</li><li>culling, phase two</li><li>phase two's depth pass</li><li class="warm">shadow mask pass</li><li>lit pass</li><li>tonemapping pass</li><li class="warm">Probe update</li>
   </ol>
-  <p>The shadow mask pass is the one pass that reads it, through group 2. With the crowd's refit or rebuild form, a <span class="concept" data-term="Render switches" data-tip="The variants a Renderer is created with and keeps: whether Instances are culled, whether lights are culled into Froxels or all reach every pixel, whether shadow rays are traced, whether a pass counts each lit pixel's point lights, the form the crowd scene's deforming meshes take in the TLAS, whether Textures hold back the mips finer than their Resident tails (residency), whether a frame waits for the static TLAS's worker, as captures do, and the LOD every Instance draws where one is forced, rather than the one selected for it. Their defaults are what ships; scene content such as ambient and background is not a switch.">Render switch</span>, a frame that bends Meshes is cut after its bend pass: the commands up to it are submitted first with the BLAS updates, and the build, recorded after them, follows, so its entries place the BLASes as the frame bent them (<a href="blas-refit.html">The BLAS refit</a>). In the default form, the shadow proxies', nothing is cut. The loads staged since the last frame, and a static TLAS build the worker has finished, are submitted earlier still, from <code>Renderer::upload</code> (<a href="static-tlas.html">The static TLAS</a>).</p>
+  <p>The shadow mask pass and the Probe update's trace are the two passes that read it, each through group 2, which each sets to the Ray scene's bind group for the frame (<a href="static-tlas.html#rays">The static TLAS</a>); the Probe update is recorded after the tonemapping pass, into the frame's own command buffer. With the crowd's refit or rebuild form, a <span class="concept" data-term="Render switches" data-tip="The variants a Renderer is created with and keeps: whether Instances are culled, whether lights are culled into Froxels or all reach every pixel, whether shadow rays are traced, whether a pass counts each lit pixel's point lights, the form the `crowd` scene's deforming meshes take in the TLAS, whether Textures hold back the mips finer than their Resident tails (residency), whether a frame waits for the static TLAS's worker, as captures do, the LOD every Instance draws where one is forced, rather than the one selected for it, whether the Cascades of Probes are created and updated and light the lit pass (`probes`), whether their update goes on once every Cascade is filled or stops there, frozen, the Probes keeping what they hold while their Cascades follow the camera (`probe_update`, what a bench prices the update against), whether the lit pass draws a sphere at each Probe of the finest lit by what the Probe holds, a disabled one's magenta (the probe view, `probe_view`), and which Buffer view, if any, a pass draws over the target. Their defaults are what ships; scene content such as ambient and background is not a switch.">Render switch</span>, a frame that bends Meshes is cut after its bend pass: the commands up to it are submitted first with the BLAS updates, and the build, recorded after them, follows, so its entries place the BLASes as the frame bent them (<a href="blas-refit.html">The BLAS refit</a>). In the default form, the shadow proxies', nothing is cut. The loads staged since the last frame, and a static TLAS build the worker has finished, are submitted earlier still, while <code>Renderer::upload</code> runs: the loads by the upload itself, the static build by <code>begin_frame</code> (<a href="static-tlas.html#frame">The static TLAS</a>).</p>
 <pre class="code"><code>let started = Instant::now();
 let build_queries = timestamps
     .as_mut()
     .filter(|_| self.marks_dynamic_tlas_build)
     .map(|timestamps| timestamps.pass(DYNAMIC_TLAS_BUILD));
-self.build = self.dynamic_tlas.record(&amp;self.device, build_queries).map(
-    |(commands, uploaded_bytes)| {
-        recorder.counters.uploaded_bytes += uploaded_bytes;
-        commands
-    },
-);
+self.build =
+    self.dynamic_tlas
+        .record(device, build_queries)
+        .map(|(commands, uploaded_bytes)| {
+            recorder.counters.uploaded_bytes += uploaded_bytes;
+            commands
+        });
 recorder.stage(DYNAMIC_TLAS_RECORDING, started);</code></pre>
-  <p class="code-source"><code>Renderer::render</code>, <code>src/render/renderer.rs</code>: the recording, after the bend pass and any BLAS update.</p>
-<pre class="code"><code>let started = Instant::now();
-if let Some(commands) = self.build.take() {
-    self.queue.submit(std::iter::once(commands));
-}
-recorder.stage(DYNAMIC_TLAS_SUBMIT, started);
+  <p class="code-source"><code>RayScene::record_builds</code>, <code>src/render/ray_scene.rs</code>: the recording, after the bend pass and any BLAS update.</p>
+<pre class="code"><code>pub fn submit_build(&amp;mut self, queue: &amp;wgpu::Queue, recorder: &amp;mut FrameRecorder) {
+    let started = Instant::now();
+    if let Some(commands) = self.build.take() {
+        queue.submit(std::iter::once(commands));
+    }
+    recorder.stage(DYNAMIC_TLAS_SUBMIT, started);
+}</code></pre>
+  <p class="code-source"><code>RayScene::submit_build</code>, <code>src/render/ray_scene.rs</code>.</p>
+<pre class="code"><code>// Its own submit, timed on its own: the dynamic build's CPU cost is
+// its recording and its submit (ADR 0020).
+self.ray_scene.submit_build(&amp;self.queue, recorder);
 
+#[cfg(test)]
+std::thread::sleep(self.pause_before_frame_submit);
 let started = Instant::now();
 let submission = self.queue.submit(std::iter::once(command_buffer));
 recorder.stage("submit", started);</code></pre>
-  <p class="code-source"><code>Renderer::render</code>: the build's own submit, then the frame's.</p>
+  <p class="code-source"><code>Renderer::render</code>, <code>src/render/renderer.rs</code>: the build's own submit, then the frame's; the pause between them is a test's.</p>
   <p>Only the main thread submits (ADR 0016), and nothing is submitted between the two, so the order the GPU receives is the order of these lines. <code>record</code> returns no command buffer in a frame with nothing to build, and the frame then submits its own alone.</p>
 </section>
 
@@ -192,8 +203,8 @@ pub struct MovingInstance {
     pub instance: usize,
 }</code></pre>
   <p class="code-source"><code>MovingInstance</code>, <code>src/render/prepare.rs</code>.</p>
-  <p>An <span class="concept" data-term="Instance" data-tip="One Renderable's or Placement's data on the GPU: its World transform, as an Anchor plus an f32 offset, its Mesh, and the Material ID that overrides its Mesh's Materials, if any, in a slot of the Instance buffer that the Renderable keeps while it is one, or in its Chunk's range of slots while the Chunk is loaded.">Instance</span> is a Moving Instance while its entity carries <code>PreviousWorldTransform</code>, which the fixed schedule keeps on every entity it moves so that frames draw it blended between Ticks (ADR 0022). Such an entity is drawn somewhere new every frame, so prepare writes its Instance every frame and lists the write as moving: a frame's Moving Instances are exactly its moving writes, and every one of them is among <code>FrameData::instances</code>. In the frame an entity loses the component, prepare writes its Instance once more, unlisted, so the static TLAS takes it, from the build that change starts.</p>
-  <p>Past <code>DYNAMIC_TLAS_CAPACITY</code>, prepare keeps the lowest slots with <code>select_nth_unstable_by_key</code> and drops the rest, counts them every frame as <code>moving_instances_left_out</code>, and warns once while it lasts. A slot changes only when its Renderable spawns or despawns, so which Moving Instances lose their shadow does not move from frame to frame with the ECS World's order. The fill, too, takes no more than its capacity from the list.</p>
+  <p>An <span class="concept" data-term="Instance" data-tip="One Renderable's or Placement's data on the GPU: its World transform, as an Anchor plus an f32 offset, its Mesh, and the Material ID that overrides its Mesh's Materials, if any, in a slot of the Instance buffer that the Renderable keeps while it is one and draws the same Mesh, or in its Chunk's range of slots while the Chunk is loaded. A freed slot waits, with no Mesh, until the static TLAS that rays trace no longer names it.">Instance</span> is a Moving Instance while its entity carries <code>PreviousWorldTransform</code>, which the fixed schedule keeps on every entity it moves so that frames draw it blended between Ticks (ADR 0022). Such an entity is drawn somewhere new every frame, so prepare writes its Instance every frame and lists the write as moving: a frame's Moving Instances are exactly its moving writes, and every one of them is among <code>FrameData::instances</code>. In the frame an entity loses the component, prepare writes its Instance once more, unlisted, so the static TLAS takes it, from the build that change starts.</p>
+  <p>Past <code>DYNAMIC_TLAS_CAPACITY</code>, prepare keeps the lowest slots with <code>select_nth_unstable_by_key</code> and drops the rest, counts them every frame as <code>moving_instances_left_out</code>, and warns once while it lasts. A Renderable keeps its slot while it is one and draws the same Mesh, so which Moving Instances lose their shadow does not move from frame to frame with the ECS World's order. The fill, too, takes no more than its capacity from the list.</p>
 </section>
 
 <section class="part prose" id="created">
@@ -214,8 +225,9 @@ pub struct MovingInstance {
 let mut encoder = create_encoder(device);
 encoder.build_acceleration_structures(std::iter::empty(), std::iter::once(&amp;*tlas));
 queue.submit(std::iter::once(encoder.finish()));</code></pre>
-  <p class="code-source"><code>DynamicTlas::new</code>, <code>src/render/acceleration_structures.rs</code>, its first lines; the rest creates the markers' buffer, bind group and pipeline, and takes each entry's upload size from <code>tlas_entry_upload_bytes</code>, by backend.</p>
-  <p>The GPU memory ledger creates it: <code>create_tlas</code> asks wgpu-hal for the size its driver gives a TLAS of 10,000 entries, as wgpu-core asks it to create one, adds wgpu-core's buffer of its entries, a slot each, and charges that to the acceleration structures' kind for as long as the TLAS lives (<code>tlas_bytes</code>).</p>
+  <p class="code-source"><code>DynamicTlas::new</code>, <code>src/render/acceleration_structures.rs</code>, its first lines; the rest creates the markers' buffer, bind group and pipeline and the footprint's two buffers, and takes each entry's upload size from <code>tlas_entry_upload_bytes</code>, by backend.</p>
+  <p><code>RayScene::new</code> creates it beside the static TLAS and hands it the device, the ledger, the queue and the backend. It takes no Render capacity: its capacity is the constant <code>DYNAMIC_TLAS_CAPACITY</code>, where the static TLAS's is a share of the acceleration structures' Budget, and its markers' module is assembled with none.</p>
+  <p>The GPU memory ledger creates it: <code>create_tlas</code> asks wgpu-hal for the size its driver gives a TLAS of 10,000 entries, as wgpu-core asks it to create one, adds wgpu-core's buffer of its entries, a slot each, and charges that to the acceleration structures' kind for as long as the TLAS lives (<code>tlas_bytes</code>). The markers' 4-byte buffer and the footprint's two, of 48 and 131,072 bytes, are charged to the scene and pass buffers'.</p>
   <p>Rebuilt in every frame that lists Moving Instances, it still asks for a tree that traces fast rather than one that builds fast: it is traced from every lit pixel, as the static TLAS is, and ADR 0020's per-frame cost was measured with that flag. The update mode is <code>Build</code>, a rebuild from scratch, as wgpu-core 30 implements no other for a TLAS.</p>
   <p>The markers that time its build query it, so it must hold a build before the first of them runs. Built empty at once through the queue, it does before the first frame.</p>
 </section>
@@ -223,7 +235,7 @@ queue.submit(std::iter::once(encoder.finish()));</code></pre>
 <section class="part prose" id="fill">
   <div class="part-mark">4 &middot; <code>fill</code> &middot; <code>anchored_transform</code> &middot; <code>tlas_instance</code></div>
   <h2>The fill: one entry per listed Moving Instance</h2>
-  <p class="key-idea">Entry <i>i</i> takes the list's <i>i</i>-th Moving Instance: its Mesh's BLAS, placed by its transform from the corner of the static TLAS's <span class="concept" data-term="Anchor" data-tip="The integer coordinates of the 64 m grid cell that holds a World position. The GPU receives the position as its Anchor plus an f32 offset from the cell's corner, never as one f32 position.">Anchor</span>, and tagged with its slot. Entries the previous fill filled past this one's count are cleared, and the fill returns the box that holds every triangle it placed.</p>
+  <p class="key-idea">Entry <i>i</i> takes the list's <i>i</i>-th Moving Instance: its Mesh's BLAS, placed by its transform from the corner of the static TLAS's <span class="concept" data-term="Anchor" data-tip="The integer coordinates of the 64 m grid cell that holds a World position. The GPU receives the position as its Anchor plus an f32 offset from the cell's corner, never as one f32 position.">Anchor</span>, and tagged with its slot. Entries the previous fill filled past this one's count are cleared, the fill returns the box that holds every triangle it placed, and it leaves the footprint of the boxes it placed for the frame's uploads.</p>
 <pre class="code"><code>pub fn fill(
     &amp;mut self,
     frame: &amp;FrameData,
@@ -239,6 +251,13 @@ queue.submit(std::iter::once(encoder.finish()));</code></pre>
     let previously_filled = std::mem::replace(&amp;mut self.filled, filled);
     let mut uploaded_entries = 0;
     let mut bounds: Option&lt;[glam::Vec3; 2]&gt; = None;
+    let first_directional_light = (frame.light.directional_light_count &gt; 0)
+        .then(|| frame.lights.first())
+        .flatten();
+    self.footprint.begin(
+        first_directional_light
+            .and_then(|light| (-glam::Vec3::from(light.offset)).try_normalize()),
+    );
     for (index, moving) in listed.enumerate() {
         let instance = &amp;frame.instances[moving.instance];
         let mesh = mesh_pool.handle_at(instance.mesh).and_then(|handle| {
@@ -252,6 +271,7 @@ queue.submit(std::iter::once(encoder.finish()));</code></pre>
         self.tlas[index] = mesh.map(|(blas, mesh, thin_radius_metres)| {
             let transform = anchored_transform(instance, anchor);
             let [lowest, highest] = placed_bounds(&amp;transform, mesh.bounds);
+            self.footprint.add(&amp;transform, mesh.bounds);
             bounds = Some(
                 bounds.map_or([lowest, highest], |[held_lowest, held_highest]| {
                     [held_lowest.min(lowest), held_highest.max(highest)]
@@ -266,11 +286,14 @@ queue.submit(std::iter::once(encoder.finish()));</code></pre>
     }
     self.unrecorded_upload_bytes = (filled &gt; 0 || previously_filled &gt; 0)
         .then_some(uploaded_entries * self.entry_upload_bytes);
-    bounds.unwrap_or_default().map(&lt;[f32; 3]&gt;::from)
+    let bounds = bounds.unwrap_or_default();
+    self.footprint
+        .finish(bounds[0].abs().max(bounds[1].abs()).max_element());
+    bounds.map(&lt;[f32; 3]&gt;::from)
 }</code></pre>
   <p class="code-source"><code>DynamicTlas::fill</code>, <code>src/render/acceleration_structures.rs</code>.</p>
   <p>An entry needs the Mesh's Handle, which <code>handle_at</code> finds from the Mesh table index the Instance names, the Mesh's BLAS, and the Mesh itself, whose bounds the box takes; a Mesh missing any of them, its place in the table, its BLAS or its place in the pool, leaves its entry empty, and it casts no shadow. The dynamic TLAS takes no Far proxy and no streamed Chunk's Placement: those are static Instances, which the static TLAS holds, so neither Far proxies' entries nor the wait to place a streamed load until its BLASes are ready reach the fill. The clearing loop matters: a Moving Instance that despawns drops off the list, and without the loop its entry would keep its last transform and go on casting its shadow from there.</p>
-  <p>The fill records nothing. It leaves the bytes the build will upload for <code>record</code>, or none when this fill and the one before both held nothing, which is how an empty TLAS is built once more in the frame it empties and then not again.</p>
+  <p>The fill records nothing. It leaves the bytes the build will upload for <code>record</code>, or none when this fill and the one before both held nothing, which is how an empty TLAS is built once more in the frame it empties and then not again. Beside the box, it starts the footprint across the first directional light, adds each placed entry's box to it, and closes it with the largest coordinate of the box that holds them all (<a href="#footprint">The footprint</a>).</p>
 <pre class="code"><code>fn anchored_transform(instance: &amp;InstanceData, anchor: [i32; 3]) -&gt; [f32; 12] {
     let mut transform = unplaced_transform(instance);
     place(&amp;mut transform, InstancePosition::of(instance), anchor);
@@ -284,7 +307,7 @@ queue.submit(std::iter::once(encoder.finish()));</code></pre>
     }
 }</code></pre>
   <p class="code-source"><code>anchored_transform</code> and <code>place</code>, which the static TLAS uses too: <code>unplaced_transform</code> lays the Instance's rotation and scale out as the rows of a 3&times;4 matrix, and <code>place</code> writes its translation.</p>
-  <p>A ray is composed once and traced against both TLAS, so both place their Instances in one frame: the bound static TLAS's, whose origin is the corner of the camera's Anchor when a build last re-anchored it. <code>Renderer::upload</code> reads that Anchor after the static TLAS's update, which may have just bound a TLAS at a new Anchor, and passes it to the fill, so the dynamic TLAS follows in the frame a new one is bound. Each translation is composed in f64 from whole 64 m cells plus the Instance's f32 offset, so only the f32 result rounds (ADR 0014). <code>tlas_instance</code> then makes the entry: the BLAS, those rows, the slot as the entry's custom data, and the mask <code>instance_mask</code> gives it.</p>
+  <p>A ray is composed once and traced against both TLAS, so both place their Instances in one frame: the bound static TLAS's, whose origin is the corner of the camera's Anchor when a build last re-anchored it. <code>RayScene::begin_frame</code> reads that Anchor after the static TLAS's update, which may have just bound a TLAS at a new Anchor, and passes it to the fill, so the dynamic TLAS follows in the frame a new one is bound. Each translation is composed in f64 from whole 64 m cells plus the Instance's f32 offset, so only the f32 result rounds (ADR 0014). <code>tlas_instance</code> then makes the entry: the BLAS, those rows, the slot as the entry's custom data, and the mask <code>instance_mask</code> gives it. A hit returns that slot, and both passes that trace read through it what its Instance holds: the shadow mask pass the LOD error of the LOD it draws (<a href="shadow-mask.html#ray">One ray</a>), the Probe update its Mesh, for the hit's triangle, and its Bounce colour (<a href="probe-update.html#trace">The Probe update</a>). Each entry is built from the Instance its frame writes to that slot, so a hit reads the Instance its entry places; the wait a freed slot keeps, which holds that true of the static TLAS's older entries, is on <a href="static-tlas.html">The static TLAS</a>.</p>
   <p>The mask is the static TLAS's: the ordinary bit for a Mesh that is not thin, or, for a Mesh whose every Primitive is a <span class="concept" data-term="Thin Primitive" data-tip="A Primitive declared a tube of a given radius, drawn a pixel wide where it would be narrower. In a Mesh of Thin Primitives alone whose widest tube is 3.125 mm to under 400 mm wide, a Primitive's shadow ends where it would fall between a pixel and half a pixel wide; a narrower tube's shadow ends where its receiver's pixel passes 6.25 mm, and a tube of 400 mm or more, or one in a Mesh with an ordinary Primitive, casts its shadow onto every pixel.">Thin Primitive</span>, the bit of the width class its widest tube falls in once the entry's transform scales it. A shadow ray carries the ordinary bit and the bit of each class whose upper bound is no narrower than its pixel (<code>shadow_ray_mask</code>), and passes that mask to both queries, so a moving wire's shadow ends where a static one's does. <a href="static-tlas.html">The static TLAS</a> holds the classes and their bounds.</p>
   <p>wgpu-core converts each filled entry into the backend's own instance record on the CPU and stages it for the build: 72 bytes on Metal, a <code>MTLIndirectAccelerationStructureInstanceDescriptor</code>, and 64 on Vulkan and DX12, a <code>VkAccelerationStructureInstanceKHR</code> or <code>D3D12_RAYTRACING_INSTANCE_DESC</code>. <code>record</code> returns those bytes, which join the frame's <code>uploaded_bytes</code>.</p>
 </section>
@@ -292,8 +315,8 @@ queue.submit(std::iter::once(encoder.finish()));</code></pre>
 <section class="part prose" id="box">
   <div class="part-mark">5 &middot; <code>placed_bounds</code> &middot; <code>first_intersection</code></div>
   <h2>The box that lets a ray skip it</h2>
-  <p class="key-idea">A ray query starts at the TLAS's root however far the ray passes from its Instances, so the shadow mask pass tests each ray's segment against one box that holds every triangle of the dynamic TLAS first, and queries the TLAS only where the segment meets it.</p>
-  <p>The shadow mask pass's <code>first_intersection</code> traces the static TLAS, then skips the dynamic TLAS when it is empty, when a first hit was asked for and found, or when the ray's segment misses the box that holds the dynamic TLAS's triangles, grown by <code>DYNAMIC_TLAS_BOUNDS_MARGIN_SCALE</code>; <code>DynamicTlas::fill</code> returns that box from each entry's Mesh bounds placed by its transform (<code>placed_bounds</code>, grown by <code>BEND_ROUNDING_SHARE</code>), and <code>Renderer::upload</code> writes it into the camera uniform, which is 144 bytes. The queries themselves, their flags and the loop that calls them, are the shadow mask pass's (<a href="shadow-mask.html#ray">One ray</a>).</p>
+  <p class="key-idea">A ray query starts at the TLAS's root however far the ray passes from its Instances, so <code>first_intersection</code> tests each ray's segment against one box that holds every triangle of the dynamic TLAS first, and queries the TLAS only where the segment meets it.</p>
+  <p><code>first_intersection</code>, the one function both passes that trace call (<a href="static-tlas.html#rays">The static TLAS</a>), traces the static TLAS, then skips the dynamic TLAS when it is empty, when its caller set <code>SKIPS_DYNAMIC_TLAS</code> (<a href="#footprint">The footprint</a>), when a first hit was asked for and found, or when the ray's segment misses the box that holds the dynamic TLAS's triangles, grown by <code>DYNAMIC_TLAS_BOUNDS_MARGIN_SCALE</code>; <code>DynamicTlas::fill</code> returns that box from each entry's Mesh bounds placed by its transform (<code>placed_bounds</code>, grown by <code>BEND_ROUNDING_SHARE</code>), <code>RayScene::begin_frame</code> hands it on in a <code>RaySceneFrame</code>, and <code>Renderer::upload</code> writes it into the camera uniform, which is 144 bytes. A ray's flags, and the loop that calls the function, are its pass's: the shadow mask pass's for a shadow ray (<a href="shadow-mask.html#ray">One ray</a>), the Probe update's for a probe ray and the light rays from its hit (<a href="probe-update.html#trace">The Probe update</a>).</p>
 <pre class="code"><code>fn placed_bounds(transform: &amp;[f32; 12], bounds: [[f32; 3]; 2]) -&gt; [glam::Vec3; 2] {
     let [lowest, highest] = bounds.map(glam::Vec3::from);
     let centre = 0.5 * (lowest + highest);
@@ -308,25 +331,37 @@ queue.submit(std::iter::once(encoder.finish()));</code></pre>
 }</code></pre>
   <p class="code-source"><code>placed_bounds</code>, <code>src/render/acceleration_structures.rs</code>.</p>
   <p>The Mesh's box grows first, by <code>BEND_ROUNDING_SHARE</code>, 2<sup>&minus;8</sup>, of its largest coordinate, then is placed: its centre by the entry's rows, and its half-extent by the rows' absolute values, so the placed box holds the turned and scaled one. A Mesh's bounds hold every shape a bend gives it, and the margin covers how far the bend pass's fast-math sines may land a vertex off that shape; every Mesh grows, since which ones bend is not known here (<a href="bend-pass.html">The bend pass</a>). The fill takes the union over its entries and returns a point at the origin when it placed none.</p>
-<pre class="code"><code>let tlas_anchor = self.static_tlas.anchor();
+<pre class="code"><code>// After the update, which may have just swapped in a TLAS at a new
+// Anchor.
+let anchor = self.static_tlas.anchor();
 let filling = Instant::now();
-let [dynamic_tlas_bounds_min, dynamic_tlas_bounds_max] =
-    self.dynamic_tlas.fill(frame, &amp;self.mesh_pool, tlas_anchor);
+let dynamic_bounds = self.dynamic_tlas.fill(frame, mesh_pool, anchor);
 let fill_time = recorder.stage(DYNAMIC_TLAS_RECORDING, filling);
-let started = started + compaction_time + prepare_time + update_time + fill_time;
-let camera = CameraUniform {
-    lod_error_per_metre: self.lod_error_per_metre,
-    pixel_size_per_metre: self.pixel_size_per_metre,
-    tlas_anchor,
+let ray_scene_frame = RaySceneFrame {
+    anchor,
     // Prepare lists no more than the dynamic TLAS holds.
-    dynamic_tlas_entries: frame.moving_instances.len() as u32,
+    dynamic_entries: frame.moving_instances.len() as u32,
+    dynamic_bounds,
+};</code></pre>
+  <p class="code-source"><code>RayScene::begin_frame</code>, <code>src/render/ray_scene.rs</code>: the fill, and what it hands the camera uniform.</p>
+<pre class="code"><code>let [dynamic_tlas_bounds_min, dynamic_tlas_bounds_max] = ray_scene_frame.dynamic_bounds;
+let camera = CameraUniform {
+    lod_error_per_metre: self.bound_targets.lod_error_per_metre,
+    pixel_size_per_metre: self.bound_targets.pixel_size_per_metre,
+    tlas_anchor: ray_scene_frame.anchor,
+    dynamic_tlas_entries: ray_scene_frame.dynamic_entries,
     dynamic_tlas_bounds_min,
     dynamic_tlas_bounds_max,
     ..frame.camera
 };</code></pre>
-  <p class="code-source"><code>Renderer::upload</code>, <code>src/render/renderer.rs</code>: the fill, and the camera uniform it feeds.</p>
+  <p class="code-source"><code>Renderer::upload</code>, <code>src/render/renderer.rs</code>: the camera uniform takes them.</p>
   <p><code>CameraUniform</code> carries the TLAS's Anchor, the entry count and the box's two corners, each corner sharing 16 bytes with a 4-byte field beside it, <code>pixel_size_per_metre</code> or padding, in a uniform of 144 bytes; the uniform's upload is counted at that size in every frame. The entry count is the list's length, which prepare has already capped.</p>
-<pre class="code"><code>// Only a dynamic triangle nearer than the static one can replace it.
+<pre class="code"><code>if camera.dynamic_tlas_entries == 0u
+    || (flags &amp; SKIPS_DYNAMIC_TLAS) != 0u
+    || (found &amp;&amp; (flags &amp; RAY_FLAG_TERMINATE_ON_FIRST_HIT) != 0u) {
+    return static_hit;
+}
+// Only a dynamic triangle nearer than the static one can replace it.
 let dynamic_end_distance = select(end_distance, static_hit.t, found);
 let bounds_min = camera.dynamic_tlas_bounds_min;
 let bounds_max = camera.dynamic_tlas_bounds_max;
@@ -335,12 +370,117 @@ let margin = DYNAMIC_TLAS_BOUNDS_MARGIN_SCALE * max(max(extent.x, extent.y), max
 if !segment_meets_box(origin, direction, start_distance, dynamic_end_distance, bounds_min - margin, bounds_max + margin) {
     return static_hit;
 }</code></pre>
-  <p class="code-source"><code>first_intersection</code>, <code>src/render/shaders/shadow_mask.wgsl</code>: its dynamic half's guard, between the static query and the dynamic one.</p>
-  <p>The segment runs from the ray's start to its end, or to the static hit where there is one, since only a nearer dynamic triangle could replace it. The box grows by 2<sup>&minus;16</sup> of the largest coordinate of its corners and the ray's origin, and of 1 m at least, the share a shadow ray's origin leaves its surface by; placing the box on the CPU, placing the entries' triangles and intersecting them on the GPU each round by a few times 2<sup>&minus;24</sup> of a coordinate, so a ray that meets a triangle of the dynamic TLAS meets the box. <code>segment_meets_box</code>, in the common part, is a separating-axis test: the box's three axes and the three crossings of them with the segment, with no divide, so a ray parallel to a pair of faces needs no case of its own, and the segment cut short first where it runs past the box, so a directional light's ray, which runs to f32's largest distance, keeps its products finite.</p>
+  <p class="code-source"><code>first_intersection</code>, <code>src/render/shaders/ray_scene.wgsl</code>: its dynamic half's guards, between the static query and the dynamic one.</p>
+  <p>The first guard returns the static hit with no test: a query of an empty TLAS still costs, a caller that set <code>SKIPS_DYNAMIC_TLAS</code> knows no entry lies along the ray, and a ray that asked for any hit has one. The second is the box. The segment runs from the ray's start to its end, or to the static hit where there is one, since only a nearer dynamic triangle could replace it. The box grows by 2<sup>&minus;16</sup> of the largest coordinate of its corners and the ray's origin, and of 1 m at least, the share a shadow ray's origin leaves its surface by; placing the box on the CPU, placing the entries' triangles and intersecting them on the GPU each round by a few times 2<sup>&minus;24</sup> of a coordinate, so a ray that meets a triangle of the dynamic TLAS meets the box. <code>segment_meets_box</code>, in the common part, is a separating-axis test: the box's three axes and the three crossings of them with the segment, with no divide, so a ray parallel to a pair of faces needs no case of its own, and the segment cut short first where it runs past the box, so a directional light's ray, which runs to f32's largest distance, keeps its products finite.</p>
+</section>
+
+<section class="part prose" id="footprint">
+  <div class="part-mark">6 &middot; <code>DynamicFootprint</code> &middot; <code>footprint_bit</code></div>
+  <h2>The footprint that lets a sun ray skip it</h2>
+  <p class="key-idea">One box holds every Moving Instance, so where they spread, a ray crosses it far from any of them. Every ray toward the first directional light runs along one direction, so the fill also marks, on a grid of 1,024 &times; 1,024 cells laid across that direction, the cells each entry's box falls in seen along the light, and a shadow ray toward that light whose origin lies in a clear cell, or off the grid, skips the dynamic TLAS.</p>
+  <p>The footprint serves the rays toward the first directional light and no others. <code>DynamicTlas::fill</code> takes that light from Frame data, the first of <code>lights</code> where the light uniform's <code>directional_light_count</code> is not 0, and starts the grid across the direction it shines along. The shadow mask pass tells <code>shadowed</code> whether a ray runs toward that light, <code>toward_footprint_light</code>, at each of its two calls, and such a ray whose origin <code>misses_dynamic_footprint</code> clears is traced with <code>SKIPS_DYNAMIC_TLAS</code> set (<a href="shadow-mask.html#ray">One ray</a>). A ray toward a second directional light or a point light, and each of the Probe update's rays, sets no such bit and has the box alone.</p>
+<pre class="code"><code>fn projected_interval(transform: &amp;[f32; 12], bounds: [[f32; 3]; 2], axis: glam::Vec3) -&gt; [f32; 2] {
+    let [lowest, highest] = bounds.map(glam::Vec3::from);
+    let centre = 0.5 * (lowest + highest);
+    let largest_coordinate = lowest.abs().max(highest.abs()).max_element();
+    let half_extent = 0.5 * (highest - lowest) + BEND_ROUNDING_SHARE * largest_coordinate;
+    let rows: [[f32; 4]; 3] = bytemuck::cast(*transform);
+    let row = |index: usize| glam::Vec4::from(rows[index]).truncate();
+    let mesh_axis = axis.x * row(0) + axis.y * row(1) + axis.z * row(2);
+    let middle = mesh_axis.dot(centre) + axis.dot(glam::vec3(rows[0][3], rows[1][3], rows[2][3]));
+    let reach = mesh_axis.abs().dot(half_extent);
+    [middle - reach, middle + reach]
+}</code></pre>
+  <p class="code-source"><code>projected_interval</code>, <code>src/render/acceleration_structures.rs</code>: how far a placed box reaches along one of the grid's axes.</p>
+  <p><code>DynamicFootprint::begin</code> builds the grid's two axes across the light: a unit vector perpendicular to it, <code>any_orthonormal_vector</code>, and the light's cross product with that. <code>add</code>, which the fill calls for each entry it places, projects the entry's box onto both. <code>projected_interval</code> takes the box <code>placed_bounds</code> places, the Mesh's grown by <code>BEND_ROUNDING_SHARE</code>, turns the axis into the Mesh's space through the entry's rows, and returns the lowest and highest coordinate the box reaches along it. The two intervals are a rectangle across the light that holds everything of the box seen along it.</p>
+<pre class="code"><code>let margin_metres =
+    (FOOTPRINT_MARGIN_SHARE * largest_coordinate).max(FOOTPRINT_SMALLEST_MARGIN_METRES);
+let mut lowest = glam::Vec2::INFINITY;
+let mut highest = glam::Vec2::NEG_INFINITY;
+for interval in &amp;mut self.intervals {
+    *interval = [
+        interval[0] - margin_metres,
+        interval[1] + margin_metres,
+        interval[2] - margin_metres,
+        interval[3] + margin_metres,
+    ];
+    lowest = lowest.min(glam::vec2(interval[0], interval[2]));
+    highest = highest.max(glam::vec2(interval[1], interval[3]));
+}
+let cells_per_metre = FOOTPRINT_CELLS_PER_SIDE as f32 / (highest - lowest).max_element();
+let row_words = FOOTPRINT_CELLS_PER_SIDE / 32;
+let cell = |metres: f32, lowest: f32| {
+    (((metres - lowest) * cells_per_metre).max(0.0) as usize)
+        .min(FOOTPRINT_CELLS_PER_SIDE - 1)
+};
+for interval in &amp;self.intervals {
+    let [first_column, last_column] =
+        [interval[0], interval[1]].map(|metres| cell(metres, lowest.x));
+    for row in cell(interval[2], lowest.y)..=cell(interval[3], lowest.y) {
+        let row_start = row * row_words;
+        set_cells(
+            &amp;mut self.words[row_start..row_start + row_words],
+            first_column,
+            last_column,
+        );
+    }
+}
+let axis = |axis: glam::Vec3, lowest: f32| {
+    (axis * cells_per_metre)
+        .extend(-lowest * cells_per_metre)
+        .to_array()
+};
+self.placement = FootprintPlacement {
+    first_axis: axis(first_axis, lowest.x),
+    second_axis: axis(second_axis, lowest.y),
+    cells: [FOOTPRINT_CELLS_PER_SIDE as u32; 2],
+    _pad_cells: [0; 2],
+};</code></pre>
+  <p class="code-source"><code>DynamicFootprint::finish</code>, <code>src/render/acceleration_structures.rs</code>, from its margin on: the grid's place, its cells and its placement.</p>
+  <p><code>finish</code> runs once the fill has placed every entry. It grows each rectangle by a margin, <code>FOOTPRINT_MARGIN_SHARE</code>, 2<sup>&minus;14</sup>, of the largest coordinate of the box that holds all the entries' triangles, and <code>FOOTPRINT_SMALLEST_MARGIN_METRES</code>, 62.5 mm, at least. It lays the grid over the square whose corner is the lowest the rectangles reach on each axis and whose side is the longer of their two spans, so the grid is always 1,024 cells a side, stretched over whatever the Moving Instances cover. Then it sets every cell each rectangle reaches, row by row. A cell is a bit: a row is 32 words of 32 cells, its first column in its first word's lowest bit, and the grid is 32,768 words, 131,072 bytes.</p>
+<pre class="code"><code>fn set_cells(row: &amp;mut [u32], first_column: usize, last_column: usize) {
+    let [first_word, last_word] = [first_column, last_column].map(|column| column / 32);
+    let first_mask = u32::MAX &lt;&lt; (first_column % 32);
+    let last_mask = u32::MAX &gt;&gt; (31 - last_column % 32);
+    if first_word == last_word {
+        row[first_word] |= first_mask &amp; last_mask;
+    } else if first_word &lt; last_word {
+        row[first_word] |= first_mask;
+        row[first_word + 1..last_word].fill(u32::MAX);
+        row[last_word] |= last_mask;
+    }
+}</code></pre>
+  <p class="code-source"><code>set_cells</code>, <code>src/render/acceleration_structures.rs</code>.</p>
+  <p><code>set_cells</code> sets a row's span a word at a time: the first word from the first column's bit up, every whole word between, and the last word up to the last column's bit, so a wide rectangle costs a row's words and not its cells.</p>
+  <p>The placement tells the GPU where the grid lies. <code>FootprintPlacement</code> holds each axis in cells per metre with its offset in <code>w</code>, and the grid's columns and rows, in 48 bytes: a point's column and row are its dot products with the two axes plus those offsets, rounded down. With no first directional light, or with no entry placed, there is no grid: the placement and every word are 0, which <code>finish</code> writes once and then leaves alone (<code>cleared</code>).</p>
+  <p><code>footprint_uploads</code> gives the frame two writes, the placement into a uniform buffer and the grid, whole, into a storage buffer, in each frame whose fill listed a Moving Instance, and <code>Renderer::upload</code> chains them into the frame's writes through the per-frame staging (<a href="staging.html#upload">Staging</a>). Together they are <code>DYNAMIC_FOOTPRINT_BYTES</code>, 131,120 bytes a frame, whatever the entries' count: they count in <code>uploaded_bytes</code>, and in the most a frame uploads, which sizes that staging (<a href="staging.html#bound">Staging</a>). The shadow mask pass takes the two buffers from the Ray scene and binds them in its group 3, <code>SHADOW_MASK_BUILD</code>, as <code>dynamic_footprint_placement</code> and <code>dynamic_footprint</code>. The grid is the tenth storage buffer that pass's compute stage declares, and ten is what the Capability floor asks of an adapter's <code>max_storage_buffers_per_shader_stage</code> (ADR 0021).</p>
+<pre class="code"><code>fn footprint_bit(placement: FootprintPlacement, position: vec3&lt;f32&gt;) -&gt; vec2&lt;u32&gt; {
+    let cell = floor(vec2&lt;f32&gt;(
+        dot(position, placement.first_axis.xyz) + placement.first_axis.w,
+        dot(position, placement.second_axis.xyz) + placement.second_axis.w
+    ));
+    if any(cell &lt; vec2&lt;f32&gt;(0.0)) || any(cell &gt;= vec2&lt;f32&gt;(placement.cells)) {
+        return vec2&lt;u32&gt;(0u);
+    }
+    let column = u32(cell.x);
+    let row_words = (placement.cells.x + 31u) / 32u;
+    return vec2&lt;u32&gt;(u32(cell.y) * row_words + column / 32u, 1u &lt;&lt; (column % 32u));
+}</code></pre>
+  <p class="code-source"><code>footprint_bit</code>, <code>src/render/shaders/common.wgsl</code>: the word and the bit of the cell a position falls in.</p>
+<pre class="code"><code>fn misses_dynamic_footprint(origin: vec3&lt;f32&gt;) -&gt; bool {
+    let placement = dynamic_footprint_placement;
+    let bit = footprint_bit(placement, origin);
+    return placement.cells.x != 0u &amp;&amp; (dynamic_footprint[bit.x] &amp; bit.y) == 0u;
+}</code></pre>
+<pre class="code"><code>let mask = shadow_ray_mask(pixel_width);
+var flags = select(0u, SKIPS_DYNAMIC_TLAS, toward_footprint_light &amp;&amp; misses_dynamic_footprint(origin));</code></pre>
+  <p class="code-source"><code>misses_dynamic_footprint</code> and, in <code>shadowed</code>, the flag it sets, <code>src/render/shaders/shadow_mask.wgsl</code>.</p>
+  <p>Both axes lie across the light, so every point of a line along the light falls in one cell: the cell of a ray's origin is the cell of the whole ray. <code>footprint_bit</code> returns that cell's word and bit, and a bit of 0 where the position falls off the grid. <code>misses_dynamic_footprint</code> holds where the footprint has a grid and that bit is clear in its word, which a bit of 0 always is, so a line off the grid misses too; with no grid it never holds, and the ray goes on to the box. <code>shadowed</code> asks it once for a ray, of the origin it composes in the TLAS's frame, before its loop, and the flag stays set through the loop's turns. <code>first_intersection</code> takes the bit off the ray's flags and returns the static hit.</p>
+  <p>A clear cell says that no box lies along the line, so the grid may err only toward set. The rectangle holds more than the box seen along the light, and the margin covers what rounds: the intervals on the CPU, by a few times 2<sup>&minus;24</sup> of the boxes' coordinates; the ray's cell on the GPU, by a few times 2<sup>&minus;24</sup> of its origin's; and the difference between the grid's direction and the shader's, about 2<sup>&minus;20</sup> of the ray's length to a box, each by estimate, for origins and rays within the kilometres a Load radius spans.</p>
 </section>
 
 <section class="part prose" id="build">
-  <div class="part-mark">6 &middot; <code>record</code> &middot; <code>mark</code> &middot; <code>prepare_encoder</code></div>
+  <div class="part-mark">7 &middot; <code>record</code> &middot; <code>mark</code> &middot; <code>prepare_encoder</code></div>
   <h2>The build, between two markers</h2>
   <p class="key-idea">The build goes in a command buffer of its own, so its recording and its submit are timed apart from the frame's on the CPU. On the GPU an acceleration-structure build writes no timestamps, so two one-invocation compute passes that query the TLAS bracket it: the GPU must run the first before the build and the second after it.</p>
 <pre class="code"><code>pub fn record(
@@ -367,6 +507,7 @@ if !segment_meets_box(origin, direction, start_distance, dynamic_end_distance, b
     Some((command_buffer, uploaded_bytes))
 }</code></pre>
   <p class="code-source"><code>DynamicTlas::record</code>, <code>src/render/acceleration_structures.rs</code>.</p>
+  <p><code>RayScene::record_builds</code> hands <code>record</code> the build's queries, <code>timestamps.pass(DYNAMIC_TLAS_BUILD)</code>, in a frame that is timed and marks its build. <code>bracket</code> turns them into the two markers' timestamp writes, the end of the first and the start of the second, and logs the build among the passes the frame ran, so no caller marks it (<a href="frame-stats.html#queries">Frame stats</a>).</p>
   <p>The allocations its encoder's finish makes count in the frame's <code>heap_allocations</code>, as every allocation on the frame's thread does, and once more in <code>tlas_build_allocations</code>, which the bench reports and does not judge. The test that holds a frame's allocations equal however the GPU's timing falls compares them without that share, since on Vulkan and DX12 the scratch buffer's allocator grows its map in a frame its random seed picks.</p>
 <pre class="code"><code>@compute @workgroup_size(1)
 fn mark_dynamic_tlas() {
@@ -386,27 +527,34 @@ fn mark_dynamic_tlas() {
   <h3>Where its GPU time starts</h3>
   <p>The first marker can run while the frame before still runs, and the build mostly runs beside it. So the readback counts the build from the later of the first marker's end and the end of the frame before's last pass, when that frame was the one read back just before; a build that ends before that frame's last pass ends reads 0. The GPU frame total is that build plus the span of the frame's own passes (<a href="frame-stats.html">Frame stats</a>).</p>
   <h3>Where its CPU time is counted</h3>
-  <p>The CPU stage <code>dynamic_tlas</code> sums three timings: <code>prepare_encoder</code> and the fill in <code>Renderer::upload</code>, which the upload stage leaves out, and <code>record</code> in <code>Renderer::render</code>. <code>dynamic_tlas_submit</code> times the build's own submit. Together they are ADR 0020's recording plus submit. At submit, wgpu-core walks a TLAS's dependencies for each pass whose bind group holds it, so the markers' and the build's walks are in that figure, and the shadow mask pass's walk is in the frame's own submit. wgpu-core 30.0.1 recorded one dependency per entry, 10,000 a walk on <code>town</code>; the wgpu-core under <code>vendor/</code> carries upstream's change that records one per distinct BLAS, so each walk covers the distinct Meshes the Moving Instances place, however many entries place them.</p>
-  <p><code>prepare_encoder</code> creates the build's encoder before the frame creates its own. A new encoder reuses the one the GPU finished with last, and the build's command buffer is submitted first, so its encoder is released first; <code>Renderer::upload</code> retires the finished frames before either is taken, so both are back in the pool even when the passes' submission retired the build before them; created in this order, the two swap roles every frame, and every encoder the frames reuse records the frame's passes within its first two frames, by which time the state Metal keeps per encoder, which grows to the largest pipeline and bindings it recorded and never shrinks, has grown. Created in the other order, the frame's passes could reuse the build's encoder in a frame the GPU's timing picks, and its state would grow then.</p>
+  <p>The CPU stage <code>dynamic_tlas</code> sums three timings: <code>prepare_encoder</code> and the fill, the footprint's build within it, in <code>RayScene::begin_frame</code>, which the upload stage leaves out, and <code>record</code> in <code>RayScene::record_builds</code>, which the encode stage leaves out. <code>dynamic_tlas_submit</code> times the build's own submit, in <code>RayScene::submit_build</code>. Together they are ADR 0020's recording plus submit. At submit, wgpu-core walks a TLAS's dependencies for each pass whose bind group holds it, so the markers' and the build's walks are in that figure, and the shadow mask pass's walk and the Probe update's trace's are in the frame's own submit. wgpu-core 30.0.1 recorded one dependency per entry, 10,000 a walk on <code>town</code>; the wgpu-core under <code>vendor/</code> carries upstream's change that records one per distinct BLAS, so each walk covers the distinct Meshes the Moving Instances place, however many entries place them.</p>
+  <p><code>prepare_encoder</code> creates the build's encoder before <code>begin_frame</code> creates the frame's. A new encoder reuses the one the GPU finished with last, and the build's command buffer is submitted first, so its encoder is released first; <code>Renderer::upload</code> retires the finished frames before either is taken, so both are back in the pool even when the passes' submission retired the build before them; created in this order, the two swap roles every frame, and every encoder the frames reuse records the frame's passes within its first two frames, by which time the state Metal keeps per encoder, which grows to the largest pipeline and bindings it recorded and never shrinks, has grown. Created in the other order, the frame's passes could reuse the build's encoder in a frame the GPU's timing picks, and its state would grow then.</p>
 </section>
 
 <section class="part prose" id="tests">
-  <div class="part-mark">7 &middot; <code>cargo test</code></div>
+  <div class="part-mark">8 &middot; <code>cargo test</code></div>
   <h2>How it is tested</h2>
-  <p class="key-idea">A GPU test pins the fill's box and when a build is left to record, and a unit test each entry's mask bits; prepare's tests pin the list and its cap; a Renderer test shows a Moving Instance shadowing as a static one does; the integration tests pin each scene's Moving Instances and the bytes their entries upload; the allocation tests pin the build's own count.</p>
+  <p class="key-idea">A GPU test pins the fill's box and when a build is left to record, unit tests each entry's mask bits, the footprint's bound and its cells, and an oracle the footprint's lookup; prepare's tests pin the list and its cap; a Ray scene test shows rays through its bind group hitting both TLAS, and a Renderer test a Moving Instance shadowing as a static one does; the integration tests pin each scene's Moving Instances and the bytes their entries and their footprint upload; the allocation tests pin the build's own count.</p>
   <div class="table-wrap">
   <table class="facts compact">
     <thead><tr><th>Test</th><th>Where</th><th>What it pins</th></tr></thead>
     <tbody>
       <tr><td><code>the_dynamic_tlas_returns_the_box_that_holds_its_moving_instances_bounds</code></td><td><code>acceleration_structures.rs</code></td><td>a turned, doubled entry and a plain one return the box of their placed bounds grown by <code>BEND_ROUNDING_SHARE</code>, from the static TLAS's Anchor; an empty fill returns a point at the origin; a fill leaves one build to record, an empty fill after an empty one none</td></tr>
       <tr><td><code>an_entry_takes_the_bit_of_the_width_class_its_thin_mesh_falls_in</code></td><td><code>acceleration_structures.rs</code></td><td><code>instance_mask</code>, which both TLAS's entries take: the ordinary bit for a Mesh that is not thin or too wide for any class, and each class's bit by the tube's width once scaled, turned, stretched along its length or not</td></tr>
+      <tr><td><code>a_line_along_the_light_through_a_clear_cell_meets_no_box</code></td><td><code>acceleration_structures.rs</code></td><td>five turned, stretched and placed boxes under a light along no axis: a line along the light through any point of a cell the footprint leaves clear, or off its grid, meets none of them, the cells beside a set cell read at 25 points each; each box's centre lies in a cell it sets; the grid is 1,024 cells a side</td></tr>
+      <tr><td><code>set_cells_sets_its_span_and_keeps_every_other_bit</code></td><td><code>acceleration_structures.rs</code></td><td>each span, within a word, across words, a whole row or reversed, sets the cells from its first column to its last and leaves every other bit as it was</td></tr>
       <tr><td><code>an_instance_is_moving_while_its_entity_carries_its_previous_world_transform</code></td><td><code>prepare.rs</code></td><td>the list follows the component both ways, and losing it writes the Instance once more for the static TLAS</td></tr>
       <tr><td><code>the_moving_instance_in_the_highest_slot_past_the_dynamic_tlas_capacity_is_left_out</code></td><td><code>prepare.rs</code></td><td>one past the capacity: the highest slot is left out, counted every frame and warned about once, whatever order the ECS World holds them in</td></tr>
+      <tr><td><code>rays_through_its_bind_group_hit_both_tlas_before_and_after_the_bound_one_swaps</code></td><td><code>ray_scene.rs</code></td><td>a static Instance and a Moving Instance, each in another Anchor cell than the camera's, are hit by rays composed from the corner of the Anchor <code>begin_frame</code> returns and traced through <code>bind_group()</code>, and again through the other group once a static build is bound</td></tr>
       <tr><td><code>shadows_fall_from_both_tlas_and_shadow_rays_off_draw_none</code></td><td><code>renderer.rs</code></td><td>a square shadows the floor alike as a static and as a Moving Instance, also once the camera's Anchor has moved, and casts no shadow from the frame that frees it</td></tr>
       <tr><td><code>a_segment_meets_a_box_where_some_point_of_it_lies_in_the_box</code></td><td><code>shader_function_tests.rs</code></td><td><code>segment_meets_box</code> against an oracle, parallel, inside and unbounded rays included</td></tr>
-      <tr><td><code>the_orrerys_moving_instances_upload_their_dynamic_tlas_entries_every_frame</code></td><td><code>tests/frame_stats.rs</code></td><td>every orrery frame uploads its five entries as the backend's records beside the 144-byte camera uniform, times both CPU stages, and reads a build no longer than its GPU frame</td></tr>
-      <tr><td><code>each_reference_scene_draws_its_closed_form_instances_and_triangles</code></td><td><code>tests/frame_stats.rs</code></td><td>each scene's Moving Instances written every frame, none left out: 5 on <code>orrery</code>, 1,600 on <code>crowd</code>, 10,000 on <code>town</code> and on <code>world</code>; <code>town</code>'s upload counts each bird's entry</td></tr>
-      <tr><td><code>only_the_passes_that_trace_and_the_dynamic_tlas_markers_declare_a_tlas</code></td><td><code>shader_tests.rs</code></td><td>no other shader module binds an acceleration structure</td></tr>
+      <tr><td><code>footprint_bit_finds_the_cell_a_line_along_the_light_crosses</code></td><td><code>shader_function_tests.rs</code></td><td><code>footprint_bit</code> against an oracle, on a grid of 70 columns and 5 rows across a light along no axis: a point at a cell's centre, anywhere along the light, finds that cell's word and bit, a row's last column and a column past 31 among them; a point a cell past any side finds no bit</td></tr>
+      <tr><td><code>structs_shared_with_the_cpu_match_their_rust_twins</code></td><td><code>shader_tests.rs</code></td><td><code>FootprintPlacement</code> lays out in WGSL as its Rust twin does</td></tr>
+      <tr><td><code>the_orrerys_moving_instances_upload_their_dynamic_tlas_entries_every_frame</code></td><td><code>tests/frame_stats.rs</code></td><td>every orrery frame uploads its five entries as the backend's records and the footprint's 131,120 bytes beside the 144-byte camera uniform, times both CPU stages, and reads a build no longer than its GPU frame</td></tr>
+      <tr><td><code>each_reference_scene_draws_its_closed_form_instances_and_triangles</code></td><td><code>tests/frame_stats.rs</code></td><td>each scene's Moving Instances written every frame, none left out: 1 on <code>house</code>, 5 on <code>orrery</code>, 1,600 on <code>crowd</code>, 10,000 on <code>town</code> and on <code>world</code>; <code>town</code>'s upload counts each bird's entry and the footprint</td></tr>
+      <tr><td><code>capture_reports_the_pbr_sweep_frame_stats</code></td><td><code>tests/frame_stats.rs</code></td><td>the scene and pass buffers' bytes in closed form, the markers' 4-byte result and the footprint's 48-byte placement and 131,072-byte grid among them</td></tr>
+      <tr><td><code>only_the_passes_that_trace_and_the_dynamic_tlas_markers_declare_a_tlas</code></td><td><code>shader_tests.rs</code></td><td>the shadow mask's, the probe trace's and the markers' shader modules declare an acceleration structure, and no other does</td></tr>
+      <tr><td><code>limits_exactly_at_the_floor_pass</code></td><td><code>src/gpu/mod.rs</code></td><td>an adapter whose limits stand exactly at the Capability floor's, ten storage buffers a shader stage among them, is accepted</td></tr>
       <tr><td><code>a_refitted_frame_times_its_submissions_apart_and_its_refit_from_the_bend</code></td><td><code>readback.rs</code></td><td>the GPU frame total adds the build to the spans of the frame's submissions</td></tr>
       <tr><td><code>the_dynamic_tlas_fails_over_its_ceilings</code></td><td><code>src/bench/mod.rs</code></td><td>a CPU figure or a build past its Budget fails a local compare, whatever the Baseline</td></tr>
       <tr><td><code>refitted_blases_cast_the_shadows_rebuilt_ones_cast</code></td><td><code>tests/crowd.rs</code></td><td>the crowd's figures as Moving Instances over refitted BLASes shadow as over rebuilt ones</td></tr>
@@ -420,69 +568,74 @@ fn mark_dynamic_tlas() {
 </section>
 
 <section class="part prose" id="cost">
-  <div class="part-mark">8 &middot; <code>praxis report bench/baselines/&lt;adapter&gt;</code></div>
+  <div class="part-mark">9 &middot; <code>praxis report bench/baselines/&lt;adapter&gt;</code></div>
   <h2>What it costs</h2>
-  <p class="key-idea">On the CPU the cost grows with the entries filled and built: <code>town</code> and <code>world</code>, each at the full 10,000, sit near three fifths of their Budget on the reference machine. On the Apple M4 Pro the build reads 0 at the median in <code>orrery</code>, <code>crowd</code> and <code>town</code>: it runs beside the frame before and ends before that frame's last pass does. On <code>world</code>, and on the RTX 2070 SUPER in every scene, the part past the frame before shows.</p>
-  <p>Medians and 95th percentiles in microseconds from the committed <span class="concept" data-term="Baseline" data-tip="The recorded measurements of a Reference scene on one adapter and backend: the reference machine, where Budgets are judged against it; CI's lavapipe, where only its counters are judged; or the RTX 2070 SUPER, the hardware floor benched for comparison, on Vulkan and on DX12. A commit re-measures one when it changes a timing the Baseline held or its Harness version, and only that starts a line on its Series or covers a Regression; a commit that re-records its counters alone, as praxis history rerecord does, does neither.">Baselines</span>, release builds at 2560&times;1440 with 4x MSAA, of the four <span class="concept" data-term="Reference scene" data-tip="A Scene paired with a fixed camera path and injected time, so that every run produces the same frames. Used for Goldens and Baselines.">Reference scenes</span> with Moving Instances: <code>orrery</code>'s 5 spheres, <code>crowd</code>'s 1,600 shadow proxies, and <code>town</code>'s and <code>world</code>'s 10,000 birds each. The live figures are the Series on the <a href="https://gariasf.github.io/praxis/bench/">Bench history</a> page.</p>
+  <p class="key-idea">On the CPU the cost grows with the entries filled and built, and with the footprint their boxes set: <code>town</code> and <code>world</code>, each at the full 10,000, sit near three quarters of their Budget on the reference machine. On the Apple M4 Pro the build reads 0 at the median in every scene: it runs beside the frame before and ends before that frame's last pass does, and only <code>world</code>'s 95th percentile shows a part past it. On the RTX 2070 SUPER the part past the frame before shows in every scene.</p>
+  <p>Medians and 95th percentiles in microseconds from the committed <span class="concept" data-term="Baseline" data-tip="The recorded measurements of a Reference scene on one adapter and backend: the reference machine, where Budgets are judged against it; CI's lavapipe, where only its counters are judged; or the RTX 2070 SUPER, the hardware floor benched for comparison, on Vulkan and on DX12. A commit re-measures one when it changes a timing the Baseline held or its Harness version, and only that starts a line on its Series or covers a Regression; a commit that re-records its counters alone, as `praxis history rerecord` does, does neither.">Baselines</span>, release builds at 2560&times;1440 with 4x MSAA, of the five <span class="concept" data-term="Reference scene" data-tip="A Scene paired with a fixed camera path and injected time, so that every run produces the same frames. Used for Goldens and Baselines.">Reference scenes</span> with Moving Instances: <code>house</code>'s door, <code>orrery</code>'s 5 spheres, <code>crowd</code>'s 1,600 shadow proxies, and <code>town</code>'s and <code>world</code>'s 10,000 birds each. The live figures are the Series on the <a href="https://gariasf.github.io/praxis/bench/">Bench history</a> page.</p>
   <div class="table-wrap">
   <table class="facts compact">
     <thead><tr><th>Scene</th><th>Adapter</th><th class="n"><code>dynamic_tlas_build</code> median</th><th class="n">p95</th><th class="n"><code>dynamic_tlas_cpu_microseconds</code> median</th><th class="n">p95</th></tr></thead>
     <tbody>
-      <tr><td><code>orrery</code></td><td>Apple M4 Pro, Metal</td><td class="n">0.0</td><td class="n">0.0</td><td class="n">193.1</td><td class="n">213.4</td></tr>
+      <tr><td><code>house</code></td><td>Apple M4 Pro, Metal</td><td class="n">0.0</td><td class="n">0.0</td><td class="n">201.4</td><td class="n">240.2</td></tr>
+      <tr><td><code>house</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">45.7</td><td class="n">47.1</td><td class="n">466.1</td><td class="n">591.9</td></tr>
+      <tr><td><code>house</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">39.3</td><td class="n">40.5</td><td class="n">571.6</td><td class="n">703.6</td></tr>
+      <tr><td><code>orrery</code></td><td>Apple M4 Pro, Metal</td><td class="n">0.0</td><td class="n">0.0</td><td class="n">196.5</td><td class="n">223.5</td></tr>
       <tr><td><code>orrery</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">52.0</td><td class="n">53.2</td><td class="n">455.3</td><td class="n">574.1</td></tr>
       <tr><td><code>orrery</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">44.9</td><td class="n">46.6</td><td class="n">539.0</td><td class="n">667.8</td></tr>
-      <tr><td><code>crowd</code></td><td>Apple M4 Pro, Metal</td><td class="n">0.0</td><td class="n">0.0</td><td class="n">248.1</td><td class="n">271.0</td></tr>
+      <tr><td><code>crowd</code></td><td>Apple M4 Pro, Metal</td><td class="n">0.0</td><td class="n">0.0</td><td class="n">345.7</td><td class="n">382.3</td></tr>
       <tr><td><code>crowd</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">158.7</td><td class="n">162.5</td><td class="n">671.4</td><td class="n">707.1</td></tr>
       <tr><td><code>crowd</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">161.5</td><td class="n">165.7</td><td class="n">679.8</td><td class="n">802.3</td></tr>
-      <tr class="focus"><td><code>town</code></td><td>Apple M4 Pro, Metal</td><td class="n">0.0</td><td class="n">77.5</td><td class="n">668.3</td><td class="n">724.9</td></tr>
+      <tr class="focus"><td><code>town</code></td><td>Apple M4 Pro, Metal</td><td class="n">0.0</td><td class="n">0.0</td><td class="n">802.0</td><td class="n">861.3</td></tr>
       <tr class="focus"><td><code>town</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">215.7</td><td class="n">221.6</td><td class="n">1,343.2</td><td class="n">1,376.3</td></tr>
       <tr class="focus"><td><code>town</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">260.1</td><td class="n">265.2</td><td class="n">1,624.8</td><td class="n">1,663.9</td></tr>
-      <tr class="focus"><td><code>world</code></td><td>Apple M4 Pro, Metal</td><td class="n">65.2</td><td class="n">544.7</td><td class="n">672.7</td><td class="n">802.2</td></tr>
+      <tr class="focus"><td><code>world</code></td><td>Apple M4 Pro, Metal</td><td class="n">0.0</td><td class="n">145.2</td><td class="n">825.9</td><td class="n">933.5</td></tr>
       <tr class="focus"><td><code>world</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">214.3</td><td class="n">235.0</td><td class="n">1,584.1</td><td class="n">2,053.1</td></tr>
       <tr class="focus"><td><code>world</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">256.0</td><td class="n">275.5</td><td class="n">1,696.2</td><td class="n">2,156.1</td></tr>
       <tr><td colspan="2">Budget, the reference machine's median</td><td class="n">1,000.0</td><td class="n"></td><td class="n">1,100.0</td><td class="n"></td></tr>
     </tbody>
   </table>
   </div>
-  <p class="note"><code>bench/baselines/apple-m4-pro</code>, <code>nvidia-geforce-rtx-2070-super</code> and <code>nvidia-geforce-rtx-2070-super-dx12</code>, and <code>bench/budgets.json</code>, at the commit above; 1,800 measured frames a scene, <code>world</code>'s bench segment 3,352. The <span class="concept" data-term="Budget" data-tip="A numeric limit on one metric of a Reference scene that a change must not regress: CPU frame ms, GPU frame ms and ADR 0019's gate, each at its median and p99 (the CPU frame at its p95 too), the longest CPU and GPU frame, the dynamic TLAS's CPU and GPU ms, and GPU memory; one on Input latency is planned, once it is measured. The GPU memory Budget splits into one Budget per kind of GPU memory, such as the geometry Arenas, the texture pool and staging, each capping what that kind may hold, and the pools' capacities, the Instance slots, the light buffer's and the static TLAS's derive from them at device creation, each its share of its kind's Budget at its real bytes per entry, but the Material table's entries for Far proxies' Materials, a fixed count (ADRs 0013, 0017). Counters such as draw calls, bytes uploaded and the lights the light buffer had no room for are held to their Baselines instead. Beside the Budgets, ADR 0013 keeps one guard, on the median time of both culling phases' per-slot stages: praxis compare fails a scene past it as past a Budget, and passing it reopens a decision rather than breaching a limit. Budgets are judged on the reference machine, the M4 Pro, which gates regressions and stands in for target hardware the owner does not own yet; a verdict that rejects a technique for its cost, or decides a reopen trigger, is final only with the figure on the RTX 2070 SUPER too, from one engine source (ADR 0013).">Budgets</span> judge the reference machine's medians; <code>praxis compare</code> fails a median past either. The RTX 2070 SUPER's CPU figures past the Budget fail nothing, as only the reference machine's are judged. The eight scenes where nothing moves read a build of 0 and next to no CPU time on every adapter. The second query and the box test run inside the shadow mask pass, whose time includes them; no Baseline field measures them apart.</p>
-  <p>Its memory is its capacity's, whatever it holds: the ledger counts the size wgpu-hal's query gives a TLAS of 10,000 entries, and wgpu-core's buffer of them, under the acceleration structures' kind, beside the static TLAS and the BLASes, and the markers' 4-byte buffer under the scene and pass buffers'. No Baseline field holds the dynamic TLAS apart from the rest of its kind. Its upload is each built entry's backend record, every frame.</p>
+  <p class="note"><code>bench/baselines/apple-m4-pro</code>, <code>nvidia-geforce-rtx-2070-super</code> and <code>nvidia-geforce-rtx-2070-super-dx12</code>, and <code>bench/budgets.json</code>, at the commit above; 1,800 measured frames a scene, <code>world</code>'s bench segment 3,352. The Apple M4 Pro's five are of one engine source of 2026-12-04, with the Probes on, the default, and with the footprint; the RTX 2070 SUPER's timings, on both backends, are of a source of 2026-11-24, <code>house</code>'s of 2026-11-28, with the Probes off and no footprint for the fill to build, so rows compare within an adapter, not across adapters. The <span class="concept" data-term="Budget" data-tip="A numeric limit on one metric of a Reference scene that a change must not regress: CPU frame ms, GPU frame ms and ADR 0019's gate, each at its median and p99 (the CPU frame at its p95 too), the longest CPU and GPU frame, the dynamic TLAS's CPU and GPU ms, and GPU memory; one on Input latency is planned, once it is measured. The GPU memory Budget splits into one Budget per kind of GPU memory, such as the geometry Arenas, the texture pool and staging, each capping what that kind may hold, and the pools' capacities, the Instance slots, the light buffer's and the static TLAS's derive from them at device creation, each its share of its kind's Budget at its real bytes per entry, but the Material table's entries for Far proxies' Materials, a fixed count (ADRs 0013, 0017). Counters such as draw calls, bytes uploaded and the lights the light buffer had no room for are held to their Baselines instead. Beside the Budgets, ADR 0013 keeps one guard, on the median time of both culling phases' per-slot stages: `praxis compare` fails a scene past it as past a Budget, and passing it reopens a decision rather than breaching a limit. Budgets are judged on the reference machine, the M4 Pro, which gates regressions and stands in for target hardware the owner does not own yet; a verdict that rejects a technique for its cost, or decides a reopen trigger, is final only with the figure on the RTX 2070 SUPER too, from one engine source (ADR 0013).">Budgets</span> judge the reference machine's medians; <code>praxis compare</code> fails a median past either. The RTX 2070 SUPER's CPU figures past the Budget fail nothing, as only the reference machine's are judged. The eight scenes where nothing moves read a build of 0 and next to no CPU time on every adapter. The second query and the box test run inside the shadow mask pass and the Probe update's trace, and the footprint's lookup inside the shadow mask pass, whose times include them; no Baseline field measures them apart.</p>
+  <p>Its memory is its capacity's, whatever it holds: the ledger counts the size wgpu-hal's query gives a TLAS of 10,000 entries, and wgpu-core's buffer of them, under the acceleration structures' kind, beside the static TLAS and the BLASes, and the markers' 4-byte buffer and the footprint's two, of 48 and 131,072 bytes, under the scene and pass buffers'. No Baseline field holds the dynamic TLAS apart from the rest of its kind. Its upload is each built entry's backend record and, while it holds entries, the footprint's 131,120 bytes, every frame.</p>
   <div class="table-wrap">
   <table class="facts compact">
-    <thead><tr><th>Adapter</th><th class="n">Record per entry</th><th class="n"><code>town</code>'s entries per frame</th><th class="n"><code>town</code>'s <code>uploaded_bytes</code></th><th class="n"><code>world</code>'s <code>uploaded_bytes</code></th></tr></thead>
+    <thead><tr><th>Adapter</th><th class="n">Record per entry</th><th class="n"><code>town</code>'s entries per frame</th><th class="n">The footprint per frame</th><th class="n"><code>town</code>'s <code>uploaded_bytes</code></th><th class="n"><code>world</code>'s <code>uploaded_bytes</code></th></tr></thead>
     <tbody>
-      <tr><td>Apple M4 Pro, Metal</td><td class="n">72</td><td class="n">720,000</td><td class="n">2,049,376</td><td class="n">2,000,224</td></tr>
-      <tr><td>RTX 2070 SUPER, Vulkan</td><td class="n">64</td><td class="n">640,000</td><td class="n">1,969,376</td><td class="n">1,920,224</td></tr>
-      <tr><td>RTX 2070 SUPER, DX12</td><td class="n">64</td><td class="n">640,000</td><td class="n">1,969,376</td><td class="n">1,920,224</td></tr>
+      <tr><td>Apple M4 Pro, Metal</td><td class="n">72</td><td class="n">720,000</td><td class="n">131,120</td><td class="n">2,261,160</td><td class="n">2,212,008</td></tr>
+      <tr><td>RTX 2070 SUPER, Vulkan</td><td class="n">64</td><td class="n">640,000</td><td class="n">131,120</td><td class="n">2,100,496</td><td class="n">2,051,344</td></tr>
+      <tr><td>RTX 2070 SUPER, DX12</td><td class="n">64</td><td class="n">640,000</td><td class="n">131,120</td><td class="n">2,100,496</td><td class="n">2,051,344</td></tr>
     </tbody>
   </table>
   </div>
-  <p class="note">Bytes. The records are <code>tlas_entry_upload_bytes</code>'s per backend, which the static TLAS's builds upload by too; the last two columns are the whole frame's upload from the Baselines' counter frames, of which <code>town</code>'s entries are the share shown.</p>
+  <p class="note">Bytes. The records are <code>tlas_entry_upload_bytes</code>'s per backend, which the static TLAS's builds upload by too; the footprint is <code>DYNAMIC_FOOTPRINT_BYTES</code>, its 48-byte placement and a bit for each of its 1,024 &times; 1,024 cells; the last two columns are the whole frame's upload from the Baselines' counter frames, of which <code>town</code>'s entries and the footprint are the shares shown. The Apple M4 Pro's counters are of frames with the Probes on, whose update uploads too; the RTX 2070 SUPER's are of a source with the footprint and the Probes off.</p>
 </section>
 
 <section class="part prose" id="why">
-  <div class="part-mark">9 &middot; ADRs 0003, 0013, 0014, 0016, 0020, 0022</div>
+  <div class="part-mark">10 &middot; ADRs 0003, 0013, 0014, 0016, 0020, 0021, 0022</div>
   <h2>Why this way</h2>
   <p><b>Two TLAS, split by how often they change.</b> wgpu-core 30 can only rebuild a TLAS from scratch, and a rebuild's CPU time grows with the TLAS's capacity, filled or not. Most of an open world stands still and little of it moves in any one frame, so ADR 0020 splits the near field: a static TLAS rebuilt only when its static Instances change or the camera strays from its Anchor, and a dynamic TLAS of Moving Instances rebuilt every frame and capped at 10,000, a size whose recording plus submit the ADR records as measured on the M4 Pro. Shadow and probe rays query both.</p>
   <p><b>A fixed capacity of 10,000.</b> In wgpu a TLAS rebuild's CPU time grows with its capacity, filled or not, so the capacity is paid every frame; the Budgets on its CPU and GPU time were set at that capacity on <code>town</code>, which fills it (ADR 0013). The capacity is fixed, held within the acceleration structures' Budget beside the static TLAS and the BLASes.</p>
-  <p><b>The lowest slots, not the first met.</b> The ECS World's iteration order shifts whenever entities spawn, despawn or change components, even for an instant, as a teleport's marker does; an Instance's slot changes only when its Renderable spawns or despawns (ADR 0003). Keeping the lowest slots past the capacity holds which Instances lose their shadow still while nothing spawns.</p>
+  <p><b>The lowest slots, not the first met.</b> The ECS World's iteration order shifts whenever entities spawn, despawn or change components, even for an instant, as a teleport's marker does; a Renderable keeps its slot while it is one and draws the same Mesh (ADR 0003). Keeping the lowest slots past the capacity holds which Instances lose their shadow still while no slot is taken or given back.</p>
   <p><b>Moving is carrying the previous World transform.</b> ADR 0022's blend already marks every entity the fixed schedule moves, children included, and makes prepare write it every frame. Reading that component as the classification needs no component of its own and gives the list for free, from the writes prepare already makes.</p>
-  <p><b>The static TLAS's frame.</b> Both TLAS place their entries from the corner of the bound static TLAS's Anchor, composed in f64 (ADR 0014), so the shadow mask pass composes each ray once and traces it against both; the dynamic TLAS, rebuilt every frame, follows a newly bound static TLAS in the frame it is bound (ADR 0020).</p>
+  <p><b>The static TLAS's frame.</b> Both TLAS place their entries from the corner of the bound static TLAS's Anchor, composed in f64 (ADR 0014), so a pass that traces composes each ray once and traces it against both; the dynamic TLAS, rebuilt every frame, follows a newly bound static TLAS in the frame it is bound (ADR 0020).</p>
   <p><b>The static TLAS's mask bits.</b> A Thin Primitive's shadow ends at the same width whether its Instance moves or not, so the dynamic TLAS's entries take their bits from the same <code>instance_mask</code>, and a shadow ray passes one mask to both queries.</p>
   <p><b>A box, not every ray.</b> A query of the dynamic TLAS costs even where nothing it holds is near, because traversal starts at the root, and a ray can pass far from everything it holds. One box, the union of the entries' placed Mesh bounds, costs the CPU a few products per entry and the GPU one separating-axis test per ray, and sends only the rays that pass near the movers into the second query. Growing it for the bend's rounding keeps it a true bound for meshes the GPU bends.</p>
-  <p><b>Its own command buffer, submitted first.</b> ADR 0020 caps the build's recording plus submit, so both are timed alone; submitted before the frame's command buffer, the build is in place before the shadow mask pass reads it, and only the main thread submits, so nothing comes between (ADR 0016). Markers that query the TLAS are the one kind of pass that brackets a build on Metal.</p>
+  <p><b>A footprint for the first directional light's rays.</b> Moving Instances spread across a scene make one wide box, which a ray crosses far from any of them, and the rays toward the first directional light share one direction, so one grid across it answers for each of them whether a box lies along its line. The lookup sits in <code>shadowed</code>, in the dispatch that traces: of the forms measured on the M4 Pro, a dispatch of its own that marked each pixel ahead of the tracing one cost more than its skips saved. The placement is a uniform of its own and not part of the camera uniform, which every scene uploads every frame. The grid's 131,072 bytes are past the 64 KiB a uniform binding may hold, so it is a storage buffer, the shadow mask pass's tenth, and the Capability floor asks for ten (ADR 0021). The grid is always 1,024 cells a side, stretched over the square the boxes span, so a frame uploads the same bytes whatever the scene and the tests state them in closed form. Rays toward other lights and the Probe update's rays keep the one box.</p>
+  <p><b>Its own command buffer, submitted first.</b> ADR 0020 caps the build's recording plus submit, so both are timed alone; submitted before the frame's command buffer, the build is in place before the shadow mask pass and the Probe update's trace read it, and only the main thread submits, so nothing comes between (ADR 0016). Markers that query the TLAS are the one kind of pass that brackets a build on Metal.</p>
 </section>
 
 <section class="part prose" id="limits">
-  <div class="part-mark">10</div>
+  <div class="part-mark">11</div>
   <h2>Limits</h2>
   <p><b>Ten thousand, then no shadow.</b> Moving Instances past the capacity, those in the highest slots, are still drawn but cast no shadow; Frame stats count them every frame and a warning names them once.</p>
   <p><b>Shadow proxies spend the cap.</b> Each <code>crowd</code> figure casts its shadow through 16 <span class="concept" data-term="Shadow proxy" data-tip="A Mesh that rays trace and no pass draws, standing in for part of a Renderable whose own BLAS would not hold the shape it is drawn in, such as a bent figure's bone.">shadow proxies</span>, one per bone, so its 100 figures take 1,600 of the 10,000 entries (<a href="reference-scenes.html#crowd">The Reference scenes</a>).</p>
   <p><b>Rebuilt whole every frame.</b> Its cost grows with the Moving Instances it holds, and nothing of the last frame's tree is kept; wgpu-core has no TLAS refit to fall back on.</p>
   <p><b>The capacity is paid empty.</b> Its memory is a TLAS of 10,000 entries in every scene, and each build walks every entry, filled or not.</p>
-  <p><b>One box for all of them.</b> Moving Instances spread across a scene make one wide box, so where they spread, as <code>town</code>'s flocks do over its square kilometre, a ray toward the sky from under them can cross the box and still query the TLAS.</p>
+  <p><b>One box for all of them, and a footprint for one light.</b> Moving Instances spread across a scene make one wide box, so where they spread, as <code>town</code>'s flocks do over its square kilometre, a ray can cross the box far from any of them and still query the TLAS. Only the rays toward the first directional light are spared that, by the footprint; a ray toward any other light, and every ray of the Probe update, has the box alone.</p>
+  <p><b>The footprint is rectangles on one stretched grid.</b> Each box sets the cells of the rectangle that holds it seen along the light, grown by a margin of 62.5 mm at least, on a grid whose 1,024 cells a side stretch over all of them: the wider the Moving Instances spread, the wider a cell, and a ray that passes a box within the rectangle or the cell still queries the TLAS. The grid is built on the CPU and uploaded whole, 131,120 bytes with its placement, in every frame that holds an entry, for <code>house</code>'s one door as for <code>town</code>'s 10,000 birds.</p>
   <p><b>Far from the TLAS's Anchor.</b> The bound static TLAS's Anchor stays within about a Chunk's edge of the camera's: a camera that strays past that starts a build that re-anchors it, bound a frame or more later. An entry far from that Anchor, a bird at the far side of <code>world</code>'s flock, is placed in f32 at that distance and rounds in proportion to it.</p>
   <p><b>An entry with no BLAS.</b> A Moving Instance whose Mesh has no BLAS or is not in the pool takes an empty entry and casts no shadow, though the entry count still includes it.</p>
-  <p><b>Hidden time.</b> The build's GPU time counts only what runs past the frame before's last pass, so on the M4 Pro it reads 0 at the median in three of the four scenes that build it, while the build itself takes longer; with the crowd's rebuild form it is not timed at all.</p>
+  <p><b>Hidden time.</b> The build's GPU time counts only what runs past the frame before's last pass, so on the M4 Pro it reads 0 at the median in each of the five scenes that build it, while the build itself takes longer; with the crowd's rebuild form it is not timed at all.</p>
 </section>
 
 <section class="part prose" id="sources">
@@ -503,7 +656,7 @@ fn mark_dynamic_tlas() {
   </dl>
   <h3>History</h3>
   <p class="note">The dynamic TLAS took most of its form over the third milestone. It arrived on 2026-10-23 with the split from the static TLAS, the Moving Instances kept by lowest slot and a skip of its query while it is empty, its rays then traced in the lit pass, and its build moved into a command buffer of its own between two markers that time it; the rays moved into the shadow mask pass; the crowd's shadow proxies and its refit form made it carry deforming figures; on 2026-10-26 the owner had its build counted from the end of the frame before's last pass and set its CPU and GPU ceilings at 10,000 Moving Instances on <code>town</code>; on 2026-10-31 it gained the box that lets rays skip it; and on 2026-11-01 its encoder came to be created ahead of the frame's. On 2026-11-08 it came to follow the static TLAS's Anchor as that TLAS re-anchored, and its build's allocations came to be counted apart from the frame's; on 2026-11-10 its submit's walk shrank to the distinct BLASes once <code>vendor/</code> carried upstream's change; and on 2026-11-16 its entries took the width-class bits that end a Thin Primitive's shadow. The ordering gap its build shares with the static TLAS's is on <a href="waiting-on-the-gpu.html#order">Waiting on the GPU</a>; <a href="shadow-mask.html">The shadow mask pass</a> holds the shadow rays' mechanism. This page describes the mechanism as it is.</p>
-  <footer class="sources">Written from <code>src/render/acceleration_structures.rs</code>, <code>src/render/prepare.rs</code>, <code>src/render/renderer.rs</code>, <code>src/render/readback.rs</code>, <code>src/render/uniforms.rs</code>, <code>src/render/bind_groups.rs</code>, <code>src/render/shaders/shadow_mask.wgsl</code>, <code>common.wgsl</code>, <code>dynamic_tlas_marker.wgsl</code>, <code>src/stats/mod.rs</code>, <code>src/stats/gpu_memory.rs</code>, <code>src/bench/mod.rs</code>, <code>bench/budgets.json</code>, <code>vendor/README.md</code>, <code>docs/performance.md</code>, the tests named above, <code>CONTEXT.md</code>, ADRs 0003, 0013, 0014, 0016, 0020 and 0022, the committed Baselines, and the sources above, all at <code>main</code> 61426980.</footer>
+  <footer class="sources">Written from <code>src/render/acceleration_structures.rs</code>, <code>src/render/ray_scene.rs</code>, <code>src/render/prepare.rs</code>, <code>src/render/renderer.rs</code>, <code>src/render/readback.rs</code>, <code>src/render/uniforms.rs</code>, <code>src/render/bind_groups.rs</code>, <code>src/render/shadow_mask_pass.rs</code>, <code>src/gpu/mod.rs</code>, <code>src/render/shaders/ray_scene.wgsl</code>, <code>shadow_mask.wgsl</code>, <code>probe_trace.wgsl</code>, <code>common.wgsl</code>, <code>dynamic_tlas_marker.wgsl</code>, <code>src/stats/mod.rs</code>, <code>src/stats/gpu_memory.rs</code>, <code>src/bench/mod.rs</code>, <code>bench/budgets.json</code>, <code>vendor/README.md</code>, <code>docs/performance.md</code>, the tests named above, <code>CONTEXT.md</code>, ADRs 0003, 0013, 0014, 0016, 0020, 0021 and 0022, the committed Baselines, and the sources above, all at <code>main</code> 060db23b.</footer>
 </section>
 
 <nav class="series" aria-label="Praxis field guides"><a href="camera-relative-placement.html">Previous: Camera-relative placement</a><a href="index.html">All field guides</a><a href="bend-pass.html">Next: The bend pass</a></nav>
