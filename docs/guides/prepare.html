@@ -117,7 +117,7 @@ dl.reading dd { margin: 0 0 4px; color: var(--ink-soft); font-size: 16px; }
   <div class="eyebrow">Praxis &middot; the frame &middot; <code>src/render/prepare.rs</code></div>
   <h1>Prepare</h1>
   <p class="definition">Once a frame, after the Ticks, prepare reads the <span class="concept" data-term="ECS World" data-tip="The container of entities, components and resources. A code concept, never the playable space.">ECS World</span> into <span class="concept" data-term="Frame data" data-tip="The per-frame collection of changed Instances, lights, camera and the Meshes the GPU bends that the renderer consumes in place of reading the ECS World. It lists no draws: the GPU culls Instances and builds its own.">Frame data</span>: an owned value holding the camera, the Environment, the lights, the <span class="concept" data-term="Instance" data-tip="One Renderable's or Placement's data on the GPU: its World transform, as an Anchor plus an f32 offset, its Mesh, and the Material ID that overrides its Mesh's Materials, if any, in a slot of the Instance buffer that the Renderable keeps while it is one and draws the same Mesh, or in its Chunk's range of slots while the Chunk is loaded. A freed slot waits, with no Mesh, until the static TLAS that rays trace no longer names it.">Instances</span> whose slots this frame writes, the <span class="concept" data-term="Moving Instance" data-tip="An Instance whose entity the fixed schedule moves, so the entity carries its previous World transform. It is rewritten each frame and rebuilt into the dynamic TLAS; every other Instance is static.">Moving Instances</span> for the dynamic TLAS, the bends for the bend pass and the boxes and Openings of the Interior volumes, which the Renderer uploads and draws without reading the World.</p>
-  <p class="describes"><b>Describes</b> <code>main</code> at dc65b1bd (2026-12-03), with its capacities as the checked-in Budgets leave them. A change to prepare or to what Frame data holds rewrites this page and moves the commit; nothing is appended. <b>Read first:</b> <a href="index.html">the frame overview</a> for where prepare sits among the passes, <a href="instance-buffer.html">The Instance buffer</a> for what a slot holds.</p>
+  <p class="describes"><b>Describes</b> <code>main</code> at 70664e3d (2026-12-05), with its capacities as the checked-in Budgets leave them. A change to prepare or to what Frame data holds rewrites this page and moves the commit; nothing is appended. <b>Read first:</b> <a href="index.html">the frame overview</a> for where prepare sits among the passes, <a href="instance-buffer.html">The Instance buffer</a> for what a slot holds.</p>
   <aside class="interface" aria-labelledby="interface">
     <h2 id="interface">Interface</h2>
     <dl>
@@ -421,7 +421,7 @@ if interior_openings_refused &gt; 0 &amp;&amp; !*warned_of_interior_openings_ref
 <section class="part prose" id="slots">
   <div class="part-mark">5 &middot; <code>InstanceSlots</code></div>
   <h2>Slots, and the free list</h2>
-  <p class="key-idea">Each Renderable keeps one slot of the Instance buffer for as long as it is a Renderable, and each loaded Chunk a range of slots, one per Placement, with no entity behind them, until it unloads (ADR 0003); a Resident Far proxy and the far ground each keep a range of one slot the same way. A slot a Renderable leaves, or a range an unloaded Chunk leaves, is written Instances with no Mesh, which the GPU skips, and waits until the static TLAS that rays trace holds every static change up to the Frame data that freed it, so a ray's hit never reads another Instance through the slot its entry names; it is then handed out again, slots the most recently freed first, ranges by first fit. A Renderable drawn with another Mesh than its slot last drew gives the slot back and takes another. Once no free or fresh slot is left, a Renderable takes the last slot of the highest free range.</p>
+  <p class="key-idea">Each Renderable keeps one slot of the Instance buffer for as long as it is a Renderable, and each loaded Chunk a range of slots, one per Placement, with no entity behind them, until it unloads (ADR 0003); a Resident Far proxy and the far ground each keep a range of one slot the same way. A slot a Renderable leaves, or a range an unloaded Chunk leaves, is written Instances with no Mesh, which the GPU skips, but a held Chunk's range, which holds them already, and waits until the static TLAS that rays trace holds every static change up to the Frame data that freed it, so a ray's hit never reads another Instance through the slot its entry names; it is then handed out again, slots the most recently freed first, ranges by first fit. A Renderable drawn with another Mesh than its slot last drew gives the slot back and takes another. Once no free or fresh slot is left, a Renderable takes the last slot of the highest free range.</p>
 <pre class="code"><code>/// Each Renderable's slot in the Instance buffer, kept until it stops being a
 /// Renderable or draws another Mesh, and each loaded Chunk's range of slots,
 /// kept until it unloads (ADR 0003). A freed slot or range waits until the
@@ -441,9 +441,9 @@ struct InstanceSlots {
     /// Ranges unloaded Chunks gave back, less the slots Renderables took from
     /// their ends, in slot order, none empty or touching another.
     free_ranges: Vec&lt;Range&lt;u32&gt;&gt;,
-    /// Ranges freed this frame, which take Instances with no Mesh before
-    /// they wait.
-    freed_ranges: Vec&lt;Range&lt;u32&gt;&gt;,
+    /// Ranges freed this frame, each as its Chunk last wrote it, which take
+    /// Instances with no Mesh, but a held Chunk's, before they wait.
+    freed_ranges: Vec&lt;ChunkSlots&gt;,
     /// Slots freed this frame, which take an Instance with no Mesh before
     /// they wait.
     freed: Vec&lt;u32&gt;,
@@ -475,8 +475,8 @@ impl InstanceSlots {
         let waiting = |slots| Waiting { freed_in, slots };
         self.waiting.extend(self.freed.drain(..).map(waiting));
         let waiting = |slots| Waiting { freed_in, slots };
-        self.waiting_ranges
-            .extend(self.freed_ranges.drain(..).map(waiting));
+        let freed_ranges = self.freed_ranges.drain(..).map(|freed| freed.range);
+        self.waiting_ranges.extend(freed_ranges.map(waiting));
         while let Some(slot) = Waiting::take_traced(&amp;mut self.waiting, traced_through) {
             self.free.push(slot);
         }
@@ -531,8 +531,10 @@ impl InstanceSlots {
     }
 
     /// `chunk`'s range, taking one of `count` slots if it has none, and
-    /// whether it already had one whose Instances were last written `held`,
-    /// which they are recorded as from now; None when refused one.
+    /// whether its Instances already read as written `held`, which they are
+    /// recorded as from now: a range it had, last written so, or a free
+    /// range it takes held, whose slots hold Instances with no Mesh; None
+    /// when refused one.
     fn get_or_take_range(
         &amp;mut self,
         chunk: AssetId,
@@ -544,11 +546,12 @@ impl InstanceSlots {
             slots.held = held;
             return Some((slots.range.clone(), already_written));
         }
+        let fresh_from = self.end;
         let range = self.take_range(chunk, count)?;
         if let Some(taken) = self.by_chunk.get_mut(&amp;chunk) {
             taken.held = held;
         }
-        Some((range, false))
+        Some((range.clone(), held &amp;&amp; range.end &lt;= fresh_from))
     }
 
     fn refuses_a_chunk(&amp;self) -&gt; bool {
@@ -598,23 +601,30 @@ impl InstanceSlots {
     }
 
     /// Gives back the ranges of the Chunks `loaded` no longer holds, but empty
-    /// ones, into `freed_ranges`, and returns the slots freed into it this
-    /// frame, each to take an Instance with no Mesh.
+    /// ones, into `freed_ranges`, and returns their slots, each to take an
+    /// Instance with no Mesh: but a held Chunk's, which hold such Instances
+    /// already, unless `every_range`.
     fn free_unloaded&lt;'chunks&gt;(
         &amp;mut self,
         loaded: impl Iterator&lt;Item = &amp;'chunks LoadedChunk&gt;,
+        every_range: bool,
     ) -&gt; impl Iterator&lt;Item = u32&gt; {
         let loaded: HashSet&lt;AssetId&gt; = loaded.map(|chunk| chunk.id).collect();
         let freed_ranges = &amp;mut self.freed_ranges;
         self.by_chunk.retain(|chunk, slots| {
             let kept = loaded.contains(chunk);
             if !kept &amp;&amp; slots.range.start &lt; slots.range.end {
-                freed_ranges.push(slots.range.clone());
+                freed_ranges.push(ChunkSlots {
+                    range: slots.range.clone(),
+                    held: slots.held,
+                });
             }
             kept
         });
         self.refused_chunks.retain(|chunk| loaded.contains(chunk));
-        self.freed_ranges.iter().flat_map(Range::clone)
+        let emptied = self.freed_ranges.iter();
+        let emptied = emptied.filter(move |freed| every_range || !freed.held);
+        emptied.flat_map(|freed| freed.range.clone())
     }
 
     /// Moves the waiting ranges that Frame data up to `traced_through` freed
@@ -694,7 +704,7 @@ for entity in world
 }</code></pre>
   <h3>Chunk ranges</h3>
   <p>A <span class="concept" data-term="Placement" data-tip="One Mesh Asset positioned inside a Chunk, with the Material that overrides its Mesh&#x27;s, if any.">Placement</span> is a Chunk's static content, and it never becomes an entity: the Chunk's load resolves each Placement's Mesh and Material to Handles and composes its World transform, and the World holds the loaded Chunks as one resource, <code>LoadedChunks</code>, which <a href="chunk-streamer.html">the Chunk streamer</a> keeps. In the first frame prepare sees a Chunk, before any new Renderable takes a slot, <code>take_range</code> gives it a range, one slot per Placement, all or none: the start of the first free range long enough, else fresh slots past the highest taken. <code>write_chunk</code> writes its Placements' Instances there in the order the Chunk holds them, so the Chunk goes to the GPU as one run; freed Renderable slots, scattered, are never part of one.</p>
-  <p>A held Chunk, loaded but outside the Load radius, writes Instances with no Mesh over its range instead, so it is neither drawn nor in the static TLAS, and its point lights are left out of the frame's; when it is drawn again, its Placements are written back. <code>ChunkSlots</code> remembers which of the two its range last took. A Chunk gone from <code>LoadedChunks</code> gives its range back through <code>free_unloaded</code>, unless the range is empty, as that of a Chunk with no Placements is: its slots are written Instances with no Mesh, and the range waits as a freed slot does, then joins the free ranges, merged with any it touches, at the start of the first prepare told that the Frame data that freed it is traced through, so neither a Chunk nor a Renderable takes a slot of it while a ray can still hit its old entries.</p>
+  <p>A held Chunk, loaded but outside the Load radius, writes Instances with no Mesh over its range instead, or nothing when the range it takes is a free one, whose slots hold them already, so it is neither drawn nor in the static TLAS, and its point lights are left out of the frame's; when it is drawn again, its Placements are written back. <code>ChunkSlots</code> remembers which of the two its range last took. A Chunk gone from <code>LoadedChunks</code> gives its range back through <code>free_unloaded</code>, unless the range is empty, as that of a Chunk with no Placements is: its slots are written Instances with no Mesh, unless the Chunk was held, as they hold them already, and the range waits as a freed slot does, then joins the free ranges, merged with any it touches, at the start of the first prepare told that the Frame data that freed it is traced through, so neither a Chunk nor a Renderable takes a slot of it while a ray can still hit its old entries.</p>
   <p>The far field is drawn the same way. Each <span class="concept" data-term="Far proxy" data-tip="A Mesh cooked per Chunk, drawn in place of the Chunk&#x27;s Placements while the Chunk is within the View distance and not drawn, outside the Load radius or a Late Chunk within it: the Chunk&#x27;s static Placements merged, with a Material baked for it and the Chunk&#x27;s ground tiles (ADR 0026).">Far proxy</span> the streamer holds Resident is a <code>LoadedChunk</code> of one Placement in the <code>ResidentFarProxies</code> resource, its Mesh unrotated at its Chunk's centre on the ground with no Material Handle, and the ground past the <span class="concept" data-term="View distance" data-tip="How far from the camera the Game world is drawn: 2 km at target scale (ADR 0013), never less than the Load radius.">View distance</span>, in a scene that has one, is another in the <code>FarGround</code> resource, which is never held. Prepare visits them after the loaded Chunks, so in a frame that brings both, a Far proxy's range is taken after the Chunks'. A Far proxy is held while it is past the View distance or its Chunk is drawn, and the streamer sets both holds before prepare runs, so when a Chunk turns drawn or held the swap is one frame's writes: the Chunk's Placements into its range and an Instance with no Mesh into the Far proxy's slot, or the reverse. A Far proxy gone from <code>ResidentFarProxies</code> gives its slot back as an unloaded Chunk does. Which Far proxies are Resident, and when either side is held, is <a href="chunk-streamer.html">the Chunk streamer</a>'s; prepare draws what it finds. A change to any of the three resources counts as a change to the Chunks.</p>
 <pre class="code"><code>let loaded_chunks = world.get_resource_ref::&lt;LoadedChunks&gt;();
 let chunks_changed = loaded_chunks
@@ -718,7 +728,8 @@ let chunks_and_far_field = || chunks.iter().chain(far_proxies).chain(far_ground)
 <pre class="code"><code>frame.number += 1;
 instance_slots.begin_frame(frame.number, traced_through);
 if chunks_changed {
-    for slot in instance_slots.free_unloaded(chunks_and_far_field()) {
+    let every_range = *rewrite_every_instance;
+    for slot in instance_slots.free_unloaded(chunks_and_far_field(), every_range) {
         frame.write_instance(slot, no_mesh_instance(), false);
     }
 }
@@ -869,7 +880,7 @@ frame</code></pre>
     <li><b>Retried in every frame</b>: a refused Renderable joins <code>unwritten</code>, which the next prepare visits whether it changed or not. It takes the first slot free again, a Renderable's or the last of a range an unloaded Chunk gave back, once the Frame data that freed it is traced through.</li>
   </ol>
   <p>A Renderable that gives its slot back to draw another Mesh finds no slot the same way when none is free, its old one among those waiting, and is refused by the same rules.</p>
-  <p>When a frame's staging slot fails to map, the GPU never receives that frame's writes. Upload then reports the lost writes, if the frame had any Instances, and the State calls <code>rewrite_all_instances</code> before the next prepare, which visits every Renderable and writes each into the slot it already keeps, with every waiting or free slot and every waiting or free range's slot left untaken written an Instance with no Mesh. The slot table stays as it is, so no slot moves, a refused Renderable stays refused and is not warned about again, and every Renderable that held a slot still holds it.</p>
+  <p>When a frame's staging slot fails to map, the GPU never receives that frame's writes. Upload then reports the lost writes, if the frame had any Instances, and the State calls <code>rewrite_all_instances</code> before the next prepare, which visits every Renderable and writes each into the slot it already keeps, with every waiting or free slot and every waiting or free range's slot left untaken written an Instance with no Mesh, and every range freed in that frame emptied, a held Chunk's included (<code>free_unloaded</code>'s <code>every_range</code>), as no slot is trusted to hold what the GPU lost. The slot table stays as it is, so no slot moves, a refused Renderable stays refused and is not warned about again, and every Renderable that held a slot still holds it.</p>
   <p>A Chunk is refused whole, never split: when the slots past the highest taken cannot hold all its Placements, it takes none, is warned about once with <code>Chunk refused: the Instance buffer has no room for its Placements</code>, its Asset ID, its Placements and the capacity, and adds its Placements to <code>renderables_refused</code> in every frame. It is asked for again in every frame, and takes a range once a free range or the slots past the highest taken can hold it. A later Chunk that fits still takes its range. A Far proxy or the far ground that finds no slot is refused the same way, as a Chunk of one Placement. A rewrite of every Instance writes each Chunk's Placements into the range it already took.</p>
 </section>
 
@@ -1019,6 +1030,7 @@ bends.truncate(capacity);</code></pre>
       <tr><td><code>a_chunk_past_capacity_is_refused_whole_and_warned_about_once</code></td><td><code>prepare.rs</code></td><td>Budgets for 256 slots, Chunks of 200, 100 and 55 Placements and one Renderable: the first and third Chunks take slots 0 to 254 and the Renderable 255; the second is refused, counted as 100 each frame and warned about once; writing every Instance again rewrites each Chunk into its range</td></tr>
       <tr><td><code>a_renderable_takes_a_free_ranges_slot_and_is_refused_once_every_slot_is_taken</code></td><td><code>prepare.rs</code></td><td>Budgets for 256 slots, filled by Chunks of 2, 1, 2 and 251 Placements beside one of none: unloading the first, the third and the empty one writes slots 0, 1, 3 and 4 with no Mesh and gives back no empty range; three Renderables spawned as every Instance is written again take slots 4, 3 and 1, and that frame writes each of the 256 slots once, slot 0 with no Mesh; a fourth takes slot 0, and a fifth is refused, counted and warned about once</td></tr>
       <tr><td><code>a_held_chunk_draws_nothing_and_an_unloaded_chunks_range_is_taken_again</code></td><td><code>prepare.rs</code></td><td>Chunks of 3 and 2 Placements in slots 0 to 4: holding the first writes Instances with no Mesh to 0 to 2 and drops its light, drawing it again writes its Placements back; unloading it writes 0 to 2 with no Mesh while a Chunk loaded that frame takes 5 and 6; from the next frame a Chunk of 2 takes 0 and 1, one of 2 that no free range fits takes 7 and 8, and one of 1 takes 2</td></tr>
+      <tr><td><code>slots_already_without_a_mesh_are_not_written_again</code></td><td><code>prepare.rs</code></td><td>Chunks of 3 and 2 Placements in slots 0 to 4: holding the first writes slots 0 to 2, and unloading it writes none; held Chunks of 3 and 2 then take the free range 0 to 2, writing nothing there, and fresh slots 5 and 6, written with no Mesh; drawing the first writes 0 to 2, and unloading it drawn empties them; after <code>rewrite_all_instances</code>, unloading the held one writes every slot, 0 to 6</td></tr>
       <tr><td><code>a_far_proxy_draws_in_a_slot_of_its_own_and_swaps_with_its_chunk</code></td><td><code>prepare.rs</code></td><td>a held Chunk of 2 Placements in slots 0 and 1 and a Resident Far proxy in slot 2, drawn there; a frame with no change writes nothing; drawing the Chunk and holding the Far proxy swaps them in one frame's writes to slots 0 to 2; drawing both writes slot 2 alone, and releasing the Far proxy writes it with no Mesh</td></tr>
       <tr><td><code>two_chunks_share_one_pool_entry_and_each_owns_a_slot_range</code></td><td><code>streaming/chunks.rs</code></td><td>on a headless adapter, two Chunks name one Mesh and one Material: one pool entry each, two users each; the first Chunk takes slots 0 and 1 and its lamp joins the lights, a Renderable spawned next takes slot 2, the second Chunk loaded after it slot 3 at 259 m, and a frame with no change writes nothing</td></tr>
       <tr><td><code>a_changed_transform_or_material_writes_exactly_its_slot</code></td><td><code>prepare.rs</code></td><td>a moved parent writes its child's slot too; a changed Material writes one slot; a blended Renderable is written every frame, in a write of its own beside a static neighbour</td></tr>
@@ -1057,25 +1069,25 @@ bends.truncate(capacity);</code></pre>
 <section class="part prose" id="cost">
   <div class="part-mark">12 &middot; <code>bench/baselines/apple-m4-pro</code></div>
   <h2>What it costs</h2>
-  <p class="key-idea">The Baselines time the CPU frame whole, and prepare is one part of it, beside the simulation, upload, the passes' recording and the submission. Frame stats time prepare as the <code>prepare_frame</code> stage, which the Baselines keep under <code>cpu_time_microseconds</code>: under a microsecond where nothing changes, and about a sixth of the CPU frame in <code>town</code> and a seventh in <code>world</code>, whose 10,000 birds it blends in every frame. What prepare decides shows in the counters: a frame with no change uploads only the uniforms, the lights and, with the Probes on, the Probe update's uniforms, boxes and Openings, while Moving Instances and bends are uploaded in every frame.</p>
+  <p class="key-idea">The Baselines time the CPU frame whole, and prepare is one part of it, beside the simulation, upload, the passes' recording and the submission. Frame stats time prepare as the <code>prepare_frame</code> stage, which the Baselines keep under <code>cpu_time_microseconds</code>: under a microsecond where nothing changes, and about a sixth of the CPU frame in <code>crowd</code>, <code>town</code> and <code>world</code>, which write Moving Instances in every frame: <code>crowd</code>'s 1,600 shadow proxies, and <code>town</code>'s and <code>world</code>'s 10,000 birds, which it blends. What prepare decides shows in the counters: a frame with no change uploads only the uniforms, the lights and, with the Probes on, the Probe update's uniforms, boxes and Openings, while Moving Instances and bends are uploaded in every frame.</p>
   <p>Medians from the committed Apple M4 Pro <span class="concept" data-term="Baseline" data-tip="The recorded measurements of a Reference scene on one adapter and backend: the reference machine, where Budgets are judged against it; CI&#x27;s lavapipe, where only its counters are judged; or the RTX 2070 SUPER, the hardware floor benched for comparison, on Vulkan and on DX12.">Baselines</span>, release builds at 2560&times;1440 over each file's measured frames, 1,800 in every scene but <code>world</code>'s traversal of 3,352: the CPU frame and the <code>prepare_frame</code> stage in microseconds, rounded to a tenth, and the counters, each its own median over those frames, from each file's top-level keys.</p>
   <div class="table-wrap">
   <table class="facts compact">
     <thead><tr><th>Scene</th><th class="n">CPU frame</th><th class="n"><code>prepare_frame</code></th><th class="n"><code>instances_drawn</code></th><th class="n"><code>uploaded_bytes</code></th><th class="n"><code>heap_allocations</code></th></tr></thead>
     <tbody>
-      <tr><td><code>crowd</code></td><td class="n">3,326.9</td><td class="n">134.5</td><td class="n">101</td><td class="n">466,808</td><td class="n">2,188</td></tr>
+      <tr><td><code>crowd</code></td><td class="n">887.4</td><td class="n">150.2</td><td class="n">101</td><td class="n">466,808</td><td class="n">2,188</td></tr>
       <tr><td><code>far-coplanar</code></td><td class="n">286.7</td><td class="n">0.6</td><td class="n">1,416</td><td class="n">1,080</td><td class="n">462</td></tr>
       <tr><td><code>helmet</code></td><td class="n">261.2</td><td class="n">0.5</td><td class="n">11</td><td class="n">1,080</td><td class="n">462</td></tr>
-      <tr><td><code>house</code></td><td class="n">890.5</td><td class="n">1.9</td><td class="n">12</td><td class="n">132,552</td><td class="n">566</td></tr>
+      <tr><td><code>house</code></td><td class="n">488.1</td><td class="n">1.9</td><td class="n">12</td><td class="n">132,552</td><td class="n">566</td></tr>
       <tr><td><code>minification</code></td><td class="n">300.4</td><td class="n">0.8</td><td class="n">1</td><td class="n">936</td><td class="n">462</td></tr>
       <tr><td><code>normal-tangent</code></td><td class="n">254.9</td><td class="n">0.4</td><td class="n">1</td><td class="n">1,080</td><td class="n">462</td></tr>
-      <tr><td><code>orrery</code></td><td class="n">1,232.8</td><td class="n">1.1</td><td class="n">5</td><td class="n">133,240</td><td class="n">569</td></tr>
+      <tr><td><code>orrery</code></td><td class="n">463.7</td><td class="n">1.5</td><td class="n">5</td><td class="n">133,240</td><td class="n">569</td></tr>
       <tr><td><code>pbr-sweep</code></td><td class="n">251.8</td><td class="n">0.4</td><td class="n">10</td><td class="n">1,080</td><td class="n">462</td></tr>
       <tr><td><code>shadows</code></td><td class="n">292.6</td><td class="n">0.5</td><td class="n">1</td><td class="n">936</td><td class="n">462</td></tr>
       <tr><td><code>texture-wall</code></td><td class="n">269.4</td><td class="n">0.5</td><td class="n">100</td><td class="n">888</td><td class="n">462</td></tr>
-      <tr><td><code>town</code></td><td class="n">1,740.1</td><td class="n">278.6</td><td class="n">85,321</td><td class="n">2,261,160</td><td class="n">10,592</td></tr>
-      <tr><td><code>uv-grid</code></td><td class="n">253.1</td><td class="n">0.4</td><td class="n">1</td><td class="n">1,080</td><td class="n">462</td></tr>
-      <tr><td><code>world</code></td><td class="n">1,979.2</td><td class="n">286.7</td><td class="n">11,093</td><td class="n">2,212,008</td><td class="n">10,742</td></tr>
+      <tr><td><code>town</code></td><td class="n">1,652.0</td><td class="n">294.7</td><td class="n">85,321</td><td class="n">2,261,160</td><td class="n">10,592</td></tr>
+      <tr><td><code>uv-grid</code></td><td class="n">246.0</td><td class="n">0.5</td><td class="n">1</td><td class="n">1,080</td><td class="n">462</td></tr>
+      <tr><td><code>world</code></td><td class="n">1,895.6</td><td class="n">299.7</td><td class="n">11,096</td><td class="n">2,212,008</td><td class="n">10,741</td></tr>
     </tbody>
   </table>
   </div>
@@ -1091,6 +1103,7 @@ bends.truncate(capacity);</code></pre>
   <p><b>Change ticks the World already keeps.</b> Prepare keeps no copy of last frame's Instances to compare against: the tick bevy_ecs stamps on each component says what changed, and the removal lists say what left. The price is that the change window is prepare's to close, which pins prepare as the frame's last World read.</p>
   <p><b>A fixed capacity that refuses.</b> A buffer that grows has to be copied mid-frame into a larger one, and every bind group that names it rebuilt. ADR 0003 fixes the Instance buffer at the slots its Budget pays for, 488,448 at the checked-in Budgets, sized once at device creation: its memory is known at startup and its bind groups are built once. What does not fit is refused visibly, warned about, counted and retried, never dropped in silence.</p>
   <p><b>A freed slot is emptied and waits until it is traced through.</b> ADR 0003's amendments write a freed slot an Instance with no Mesh, which the GPU passes over, rather than leaving its last Instance there to draw, and hand it out again only once the static TLAS that rays trace holds every static change up to the Frame data that freed it. A ray's hit reads its Instance through the slot its TLAS entry names (ADR 0020), and a TLAS built before the free still names the slot, so a slot taken sooner would show a ray another Instance. Prepare numbers its Frame data and the static TLAS stamps the changes it takes with that number, so the one value <code>traced_through</code> joins the two, and prepare reads no TLAS state.</p>
+  <p><b>No Mesh written over no Mesh.</b> Each Instance written costs the main thread in prepare, the static TLAS's entry changes, the upload's copy and its Bounce colour, and more than half the writes of a row of Chunks crossing the Load radius put Instances with no Mesh into slots that held one already. So a held Chunk's range is not emptied again when it unloads, and a Chunk placed held into a free range writes nothing (ADR 0003). A frame that rewrites every Instance after lost writes trusts no slot, and still empties every freed range.</p>
   <p><b>Another Mesh, another slot.</b> An entry is built from its Instance's Mesh, and a hit reads that Mesh's triangles through the Instance its slot holds. A Renderable that drew another Mesh in the same slot would put a Mesh behind an entry built from another, so it gives the slot back to wait and takes another (ADR 0003). The Mesh kept is the one last drawn, so a Renderable whose new Mesh is not in the pool yet keeps its slot, with no Mesh, until it draws.</p>
   <p><b>The far field as Chunks of one Placement.</b> ADR 0026 draws one Far proxy per Chunk in the far field, each one Instance, so a Far proxy and the far ground go through the Chunks' path whole: a range of slots taken once, a held flag that writes an Instance with no Mesh, a range given back on release. Prepare needs no rule of its own for the swap; the streamer sets both holds in one frame, and the Chunk's Placements and its Far proxy change in that frame's writes.</p>
   <p><b>Moving by component, capped by slot.</b> ADR 0022's blend moves a Moving Instance in every frame, between Ticks too, so it is rewritten in every frame, and the component the blend reads already marks it. The dynamic TLAS that holds them has a fixed capacity, and the lowest slots keep their place because an entity's slot changes only when it stops or starts being a Renderable, while the World's order changes whenever entities change components.</p>
@@ -1132,7 +1145,7 @@ bends.truncate(capacity);</code></pre>
   </dl>
   <h3>History</h3>
   <p class="note">Prepare began as the frame's one pull from the World, with the slot table and change detection that made camera motion free. The Instance buffer then stopped growing and gained refusal; freed slots took an Instance with no Mesh and waited a frame, and the draws left Frame data once the GPU built its own. The lights moved into a light buffer with anchored point lights, the Environment replaced constants in the shaders, the blend between Ticks arrived with the fixed schedule, then the Moving Instance list and its cap with the dynamic TLAS, and the bends with the crowd; change detection moved from per-item tests into query filters. Once Handles carried generations and the pools could free entries, prepare came to read the Meshes and the Materials' generations as plain data rather than the pools. Then the Chunks' static content stopped being entities: each loaded Chunk took a range of slots and its point lights joined the frame's; once Chunks streamed, a held Chunk wrote Instances with no Mesh and an unloaded one gave its range back. Filling the Instances then left the visit, so the compute pool could split it. A pool's free then stopped writing every Instance again: it writes every Renderable and only the Chunks that name a freed entry. Then the compute pool became the preparer's own, and on 2026-11-13 its tasks came to take the Instances in batches. On 2026-11-16 the Instance slots fell to 488,448, as the culling pass's words grew to four a slot for Thin Primitives; from 2026-11-18 the Resident Far proxies and the far ground took slots as Chunks of one Placement, each Far proxy swapping with its Chunk in one frame; and on 2026-11-20 the main thread came to take batches beside the tasks, with an empty task on the scope so that every fill makes the executor's Runner. From 2026-11-24 a Renderable takes a slot of a free range before it is refused, and the camera moves before the frame's Ticks run. On 2026-11-29 a freed slot came to wait until the static TLAS that rays trace no longer names it, and a Renderable that draws another Mesh to take another slot; on 2026-11-30 the Interior volumes' boxes and Openings joined Frame data, a point light came to carry whether it bounces, and one at no finite place to be left out. <a href="instance-buffer.html">The Instance buffer</a> describes the slots prepare writes; <a href="culling-pass.html">The culling pass</a> and <a href="dynamic-tlas.html">The dynamic TLAS</a> describe what reads the slots and the list. This page describes the mechanism as it is.</p>
-  <footer class="sources">Written from <code>src/render/prepare.rs</code>, <code>src/state.rs</code>, <code>src/render/renderer.rs</code>, <code>src/render/acceleration_structures.rs</code>, <code>src/render/interior_volumes.rs</code>, <code>src/render/probe_update_pass.rs</code>, <code>src/render/uniforms.rs</code>, <code>src/render/instance.rs</code>, <code>src/render/bend_pass.rs</code>, <code>src/components.rs</code>, <code>src/transform/mod.rs</code>, <code>src/environment/mod.rs</code>, <code>src/scenes/</code>, <code>src/streaming/chunks.rs</code>, <code>src/streaming/io.rs</code>, <code>src/threading.rs</code>, the tests named above, <code>CONTEXT.md</code>, ADRs 0003, 0004, 0014, 0016, 0020 and 0022, the committed Baselines and <code>bench/budgets.json</code>, and the sources above, all at <code>main</code> dc65b1bd.</footer>
+  <footer class="sources">Written from <code>src/render/prepare.rs</code>, <code>src/state.rs</code>, <code>src/render/renderer.rs</code>, <code>src/render/acceleration_structures.rs</code>, <code>src/render/interior_volumes.rs</code>, <code>src/render/probe_update_pass.rs</code>, <code>src/render/uniforms.rs</code>, <code>src/render/instance.rs</code>, <code>src/render/bend_pass.rs</code>, <code>src/components.rs</code>, <code>src/transform/mod.rs</code>, <code>src/environment/mod.rs</code>, <code>src/scenes/</code>, <code>src/streaming/chunks.rs</code>, <code>src/streaming/io.rs</code>, <code>src/threading.rs</code>, the tests named above, <code>CONTEXT.md</code>, ADRs 0003, 0004, 0014, 0016, 0020 and 0022, the committed Baselines and <code>bench/budgets.json</code>, and the sources above, all at <code>main</code> 70664e3d.</footer>
 </section>
 
 <nav class="series" aria-label="Praxis field guides"><a href="waiting-on-the-gpu.html">Previous: Waiting on the GPU</a><a href="index.html">All field guides</a><a href="staging.html">Next: Staging</a></nav>
