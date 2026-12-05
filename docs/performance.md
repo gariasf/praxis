@@ -44,10 +44,10 @@ its commit.
 **Verdict.** M6's last changes left every Reference scene's frame where the
 Baselines before measured it: in the Baseline round, every GPU frame median
 reads within 0.4% of its Baseline before and every gate median within 0.6%,
-and `praxis compare` fails only `town`'s five lines that criterion 13
-accepts. One bound is newly breached: the traversal's GPU frame maximum
-reads 21,527.1 µs, over the 16,667 µs no frame may pass, against 15,463.5 µs
-at M5.5's exit. The top three offenders are `town`'s GPU frame and gate
+and `praxis compare` fails only `town`'s five lines, the breach the owner
+accepted with the Probes on (criterion 13). One bound is newly breached: the
+traversal's GPU frame maximum reads 21,527.1 µs, over the 16,667 µs no frame
+may pass, against 15,463.5 µs at M5.5's exit. The top three offenders are `town`'s GPU frame and gate
 (#602), that traversal maximum (#1059), and `world`'s GPU frame p99 and
 maximum on its bench segment, at 97% and 95% of their bounds (#1060).
 
@@ -57,10 +57,10 @@ on as they ship. `praxis bench <dir> --no-publish` ran at 2560×1440 with 4x
 MSAA, 248 warm-up and 1,800 measured frames per scene (`world` 3,352), under
 `caffeinate -dims`, on AC power, with no other praxis process. Four rounds of
 every scene ran, at 15:01, 15:24, 16:25 and 19:17 UTC, and `praxis traverse`
-at 16:36. Each began once a gate read AC power, a one-minute load under 2.0,
+at 16:36. Each began once a wait read AC power, a one-minute load under 2.0,
 the GPU at 2% or less in four reads a second apart, Bitdefender and Spotlight
 under half a core together and no process at 30% of a core; round 3's first
-gate gave up after 28 minutes, and a fifth round's never opened in 19. Round 3
+wait gave up after 28 minutes, and a fifth round's never ended in 19. Round 3
 stamps all thirteen scenes quiet, at a load of 1.32 and the GPU at 0%, its
 GPU frames spreading 1.011 to 1.029 about their neighbours. Rounds 1, 2 and 4
 stamp 6, 5 and 4 quiet: a virtual machine outside the praxis sessions ran at
@@ -84,7 +84,7 @@ SUPER's are re-recorded by #1232, reported there, not gated.
 Round 3, the Baseline now, with the range over the four rounds in brackets,
 against the Baselines before:
 
-| Scene | CPU median µs | CPU p99 µs | GPU frame median µs | GPU frame p99 µs | Gate median µs | Shadow-ray time median µs | Culling per-slot median µs | Probe update, updating less frozen µs | CPU / GPU Baseline before, µs |
+| Scene | CPU median µs | CPU p99 µs | GPU frame median µs | GPU frame p99 µs | Gate median µs | Shadow-ray time median µs | Culling per-slot median µs | Probe update: GPU frame median updating less frozen, µs | CPU / GPU Baseline before, µs |
 |---|---|---|---|---|---|---|---|---|---|
 | crowd | 932.7 (932.7 to 990.2) | 1,265.4 (1,265.4 to 1,570.1) | 5,282.7 (5,282.7 to 5,318.0) | 5,392.2 (5,392.2 to 6,829.4) | 1,793.9 (1,789.7 to 1,873.6) | 2,115.1 (2,000.0 to 2,140.8) | 78.0 (77.6 to 78.1) | +1,304.0 (+1,108.3 to +1,319.7) | 887.4 / 5,282.9 |
 | far-coplanar | 300.3 (300.3 to 462.5) | 671.0 (671.0 to 728.7) | 4,123.0 (4,123.0 to 4,149.8) | 4,198.7 (4,198.7 to 5,858.9) | 1,210.0 (1,210.0 to 1,211.8) | 1,561.0 (1,561.0 to 1,572.0) | 54.5 (53.5 to 54.5) | +1,299.7 (+1,299.7 to +1,322.2) | 286.7 / 4,118.7 |
@@ -204,7 +204,8 @@ The traversal, `praxis traverse` at 16:36 UTC:
 - **Culling**: both phases' per-slot stages read 395.7 µs at the median on
   `world` and 396.4 µs on `town`, under 1 ms.
 - **`crowd`'s dynamic TLAS**, the line criterion 13 names for a cause outside
-  the Probes: its CPU median reads 369.5 µs (34% of 1.1 ms) since #1208.
+  the Probes: its CPU median reads 369.5 µs (34% of 1.1 ms) since 8939a75a (2026-12-05,
+  #1261).
 
 ### Top three offenders
 
