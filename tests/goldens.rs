@@ -166,7 +166,7 @@ fn reference_scenes_match_their_goldens() {
             },
         );
         for (index, frame) in frames.iter().enumerate() {
-            let suffix = if frames.len() == 1 {
+            let suffix = if scene.checked_frames().len() == 1 {
                 String::new()
             } else {
                 format!("-frame-{frame}")
@@ -252,8 +252,7 @@ fn reference_scenes_match_their_goldens() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
-/// Prints how long `scene`'s checks at `frames` took since `started`, the
-/// figure CI's Goldens shards are sized by.
+/// Prints how long `scene`'s checks at `frames` took since `started`.
 fn print_seconds(scene: ReferenceScene, frames: &[u32], started: Instant) {
     writeln!(
         std::io::stderr(),
@@ -478,14 +477,14 @@ fn a_selection_names_scenes_with_every_checked_frame_or_one() {
 }
 
 /// The selection each Goldens shard of CI's test script compares, from its
-/// lines `  goldens-<n>) goldens '<selection>' ;;`.
+/// lines `  goldens-<n>) goldens_shard '<selection>' ;;`.
 fn ci_goldens_selections(script: &str) -> Vec<&str> {
     script
         .lines()
         .filter(|line| line.starts_with("  goldens-"))
         .map(|line| {
             let (_, quoted) = line
-                .split_once(") goldens '")
+                .split_once(") goldens_shard '")
                 .unwrap_or_else(|| panic!("a Goldens shard with no selection: {line}"));
             let (selection, _) = quoted
                 .split_once('\'')

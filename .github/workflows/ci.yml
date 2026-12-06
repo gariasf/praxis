@@ -309,7 +309,10 @@ jobs:
       # A hit holds what the dev build's shard of this name loaded for the same Goldens.
       - name: Cook what world's Goldens load
         if: steps.restore.outputs.cache-hit != 'true'
-        run: cargo run -- capture world target/world.png --golden-frames --no-probes
+        run: |
+          case "$(scripts/ci-test-shard.sh ${{ matrix.shard }} --selection)" in
+            *world*) cargo run -- capture world target/world.png --golden-frames --no-probes ;;
+          esac
 
       - name: Remove sources
         run: rm -r assets

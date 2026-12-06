@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # One shard of CI's software Vulkan tests; `others` is every test no other shard names.
-# Usage: scripts/ci-test-shard.sh <shard> [<cargo test argument>...]
+# Usage: scripts/ci-test-shard.sh <shard> [--selection | <cargo test argument>...]
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -23,7 +23,7 @@ frame_stats=(
 )
 
 targets=()
-goldens() {
+goldens_shard() {
   export PRAXIS_GOLDENS_SCENES="$1"
   targets=(--test goldens)
   tests=("${goldens[@]}")
@@ -32,12 +32,12 @@ goldens() {
 shard="${1:?a shard: goldens-1 to goldens-6, world, frame-stats or others}"
 shift
 case "$shard" in
-  goldens-1) goldens 'world@599,texture-wall' ;;
-  goldens-2) goldens 'world@300,far-coplanar' ;;
-  goldens-3) goldens 'world@59,normal-tangent,shadows' ;;
-  goldens-4) goldens 'town,crowd' ;;
-  goldens-5) goldens 'house,minification' ;;
-  goldens-6) goldens 'world@1500,pbr-sweep,orrery,uv-grid,helmet' ;;
+  goldens-1) goldens_shard 'world@599,texture-wall' ;;
+  goldens-2) goldens_shard 'world@300,far-coplanar' ;;
+  goldens-3) goldens_shard 'world@59,normal-tangent,shadows' ;;
+  goldens-4) goldens_shard 'town,crowd' ;;
+  goldens-5) goldens_shard 'house,minification' ;;
+  goldens-6) goldens_shard 'world@1500,pbr-sweep,orrery,uv-grid,helmet' ;;
   world) tests=("${world[@]}") ;;
   frame-stats) tests=("${frame_stats[@]}") ;;
   others)
@@ -51,4 +51,8 @@ case "$shard" in
     exit 1
     ;;
 esac
+if [ "${1:-}" = --selection ]; then
+  echo "${PRAXIS_GOLDENS_SCENES:-}"
+  exit
+fi
 exec cargo test ${targets[@]+"${targets[@]}"} "$@" -- "${tests[@]}"

@@ -640,7 +640,7 @@ fn ci_runs_every_shard_the_test_script_has_and_its_goldens_shards_in_both_builds
         .into_iter()
         .filter(|shard| shard.starts_with("goldens-"))
         .collect();
-    assert!(!goldens.is_empty());
+    assert!(!goldens.is_empty(), "the script has no Goldens shard");
     assert_eq!(shipping, &goldens);
 }
 
