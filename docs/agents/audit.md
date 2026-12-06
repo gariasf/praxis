@@ -1,15 +1,15 @@
 # Audit
 
-How an Audit lane runs: one shared brief, parallel read-only readers that file Findings with evidence, an adversarial verifier that reopens every one, a report that lands by PR, and a triage with the owner that places each Finding. Run it for each lane a Consolidation milestone's opening decision names (all eight at `M3.5`; lanes 1, 4 and 7 at `M5.5`), every lane on one frozen commit, and afterwards as the standing form of every milestone exit's visual audit and source check (`docs/agents/workflow.md`, The ladder). Start with "Audit lane <n> per docs/agents/audit.md", or `/audit <lane>` where that skill is installed. One lane per session; a lane larger than one session splits by module as its brief says, one session per module, one verifier over all of them.
+How an Audit lane runs: one shared brief, parallel read-only readers that file Findings with evidence, an adversarial verifier that reopens every one, a report that lands by PR, and a triage with the owner that places each Finding. Run it for each lane a Consolidation milestone's opening decision names (all eight at `M3.5`; lanes 1, 4 and 7 at `M5.5`), or at a milestone's charting by such a decision (lane 1 at M7's, on what M6 landed), every lane on one frozen commit, and afterwards as the standing form of every milestone exit's visual audit and source check (`docs/agents/workflow.md`, The ladder). Start with "Audit lane <n> per docs/agents/audit.md", or `/audit <lane>` where that skill is installed. One lane per session; a lane larger than one session splits by module as its brief says, one session per module, one verifier over all of them.
 
-A lane brief names the referents (spec issues, fog lines, the next milestone's scope) of the audit that last ran it: lanes 1, 4 and 7 `M5.5`'s, the others `M3.5`'s. A later audit replaces those referents with its own in the PR that opens it, and keeps the rest.
+A lane brief names the referents (spec issues, fog lines, the next milestone's scope) of the audit that last ran it: lane 1 M7's charting's, lanes 4 and 7 `M5.5`'s, the others `M3.5`'s. A later audit replaces those referents with its own in the PR that opens it, and keeps the rest.
 
 ## Inputs
 
 Every reader and the verifier receive the same things, and nothing from chat:
 
 - **The frozen commit**: the commit of `main` the audit reads, named on the milestone. Every `where` is a `path:line` at that commit. A reader works in a worktree checked out at it, never at `main`'s tip, so a fix landing mid-audit moves no line.
-- **The scope**: what landed on `main` between the last Consolidation milestone's frozen commit and this one (for `M5.5`, since `8bc34eb18fcfb79307193551e96619316aef566c`; everything, at `M3.5`). A reader opens older code only to judge an ADR clause or a doc against it, and files a Finding there only when what landed since made it false.
+- **The scope**: what landed on `main` between the last Consolidation milestone's frozen commit and this one (for `M5.5`, since `8bc34eb18fcfb79307193551e96619316aef566c`; everything, at `M3.5`); a lane run at a charting takes what landed since the frozen commit of that lane's last audit (lane 1 at M7's charting: since `e5c55a8da2a59db2f09c99c8ea4522987d5354ac`, frozen at `2cc1f4475956ea0cd1ed5f11591f88624e418f41`). A reader opens older code only to judge an ADR clause or a doc against it, and files a Finding there only when what landed since made it false.
 - **The lane brief** below: scope, evidence kind, tolerance, severity default and module split.
 - `docs/audit/deviations.md`: where the code should not match the literature, and why. A reader who finds the code matching an entry files nothing; one who finds an entry wrong files a Finding against the entry, not the code.
 - `scripts/cycles-reference/DIFFERENCES.md`: the image half of the same list; a Cycles difference it describes is known, not a defect.
@@ -70,11 +70,11 @@ Prose names no ticket or PR number except in a Finding's `placement`.
 
 ### Lane 1, correctness against intent
 
-- Scope: every ADR's decision clauses against the code, a verdict per clause (`holds`, `broken`, `superseded by ADR n`), whenever the ADR was written; the stories of the specs the audited milestones were built from (for `M5.5`, #611 and #804); every function under an oracle that is in the audit's scope against its literature number, with the WGSL accuracy floor for its expression chain written beside the test's constant; every registry key cited in code in the audit's scope implemented as the registry's quote says.
+- Scope: every ADR's decision clauses against the code, a verdict per clause (`holds`, `broken`, `superseded by ADR n`), whenever the ADR was written; the stories of the specs the audited milestones were built from (at M7's charting, M6's, #1102); every function under an oracle that is in the audit's scope against its literature number, with the WGSL accuracy floor for its expression chain written beside the test's constant; every registry key cited in code in the audit's scope implemented as the registry's quote says.
 - Evidence: `path:line` plus the source quote with its key; for a number, the test's constant and the measured error.
 - Tolerance: the oracle's own named constant. A deviation past it that the owner accepts goes to `deviations.md`.
 - Severity default: `correctness`; `image` when a capture shows it.
-- Split: render; shaders; streaming with `src/state.rs`; cook with assets and scenes; tooling (bench, capture, preflight, stats, scripts). Five readers, at most three running at once, one verifier.
+- Split: render; shaders; assets, cook and scenes with streaming and `src/state.rs`; tooling (bench, capture, preflight, stats, scripts, tests). Four readers, at most three running at once, one verifier.
 
 ### Lane 2, image quality
 
@@ -103,7 +103,7 @@ Prose names no ticket or PR number except in a Finding's `placement`.
 - Coverage: `src/render` and the shaders in full; the rest every fifth file in path order, a wrong sample opening its module.
 - Evidence: `path:line` and the claim; for a comment, the comment quoted beside the line it misdescribes.
 - Severity: `health`; `drift` for a wrong comment. Fix tickets carry the refactor licence (`CLAUDE.md`, How agents work here): a refactor with proof of unchanged behaviour, Goldens bit-exact, counters equal, timings within noise between builds of both sides with the `praxis` crate in one codegen unit (`cargo build --release --config 'profile.release.package.praxis.codegen-units=1'`), the default release build's figures reported beside them; one that changes an image is a defect ticket instead.
-- Split: as lane 1's.
+- Split: render; shaders; streaming with `src/state.rs`; cook with assets and scenes; tooling (bench, capture, preflight, stats, scripts). Five readers, at most three running at once, one verifier.
 
 ### Lane 6, tests and flakes
 
