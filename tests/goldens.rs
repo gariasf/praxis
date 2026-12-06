@@ -210,7 +210,11 @@ fn reference_scenes_match_their_goldens() {
         }
         if scene == ReferenceScene::World {
             for &frame in golden_frames {
-                timed(scene, &format!("probe lit frame {frame}"), || {
+                let label = golden_label(scene, frame);
+                let golden = image::open(golden_directory.join(format!("{label}.png")))
+                    .expect("world Golden")
+                    .into_rgba8();
+                let lit_alone = timed(scene, &format!("probe lit frame {frame}"), || {
                     capture_frames(
                         scene,
                         glam::DVec3::ZERO,
@@ -218,9 +222,36 @@ fn reference_scenes_match_their_goldens() {
                         RenderSwitches::default(),
                     )
                 });
-                timed(scene, &format!("probe lod 0 frame {frame}"), || {
+                failures.extend(mismatch(
+                    &golden,
+                    &lit_alone[0],
+                    &format!("probe-{label}-lit-alone"),
+                    0,
+                    &difference_directory,
+                ));
+                let shifted_alone = timed(scene, &format!("probe shifted frame {frame}"), || {
+                    capture_frames(scene, FAR_SHIFT, &[frame], RenderSwitches::default())
+                });
+                failures.extend(mismatch(
+                    &golden,
+                    &shifted_alone[0],
+                    &format!("probe-{label}-shifted-alone"),
+                    0,
+                    &difference_directory,
+                ));
+                let lod_0_alone = timed(scene, &format!("probe lod 0 frame {frame}"), || {
                     capture_frames(scene, glam::DVec3::ZERO, &[frame], lod_0_forced())
                 });
+                let lod_0_label = lod_0_label(&label);
+                let lod_0_golden = image::open(golden_directory.join(format!("{lod_0_label}.png")))
+                    .map_or(golden, image::DynamicImage::into_rgba8);
+                failures.extend(mismatch(
+                    &lod_0_golden,
+                    &lod_0_alone[0],
+                    &format!("probe-{lod_0_label}-alone"),
+                    0,
+                    &difference_directory,
+                ));
             }
         }
         let lit = timed(scene, "lit", || {
