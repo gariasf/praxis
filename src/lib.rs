@@ -86,10 +86,12 @@ impl ApplicationHandler for App {
 
         match event {
             WindowEvent::CloseRequested => event_loop.exit(),
-            WindowEvent::Resized(size) => shell.resize(size.width, size.height),
+            WindowEvent::Resized(size) => {
+                shell.follow_display();
+                shell.resize(size.width, size.height);
+            }
             WindowEvent::Moved(_) | WindowEvent::ScaleFactorChanged { .. } => {
-                let refresh_period = refresh_period(&shell.window);
-                shell.frame_monitor.set_refresh_period(refresh_period);
+                shell.follow_display();
             }
             WindowEvent::RedrawRequested => {
                 if let Err(error) = shell.redraw() {
@@ -191,7 +193,8 @@ impl WindowShell {
             "surface format and present mode chosen"
         );
 
-        let frame_monitor = FrameMonitor::start(refresh_period(&window))?;
+        let refresh_period = refresh_period(&window).unwrap_or(UNREPORTED_REFRESH_PERIOD);
+        let frame_monitor = FrameMonitor::start(refresh_period)?;
         let is_surface_configured = size.width > 0 && size.height > 0;
         if is_surface_configured {
             surface.configure(&context.device, &config);
@@ -222,6 +225,14 @@ impl WindowShell {
             state,
             frame_monitor,
         })
+    }
+
+    /// Judges the frames after it by the refresh of the display the window
+    /// is on, or the last one read while it reports none.
+    fn follow_display(&mut self) {
+        if let Some(refresh_period) = refresh_period(&self.window) {
+            self.frame_monitor.set_refresh_period(refresh_period);
+        }
     }
 
     fn resize(&mut self, width: u32, height: u32) {
@@ -340,13 +351,15 @@ impl WindowShell {
     }
 }
 
-/// How long the monitor that shows `window` shows each frame, at 60 Hz where
+const UNREPORTED_REFRESH_PERIOD: Duration = Duration::from_nanos(16_666_667);
+
+/// How long the monitor that shows `window` shows each frame; `None` where
 /// it reports no rate.
-fn refresh_period(window: &Window) -> Duration {
+fn refresh_period(window: &Window) -> Option<Duration> {
     let monitor = window.current_monitor();
     let millihertz = monitor.and_then(|monitor| monitor.refresh_rate_millihertz());
-    let millihertz = millihertz.filter(|&rate| rate > 0).unwrap_or(60_000);
-    Duration::from_secs_f64(1_000.0 / f64::from(millihertz))
+    let millihertz = millihertz.filter(|&rate| rate > 0)?;
+    Some(Duration::from_secs_f64(1_000.0 / f64::from(millihertz)))
 }
 
 /// The window's surface: it presents in Fifo, which wgpu supports on every

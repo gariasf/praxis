@@ -29,17 +29,17 @@ const LATE_MEDIANS: f64 = 1.5;
 const LATE_LINE_PERIOD: Duration = Duration::from_secs(1);
 
 /// Sustained lateness starts when the median interval of the frames presented
-/// in the last `SUSTAINED_WINDOW` is over `SUSTAINED_PERIODS` refresh periods,
-/// and ends once it has stayed at or under `RECOVERED_PERIODS` for
-/// `RECOVERED_TIME`. The window holds at least `SUSTAINED_FRAMES`, so one long
-/// frame alone is no median.
-const SUSTAINED_WINDOW: Duration = Duration::from_secs(2);
+/// in the last `RECENT_TIME` is over `SUSTAINED_PERIODS` refresh periods, and
+/// ends once it has stayed at or under `RECOVERED_PERIODS` for
+/// `RECOVERED_TIME`. The median is judged only over at least
+/// `SUSTAINED_FRAMES`, so one long frame alone is none.
+const RECENT_TIME: Duration = Duration::from_secs(2);
 const SUSTAINED_FRAMES: usize = 10;
 const SUSTAINED_PERIODS: f64 = 1.05;
 const RECOVERED_PERIODS: f64 = 1.02;
 const RECOVERED_TIME: Duration = Duration::from_secs(5);
 /// Two seconds at 1 kHz.
-const WINDOW_FRAMES: usize = 2048;
+const RECENT_CAPACITY: usize = 2048;
 
 /// A CPU or GPU frame within this fraction of the interval binds it.
 const BOUND_FRACTION: f64 = 0.2;
@@ -125,12 +125,12 @@ pub(crate) struct FrameMonitor {
     held_back: u32,
     worst_held_back: Duration,
     dropped: u32,
-    /// Presented and interval, over the last `SUSTAINED_WINDOW` of
-    /// `window_epoch`'s judged frames.
-    window: VecDeque<(Instant, Duration)>,
-    window_epoch: Option<u32>,
-    /// When the first frame judged in `window_epoch` began.
-    window_began: Option<Instant>,
+    /// Presented and interval, of the judged frames presented in the last
+    /// `RECENT_TIME`.
+    recent_intervals: VecDeque<(Instant, Duration)>,
+    recent_epoch: Option<u32>,
+    /// When the first frame judged in `recent_epoch` began.
+    recent_began: Option<Instant>,
     lateness: Option<Lateness>,
 }
 
@@ -166,9 +166,9 @@ impl FrameMonitor {
             held_back: 0,
             worst_held_back: Duration::ZERO,
             dropped: 0,
-            window: VecDeque::with_capacity(WINDOW_FRAMES),
-            window_epoch: None,
-            window_began: None,
+            recent_intervals: VecDeque::with_capacity(RECENT_CAPACITY),
+            recent_epoch: None,
+            recent_began: None,
             lateness: None,
         }
     }
@@ -280,7 +280,10 @@ impl FrameMonitor {
         if seconds <= LATE_MEDIANS * f64::from(median) / 1e6 {
             return;
         }
-        if self.lateness.is_some() && self.is_median_over(seconds / LATE_MEDIANS) {
+        if self.lateness.is_some()
+            && self.is_recent_full(record.presented)
+            && self.is_recent_median_over(seconds / LATE_MEDIANS)
+        {
             return;
         }
         let since_last = self.last_line.map(|last| record.presented - last);
@@ -302,42 +305,43 @@ impl FrameMonitor {
     }
 
     fn follow_lateness(&mut self, record: &Record, interval: Duration) {
-        if self.window_epoch != Some(record.epoch) {
-            self.window_epoch = Some(record.epoch);
-            self.window_began = record.presented.checked_sub(interval);
+        if self.recent_epoch != Some(record.epoch) {
+            self.recent_epoch = Some(record.epoch);
+            self.recent_began = record.presented.checked_sub(interval);
             if let Some(lateness) = &mut self.lateness {
                 lateness.recovered_since = None;
             }
         }
-        if self.window.len() == WINDOW_FRAMES {
-            self.window.pop_front();
+        if self.recent_intervals.len() == RECENT_CAPACITY {
+            self.recent_intervals.pop_front();
         }
-        self.window.push_back((record.presented, interval));
-        while let Some(&(presented, _)) = self.window.front()
-            && record.presented.duration_since(presented) >= SUSTAINED_WINDOW
+        self.recent_intervals
+            .push_back((record.presented, interval));
+        while let Some(&(presented, _)) = self.recent_intervals.front()
+            && record.presented.duration_since(presented) >= RECENT_TIME
         {
-            self.window.pop_front();
+            self.recent_intervals.pop_front();
         }
-        let window_time = self.window_began.map(|began| record.presented - began);
-        if self.window.len() < SUSTAINED_FRAMES
-            || window_time.is_none_or(|time| time < SUSTAINED_WINDOW)
-        {
+        if !self.is_recent_full(record.presented) {
             return;
         }
 
-        let period = record.refresh_period.as_secs_f64();
-        let is_late = self.is_median_over(SUSTAINED_PERIODS * period);
-        let is_recovered = !self.is_median_over(RECOVERED_PERIODS * period);
+        let limit = match self.lateness {
+            None => SUSTAINED_PERIODS,
+            Some(_) => RECOVERED_PERIODS,
+        };
+        let is_over = self.is_recent_median_over(limit * record.refresh_period.as_secs_f64());
         match &mut self.lateness {
-            None if is_late => {
+            None if is_over => {
                 self.lateness = Some(Lateness {
                     began: record.presented,
                     recovered_since: None,
                 });
-                let report = self.report(*record, self.window_median());
+                let report = self.report(*record, self.recent_median());
                 self.send(Line::SustainedLateness(report));
             }
-            Some(lateness) if !is_recovered => lateness.recovered_since = None,
+            None => {}
+            Some(lateness) if is_over => lateness.recovered_since = None,
             Some(lateness) => {
                 let since = *lateness.recovered_since.get_or_insert(record.presented);
                 if record.presented - since >= RECOVERED_TIME {
@@ -350,29 +354,31 @@ impl FrameMonitor {
                     });
                 }
             }
-            None => {}
         }
     }
 
-    /// Whether the window's lower median is over `limit` seconds: more than
-    /// half of its intervals are.
-    fn is_median_over(&self, limit: f64) -> bool {
-        let over = self.window.iter();
-        let over = over.filter(|(_, interval)| interval.as_secs_f64() > limit);
-        2 * over.count() > self.window.len()
+    /// Whether the recent intervals are enough to judge by at `newest`.
+    fn is_recent_full(&self, newest: Instant) -> bool {
+        let time = self.recent_began.map(|began| newest - began);
+        self.recent_intervals.len() >= SUSTAINED_FRAMES
+            && time.is_some_and(|time| time >= RECENT_TIME)
     }
 
-    fn window_median(&self) -> Duration {
-        let mut intervals = [0; WINDOW_FRAMES];
-        let count = self.window.len();
-        for (kept, (_, interval)) in intervals.iter_mut().zip(&self.window) {
+    /// Whether the recent intervals' lower median is over `limit` seconds:
+    /// more than half of them are.
+    fn is_recent_median_over(&self, limit: f64) -> bool {
+        let over = self.recent_intervals.iter();
+        let over = over.filter(|(_, interval)| interval.as_secs_f64() > limit);
+        2 * over.count() > self.recent_intervals.len()
+    }
+
+    fn recent_median(&self) -> Duration {
+        let mut intervals = [0; RECENT_CAPACITY];
+        let count = self.recent_intervals.len();
+        for (kept, (_, interval)) in intervals.iter_mut().zip(&self.recent_intervals) {
             *kept = micros(*interval);
         }
-        let median = match count {
-            0 => 0,
-            _ => *intervals[..count].select_nth_unstable((count - 1) / 2).1,
-        };
-        Duration::from_micros(u64::from(median))
+        Duration::from_micros(u64::from(lower_median(&mut intervals[..count])))
     }
 
     fn report(&self, record: Record, interval: Duration) -> Report {
@@ -444,10 +450,7 @@ impl FrameMonitor {
             values[count] = value;
             count += 1;
         }
-        match count {
-            0 => 0,
-            _ => *values[..count].select_nth_unstable((count - 1) / 2).1,
-        }
+        lower_median(&mut values[..count])
     }
 }
 
@@ -478,6 +481,14 @@ fn add_time(
         spans.push(span);
     }
     times[index] = times[index].saturating_add(micros(time));
+}
+
+/// 0 of none.
+fn lower_median(values: &mut [u32]) -> u32 {
+    match values.len() {
+        0 => 0,
+        count => *values.select_nth_unstable((count - 1) / 2).1,
+    }
 }
 
 fn micros(time: Duration) -> u32 {
@@ -520,8 +531,8 @@ impl Line {
 }
 
 impl Report {
-    /// `interval_ms` is the frame's interval in a Late frame line, the
-    /// window's median one in a Sustained lateness line.
+    /// `interval_ms` is the frame's interval in a Late frame line, the recent
+    /// intervals' median in a Sustained lateness line.
     fn log(&self, message: &str) {
         let record = &self.record;
         let periods = self.interval.as_secs_f64() / record.refresh_period.as_secs_f64();
@@ -841,9 +852,16 @@ mod tests {
         let lines = window.run(600, after(Duration::from_micros(18_300)));
         assert_line(&lines, &["WARN", "Sustained lateness", "interval_ms=18.3"]);
         assert_line(&lines, &["refresh_periods=1.10", "bound=present"]);
+        let between = after(Duration::from_micros(17_200));
+        assert_eq!(
+            window.run(600, between),
+            NO_LINES,
+            "not yet back at the refresh"
+        );
 
         let mut window = steady_window();
-        let uneven = [18_300, 18_300, 25_000].map(|micros| after(Duration::from_micros(micros)));
+        let uneven =
+            [18_300, 18_300, 25_000].map(|microseconds| after(Duration::from_micros(microseconds)));
         let lines: Vec<_> = (0..200)
             .flat_map(|_| uneven.map(|frame| window.run(1, frame)))
             .flatten()
@@ -861,7 +879,7 @@ mod tests {
     }
 
     #[test]
-    fn a_frame_no_later_than_the_window_is_no_late_frame_while_lateness_lasts() {
+    fn a_frame_no_later_than_the_recent_ones_is_no_late_frame_while_lateness_lasts() {
         let mut window = steady_window();
         let lines = window.run(900, after(millis(40)));
         let started = lines
@@ -873,6 +891,11 @@ mod tests {
             "{lines:?}"
         );
         assert!(lines.len() > 1, "a Late frame before it: {lines:?}");
+
+        assert_line(
+            &window.once(after(millis(3_000))),
+            &["Late frame", "interval_ms=3000.0"],
+        );
     }
 
     #[test]
