@@ -38,7 +38,10 @@ fn procedural_scenes_render_identically_without_asset_files() {
                 glam::DVec3::ZERO,
                 160,
                 90,
-                praxis::RenderSwitches::default(),
+                praxis::RenderSwitches {
+                    probes: false,
+                    ..praxis::RenderSwitches::default()
+                },
             )
         };
         let (first, _) = capture().expect("first capture");

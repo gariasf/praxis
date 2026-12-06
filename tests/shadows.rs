@@ -172,6 +172,13 @@ fn gpu_context() -> Option<GpuContext> {
     }
 }
 
+fn without_probes() -> RenderSwitches {
+    RenderSwitches {
+        probes: false,
+        ..RenderSwitches::default()
+    }
+}
+
 /// The last frame `praxis::capture` renders of the scene, as `switches` set.
 fn capture(context: &GpuContext, switches: RenderSwitches) -> image::RgbaImage {
     let (pixels, _) = praxis::capture(
@@ -191,12 +198,12 @@ fn shadow_rays_darken_exactly_the_spheres_analytic_shadows() {
     let Some(context) = gpu_context() else {
         return;
     };
-    let traced = capture(&context, RenderSwitches::default());
+    let traced = capture(&context, without_probes());
     let untraced = capture(
         &context,
         RenderSwitches {
             shadow_rays: false,
-            ..RenderSwitches::default()
+            ..without_probes()
         },
     );
 
@@ -258,7 +265,7 @@ fn capture_view(context: &GpuContext, view: BufferView) -> image::RgbaImage {
         context,
         RenderSwitches {
             buffer_view,
-            ..RenderSwitches::default()
+            ..without_probes()
         },
     )
 }

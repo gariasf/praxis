@@ -722,7 +722,10 @@ fn camera_motion_writes_no_instances() {
             glam::DVec3::ZERO,
             160,
             90,
-            praxis::RenderSwitches::default(),
+            praxis::RenderSwitches {
+                probes: false,
+                ..praxis::RenderSwitches::default()
+            },
         )
         .expect("capture failed");
         let written: Vec<u32> = frames.iter().map(|frame| frame.instances_written).collect();
@@ -757,7 +760,10 @@ fn a_chunk_loaded_in_the_first_frame_is_traced_from_the_second() {
         glam::DVec3::ZERO,
         160,
         90,
-        praxis::RenderSwitches::default(),
+        praxis::RenderSwitches {
+            probes: false,
+            ..praxis::RenderSwitches::default()
+        },
     )
     .expect("capture failed");
     let built: Vec<usize> = (0..frames.len())
