@@ -886,6 +886,7 @@ fn a_moved_and_renamed_source_renders_its_scene_identically() {
         fs::write(assets.join("manifest.json"), manifest.to_string()).unwrap();
         let capture = std::process::Command::new(env!("CARGO_BIN_EXE_praxis"))
             .args(["capture", "normal-tangent", "capture.png", "160x90"])
+            .arg("--no-probes")
             .current_dir(&directory)
             .output()
             .unwrap();
