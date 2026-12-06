@@ -1,9 +1,11 @@
-//! The window's Late frames and what made them so. A [`FrameMonitor`] records
-//! the frames the window shell presents, joins each one's GPU stats as they
-//! are read back, then judges it by the display's refresh and the frames
-//! around it, and hands what it finds over a bounded channel to a thread of
-//! its own, the reporter: no frame writes a line or allocates for one.
+//! The window's Late frames and Sustained lateness, and what made them so. A
+//! [`FrameMonitor`] records the frames the window shell presents, joins each
+//! one's GPU stats as they are read back, then judges it by the display's
+//! refresh and the frames around it, and hands what it finds over a bounded
+//! channel to a thread of its own, the reporter: no frame writes a line or
+//! allocates for one.
 
+use std::collections::VecDeque;
 use std::sync::mpsc::{SyncSender, TrySendError, sync_channel};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -25,6 +27,19 @@ const LATE_MEDIANS: f64 = 1.5;
 /// those held back, as Linux's rate limit counts the messages it suppressed
 /// [ref:linux-ratelimit-suppressed].
 const LATE_LINE_PERIOD: Duration = Duration::from_secs(1);
+
+/// Sustained lateness starts when the median interval of the frames presented
+/// in the last `SUSTAINED_WINDOW` is over `SUSTAINED_PERIODS` refresh periods,
+/// and ends once it has stayed at or under `RECOVERED_PERIODS` for
+/// `RECOVERED_TIME`. The window holds at least `SUSTAINED_FRAMES`, so one long
+/// frame alone is no median.
+const SUSTAINED_WINDOW: Duration = Duration::from_secs(2);
+const SUSTAINED_FRAMES: usize = 10;
+const SUSTAINED_PERIODS: f64 = 1.05;
+const RECOVERED_PERIODS: f64 = 1.02;
+const RECOVERED_TIME: Duration = Duration::from_secs(5);
+/// Two seconds at 1 kHz.
+const WINDOW_FRAMES: usize = 2048;
 
 /// A CPU or GPU frame within this fraction of the interval binds it.
 const BOUND_FRACTION: f64 = 0.2;
@@ -54,6 +69,8 @@ struct Record {
     interval: Option<Duration>,
     /// The interruptions before it: it is judged by its own epoch's medians.
     epoch: u32,
+    /// The display's as the frame was presented.
+    refresh_period: Duration,
     /// `None` until its GPU stats are in, and for good if they were skipped.
     gpu_frame: Option<Duration>,
     /// Microseconds by span, 0 for one the frame did not run.
@@ -67,16 +84,30 @@ struct Span {
     name: &'static str,
 }
 
-struct Line {
+enum Line {
+    LateFrame(Report),
+    SustainedLateness(Report),
+    LatenessEnded {
+        frame: u64,
+        lasted: Duration,
+        dropped: u32,
+    },
+}
+
+struct Report {
     record: Record,
     gpu_frame: Option<Duration>,
     interval: Duration,
-    refresh_period: Duration,
     bound: &'static str,
     causes: Causes,
     held_back: u32,
     worst_held_back: Duration,
     dropped: u32,
+}
+
+struct Lateness {
+    began: Instant,
+    recovered_since: Option<Instant>,
 }
 
 pub(crate) struct FrameMonitor {
@@ -94,6 +125,13 @@ pub(crate) struct FrameMonitor {
     held_back: u32,
     worst_held_back: Duration,
     dropped: u32,
+    /// Presented and interval, over the last `SUSTAINED_WINDOW` of
+    /// `window_epoch`'s judged frames.
+    window: VecDeque<(Instant, Duration)>,
+    window_epoch: Option<u32>,
+    /// When the first frame judged in `window_epoch` began.
+    window_began: Option<Instant>,
+    lateness: Option<Lateness>,
 }
 
 impl FrameMonitor {
@@ -128,6 +166,19 @@ impl FrameMonitor {
             held_back: 0,
             worst_held_back: Duration::ZERO,
             dropped: 0,
+            window: VecDeque::with_capacity(WINDOW_FRAMES),
+            window_epoch: None,
+            window_began: None,
+            lateness: None,
+        }
+    }
+
+    /// Judges the frames after it by `refresh_period`, as those of a
+    /// display that refreshes at another rate.
+    pub(crate) fn set_refresh_period(&mut self, refresh_period: Duration) {
+        if refresh_period != self.refresh_period {
+            self.refresh_period = refresh_period;
+            self.interrupt();
         }
     }
 
@@ -186,6 +237,7 @@ impl FrameMonitor {
             heap_allocations: counters.heap_allocations,
             interval,
             epoch: self.epoch,
+            refresh_period: self.refresh_period,
             gpu_frame: None,
             times,
         });
@@ -219,12 +271,16 @@ impl FrameMonitor {
     }
 
     fn judge(&mut self, record: Record, interval: Duration) {
+        self.follow_lateness(&record, interval);
         let seconds = interval.as_secs_f64();
-        if seconds <= LATE_PERIODS * self.refresh_period.as_secs_f64() {
+        if seconds <= LATE_PERIODS * record.refresh_period.as_secs_f64() {
             return;
         }
         let median = self.median_of(record.epoch, |kept| kept.interval.map(micros));
         if seconds <= LATE_MEDIANS * f64::from(median) / 1e6 {
+            return;
+        }
+        if self.lateness.is_some() && self.is_median_over(seconds / LATE_MEDIANS) {
             return;
         }
         let since_last = self.last_line.map(|last| record.presented - last);
@@ -233,6 +289,93 @@ impl FrameMonitor {
             self.worst_held_back = self.worst_held_back.max(interval);
             return;
         }
+        let report = Report {
+            held_back: self.held_back,
+            worst_held_back: self.worst_held_back,
+            ..self.report(record, interval)
+        };
+        if self.send(Line::LateFrame(report)) {
+            self.last_line = Some(record.presented);
+            self.held_back = 0;
+            self.worst_held_back = Duration::ZERO;
+        }
+    }
+
+    fn follow_lateness(&mut self, record: &Record, interval: Duration) {
+        if self.window_epoch != Some(record.epoch) {
+            self.window_epoch = Some(record.epoch);
+            self.window_began = record.presented.checked_sub(interval);
+            if let Some(lateness) = &mut self.lateness {
+                lateness.recovered_since = None;
+            }
+        }
+        if self.window.len() == WINDOW_FRAMES {
+            self.window.pop_front();
+        }
+        self.window.push_back((record.presented, interval));
+        while let Some(&(presented, _)) = self.window.front()
+            && record.presented.duration_since(presented) >= SUSTAINED_WINDOW
+        {
+            self.window.pop_front();
+        }
+        let window_time = self.window_began.map(|began| record.presented - began);
+        if self.window.len() < SUSTAINED_FRAMES
+            || window_time.is_none_or(|time| time < SUSTAINED_WINDOW)
+        {
+            return;
+        }
+
+        let period = record.refresh_period.as_secs_f64();
+        let is_late = self.is_median_over(SUSTAINED_PERIODS * period);
+        let is_recovered = !self.is_median_over(RECOVERED_PERIODS * period);
+        match &mut self.lateness {
+            None if is_late => {
+                self.lateness = Some(Lateness {
+                    began: record.presented,
+                    recovered_since: None,
+                });
+                let report = self.report(*record, self.window_median());
+                self.send(Line::SustainedLateness(report));
+            }
+            Some(lateness) if !is_recovered => lateness.recovered_since = None,
+            Some(lateness) => {
+                let since = *lateness.recovered_since.get_or_insert(record.presented);
+                if record.presented - since >= RECOVERED_TIME {
+                    let lasted = since - lateness.began;
+                    self.lateness = None;
+                    self.send(Line::LatenessEnded {
+                        frame: record.number,
+                        lasted,
+                        dropped: self.dropped,
+                    });
+                }
+            }
+            None => {}
+        }
+    }
+
+    /// Whether the window's lower median is over `limit` seconds: more than
+    /// half of its intervals are.
+    fn is_median_over(&self, limit: f64) -> bool {
+        let over = self.window.iter();
+        let over = over.filter(|(_, interval)| interval.as_secs_f64() > limit);
+        2 * over.count() > self.window.len()
+    }
+
+    fn window_median(&self) -> Duration {
+        let mut intervals = [0; WINDOW_FRAMES];
+        let count = self.window.len();
+        for (kept, (_, interval)) in intervals.iter_mut().zip(&self.window) {
+            *kept = micros(*interval);
+        }
+        let median = match count {
+            0 => 0,
+            _ => *intervals[..count].select_nth_unstable((count - 1) / 2).1,
+        };
+        Duration::from_micros(u64::from(median))
+    }
+
+    fn report(&self, record: Record, interval: Duration) -> Report {
         // Its acquire may have waited for the GPU to finish a frame in flight
         // before it.
         let first = record.number.saturating_sub(FRAMES_IN_FLIGHT as u64);
@@ -241,27 +384,34 @@ impl FrameMonitor {
             .filter(|kept| kept.epoch == record.epoch && kept.gpu_frame.is_some())
             .max_by_key(|kept| kept.gpu_frame);
         let gpu_frame = gpu.and_then(|gpu| gpu.gpu_frame);
-        let line = Line {
+        Report {
             record,
             gpu_frame,
             interval,
-            refresh_period: self.refresh_period,
             bound: bound(&record, gpu_frame, interval),
             causes: self.causes(&record, gpu),
-            held_back: self.held_back,
-            worst_held_back: self.worst_held_back,
+            held_back: 0,
+            worst_held_back: Duration::ZERO,
             dropped: self.dropped,
+        }
+    }
+
+    /// Whether the reporter took `line`; one it had no room for is counted.
+    fn send(&mut self, line: Line) -> bool {
+        let Some(lines) = &self.lines else {
+            return false;
         };
-        let Some(lines) = &self.lines else { return };
         match lines.try_send(line) {
             Ok(()) => {
-                self.last_line = Some(record.presented);
-                (self.held_back, self.dropped) = (0, 0);
-                self.worst_held_back = Duration::ZERO;
+                self.dropped = 0;
+                true
             }
-            Err(TrySendError::Full(_)) => self.dropped += 1,
+            Err(TrySendError::Full(_)) => {
+                self.dropped += 1;
+                false
+            }
             // The reporter panicked: nothing writes lines any more.
-            Err(TrySendError::Disconnected(_)) => {}
+            Err(TrySendError::Disconnected(_)) => false,
         }
     }
 
@@ -352,8 +502,29 @@ fn milliseconds(time: Duration) -> String {
 
 impl Line {
     fn log(&self) {
+        match self {
+            Line::LateFrame(report) => report.log("Late frame"),
+            Line::SustainedLateness(report) => report.log("Sustained lateness"),
+            Line::LatenessEnded {
+                frame,
+                lasted,
+                dropped,
+            } => tracing::info!(
+                frame,
+                lasted_s = %format_args!("{:.1}", lasted.as_secs_f64()),
+                lines_dropped = (*dropped > 0).then_some(*dropped),
+                "Sustained lateness ended"
+            ),
+        }
+    }
+}
+
+impl Report {
+    /// `interval_ms` is the frame's interval in a Late frame line, the
+    /// window's median one in a Sustained lateness line.
+    fn log(&self, message: &str) {
         let record = &self.record;
-        let periods = self.interval.as_secs_f64() / self.refresh_period.as_secs_f64();
+        let periods = self.interval.as_secs_f64() / record.refresh_period.as_secs_f64();
         let held_back = (self.held_back > 0).then_some(self.held_back);
         let worst = held_back.map(|_| milliseconds(self.worst_held_back));
         tracing::warn!(
@@ -376,7 +547,7 @@ impl Line {
             held_back,
             worst_held_back_ms = worst.map(tracing::field::display),
             lines_dropped = (self.dropped > 0).then_some(self.dropped),
-            "Late frame"
+            "{message}"
         );
     }
 
@@ -636,7 +807,11 @@ mod tests {
     fn the_reporter_has_written_every_line_when_its_monitor_is_dropped() {
         static WRITTEN: Mutex<Vec<u64>> = Mutex::new(Vec::new());
         let mut window = steady_window();
-        let write = |line: &Line| WRITTEN.lock().unwrap().push(line.record.number);
+        let write = |line: &Line| {
+            if let Line::LateFrame(report) = line {
+                WRITTEN.lock().unwrap().push(report.record.number);
+            }
+        };
         window.monitor = FrameMonitor::start_with(SIXTY_HZ, write).unwrap();
         window.run(300, ON_TIME);
         window.once(after(millis(50)));
@@ -652,9 +827,92 @@ mod tests {
         window.run(300, ON_TIME);
         window.monitor.interrupt();
         // Judged by its own medians from then on, not those of the frames
-        // before, so a steady 40 ms is no line.
-        assert_eq!(window.run(300, after(millis(40))), NO_LINES);
-        assert_line(&window.once(after(millis(90))), &["interval_ms=90.0"]);
+        // before, so a steady 40 ms is no Late frame.
+        assert_line(&window.run(300, after(millis(40))), &["Sustained lateness"]);
+        assert_line(
+            &window.once(after(millis(90))),
+            &["Late frame", "interval_ms=90.0"],
+        );
+    }
+
+    #[test]
+    fn a_steady_interval_past_the_refresh_is_one_sustained_lateness_line() {
+        let mut window = steady_window();
+        let lines = window.run(600, after(Duration::from_micros(18_300)));
+        assert_line(&lines, &["WARN", "Sustained lateness", "interval_ms=18.3"]);
+        assert_line(&lines, &["refresh_periods=1.10", "bound=present"]);
+
+        let mut window = steady_window();
+        let uneven = [18_300, 18_300, 25_000].map(|micros| after(Duration::from_micros(micros)));
+        let lines: Vec<_> = (0..200)
+            .flat_map(|_| uneven.map(|frame| window.run(1, frame)))
+            .flatten()
+            .collect();
+        assert_line(&lines, &["Sustained lateness", "interval_ms=18.3"]);
+    }
+
+    #[test]
+    fn sustained_lateness_waits_for_two_seconds_of_frames_after_an_interruption() {
+        let mut window = steady_window();
+        window.monitor.interrupt();
+        let late = after(Duration::from_micros(18_300));
+        assert_eq!(window.run(QUIET_FRAMES as usize + 100, late), NO_LINES);
+        assert_line(&window.run(20, late), &["Sustained lateness"]);
+    }
+
+    #[test]
+    fn a_frame_no_later_than_the_window_is_no_late_frame_while_lateness_lasts() {
+        let mut window = steady_window();
+        let lines = window.run(900, after(millis(40)));
+        let started = lines
+            .iter()
+            .position(|line| line.contains("Sustained lateness"));
+        assert_eq!(
+            started.map(|started| started + 1),
+            Some(lines.len()),
+            "{lines:?}"
+        );
+        assert!(lines.len() > 1, "a Late frame before it: {lines:?}");
+    }
+
+    #[test]
+    fn sustained_lateness_ends_with_its_duration_once_the_refresh_holds_for_five_seconds() {
+        let mut window = steady_window();
+        let late = after(Duration::from_micros(18_300));
+        window.run(300, late);
+        // Late again before five seconds: the five start over.
+        assert_eq!(window.run(240, ON_TIME), NO_LINES);
+        assert_eq!(window.run(150, late), NO_LINES);
+        assert_eq!(window.run(300, ON_TIME), NO_LINES);
+        let lines = window.run(120, ON_TIME);
+        assert_line(
+            &lines,
+            &["INFO", "Sustained lateness ended", "lasted_s=12.1"],
+        );
+        assert_eq!(window.run(600, ON_TIME), NO_LINES);
+    }
+
+    #[test]
+    fn one_long_frame_alone_is_no_sustained_lateness() {
+        let mut window = steady_window();
+        assert_line(&window.once(after(millis(6_200))), &["Late frame"]);
+        assert_eq!(window.run(600, ON_TIME), NO_LINES);
+    }
+
+    #[test]
+    fn a_new_refresh_period_judges_the_frames_after_it() {
+        let mut window = steady_window();
+        window.monitor.set_refresh_period(SIXTY_HZ);
+        assert_line(&window.once(after(millis(50))), &["Late frame"]);
+        window.run(300, ON_TIME);
+        // Judged after the change, by the refresh it was presented at.
+        window.present(after(millis(30)));
+        window.monitor.set_refresh_period(SIXTY_HZ / 2);
+        assert_eq!(window.run(QUIET_FRAMES as usize, ON_TIME), NO_LINES);
+        assert_line(
+            &window.run(300, ON_TIME),
+            &["Sustained lateness", "refresh_periods=2.00"],
+        );
     }
 
     #[test]
@@ -674,10 +932,13 @@ mod tests {
         }
         assert_eq!(window.lines.try_iter().count(), CHANNEL_LINES);
         assert_line(&window.once(after(millis(50))), &["lines_dropped=3"]);
+        window.run(72, ON_TIME);
+        let lines = window.once(after(millis(50)));
+        assert!(!lines[0].contains("lines_dropped"), "{}", lines[0]);
     }
 
     #[test]
-    fn judging_a_frame_allocates_nothing_with_a_line_sent_and_one_held_back() {
+    fn judging_a_frame_allocates_nothing_with_lines_sent_and_one_held_back() {
         let mut window = steady_window();
         let mut recorder = FrameRecorder::new();
         recorder.begin();
@@ -685,11 +946,10 @@ mod tests {
             window.present(after(millis(50)));
             (0..20).for_each(|_| window.present(ON_TIME));
         }
+        let held_back = window.monitor.held_back;
+        (0..300).for_each(|_| window.present(after(Duration::from_micros(18_300))));
         recorder.end();
         assert_eq!(recorder.counters.heap_allocations, 0);
-        assert_eq!(
-            (window.monitor.held_back, window.lines.try_iter().count()),
-            (1, 1)
-        );
+        assert_eq!((held_back, window.lines.try_iter().count()), (1, 2));
     }
 }

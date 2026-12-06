@@ -87,6 +87,10 @@ impl ApplicationHandler for App {
         match event {
             WindowEvent::CloseRequested => event_loop.exit(),
             WindowEvent::Resized(size) => shell.resize(size.width, size.height),
+            WindowEvent::Moved(_) | WindowEvent::ScaleFactorChanged { .. } => {
+                let refresh_period = refresh_period(&shell.window);
+                shell.frame_monitor.set_refresh_period(refresh_period);
+            }
             WindowEvent::RedrawRequested => {
                 if let Err(error) = shell.redraw() {
                     self.error = Some(error.context("redraw failed"));
