@@ -339,11 +339,9 @@ impl WindowShell {
 /// How long the monitor that shows `window` shows each frame, at 60 Hz where
 /// it reports no rate.
 fn refresh_period(window: &Window) -> Duration {
-    let millihertz = window
-        .current_monitor()
-        .and_then(|monitor| monitor.refresh_rate_millihertz())
-        .filter(|&millihertz| millihertz > 0)
-        .unwrap_or(60_000);
+    let monitor = window.current_monitor();
+    let millihertz = monitor.and_then(|monitor| monitor.refresh_rate_millihertz());
+    let millihertz = millihertz.filter(|&rate| rate > 0).unwrap_or(60_000);
     Duration::from_secs_f64(1_000.0 / f64::from(millihertz))
 }
 
@@ -458,7 +456,7 @@ pub fn run(scene: ReferenceScene) -> anyhow::Result<()> {
         return Ok(());
     };
     if let Some(shell) = &mut app.shell {
-        // The lines it still holds, perhaps of what came before the error.
+        // Its Drop never runs: the shell is forgotten below.
         shell.frame_monitor.finish();
     }
     // Left to the process's exit to free: wgpu-hal panics as it drops a

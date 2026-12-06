@@ -28,6 +28,7 @@ const LATE_LINE_PERIOD: Duration = Duration::from_secs(1);
 
 /// A CPU or GPU frame within this fraction of the interval binds it.
 const BOUND_FRACTION: f64 = 0.2;
+/// An acquire longer than this waited for the display or the GPU.
 const WAITED_ACQUIRE: Duration = Duration::from_micros(500);
 
 const LISTED_CAUSES: usize = 3;
@@ -83,6 +84,7 @@ pub(crate) struct FrameMonitor {
     reporter: Option<JoinHandle<()>>,
     refresh_period: Duration,
     last_presented: Option<Instant>,
+    last_number: Option<u64>,
     epoch: u32,
     quiet_left: u32,
     /// By frame number.
@@ -117,6 +119,7 @@ impl FrameMonitor {
             reporter,
             refresh_period,
             last_presented: None,
+            last_number: None,
             epoch: 0,
             quiet_left: QUIET_FRAMES,
             records: vec![None; RECORDS],
@@ -137,6 +140,11 @@ impl FrameMonitor {
     }
 
     pub(crate) fn finish(&mut self) {
+        if let Some(last) = self.last_number.take() {
+            for number in (last + 1).saturating_sub(SLOT_COUNT)..=last {
+                self.judge_due(number);
+            }
+        }
         drop(self.lines.take());
         if let Some(reporter) = self.reporter.take() {
             reporter.join().ok();
@@ -153,6 +161,7 @@ impl FrameMonitor {
         cpu_times: impl FnOnce(&mut dyn FnMut(&'static str, Duration)),
     ) {
         let [began, acquired, updated, rendered, presented] = marks;
+        self.last_number = Some(number);
         let last_presented = self.last_presented.replace(presented);
         let interval = last_presented
             .filter(|_| self.quiet_left == 0)
@@ -191,8 +200,13 @@ impl FrameMonitor {
         }
         // This frame takes the readback slot of the one `SLOT_COUNT` before
         // it: its GPU stats are in, were skipped, or come too late to judge by.
-        if let Some(due) = number.checked_sub(SLOT_COUNT)
-            && let Some(record) = self.record(due).copied()
+        if let Some(due) = number.checked_sub(SLOT_COUNT) {
+            self.judge_due(due);
+        }
+    }
+
+    fn judge_due(&mut self, number: u64) {
+        if let Some(record) = self.record(number).copied()
             && let Some(interval) = record.interval
         {
             self.judge(record, interval);
@@ -446,13 +460,8 @@ mod tests {
             };
             let updated = self.now - millis(1);
             let acquired = updated - millis(1);
-            let marks = [
-                acquired - frame.acquire,
-                acquired,
-                updated,
-                self.now,
-                self.now,
-            ];
+            let began = acquired - frame.acquire;
+            let marks = [began, acquired, updated, self.now, self.now];
             let read_back = number.checked_sub(SLOT_COUNT).and_then(|number| {
                 let frame = &self.frames[number as usize];
                 let mut pass_times = [("", Duration::ZERO); TIMED_PASSES.len()];
@@ -522,8 +531,6 @@ mod tests {
 
     #[test]
     fn sixty_late_frames_in_a_second_are_one_line_and_the_next_carries_the_count() {
-        // At 240 Hz, 9 ms is over two refresh periods: 60 frames of it, the
-        // 12 ms one held back, take under a second.
         let period = Duration::from_nanos(4_166_667);
         let mut window = Window::on(period);
         assert_eq!(window.run(300, after(period)), NO_LINES);
@@ -651,9 +658,16 @@ mod tests {
     }
 
     #[test]
+    fn the_frames_still_due_are_judged_as_the_monitor_finishes() {
+        let mut window = steady_window();
+        window.run(1, after(millis(50)));
+        window.monitor.finish();
+        assert_line(&window.run(0, ON_TIME), &["interval_ms=50.0", "gpu_ms=n/a"]);
+    }
+
+    #[test]
     fn lines_past_the_channels_room_are_dropped_and_counted() {
         let mut window = steady_window();
-        // Each over a second after the last, so that none is held back.
         for _ in 0..CHANNEL_LINES + 3 {
             window.present(after(millis(50)));
             (0..72).for_each(|_| window.present(ON_TIME));

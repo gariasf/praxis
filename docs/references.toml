@@ -14273,5 +14273,6 @@ checked = 2026-11-29
 ["linux-ratelimit-suppressed"]
 url = "https://github.com/torvalds/linux/blob/ff713698bad2e7d052960cf182fa1ab465564dfd/lib/ratelimit.c"
 section = "Linux, lib/ratelimit.c, ___ratelimit (GPL-2.0-only; the idea is taken, no code copied): the next interval says how many callbacks the last one suppressed"
-quote = '''printk_deferred(KERN_WARNING "%s: %d callbacks suppressed\n", func, m);'''
-checked = 2026-11-29
+quote = '''printk_deferred(KERN_WARNING
+						"%s: %d callbacks suppressed\n", func, m);'''
+checked = 2026-12-06
