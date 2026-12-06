@@ -1087,6 +1087,11 @@ impl Renderer {
         self.gpu_stats.frames_completed()
     }
 
+    /// How many frames it has rendered: one past the number of the last.
+    pub(crate) fn frames_rendered(&self) -> u64 {
+        self.gpu_stats.frames_recorded()
+    }
+
     /// The GPU stats of earlier frames that the last `render` or
     /// `flush_gpu_frame_stats` read back, by frame number, counted from 0.
     pub fn gpu_frame_stats(&self) -> &[GpuFrameStats] {
