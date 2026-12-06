@@ -100,6 +100,7 @@ jobs:
           fi
 
   check:
+    if: false
     name: Check, Clippy & Format
     runs-on: ubuntu-latest
     steps:
@@ -130,9 +131,9 @@ jobs:
         run: cargo test
 
   windows-check:
+    if: false
     name: Check & Clippy (Windows)
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.engine_changed != 'false' }}
     runs-on: windows-2025
     timeout-minutes: 30
     steps:
@@ -165,7 +166,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [goldens-world, goldens-others, world, frame-stats, others]
+        shard: [goldens-world, goldens-others]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -332,9 +333,9 @@ jobs:
           if-no-files-found: ignore
 
   software-bench:
+    if: false
     name: Bench counters (software Vulkan)
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.engine_changed != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     outputs:

@@ -33,6 +33,7 @@
 
 use std::io::Write;
 use std::path::Path;
+use std::time::Instant;
 
 use praxis::gpu::GpuContext;
 use praxis::{ReferenceScene, RenderSwitches};
@@ -67,6 +68,19 @@ const HARDWARE_UNCULLED_PIXELS: usize = 0;
 const UPDATE_GOLDENS_VARIABLE: &str = "PRAXIS_UPDATE_GOLDENS";
 const REQUIRE_GOLDENS_VARIABLE: &str = "PRAXIS_REQUIRE_GOLDENS";
 const SCENES_VARIABLE: &str = "PRAXIS_GOLDENS_SCENES";
+
+fn timed<T>(scene: ReferenceScene, set: &str, work: impl FnOnce() -> T) -> T {
+    let start = Instant::now();
+    let result = work();
+    writeln!(
+        std::io::stderr(),
+        "goldens timing: {} {set}: {:.1} s",
+        scene.name(),
+        start.elapsed().as_secs_f64()
+    )
+    .ok();
+    result
+}
 
 fn variable_is_set(name: &str) -> bool {
     std::env::var_os(name).is_some_and(|value| value == "1")
@@ -136,31 +150,39 @@ fn reference_scenes_match_their_goldens() {
             continue;
         }
         let frames = scene.checked_frames();
-        let culled = capture_frames(scene, glam::DVec3::ZERO, frames, probes_off);
-        let unculled = capture_frames(
-            scene,
-            glam::DVec3::ZERO,
-            frames,
-            RenderSwitches {
-                culling: false,
-                ..probes_off
-            },
-        );
+        let culled = timed(scene, "checked culled", || {
+            capture_frames(scene, glam::DVec3::ZERO, frames, probes_off)
+        });
+        let unculled = timed(scene, "checked unculled", || {
+            capture_frames(
+                scene,
+                glam::DVec3::ZERO,
+                frames,
+                RenderSwitches {
+                    culling: false,
+                    ..probes_off
+                },
+            )
+        });
         // With shadow rays off, as M3 judges the Froxel lists.
         let unshadowed = RenderSwitches {
             shadow_rays: false,
             ..probes_off
         };
-        let froxel_lit = capture_frames(scene, glam::DVec3::ZERO, frames, unshadowed);
-        let brute_force = capture_frames(
-            scene,
-            glam::DVec3::ZERO,
-            frames,
-            RenderSwitches {
-                froxel_lights: false,
-                ..unshadowed
-            },
-        );
+        let froxel_lit = timed(scene, "checked froxel", || {
+            capture_frames(scene, glam::DVec3::ZERO, frames, unshadowed)
+        });
+        let brute_force = timed(scene, "checked brute force", || {
+            capture_frames(
+                scene,
+                glam::DVec3::ZERO,
+                frames,
+                RenderSwitches {
+                    froxel_lights: false,
+                    ..unshadowed
+                },
+            )
+        });
         for (index, frame) in frames.iter().enumerate() {
             let suffix = if frames.len() == 1 {
                 String::new()
@@ -186,14 +208,33 @@ fn reference_scenes_match_their_goldens() {
         if golden_frames.is_empty() {
             continue;
         }
-        let lit = capture_frames(
-            scene,
-            glam::DVec3::ZERO,
-            golden_frames,
-            RenderSwitches::default(),
-        );
-        let shifted = golden_captures(scene, FAR_SHIFT);
-        let lod_0 = capture_frames(scene, glam::DVec3::ZERO, golden_frames, lod_0_forced());
+        if scene == ReferenceScene::World {
+            for &frame in golden_frames {
+                timed(scene, &format!("probe lit frame {frame}"), || {
+                    capture_frames(
+                        scene,
+                        glam::DVec3::ZERO,
+                        &[frame],
+                        RenderSwitches::default(),
+                    )
+                });
+                timed(scene, &format!("probe lod 0 frame {frame}"), || {
+                    capture_frames(scene, glam::DVec3::ZERO, &[frame], lod_0_forced())
+                });
+            }
+        }
+        let lit = timed(scene, "lit", || {
+            capture_frames(
+                scene,
+                glam::DVec3::ZERO,
+                golden_frames,
+                RenderSwitches::default(),
+            )
+        });
+        let shifted = timed(scene, "shifted", || golden_captures(scene, FAR_SHIFT));
+        let lod_0 = timed(scene, "lod 0", || {
+            capture_frames(scene, glam::DVec3::ZERO, golden_frames, lod_0_forced())
+        });
         for (((&frame, lit), shifted), lod_0) in
             golden_frames.iter().zip(&lit).zip(&shifted).zip(&lod_0)
         {
