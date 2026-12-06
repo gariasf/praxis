@@ -79,7 +79,7 @@ fn capture_command_renders_the_frame_it_names() {
         let output = std::process::Command::new(env!("CARGO_BIN_EXE_praxis"))
             .args(["capture", "town"])
             .arg(&path)
-            .args(["64x36", "--frame", &frame.to_string()])
+            .args(["64x36", "--frame", &frame.to_string(), "--no-probes"])
             .output()
             .expect("praxis runs");
         assert!(
