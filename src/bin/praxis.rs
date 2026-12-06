@@ -1039,7 +1039,14 @@ fn capture(
     };
     let context = || pollster::block_on(GpuContext::headless());
     let (captures, last_frame) = if golden_frames {
-        let pixels = praxis::golden_captures(scene, glam::DVec3::ZERO, width, height, switches)?;
+        let pixels = praxis::golden_captures(
+            scene,
+            scene.golden_frames(),
+            glam::DVec3::ZERO,
+            width,
+            height,
+            switches,
+        )?;
         let paths = frame_paths(output, scene.golden_frames());
         (paths.zip(pixels).collect(), None)
     } else if frames.is_empty() {
