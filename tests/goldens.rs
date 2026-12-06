@@ -25,14 +25,17 @@
 //! image and the capture under `target/tmp/golden-differences/<key>/`, and a
 //! scene with no Golden yet writes its capture there. With
 //! `PRAXIS_REQUIRE_GOLDENS=1`, as on CI, a missing adapter or Golden directory
-//! fails instead of skipping. `PRAXIS_GOLDENS_SCENES` names the one scene to
-//! compare, or after a `!` the one to leave out.
+//! fails instead of skipping. `PRAXIS_GOLDENS_SCENES` names the scenes to
+//! compare, comma-separated, each as `<scene>` or one of its checked frames
+//! as `<scene>@<frame>`; CI's Goldens shards (`scripts/ci-test-shard.sh`)
+//! split every scene and frame between them, each once.
 //!
 //! `README.md` shows each scene's Metal Golden by linking it, and a test here
 //! fails when its links and the scenes checked disagree.
 
 use std::io::Write;
 use std::path::Path;
+use std::time::Instant;
 
 use praxis::gpu::GpuContext;
 use praxis::{ReferenceScene, RenderSwitches};
@@ -130,12 +133,13 @@ fn reference_scenes_match_their_goldens() {
         probes: false,
         ..RenderSwitches::default()
     };
-    for scene in scenes {
+    for (scene, frames) in scenes {
         if scene == ReferenceScene::Helmet && !helmet_is_fetched {
             writeln!(std::io::stderr(), "skipped helmet: assets not fetched").ok();
             continue;
         }
-        let frames = scene.checked_frames();
+        let started = Instant::now();
+        let frames = frames.as_slice();
         let culled = capture_frames(scene, glam::DVec3::ZERO, frames, probes_off);
         let unculled = capture_frames(
             scene,
@@ -162,7 +166,7 @@ fn reference_scenes_match_their_goldens() {
             },
         );
         for (index, frame) in frames.iter().enumerate() {
-            let suffix = if frames.len() == 1 {
+            let suffix = if scene.checked_frames().len() == 1 {
                 String::new()
             } else {
                 format!("-frame-{frame}")
@@ -182,17 +186,24 @@ fn reference_scenes_match_their_goldens() {
                 &difference_directory,
             ));
         }
-        let golden_frames = scene.golden_frames();
+        let golden_frames: Vec<u32> = scene
+            .golden_frames()
+            .iter()
+            .copied()
+            .filter(|frame| frames.contains(frame))
+            .collect();
         if golden_frames.is_empty() {
+            print_seconds(scene, frames, started);
             continue;
         }
+        let golden_frames = golden_frames.as_slice();
         let lit = capture_frames(
             scene,
             glam::DVec3::ZERO,
             golden_frames,
             RenderSwitches::default(),
         );
-        let shifted = golden_captures(scene, FAR_SHIFT);
+        let shifted = golden_captures(scene, golden_frames, FAR_SHIFT);
         let lod_0 = capture_frames(scene, glam::DVec3::ZERO, golden_frames, lod_0_forced());
         for (((&frame, lit), shifted), lod_0) in
             golden_frames.iter().zip(&lit).zip(&shifted).zip(&lod_0)
@@ -236,8 +247,20 @@ fn reference_scenes_match_their_goldens() {
                 &difference_directory,
             ));
         }
+        print_seconds(scene, frames, started);
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// Prints how long `scene`'s checks at `frames` took since `started`.
+fn print_seconds(scene: ReferenceScene, frames: &[u32], started: Instant) {
+    writeln!(
+        std::io::stderr(),
+        "{} at {frames:?}: {:.0} s",
+        scene.name(),
+        started.elapsed().as_secs_f64()
+    )
+    .ok();
 }
 
 /// Compares `actual` with `golden`; on more than `allowed_pixels` differing,
@@ -292,16 +315,25 @@ fn fresh_context() -> GpuContext {
         .unwrap_or_else(|error| panic!("headless GPU context failed: {error:#}"))
 }
 
-/// `scene`'s Golden frames as `praxis::golden_captures` renders them, moved
-/// with its camera by `shift`, at the Goldens' size.
-fn golden_captures(scene: ReferenceScene, shift: glam::DVec3) -> Vec<image::RgbaImage> {
-    praxis::golden_captures(scene, shift, WIDTH, HEIGHT, RenderSwitches::default())
-        .expect("capture failed")
-        .into_iter()
-        .map(|pixels| {
-            image::RgbaImage::from_raw(WIDTH, HEIGHT, pixels).expect("WIDTH × HEIGHT pixels")
-        })
-        .collect()
+/// `frames`, Golden frames of `scene`, as `praxis::golden_captures` renders
+/// them, moved with its camera by `shift`, at the Goldens' size.
+fn golden_captures(
+    scene: ReferenceScene,
+    frames: &[u32],
+    shift: glam::DVec3,
+) -> Vec<image::RgbaImage> {
+    praxis::golden_captures(
+        scene,
+        frames,
+        shift,
+        WIDTH,
+        HEIGHT,
+        RenderSwitches::default(),
+    )
+    .expect("capture failed")
+    .into_iter()
+    .map(|pixels| image::RgbaImage::from_raw(WIDTH, HEIGHT, pixels).expect("WIDTH × HEIGHT pixels"))
+    .collect()
 }
 
 /// The name of `scene`'s Golden at `frame`, without its extension: its
@@ -355,30 +387,142 @@ fn capture_frames(
 /// The README's link to a scene's Golden, relative to the repository root.
 const README_GOLDEN_PREFIX: &str = "tests/goldens/metal/";
 
-fn compared_scenes(selection: Option<&str>) -> Vec<ReferenceScene> {
-    let Some(selection) = selection else {
-        return ReferenceScene::ALL.to_vec();
+/// The scenes `selection` names, each with the checked frames it names, in
+/// `ReferenceScene::ALL`'s order: a comma-separated list of scene names,
+/// each naming every checked frame of its scene, or of `<scene>@<frame>`,
+/// naming one. With none, every scene and frame.
+fn compared_scenes(selection: Option<&str>) -> Vec<(ReferenceScene, Vec<u32>)> {
+    let named: Vec<(ReferenceScene, Option<u32>)> = match selection {
+        None => ReferenceScene::ALL
+            .into_iter()
+            .map(|scene| (scene, None))
+            .collect(),
+        Some(selection) => selection.split(',').map(selection_entry).collect(),
     };
-    let left_out = selection.strip_prefix('!');
-    let name = left_out.unwrap_or(selection);
-    let named = ReferenceScene::from_name(name)
-        .unwrap_or_else(|| panic!("{SCENES_VARIABLE} names no Reference scene: {name:?}"));
     ReferenceScene::ALL
         .into_iter()
-        .filter(|&scene| (scene == named) != left_out.is_some())
+        .filter_map(|scene| {
+            let frames: Vec<u32> = scene
+                .checked_frames()
+                .iter()
+                .copied()
+                .filter(|&frame| {
+                    named.iter().any(|&(named_scene, named_frame)| {
+                        named_scene == scene && named_frame.is_none_or(|named| named == frame)
+                    })
+                })
+                .collect();
+            (!frames.is_empty()).then_some((scene, frames))
+        })
+        .collect()
+}
+
+/// The scene one entry of `PRAXIS_GOLDENS_SCENES` names, and its frame if
+/// it names one.
+fn selection_entry(entry: &str) -> (ReferenceScene, Option<u32>) {
+    let (name, frame) = match entry.split_once('@') {
+        Some((name, frame)) => (
+            name,
+            Some(frame.parse().unwrap_or_else(|error| {
+                panic!("{SCENES_VARIABLE} names no frame in {entry:?}: {error}")
+            })),
+        ),
+        None => (entry, None),
+    };
+    let scene = ReferenceScene::from_name(name)
+        .unwrap_or_else(|| panic!("{SCENES_VARIABLE} names no Reference scene: {name:?}"));
+    if let Some(frame) = frame {
+        assert!(
+            scene.checked_frames().contains(&frame),
+            "{SCENES_VARIABLE} names {frame}, not a checked frame of {name}"
+        );
+    }
+    (scene, frame)
+}
+
+#[test]
+fn a_selection_names_scenes_with_every_checked_frame_or_one() {
+    let every_scene = compared_scenes(None);
+    assert_eq!(
+        every_scene
+            .iter()
+            .map(|(scene, _)| *scene)
+            .collect::<Vec<_>>(),
+        ReferenceScene::ALL
+    );
+    assert!(every_scene.contains(&(ReferenceScene::World, vec![59, 300, 599, 1500])));
+    assert_eq!(
+        compared_scenes(Some("world@1500,town,world@300")),
+        [
+            (
+                ReferenceScene::Town,
+                vec![59, 300, 500, 700, 900, 1200, 1500, 1800]
+            ),
+            (ReferenceScene::World, vec![300, 1500]),
+        ]
+    );
+    for unknown in [
+        "",
+        "!world",
+        "world,",
+        "no-such-scene",
+        "world@60",
+        "world@",
+    ] {
+        assert!(
+            std::panic::catch_unwind(|| compared_scenes(Some(unknown))).is_err(),
+            "{unknown:?}"
+        );
+    }
+}
+
+/// The selection each Goldens shard of CI's test script compares, from its
+/// lines `  goldens-<n>) goldens_shard '<selection>' ;;`.
+fn ci_goldens_selections(script: &str) -> Vec<&str> {
+    script
+        .lines()
+        .filter(|line| line.starts_with("  goldens-"))
+        .map(|line| {
+            let (_, quoted) = line
+                .split_once(") goldens_shard '")
+                .unwrap_or_else(|| panic!("a Goldens shard with no selection: {line}"));
+            let (selection, _) = quoted
+                .split_once('\'')
+                .expect("the selection's closing quote");
+            selection
+        })
         .collect()
 }
 
 #[test]
-fn a_scene_and_all_but_it_are_every_scene_once() {
-    assert_eq!(compared_scenes(None), ReferenceScene::ALL);
-    let mut every_scene = compared_scenes(Some("!world"));
-    assert!(!every_scene.contains(&ReferenceScene::World));
-    assert_eq!(compared_scenes(Some("world")), [ReferenceScene::World]);
-    every_scene.extend(compared_scenes(Some("world")));
-    assert_eq!(every_scene.len(), ReferenceScene::ALL.len());
-    for unknown in ["", "!", "!!world", "no-such-scene"] {
-        assert!(std::panic::catch_unwind(|| compared_scenes(Some(unknown))).is_err());
+fn ci_goldens_shards_compare_every_scene_and_frame_once() {
+    let script = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("scripts/ci-test-shard.sh"),
+    )
+    .expect("CI's test script");
+    let selections = ci_goldens_selections(&script);
+    assert!(selections.len() > 1, "{selections:?}");
+    let pairs = |selection| {
+        compared_scenes(selection)
+            .into_iter()
+            .flat_map(|(scene, frames)| frames.into_iter().map(move |frame| (scene, frame)))
+    };
+    let mut compared: Vec<_> = selections
+        .into_iter()
+        .flat_map(|selection| pairs(Some(selection)))
+        .collect();
+    compared.sort_by_key(|&(scene, frame)| (scene.name(), frame));
+    let mut every: Vec<_> = pairs(None).collect();
+    every.sort_by_key(|&(scene, frame)| (scene.name(), frame));
+    assert_eq!(compared, every);
+    for scene in ReferenceScene::ALL {
+        for frame in scene.golden_frames() {
+            assert!(
+                scene.checked_frames().contains(frame),
+                "{} checks no Golden frame {frame}",
+                scene.name()
+            );
+        }
     }
 }
 
@@ -484,7 +628,7 @@ fn update_goldens(directory: &Path) {
     std::fs::create_dir_all(directory).expect("Golden directory");
     for scene in scenes_with_goldens() {
         let frames = scene.golden_frames();
-        let captures = golden_captures(scene, glam::DVec3::ZERO);
+        let captures = golden_captures(scene, frames, glam::DVec3::ZERO);
         let lod_0 = capture_frames(scene, glam::DVec3::ZERO, frames, lod_0_forced());
         for ((&frame, actual), lod_0) in frames.iter().zip(&captures).zip(&lod_0) {
             let label = golden_label(scene, frame);

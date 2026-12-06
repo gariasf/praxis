@@ -213,24 +213,39 @@ pub fn capture_frames(
     )
 }
 
-/// The pixels of `scene`'s Golden frames, moved with its camera by `shift`,
-/// as `switches` set: the first as `capture` renders it, drawing every frame,
-/// then the later ones together as `capture_frames` does, since the Chunks a
-/// frame requests depend on the route to it. Each run takes a device of its
-/// own, as every capture the Goldens test compares does.
+/// The pixels of `frames`, Golden frames of `scene` in ascending order,
+/// moved with its camera by `shift`, as `switches` set: its first Golden
+/// frame as `capture` renders it, drawing every frame, then the later ones
+/// together as `capture_frames` does, since the Chunks a frame requests
+/// depend on the route to it. Each run takes a device of its own, as every
+/// capture the Goldens test compares does.
 pub fn golden_captures(
     scene: ReferenceScene,
+    frames: &[u32],
     shift: glam::DVec3,
     width: u32,
     height: u32,
     switches: RenderSwitches,
 ) -> anyhow::Result<Vec<Vec<u8>>> {
-    let Some((_, later)) = scene.golden_frames().split_first() else {
+    let Some(first_golden_frame) = scene.golden_frames().first() else {
         anyhow::bail!("{} has no Golden frame", scene.name());
     };
+    anyhow::ensure!(
+        frames
+            .iter()
+            .all(|frame| scene.golden_frames().contains(frame)),
+        "{frames:?} are not all Golden frames of {}",
+        scene.name()
+    );
     let context = || pollster::block_on(GpuContext::headless());
-    let (first, _) = capture(&context()?, scene, shift, width, height, switches)?;
-    let mut captures = vec![first];
+    let mut captures = Vec::new();
+    let later = match frames.split_first() {
+        Some((first, later)) if first == first_golden_frame => {
+            captures.push(capture(&context()?, scene, shift, width, height, switches)?.0);
+            later
+        }
+        _ => frames,
+    };
     if !later.is_empty() {
         captures.extend(capture_frames(
             &context()?,
