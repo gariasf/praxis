@@ -10,6 +10,7 @@ use winit::{
 };
 
 use crate::camera::Camera;
+use crate::frame_monitor::FrameMonitor;
 use crate::gpu::{DeviceLoss, GpuContext};
 use crate::input::Input;
 use crate::state::State;
@@ -24,6 +25,7 @@ mod components;
 #[cfg(feature = "cook")]
 pub mod cook;
 mod environment;
+mod frame_monitor;
 pub mod gpu;
 mod helmet;
 mod input;
@@ -169,6 +171,7 @@ struct WindowShell {
     last_frame: Option<Instant>,
     title: WindowTitle,
     state: State,
+    frame_monitor: FrameMonitor,
 }
 
 impl WindowShell {
@@ -184,6 +187,7 @@ impl WindowShell {
             "surface format and present mode chosen"
         );
 
+        let frame_monitor = FrameMonitor::start(refresh_period(&window))?;
         let is_surface_configured = size.width > 0 && size.height > 0;
         if is_surface_configured {
             surface.configure(&context.device, &config);
@@ -212,6 +216,7 @@ impl WindowShell {
             last_frame: None,
             title: WindowTitle::new(scene),
             state,
+            frame_monitor,
         })
     }
 
@@ -224,6 +229,7 @@ impl WindowShell {
             self.state.resize(width, height);
             self.is_surface_configured = true;
         }
+        self.frame_monitor.interrupt();
     }
 
     /// Advances the State by the wall-clock time since the previous frame and
@@ -240,6 +246,9 @@ impl WindowShell {
         ensure_device(self.device_loss.is_lost())?;
 
         // We can't render unless the surface is configured
+        if !self.is_surface_configured || self.window.is_minimized() == Some(true) {
+            self.frame_monitor.interrupt();
+        }
         if !self.is_surface_configured {
             return Ok(());
         }
@@ -265,11 +274,20 @@ impl WindowShell {
             wgpu::CurrentSurfaceTexture::Lost => (wgpu::SurfaceStatus::Lost, None),
             wgpu::CurrentSurfaceTexture::Validation => (wgpu::SurfaceStatus::Validation, None),
         };
+        let acquired = Instant::now();
         let is_suboptimal = matches!(status, wgpu::SurfaceStatus::Suboptimal);
+        // Not a `Timeout` or a `Validation`, which hold up the next frame.
+        let is_interrupted = matches!(
+            status,
+            wgpu::SurfaceStatus::Occluded | wgpu::SurfaceStatus::Outdated
+        );
         // Asked after the acquire, which can be what finds the device lost.
         let device_is_lost = self.device_loss.is_lost();
         let action = self.skipped_redraws.redraw_action(status, device_is_lost)?;
         let Some(output) = output else {
+            if is_interrupted {
+                self.frame_monitor.interrupt();
+            }
             if action == RedrawAction::Reconfigure {
                 self.surface.configure(&self.device, &self.config);
             }
@@ -278,17 +296,28 @@ impl WindowShell {
 
         // Only a frame that will be drawn advances and uploads.
         self.state.update(frame_delta);
+        let updated = Instant::now();
 
         let view = output
             .texture
             .create_view(&wgpu::TextureViewDescriptor::default());
         let _ = self.state.render(&view);
+        let rendered = Instant::now();
         self.queue.present(output);
+        let marks = [now, acquired, updated, rendered, Instant::now()];
+
+        self.frame_monitor.frame_presented(
+            self.state.frames_rendered() - 1,
+            marks,
+            &self.state.recorder.counters,
+            self.state.gpu_frame_stats(),
+            |visit| self.state.recorder.visit_cpu_times(visit),
+        );
 
         let gpu_frames = self.state.gpu_frame_stats().iter();
         let title = self.title.frame_presented(
             now,
-            self.state.cpu_frame_time(),
+            self.state.recorder.counters.cpu_frame_time,
             gpu_frames.map(|stats| stats.frame_time),
         );
         if let Some(title) = title {
@@ -300,10 +329,20 @@ impl WindowShell {
         if is_suboptimal {
             tracing::debug!("surface suboptimal, reconfiguring");
             self.surface.configure(&self.device, &self.config);
+            self.frame_monitor.interrupt();
         }
 
         Ok(())
     }
+}
+
+/// How long the monitor that shows `window` shows each frame, at 60 Hz where
+/// it reports no rate.
+fn refresh_period(window: &Window) -> Duration {
+    let monitor = window.current_monitor();
+    let millihertz = monitor.and_then(|monitor| monitor.refresh_rate_millihertz());
+    let millihertz = millihertz.filter(|&rate| rate > 0).unwrap_or(60_000);
+    Duration::from_secs_f64(1_000.0 / f64::from(millihertz))
 }
 
 /// The window's surface: it presents in Fifo, which wgpu supports on every
@@ -416,6 +455,10 @@ pub fn run(scene: ReferenceScene) -> anyhow::Result<()> {
     let Some(error) = app.error else {
         return Ok(());
     };
+    if let Some(shell) = &mut app.shell {
+        // Its Drop never runs: the shell is forgotten below.
+        shell.frame_monitor.finish();
+    }
     // Left to the process's exit to free: wgpu-hal panics as it drops a
     // Vulkan swapchain whose last frame a lost device never presented
     // [ref:wgpu-hal-30-swapchain-semaphore-in-use], and the panic would

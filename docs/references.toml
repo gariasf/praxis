@@ -14263,3 +14263,16 @@ section = "Godot 4.7.2 at commit ed1daf0, servers/rendering/renderer_rd/shaders/
 quote = '''// Copyright (c) 2016, Intel Corporation
 // Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated [...] // 2020-12-05: clayjohn: convert to Vulkan and Godot'''
 checked = 2026-12-03
+
+["androidx-jankstats-jank"]
+url = "https://developer.android.com/topic/performance/jankstats"
+section = "JankStats library, Usage, Jank heuristics"
+quote = '''By default, the system defines jank as a frame taking twice as long to render as the current refresh rate. It doesn't treat jank as anything over the refresh rate because the information around app rendering time isn't entirely clear.'''
+checked = 2026-11-29
+
+["linux-ratelimit-suppressed"]
+url = "https://github.com/torvalds/linux/blob/ff713698bad2e7d052960cf182fa1ab465564dfd/lib/ratelimit.c"
+section = "Linux, lib/ratelimit.c, ___ratelimit (GPL-2.0-only; the idea is taken, no code copied): the next interval says how many callbacks the last one suppressed"
+quote = '''printk_deferred(KERN_WARNING
+						"%s: %d callbacks suppressed\n", func, m);'''
+checked = 2026-12-06
