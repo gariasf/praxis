@@ -628,6 +628,8 @@ footer.project { border-top: 1px solid var(--rule); padding-top: 16px; display: 
   <ol class="frame unnumbered" role="list">
     <li>Each frame's GPU stats, its passes' timestamps and the counts the GPU wrote, come back through a ring of mapped buffers, a few frames late, and join the CPU's times, counters, heap allocations and GPU memory in Frame stats; with two frames in flight, the main thread waits each frame for the oldest one.
       <span class="reads">Pages: <a class="reference" href="frame-stats.html">Frame stats</a>, and <a class="reference" href="waiting-on-the-gpu.html">Waiting on the GPU</a> for the frames in flight and where the main thread waits</span></li>
+    <li>In the window, the frame monitor judges each presented frame once its GPU stats are in, by the display's refresh and the frames around it, and a thread of its own logs a Late frame, or the start and end of Sustained lateness, with what bound it.
+      <span class="reads">Page: <a class="reference" href="frame-monitor.html">The frame monitor</a></span></li>
     <li><code>praxis bench</code> measures each Reference scene along its camera path, and <code>praxis compare</code> judges the medians against the Baselines and Budgets.
       <span class="reads">Page: <a class="reference" href="bench.html">The bench</a></span></li>
     <li>Each run is kept as Bench records on the <code>bench-history</code> branch, keyed by the source it measured; the quiet ones of <code>main</code> form the Series the <a href="https://gariasf.github.io/praxis/bench/">Bench history</a> page draws, a nightly sweep re-benches and bisects a Suspect among them, and a pinned Regression opens an issue.
