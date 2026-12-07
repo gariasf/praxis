@@ -4,9 +4,13 @@
 //! refresh and the frames around it, and hands what it finds over a bounded
 //! channel to a thread of its own, the reporter: no frame writes a line or
 //! allocates for one. The reporter also watches the redraw in progress, and
-//! reports a Stall by the phase it is in while it lasts.
+//! reports a Stall by the phase it is in while it lasts, and, given a
+//! directory, writes the frames before a Late frame there for Perfetto.
+
+mod dump;
 
 use std::collections::VecDeque;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, TrySendError, sync_channel};
@@ -16,6 +20,7 @@ use std::time::{Duration, Instant};
 use crate::render::FRAMES_IN_FLIGHT;
 use crate::render::readback::SLOT_COUNT;
 use crate::stats::{FrameStats, GpuFrameStats};
+use dump::{DumpWriter, FrameDumps};
 
 const RECORDS: usize = 128;
 const MAX_SPANS: usize = 96;
@@ -211,6 +216,8 @@ struct Report {
     held_back: u32,
     worst_held_back: Duration,
     dropped: u32,
+    /// Whether the ring went to a frame dump, which the reporter writes.
+    dumped: bool,
 }
 
 struct Lateness {
@@ -245,20 +252,39 @@ pub(crate) struct FrameMonitor {
     /// When the first frame judged in `recent_epoch` began.
     recent_began: Option<Instant>,
     lateness: Option<Lateness>,
+    dumps: Option<FrameDumps>,
 }
 
 impl FrameMonitor {
-    pub(crate) fn start(refresh_period: Duration) -> std::io::Result<Self> {
-        Self::start_with(refresh_period, Line::log)
+    /// With `dump_directory`, writes the ring there at a Late frame.
+    pub(crate) fn start(
+        refresh_period: Duration,
+        dump_directory: Option<PathBuf>,
+    ) -> std::io::Result<Self> {
+        Self::start_with(refresh_period, Line::log, dump_directory)
     }
 
-    fn start_with(refresh_period: Duration, write: fn(&Line)) -> std::io::Result<Self> {
+    fn start_with(
+        refresh_period: Duration,
+        write: fn(&Line),
+        dump_directory: Option<PathBuf>,
+    ) -> std::io::Result<Self> {
         let (lines, received) = sync_channel(CHANNEL_LINES);
         let mut monitor = Self::new(refresh_period, lines);
+        let mut writer = None;
+        if let Some(directory) = dump_directory {
+            std::fs::create_dir_all(&directory).map_err(|error| {
+                let message = format!("frame dumps directory {}: {error}", directory.display());
+                std::io::Error::new(error.kind(), message)
+            })?;
+            let dumps = FrameDumps::new();
+            writer = Some(dumps.writer(directory));
+            monitor.dumps = Some(dumps);
+        }
         let progress = Arc::clone(&monitor.progress);
         let reporter = std::thread::Builder::new()
             .name("Frame Reporter".to_owned())
-            .spawn(move || report(&received, &progress, write))?;
+            .spawn(move || report(&received, &progress, write, writer.as_ref()))?;
         monitor.reporter = Some(reporter);
         Ok(monitor)
     }
@@ -285,6 +311,7 @@ impl FrameMonitor {
             recent_epoch: None,
             recent_began: None,
             lateness: None,
+            dumps: None,
         }
     }
 
@@ -408,6 +435,9 @@ impl FrameMonitor {
             times,
         });
         for gpu_frame in gpu_frames {
+            if let Some(dumps) = &mut self.dumps {
+                dumps.read_back(gpu_frame);
+            }
             let record = self.records[slot(gpu_frame.frame)].as_mut();
             if let Some(record) = record.filter(|record| record.number == gpu_frame.frame) {
                 record.gpu_frame = Some(gpu_frame.frame_time);
@@ -458,15 +488,21 @@ impl FrameMonitor {
             self.worst_held_back = self.worst_held_back.max(interval);
             return;
         }
+        let dumps = self.dumps.as_mut();
+        let dumped = dumps.is_some_and(|dumps| dumps.fill(&record, &self.records, &self.spans));
         let report = Report {
             held_back: self.held_back,
             worst_held_back: self.worst_held_back,
+            dumped,
             ..self.report(record, interval)
         };
         if self.send(Line::LateFrame(report)) {
             self.last_line = Some(record.presented);
             self.held_back = 0;
             self.worst_held_back = Duration::ZERO;
+            if let Some(dumps) = self.dumps.as_mut().filter(|_| dumped) {
+                dumps.made(record.presented);
+            }
         }
     }
 
@@ -565,6 +601,7 @@ impl FrameMonitor {
             held_back: 0,
             worst_held_back: Duration::ZERO,
             dropped: self.dropped,
+            dumped: false,
         }
     }
 
@@ -626,14 +663,22 @@ impl Drop for FrameMonitor {
     }
 }
 
-/// Writes the lines `received` and the Stalls the progress shows at a look
-/// every `LOOK_PERIOD`, until the monitor is gone.
-fn report(received: &Receiver<Line>, progress: &Progress, write: fn(&Line)) {
+/// Writes the lines `received`, the dumps they made, and the Stalls the
+/// progress shows at a look every `LOOK_PERIOD`, until the monitor is gone.
+fn report(
+    received: &Receiver<Line>,
+    progress: &Progress,
+    write: fn(&Line),
+    writer: Option<&DumpWriter>,
+) {
     let mut watch = StallWatch::default();
     loop {
         match received.recv_timeout(LOOK_PERIOD) {
             Ok(Line::StallEnded { count, .. }) if !watch.ended(count) => {}
-            Ok(line) => write(&line),
+            Ok(line) => {
+                write(&line);
+                line.write_dump(writer);
+            }
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => return,
         }
@@ -697,6 +742,14 @@ fn milliseconds(time: Duration) -> String {
 }
 
 impl Line {
+    fn write_dump(&self, writer: Option<&DumpWriter>) {
+        if let (Line::LateFrame(report), Some(writer)) = (self, writer)
+            && report.dumped
+        {
+            writer.write(report.record.number);
+        }
+    }
+
     fn log(&self) {
         match self {
             Line::LateFrame(report) => report.log("Late frame"),
@@ -790,8 +843,11 @@ impl Report {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::Path;
     use std::sync::Mutex;
     use std::sync::mpsc::Receiver;
+
+    use serde_json::Value;
 
     use crate::assets::pools::tests::logged;
     use crate::render::TIMED_PASSES;
@@ -833,6 +889,7 @@ mod tests {
         lines: Receiver<Line>,
         now: Instant,
         frames: Vec<Frame>,
+        writer: Option<DumpWriter>,
     }
 
     impl Window {
@@ -843,7 +900,16 @@ mod tests {
                 lines,
                 now: Instant::now(),
                 frames: Vec::with_capacity(4096),
+                writer: None,
             }
+        }
+
+        fn dumping(directory: &Path) -> Self {
+            let mut window = Self::on(SIXTY_HZ);
+            let dumps = FrameDumps::new();
+            window.writer = Some(dumps.writer(directory.to_owned()));
+            window.monitor.dumps = Some(dumps);
+            window
         }
 
         fn present(&mut self, frame: Frame) {
@@ -882,7 +948,12 @@ mod tests {
         fn run(&mut self, count: usize, frame: Frame) -> Vec<String> {
             (0..count).for_each(|_| self.present(frame));
             let lines = self.lines.try_iter();
-            lines.map(|line| logged(|| line.log()).1).collect()
+            let writer = self.writer.as_ref();
+            let written = |line: Line| {
+                line.log();
+                line.write_dump(writer);
+            };
+            lines.map(|line| logged(|| written(line)).1).collect()
         }
 
         fn once(&mut self, frame: Frame) -> Vec<String> {
@@ -1038,7 +1109,7 @@ mod tests {
                 WRITTEN.lock().unwrap().push(report.record.number);
             }
         };
-        window.monitor = FrameMonitor::start_with(SIXTY_HZ, write).unwrap();
+        window.monitor = FrameMonitor::start_with(SIXTY_HZ, write, None).unwrap();
         window.run(300, ON_TIME);
         window.once(after(millis(50)));
         drop(window);
@@ -1181,6 +1252,7 @@ mod tests {
     #[test]
     fn judging_a_frame_allocates_nothing_with_lines_sent_and_one_held_back() {
         let mut window = steady_window();
+        window.monitor.dumps = Some(FrameDumps::new());
         let mut recorder = FrameRecorder::new();
         recorder.begin();
         for _ in 0..2 {
@@ -1192,6 +1264,135 @@ mod tests {
         recorder.end();
         assert_eq!(recorder.counters.heap_allocations, 0);
         assert_eq!((held_back, window.lines.try_iter().count()), (1, 2));
+    }
+
+    fn dump_directory(name: &str) -> std::path::PathBuf {
+        let name = format!("praxis-frame-dumps-{}-{name}", std::process::id());
+        let directory = std::env::temp_dir().join(name);
+        std::fs::remove_dir_all(&directory).ok();
+        std::fs::create_dir_all(&directory).unwrap();
+        directory
+    }
+
+    fn dumps_in(directory: &Path) -> usize {
+        std::fs::read_dir(directory).unwrap().count()
+    }
+
+    #[test]
+    fn a_late_frame_dumps_the_ring_as_slices_and_counter_tracks() {
+        let directory = dump_directory("ring");
+        let mut window = Window::dumping(&directory);
+        window.run(300, ON_TIME);
+        assert_line(
+            &window.once(after(millis(50))),
+            &["Late frame", "frame=300 "],
+        );
+        let name = format!("praxis-{}-late-frame-300.json", std::process::id());
+        let file = std::fs::read(directory.join(name)).unwrap();
+        let trace: Value = serde_json::from_slice(&file).unwrap();
+        std::fs::remove_dir_all(&directory).unwrap();
+
+        let events = trace["traceEvents"].as_array().unwrap();
+        let named = |name: &'static str| events.iter().filter(move |event| event["name"] == name);
+        let frames: Vec<&Value> = events
+            .iter()
+            .filter(|event| event["name"].as_str().unwrap().starts_with("frame "))
+            .collect();
+        let last = 300 + SLOT_COUNT;
+        let numbers: Vec<u64> = frames
+            .iter()
+            .map(|frame| frame["args"]["frame"].as_u64().unwrap())
+            .collect();
+        assert_eq!(
+            numbers,
+            (last + 1 - RECORDS as u64..=last).collect::<Vec<_>>()
+        );
+        let microseconds = |event: &Value, field| event[field].as_f64().unwrap();
+        for pair in frames.windows(2) {
+            let end = microseconds(pair[0], "ts") + microseconds(pair[0], "dur");
+            assert!(end <= microseconds(pair[1], "ts") + 1e-3, "{pair:?}");
+        }
+        for (phase, time) in [
+            ("acquire", 1_000.0),
+            ("update", 1_000.0),
+            ("render", 1_000.0),
+        ] {
+            let phases: Vec<&Value> = named(phase).collect();
+            assert_eq!(phases.len(), RECORDS, "{phase}");
+            for (slice, frame) in phases.iter().zip(&frames) {
+                let start = microseconds(slice, "ts");
+                let end = start + microseconds(slice, "dur");
+                assert!((microseconds(slice, "dur") - time).abs() < 1e-3, "{slice}");
+                assert!(start >= microseconds(frame, "ts") - 1e-3, "{slice} {frame}");
+                let frame_end = microseconds(frame, "ts") + microseconds(frame, "dur");
+                assert!(end <= frame_end + 1e-3, "{slice} {frame}");
+            }
+        }
+        assert_eq!(named("present").count(), RECORDS);
+
+        let values = |name: &'static str, key: &str| -> Vec<u64> {
+            let counters = named(name).filter(|event| event["ph"] == "C");
+            counters
+                .map(|event| event["args"][key].as_u64().unwrap())
+                .collect()
+        };
+        assert_eq!(values("cpu.upload", "us"), [1_000; RECORDS]);
+        assert_eq!(values("cpu.encode", "us"), [1_000; RECORDS]);
+        assert_eq!(values("uploaded_bytes", "bytes"), [4096; RECORDS]);
+        assert_eq!(values("chunks_loaded", "chunks"), [0; RECORDS]);
+        let read_back = RECORDS - SLOT_COUNT as usize;
+        assert_eq!(values("gpu.lit_pass", "us"), vec![3_000; read_back]);
+        assert_eq!(values("gpu.depth_prepass", "us"), vec![1_000; read_back]);
+
+        let trigger = frames[frames.len() - 1 - SLOT_COUNT as usize];
+        assert_eq!(trigger["args"]["trigger"], "Late frame");
+        assert_eq!(trigger["args"]["frame"], 300);
+        let gpu = &trigger["args"]["gpu"];
+        assert_eq!(gpu["frame_time_us"], 5_000);
+        let first_pass = &gpu["pass_times"][0];
+        assert_eq!(
+            (&first_pass["pass"], &first_pass["us"]),
+            (&"lit_pass".into(), &3_000.into())
+        );
+    }
+
+    #[test]
+    fn dumps_are_ten_seconds_apart_and_stop_at_twenty_with_a_line() {
+        let directory = dump_directory("gap");
+        let mut window = Window::dumping(&directory);
+        window.run(300, ON_TIME);
+        let mut lines = Vec::new();
+        // A Late frame every 6.05 s: every other one is dumped.
+        for _ in 0..4 {
+            lines.extend(window.once(after(millis(50))));
+            lines.extend(window.run(340, ON_TIME));
+        }
+        assert_eq!(dumps_in(&directory), 2);
+        // Then every 10.4 s.
+        for _ in 0..30 {
+            lines.extend(window.once(after(millis(50))));
+            lines.extend(window.run(600, ON_TIME));
+        }
+        assert_eq!(dumps_in(&directory), 20);
+        std::fs::remove_dir_all(&directory).unwrap();
+        let late_frames = lines.iter().filter(|line| line.contains("Late frame"));
+        assert_eq!(late_frames.count(), 34);
+        let stopped = lines
+            .iter()
+            .filter(|line| line.contains("Frame dumps stopped"));
+        assert_eq!(stopped.count(), 1, "{lines:?}");
+    }
+
+    #[test]
+    fn a_monitor_given_no_directory_dumps_nothing() {
+        let mut window = steady_window();
+        window.present(after(millis(50)));
+        (0..20).for_each(|_| window.present(ON_TIME));
+        let lines: Vec<Line> = window.lines.try_iter().collect();
+        assert!(matches!(
+            lines[..],
+            [Line::LateFrame(Report { dumped: false, .. })]
+        ));
     }
 
     /// The lines of a watch that looks every `LOOK_PERIOD` for `time` while

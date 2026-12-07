@@ -42,7 +42,7 @@ fn main() -> ExitCode {
 /// errors.
 fn default_log_level(command: &anyhow::Result<Command>) -> LevelFilter {
     match command {
-        Ok(Command::Window(_)) => LevelFilter::WARN,
+        Ok(Command::Window { .. }) => LevelFilter::WARN,
         _ => LevelFilter::ERROR,
     }
 }
@@ -50,7 +50,11 @@ fn default_log_level(command: &anyhow::Result<Command>) -> LevelFilter {
 /// What one run of the binary does, parsed from its arguments.
 #[derive(Debug)]
 enum Command {
-    Window(ReferenceScene),
+    Window {
+        scene: ReferenceScene,
+        /// Where a Late frame's frames are dumped, if anywhere.
+        frame_dumps: Option<String>,
+    },
     Capabilities,
     Preflight,
     Scenes,
@@ -148,7 +152,7 @@ enum Command {
 
 fn run_command(command: Command) -> anyhow::Result<()> {
     match command {
-        Command::Window(scene) => praxis::run(scene),
+        Command::Window { scene, frame_dumps } => praxis::run(scene, frame_dumps.map(Into::into)),
         Command::Capabilities => print_capabilities(),
         Command::Preflight => preflight(),
         Command::Scenes => print_scenes(),
@@ -290,6 +294,7 @@ fn parse_command(arguments: &[String]) -> anyhow::Result<Command> {
         })
         .transpose()?;
     let experiment = take_option(&mut arguments, "--experiment")?;
+    let frame_dumps = take_option(&mut arguments, "--frame-dumps")?;
     if let Some(name) = &experiment {
         praxis::bench::check_experiment_name(name)?;
     }
@@ -314,6 +319,11 @@ fn parse_command(arguments: &[String]) -> anyhow::Result<Command> {
     anyhow::ensure!(
         !probe_view || command == Some("capture"),
         "only `capture` takes --probe-view"
+    );
+    anyhow::ensure!(
+        frame_dumps.is_none()
+            || command.is_none_or(|name| ReferenceScene::from_name(name).is_some()),
+        "only the window takes --frame-dumps"
     );
     anyhow::ensure!(
         !skip_aliasing || command == Some("bench"),
@@ -391,7 +401,10 @@ fn parse_command(arguments: &[String]) -> anyhow::Result<Command> {
         experiment: experiment.clone(),
     };
     Ok(match arguments.as_slice() {
-        [] => Command::Window(ReferenceScene::Helmet),
+        [] => Command::Window {
+            scene: ReferenceScene::Helmet,
+            frame_dumps,
+        },
         [command] if command == "capabilities" => Command::Capabilities,
         [command] if command == "preflight" => Command::Preflight,
         [command] if command == "scenes" => Command::Scenes,
@@ -517,9 +530,10 @@ fn parse_command(arguments: &[String]) -> anyhow::Result<Command> {
             results: results.clone(),
         },
         [command] if command == "traverse" => Command::Traverse { probes },
-        [scene] if ReferenceScene::from_name(scene).is_some() => {
-            Command::Window(parse_scene(scene)?)
-        }
+        [scene] if ReferenceScene::from_name(scene).is_some() => Command::Window {
+            scene: parse_scene(scene)?,
+            frame_dumps,
+        },
         _ => {
             // Like the commands, their usage exists only in a `cook` build.
             let (cook_commands, crowd_form_clause, buffer_clause) = if cfg!(feature = "cook") {
@@ -535,7 +549,7 @@ fn parse_command(arguments: &[String]) -> anyhow::Result<Command> {
                 ("", "`bench` also takes", String::new())
             };
             anyhow::bail!(
-                "unexpected arguments {arguments:?}: run `praxis [<scene>]`, `capabilities`, \
+                "unexpected arguments {arguments:?}: run `praxis [<scene>] [--frame-dumps <directory>]`, `capabilities`, \
              `preflight`, `scenes`, {cook_commands}`bench <output directory> [--ci | --counters | --ci-counters] [--skip-aliasing] [--no-publish [--lod <n>] [--no-probes] | --experiment <name>] [<scene>...]`, \
              `publish <bench directory> [--release-build-seconds <seconds> | --experiment <name>]`, `history import`, `history unrecorded`, `history suspects`, `history bisect <night directory>`, `history publish-night <night directory>`, `history regressions`, `history rerecord <bench directory>`, `compare <bench directory> [--ci | --recording]`, `report <bench directory>`, or `traverse [--no-probes]`; {crowd_form_clause} \
              `--crowd-form <proxies | refit | rebuild>`{buffer_clause}; scenes are {:?}",
@@ -1209,7 +1223,10 @@ mod tests {
     fn no_arguments_open_the_window_on_the_helmet() {
         assert!(matches!(
             parse(&[]).unwrap(),
-            Command::Window(ReferenceScene::Helmet)
+            Command::Window {
+                scene: ReferenceScene::Helmet,
+                frame_dumps: None,
+            }
         ));
     }
 
@@ -1217,8 +1234,35 @@ mod tests {
     fn a_scene_name_opens_the_window_on_that_scene() {
         assert!(matches!(
             parse(&["town"]).unwrap(),
-            Command::Window(ReferenceScene::Town)
+            Command::Window {
+                scene: ReferenceScene::Town,
+                frame_dumps: None,
+            }
         ));
+    }
+
+    #[test]
+    fn the_window_alone_takes_a_frame_dumps_directory() {
+        for arguments in [
+            &["--frame-dumps", "dumps"][..],
+            &["town", "--frame-dumps", "dumps"],
+        ] {
+            let Command::Window { frame_dumps, .. } = parse(arguments).unwrap() else {
+                panic!("{arguments:?} parsed as another command");
+            };
+            assert_eq!(frame_dumps.as_deref(), Some("dumps"));
+        }
+        let error = parse(&["bench", "out", "--frame-dumps", "dumps"]).unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains("only the window takes --frame-dumps")
+        );
+        let usage = parse(&["help"]).unwrap_err().to_string();
+        assert!(
+            usage.contains("`praxis [<scene>] [--frame-dumps <directory>]`"),
+            "{usage}"
+        );
     }
 
     #[test]
