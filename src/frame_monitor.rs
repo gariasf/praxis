@@ -57,7 +57,6 @@ const CHANNEL_LINES: usize = 8;
 /// this long a long one.
 const STALL: Duration = Duration::from_secs(1);
 const LONG_STALL: Duration = Duration::from_secs(5);
-/// How often the reporter looks at the redraw in progress.
 const LOOK_PERIOD: Duration = Duration::from_millis(100);
 
 #[derive(Clone, Copy, PartialEq)]
@@ -101,7 +100,7 @@ struct StallWatch {
 struct Watched {
     count: u64,
     first_seen: Instant,
-    lines: u8,
+    lines_written: u8,
 }
 
 impl StallWatch {
@@ -118,23 +117,23 @@ impl StallWatch {
                 *watched = Some(Watched {
                     count,
                     first_seen: now,
-                    lines: 0,
+                    lines_written: 0,
                 });
                 return None;
             }
         };
         let stuck = now - watched.first_seen;
-        let lines = u8::from(stuck >= STALL) + u8::from(stuck >= LONG_STALL);
-        if lines <= watched.lines {
+        let lines_due = u8::from(stuck >= STALL) + u8::from(stuck >= LONG_STALL);
+        if lines_due <= watched.lines_written {
             return None;
         }
-        watched.lines = lines;
+        watched.lines_written = lines_due;
         self.reported = Some(count);
         Some(Line::Stall {
             redraw: count / 2,
             phase,
             stuck,
-            is_long: lines == 2,
+            is_long: lines_due == 2,
         })
     }
 
@@ -200,7 +199,6 @@ enum Line {
         count: u64,
         length: Duration,
         phase_times: [Duration; PHASES.len()],
-        dropped: u32,
     },
 }
 
@@ -316,7 +314,7 @@ impl FrameMonitor {
         self.redraw_count += 1;
         self.progress
             .count
-            .store(self.redraw_count, Ordering::Relaxed);
+            .store(self.redraw_count, Ordering::Release);
     }
 
     pub(crate) fn redraw_entered(&mut self, phase: Phase, at: Instant) {
@@ -331,7 +329,7 @@ impl FrameMonitor {
         self.redraw_count += 1;
         self.progress
             .count
-            .store(self.redraw_count, Ordering::Relaxed);
+            .store(self.redraw_count, Ordering::Release);
         let Some(began) = self.phases_entered[0] else {
             return;
         };
@@ -346,13 +344,16 @@ impl FrameMonitor {
                 next = entered;
             }
         }
+        // The reporter may not write it, so the count it would clear stays.
         let dropped = self.dropped;
-        self.send(Line::StallEnded {
+        let ended = Line::StallEnded {
             count,
             length: at - began,
             phase_times,
-            dropped,
-        });
+        };
+        if self.send(ended) {
+            self.dropped = dropped;
+        }
     }
 
     pub(crate) fn finish(&mut self) {
@@ -636,7 +637,7 @@ fn report(received: &Receiver<Line>, progress: &Progress, write: fn(&Line)) {
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => return,
         }
-        let count = progress.count.load(Ordering::Relaxed);
+        let count = progress.count.load(Ordering::Acquire);
         let phase = PHASES[usize::from(progress.phase.load(Ordering::Relaxed))];
         if let Some(line) = watch.look(count, phase, Instant::now()) {
             write(&line);
@@ -728,7 +729,6 @@ impl Line {
                 count,
                 length,
                 phase_times,
-                dropped,
             } => {
                 let [acquire, update, render, present] = phase_times.map(milliseconds);
                 tracing::info!(
@@ -738,7 +738,6 @@ impl Line {
                     update_ms = %update,
                     render_ms = %render,
                     present_ms = %present,
-                    lines_dropped = (*dropped > 0).then_some(*dropped),
                     "Stall ended"
                 );
             }
@@ -1170,6 +1169,9 @@ mod tests {
             (0..72).for_each(|_| window.present(ON_TIME));
         }
         assert_eq!(window.lines.try_iter().count(), CHANNEL_LINES);
+        window.monitor.redraw_began(window.now);
+        window.monitor.redraw_ended(window.now + millis(2_000));
+        assert_eq!(window.lines.try_iter().count(), 1, "an end line");
         assert_line(&window.once(after(millis(50))), &["lines_dropped=3"]);
         window.run(72, ON_TIME);
         let lines = window.once(after(millis(50)));

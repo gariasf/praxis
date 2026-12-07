@@ -319,7 +319,7 @@ A stretch of the window's frames whose median interval, over the frames presente
 _Avoid_: Low frame rate, Late frame (one frame, against the frames around it)
 
 **Stall**:
-A redraw of the window still in progress a second after the frame monitor's reporter first saw it, which it names by the phase the redraw is in: acquire, update, render or present. The reporter logs a warning then, an error at five seconds, and as the redraw ends a line with its length and the time each phase took: three lines at most, whatever its length. It looks ten times a second, so a redraw that begins and ends between two looks is none, and time between redraws is none. It only logs; nothing is aborted.
+A redraw of the window still in progress a second after the frame monitor's reporter first saw it, which it names by the phase the redraw is in: acquire, update, render or present. The reporter logs a warning then, an error at five seconds, and as the redraw ends a line with its length and the time each phase took: three lines at most, whatever its length. It looks at least ten times a second, so a redraw that begins and ends between two looks is none, and time between redraws is none. It only logs; nothing is aborted.
 _Avoid_: Hang, freeze, watchdog (which aborts), Late frame (judged once presented)
 
 **Bench history**:
