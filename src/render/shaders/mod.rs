@@ -17,10 +17,10 @@ use crate::render::bend_pass::BEND_WORKGROUP_SIZE;
 #[cfg(any(test, target_vendor = "apple"))]
 use crate::render::bind_groups::BLAS_REFIT_MARKERS;
 use crate::render::bind_groups::{
-    BENDS, BUFFER_VIEW_INPUT, BindGroupDefinition, DEPTH_PYRAMID_LEVEL, DYNAMIC_TLAS_MARKERS,
-    FRAME, FRAME_DRAW, FROXEL_LISTS, LIGHT_COUNT_INPUT, LIGHT_GRID_INPUTS, MAIN_PASS_INPUTS,
-    MATERIALS, PROBE_BLEND_INPUTS, PROBE_SCHEDULE_INPUTS, PROBE_TRACE_INPUTS, PROBE_VIEW_INPUTS,
-    RAY_SCENE, SCENE_GEOMETRY, SHADOW_MASK_BUILD, TONEMAPPING_INPUT,
+    BENDS, BUFFER_VIEW_INPUT, BindGroupDefinition, CONTACT_BUILD, DEPTH_PYRAMID_LEVEL,
+    DYNAMIC_TLAS_MARKERS, FRAME, FRAME_DRAW, FROXEL_LISTS, LIGHT_COUNT_INPUT, LIGHT_GRID_INPUTS,
+    MAIN_PASS_INPUTS, MATERIALS, PROBE_BLEND_INPUTS, PROBE_SCHEDULE_INPUTS, PROBE_TRACE_INPUTS,
+    PROBE_VIEW_INPUTS, RAY_SCENE, SCENE_GEOMETRY, SHADOW_MASK_BUILD, TONEMAPPING_INPUT,
 };
 use crate::render::culling_pass::{MAX_WORKGROUPS_PER_DIMENSION, SCAN_BLOCK_SIZE, SLOT_LOD_SHIFT};
 use crate::render::depth_pyramid_pass::DEPTH_PYRAMID_TILE_SIZE;
@@ -193,6 +193,15 @@ pub const SHADOW_MASK: ShaderModule = ShaderModule {
         RAY_SCENE_TRACING,
         part!("shadow_mask.wgsl"),
     ],
+    instance_capacity: None,
+};
+
+/// The contact term's prototype pass.
+pub const CONTACT: ShaderModule = ShaderModule {
+    name: "contact",
+    enables: &["wgpu_ray_query"],
+    bind_groups: &[&RAY_SCENE, &CONTACT_BUILD],
+    parts: &[COMMON, RAY_SCENE_TRACING, part!("contact.wgsl")],
     instance_capacity: None,
 };
 
@@ -377,17 +386,18 @@ pub const LOOPS_UNBOUNDED: [ShaderModule; 3] = [MAIN, MAIN_WITH_PROBES, CULLING]
 
 /// The modules wgpu compiles without tracking their ray queries, whose
 /// queries and whose rays' guards `shader_tests` pins.
-pub const QUERIES_UNTRACKED: [ShaderModule; 2] = [SHADOW_MASK, PROBE_TRACE];
+pub const QUERIES_UNTRACKED: [ShaderModule; 3] = [SHADOW_MASK, PROBE_TRACE, CONTACT];
 
 /// Every module, the culling pass's with the checked-in Instance capacity,
 /// which `shader_tests` validates.
 #[cfg(test)]
-pub fn modules() -> [ShaderModule; 18] {
+pub fn modules() -> [ShaderModule; 19] {
     [
         SHARED,
         MAIN,
         MAIN_WITH_PROBES,
         SHADOW_MASK,
+        CONTACT,
         PROBE_SCHEDULE,
         LIGHT_GRID_FILL,
         PROBE_TRACE,

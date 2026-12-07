@@ -68,7 +68,12 @@ fn only_the_passes_that_trace_and_the_dynamic_tlas_markers_declare_a_tlas() {
         .collect();
     assert_eq!(
         declaring,
-        ["shadow_mask", "probe_trace", "dynamic_tlas_marker"]
+        [
+            "shadow_mask",
+            "contact",
+            "probe_trace",
+            "dynamic_tlas_marker"
+        ]
     );
 }
 

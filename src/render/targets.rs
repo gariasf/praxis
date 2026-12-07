@@ -42,6 +42,15 @@ pub const SHADOW_MASK_SAMPLES_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat:
 /// The surface normals' format: each sample's triangle normal, then the
 /// normal interpolated over the triangle, as octahedral coordinates
 /// (`octahedral_encode`, common.wgsl) of 8 bits each, mapped from [-1, 1].
+/// The contact term's depth chain, its raw term with the depth and normal it
+/// was found at, and the filtered term the lit pass reads.
+pub const CONTACT_DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::R32Float;
+pub const CONTACT_RAW_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rg32Uint;
+pub const CONTACT_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::R32Float;
+
+/// Levels of the contact term's depth chain.
+pub const CONTACT_DEPTH_LEVELS: u32 = 4;
+
 pub const SURFACE_NORMALS_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
 /// The formats of the multisampled targets the main pass draws into: depth,
@@ -98,6 +107,12 @@ pub struct RenderTargets {
     /// Each sample's surface normals, which the depth passes write with
     /// shadow rays on and the shadow mask pass reads.
     surface_normals: Counted<wgpu::TextureView>,
+    /// The contact term's depth chain, whole and a view per level, at least
+    /// 8 × 8 so it holds every level.
+    contact_depths: Counted<wgpu::TextureView>,
+    contact_depth_levels: Vec<wgpu::TextureView>,
+    contact_raw: Counted<wgpu::TextureView>,
+    contact: Counted<wgpu::TextureView>,
 }
 
 impl RenderTargets {
@@ -189,7 +204,48 @@ impl RenderTargets {
                 view_formats: &[],
             },
         );
+        let contact_depths = memory.create_texture(
+            device,
+            GpuMemoryKind::RenderTargets,
+            &wgpu::TextureDescriptor {
+                label: Some("Contact Depths"),
+                size: wgpu::Extent3d {
+                    width: width.max(8),
+                    height: height.max(8),
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: CONTACT_DEPTH_LEVELS,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: CONTACT_DEPTH_FORMAT,
+                usage: wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
+            },
+        );
         RenderTargets {
+            contact_depth_levels: (0..CONTACT_DEPTH_LEVELS)
+                .map(|level| {
+                    contact_depths.create_view(&wgpu::TextureViewDescriptor {
+                        base_mip_level: level,
+                        mip_level_count: Some(1),
+                        ..wgpu::TextureViewDescriptor::default()
+                    })
+                })
+                .collect(),
+            contact_depths: contact_depths
+                .map(|texture| texture.create_view(&wgpu::TextureViewDescriptor::default())),
+            contact_raw: target(
+                "Contact Raw",
+                CONTACT_RAW_FORMAT,
+                1,
+                wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::TEXTURE_BINDING,
+            ),
+            contact: target(
+                "Contact",
+                CONTACT_FORMAT,
+                1,
+                wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::TEXTURE_BINDING,
+            ),
             // Bound by the depth pyramid, shadow mask, light count and buffer
             // view passes.
             depth: target(
@@ -257,6 +313,22 @@ impl RenderTargets {
     /// The surface normals.
     pub fn surface_normals(&self) -> &wgpu::TextureView {
         &self.surface_normals
+    }
+
+    pub fn contact_depths(&self) -> &wgpu::TextureView {
+        &self.contact_depths
+    }
+
+    pub fn contact_depth_levels(&self) -> &[wgpu::TextureView] {
+        &self.contact_depth_levels
+    }
+
+    pub fn contact_raw(&self) -> &wgpu::TextureView {
+        &self.contact_raw
+    }
+
+    pub fn contact(&self) -> &wgpu::TextureView {
+        &self.contact
     }
 
     /// The surface normals as a depth pass writes them: cleared where

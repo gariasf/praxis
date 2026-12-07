@@ -1,0 +1,92 @@
+#!/bin/bash
+# Interleaved bench rounds of the contact term's forms against main's
+# binary on house and town, each form published as an Experiment's records:
+# [ROUNDS=3] [MAIN_DIRECTORY=<checkout of the merge base, built>]
+# [QUIET_WAIT_SECONDS=600] scripts/contact-prototype/rounds.sh <results directory>
+# Runs as it is on the M4 Pro (Metal) and the RTX 2070 SUPER (Vulkan, Git
+# Bash); with no MAIN_DIRECTORY it makes and builds one beside this checkout.
+set -u
+
+results=${1:?results directory}
+mkdir -p "$results"
+results=$(cd "$results" && pwd)
+checkout=$(cd "$(dirname "$0")/../.." && pwd)
+rounds=${ROUNDS:-3}
+quiet_wait_seconds=${QUIET_WAIT_SECONDS:-600}
+scenes=(house town)
+executable=praxis
+[ -f "$checkout/target/release/praxis.exe" ] && executable=praxis.exe
+branch_binary=$checkout/target/release/$executable
+
+main_directory=${MAIN_DIRECTORY:-$checkout/../praxis-1279-base}
+if [ ! -x "$main_directory/target/release/$executable" ]; then
+    base=$(git -C "$checkout" merge-base HEAD origin/main)
+    [ -d "$main_directory" ] || git -C "$checkout" worktree add --detach "$main_directory" "$base"
+    (cd "$main_directory" && cargo build --release && "target/release/$executable" cook house && "target/release/$executable" cook town) || exit 1
+fi
+main_directory=$(cd "$main_directory" && pwd)
+main_binary=$main_directory/target/release/$executable
+(cd "$checkout" && cargo build --release && "$branch_binary" cook house && "$branch_binary" cook town) || exit 1
+
+variants=(main rays-4 rays-16 depth-3 depth-9)
+
+run_variant() {
+    local name=$1 output=$2
+    shift 2
+    local environment=("RUST_LOG=praxis=info") binary=$branch_binary directory=$checkout publish
+    case $name in
+        main) binary=$main_binary; directory=$main_directory ;;
+        rays-4) environment+=(PRAXIS_CONTACT=rays PRAXIS_CONTACT_RAYS=4 PRAXIS_CONTACT_REACH=1.0) ;;
+        rays-16) environment+=(PRAXIS_CONTACT=rays PRAXIS_CONTACT_RAYS=16 PRAXIS_CONTACT_REACH=1.0 PRAXIS_CONTACT_FILTER_RADIUS=4) ;;
+        rays-64) environment+=(PRAXIS_CONTACT=rays PRAXIS_CONTACT_RAYS=64 PRAXIS_CONTACT_REACH=1.0) ;;
+        depth-3) environment+=(PRAXIS_CONTACT=depth PRAXIS_CONTACT_SLICES=3 PRAXIS_CONTACT_REACH=1.0) ;;
+        depth-9) environment+=(PRAXIS_CONTACT=depth PRAXIS_CONTACT_SLICES=9 PRAXIS_CONTACT_REACH=1.0) ;;
+    esac
+    if [ "$name" = main ]; then
+        publish=(--no-publish)
+    else
+        publish=(--experiment "1279-contact-$name")
+    fi
+    mkdir -p "$output"
+    (cd "$directory" && env "${environment[@]}" "$binary" bench "$output" --skip-aliasing "${publish[@]}" "$@") > "$output/log.txt" 2>&1
+    grep -E "^(house|town) " "$output/log.txt" | grep -oE "^[a-z]+|gpu_us median=[0-9.]+|gate_us median=[0-9.]+|contact_pass=[0-9.]+|lit_pass=[0-9.]+" | tr "\n" " "
+    echo
+}
+
+wait_for_quiet_machine() {
+    local waited_seconds=0
+    while true; do
+        if command -v pmset >/dev/null && ! pmset -g batt | grep -q "AC Power"; then
+            echo "$(date +%T) on battery: stopped"
+            exit 1
+        fi
+        if ! "$branch_binary" preflight 2>/dev/null | grep -Eq "^warn +(gpu load|cpu load|processes)"; then
+            return
+        fi
+        if [ "$waited_seconds" -ge "$quiet_wait_seconds" ]; then
+            echo "$(date +%T) machine still not quiet after ${waited_seconds}s: running anyway"
+            return
+        fi
+        sleep 10
+        waited_seconds=$((waited_seconds + 10))
+    done
+}
+
+count=${#variants[@]}
+for round in $(seq 1 "$rounds"); do
+    for position in $(seq 0 $((count - 1))); do
+        if [ $((round % 2)) -eq 0 ]; then
+            index=$(((count - 1 - position + round) % count))
+        else
+            index=$(((position + round - 1) % count))
+        fi
+        name=${variants[$index]}
+        wait_for_quiet_machine
+        echo -n "$(date +%T) round $round $name: "
+        run_variant "$name" "$results/round-$round/$name" "${scenes[@]}"
+    done
+done
+wait_for_quiet_machine
+echo -n "$(date +%T) once rays-64: "
+run_variant rays-64 "$results/once/rays-64" house
+echo "$(date +%T) rounds done"

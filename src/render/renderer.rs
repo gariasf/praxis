@@ -9,6 +9,7 @@ use crate::render::bend_pass::{BEND_CAPACITY, BEND_PASS, BendData, BendPass};
 use crate::render::bind_groups::{FRAME, MATERIALS, SCENE_GEOMETRY};
 use crate::render::blas_refit::BLAS_REFIT_PASS;
 use crate::render::buffer_view_pass::{BufferView, BufferViewPass, BufferViewTargetGroups};
+use crate::render::contact_pass::{CONTACT_PASS, ContactForm, ContactPass, ContactTargetGroups};
 use crate::render::culling_pass::{
     CullingPass, CullingPhase, CullingTargetGroups, DrawCapacity, SCAN_BLOCK_SIZE,
 };
@@ -46,7 +47,7 @@ use crate::stats::{
 /// shadow mask pass only with shadow rays on, and the Probe update only with
 /// the Probes on. The rebuild form, an oracle, times neither its rebuild nor
 /// its build.
-pub(crate) const TIMED_PASSES: [&str; 15] = [
+pub(crate) const TIMED_PASSES: [&str; 16] = [
     DYNAMIC_TLAS_BUILD,
     BEND_PASS,
     BLAS_REFIT_PASS,
@@ -59,6 +60,7 @@ pub(crate) const TIMED_PASSES: [&str; 15] = [
     CullingPhase::Two.triangles_label(),
     PHASE_TWO_DEPTH_PASS,
     SHADOW_MASK_PASS,
+    CONTACT_PASS,
     LIT_PASS,
     TONEMAPPING_PASS,
     PROBE_UPDATE_PASS,
@@ -128,6 +130,8 @@ pub struct RenderSwitches {
     /// as an image, from the depth the main pass then keeps. `None`, as it
     /// ships, the target keeps the frame's display colour.
     pub buffer_view: Option<BufferView>,
+    /// The contact term's form, with shadow rays on; `None` as it ships.
+    pub contact: Option<ContactForm>,
 }
 
 /// How the shapes the GPU bends Meshes to each frame reach the TLAS (ADR
@@ -186,6 +190,7 @@ impl Default for RenderSwitches {
             probe_update: true,
             probe_view: false,
             buffer_view: None,
+            contact: ContactForm::from_environment(),
         }
     }
 }
@@ -193,18 +198,23 @@ impl Default for RenderSwitches {
 impl RenderSwitches {
     /// Each switch shaders read, by the name of the WGSL `override` that every
     /// shader module declares for it, with its value as a pipeline sets it.
-    pub(crate) fn constants(&self) -> [(&'static str, f64); 3] {
+    pub(crate) fn constants(&self) -> [(&'static str, f64); 4] {
         [
             ("CULLING", f64::from(u8::from(self.culling))),
             ("FROXEL_LIGHTS", f64::from(u8::from(self.froxel_lights))),
             ("SHADOW_RAYS", f64::from(u8::from(self.shadow_rays))),
+            (
+                "CONTACT_TERM",
+                f64::from(u8::from(self.shadow_rays && self.contact.is_some())),
+            ),
         ]
     }
 
     /// Whether a Renderer with these switches can run `pass`, of
     /// `TIMED_PASSES`.
     pub(crate) fn can_time(&self, pass: &str) -> bool {
-        pass != PROBE_UPDATE_PASS || self.probes
+        (pass != PROBE_UPDATE_PASS || self.probes)
+            && (pass != CONTACT_PASS || (self.shadow_rays && self.contact.is_some()))
     }
 }
 
@@ -404,6 +414,8 @@ pub struct Renderer {
     culling_pass: CullingPass,
     main_pass: MainPass,
     shadow_mask_pass: ShadowMaskPass,
+    /// With shadow rays on and a contact form.
+    contact_pass: Option<ContactPass>,
     /// Whether the frame traces shadow rays, which the shadow mask pass and
     /// phase two's depth pass run for.
     shadow_rays: bool,
@@ -464,6 +476,7 @@ struct BoundTargets {
     depth_pyramid: DepthPyramidTargetGroups,
     main: MainTargetGroups,
     shadow_mask: ShadowMaskTargetGroups,
+    contact: Option<ContactTargetGroups>,
     tonemapping: TonemappingTargetGroups,
     /// With the `count_point_lights` Render switch on.
     light_count: Option<LightCountTargetGroups>,
@@ -484,6 +497,7 @@ impl BoundTargets {
         depth_pyramid_pass: &DepthPyramidPass,
         main_pass: &MainPass,
         shadow_mask_pass: &ShadowMaskPass,
+        contact_pass: Option<&ContactPass>,
         tonemapping_pass: &TonemappingPass,
         light_count_pass: Option<&LightCountPass>,
         buffer_view_pass: Option<&BufferViewPass>,
@@ -497,6 +511,7 @@ impl BoundTargets {
             depth_pyramid: depth_pyramid_pass.target_groups(device, &render_targets),
             main: main_pass.target_groups(device, &render_targets),
             shadow_mask: shadow_mask_pass.target_groups(device, &render_targets),
+            contact: contact_pass.map(|pass| pass.target_groups(device, &render_targets)),
             tonemapping: tonemapping_pass.target_groups(device, &render_targets),
             light_count: light_count_pass.map(|pass| pass.target_groups(device, &render_targets)),
             buffer_view: buffer_view_pass.map(|pass| pass.target_groups(device, &render_targets)),
@@ -677,6 +692,12 @@ impl Renderer {
             &culling_pass,
             switches,
         );
+        let contact_pass = switches
+            .contact
+            .filter(|_| switches.shadow_rays)
+            .map(|form| {
+                ContactPass::new(&device, form, &ray_scene, &shared_buffers, &culling_pass)
+            });
         let depth_pyramid_pass = DepthPyramidPass::new(&device);
         let tonemapping_pass =
             TonemappingPass::new(&device, &memory, target_format, &mut load_staging);
@@ -690,6 +711,7 @@ impl Renderer {
             &depth_pyramid_pass,
             &main_pass,
             &shadow_mask_pass,
+            contact_pass.as_ref(),
             &tonemapping_pass,
             light_count_pass.as_ref(),
             buffer_view_pass.as_ref(),
@@ -707,6 +729,7 @@ impl Renderer {
             culling_pass,
             main_pass,
             shadow_mask_pass,
+            contact_pass,
             shadow_rays: switches.shadow_rays,
             depth_pyramid_pass,
             tonemapping_pass,
@@ -742,6 +765,7 @@ impl Renderer {
             &self.depth_pyramid_pass,
             &self.main_pass,
             &self.shadow_mask_pass,
+            self.contact_pass.as_ref(),
             &self.tonemapping_pass,
             self.light_count_pass.as_ref(),
             self.buffer_view_pass.as_ref(),
@@ -1013,6 +1037,16 @@ impl Renderer {
                 self.ray_scene.bind_group(),
                 &mut timestamps,
             );
+            if let Some(contact_pass) = &self.contact_pass
+                && let Some(target_groups) = &self.bound_targets.contact
+            {
+                contact_pass.record(
+                    &mut encoder,
+                    target_groups,
+                    self.ray_scene.bind_group(),
+                    &mut timestamps,
+                );
+            }
         }
         self.main_pass.record_lit_pass(
             &mut encoder,

@@ -306,6 +306,10 @@ impl MainPass {
                     "shadow_mask_samples",
                     wgpu::BindingResource::TextureView(render_targets.shadow_mask_samples()),
                 ),
+                (
+                    "contact",
+                    wgpu::BindingResource::TextureView(render_targets.contact()),
+                ),
             ]
             .into_iter()
             .chain(probes),

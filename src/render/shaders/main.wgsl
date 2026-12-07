@@ -460,10 +460,25 @@ fn lit(in: VertexOutput, covered_samples: u32) -> vec4<f32> {
         );
     }
 
-    let luminance = ambient_luminance(surface, indirect_illuminance(in.camera_relative_position, normal, view_direction)) + outgoing_luminance
+    var indirect = indirect_illuminance(in.camera_relative_position, normal, view_direction);
+    if CONTACT_TERM {
+        let visibility = textureLoad(contact, vec2<u32>(in.clip_position.xy), 0).r;
+        indirect *= multi_bounce(visibility, surface.base_color);
+    }
+    let luminance = ambient_luminance(surface, indirect) + outgoing_luminance
         + surface.emissive;
     // Pre-exposed in f32 and clamped to fp16's range before the HDR target
     // stores it (ADR 0023), weighted for the resolve.
     let exposed = min(luminance * camera.exposure, vec3<f32>(LARGEST_HALF));
     return vec4<f32>(resolve_weighted(exposed), surface.opacity);
+}
+
+// The contact term's visibility with the light its interreflections give
+// back, GTAO's fit in visibility and albedo (Jimenez et al. 2016, "Practical
+// Real-Time Strategies for Accurate Indirect Occlusion", section 5).
+fn multi_bounce(visibility: f32, albedo: vec3<f32>) -> vec3<f32> {
+    let cubic = 2.0404 * albedo - 0.3324;
+    let quadratic = -4.7951 * albedo + 0.6417;
+    let linear = 2.7552 * albedo + 0.6903;
+    return max(vec3<f32>(visibility), ((visibility * cubic + quadratic) * visibility + linear) * visibility);
 }
