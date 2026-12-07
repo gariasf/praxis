@@ -79,8 +79,9 @@ src/
   threading.rs                 # compute pool, schedule executor (ADR 0016)
   window_title.rs              # the window's title: fps, the worst interval,
                                  CPU and GPU, at most twice a second
-  frame_monitor.rs             # the window's Late frames and their causes,
-                                 and the reporter thread that logs them
+  frame_monitor.rs             # the window's Late frames and Sustained
+                                 lateness, their causes, and the reporter
+                                 thread that logs them
   camera/, time/, input/,      # feature modules: resource (+ systems)
     helmet/, transform/,          per domain in one mod.rs
     environment/

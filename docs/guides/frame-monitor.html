@@ -1,0 +1,398 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style>
+<title>Frame Monitor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: a reference page of the Praxis engine reference. One reading column; code, tables and figures break out wider. The series' lab-notebook look, with the tutorial devices (You'll learn, Check yourself, a running Status) left out: a reference is consulted, not read through. */
+:root {
+  --paper: #f5f6f8;
+  --panel: #ffffff;
+  --ink: #18202b;
+  --ink-soft: #4a5566;
+  --rule: #d7dce4;
+  --accent: #2c56c9;
+  --accent-wash: rgba(44, 86, 201, 0.13);
+  --warm: #c9771a;
+  --warm-wash: rgba(201, 119, 26, 0.14);
+  --figure-bg: #eceff4;
+  --display: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --body: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #12161d; --panel: #1a2029; --ink: #e6e9ee; --ink-soft: #a5afbd;
+    --rule: #2e3643; --accent: #7a9bff; --accent-wash: rgba(122, 155, 255, 0.17); --warm: #e8a34a;
+    --warm-wash: rgba(232, 163, 74, 0.17); --figure-bg: #1f2631; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #12161d; --panel: #1a2029; --ink: #e6e9ee; --ink-soft: #a5afbd;
+  --rule: #2e3643; --accent: #7a9bff; --accent-wash: rgba(122, 155, 255, 0.17); --warm: #e8a34a;
+  --warm-wash: rgba(232, 163, 74, 0.17); --figure-bg: #1f2631; color-scheme: dark;
+}
+body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--body); font-size: 18px; line-height: 1.6; }
+.sheet { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 0 64px; }
+a { color: var(--accent); text-underline-offset: 2px; }
+a:focus-visible, summary:focus-visible { outline: 2px solid var(--warm); outline-offset: 2px; }
+.page { max-width: 1040px; margin: 0 auto; }
+.prose { max-width: 680px; margin: 0 auto; }
+header.intro { padding-block: 56px 8px; }
+.eyebrow { font-family: var(--mono); font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+h1 { font-family: var(--display); font-weight: 800; font-size: clamp(36px, 6vw, 58px); line-height: 1.05; margin: 12px 0 16px; text-wrap: balance; letter-spacing: -0.01em; }
+h2 { font-family: var(--display); font-weight: 700; font-size: clamp(26px, 3.6vw, 34px); line-height: 1.15; margin: 0 0 12px; text-wrap: balance; }
+h3 { font-family: var(--display); font-weight: 700; font-size: 20px; margin: 28px 0 8px; text-wrap: balance; }
+p { margin: 0 0 16px; }
+.definition { font-size: 21px; line-height: 1.5; color: var(--ink); }
+.describes { font-family: var(--mono); font-size: 14px; line-height: 1.55; color: var(--ink-soft); border-left: 3px solid var(--accent); padding: 4px 0 4px 14px; margin: 4px 0 20px; }
+.describes b { color: var(--ink); font-weight: 600; }
+code, .num { font-family: var(--mono); font-size: 0.84em; }
+sup, sub { line-height: 0; }
+section.part { padding-block: 44px 8px; border-top: 1px solid var(--rule); margin-top: 28px; }
+.part-mark { font-family: var(--mono); font-size: 13px; color: var(--ink-soft); margin-bottom: 6px; letter-spacing: 0.04em; }
+nav.toc { display: flex; flex-wrap: wrap; gap: 8px 20px; font-family: var(--mono); font-size: 14px; margin-top: 20px; }
+nav.toc a { text-decoration: none; border-bottom: 1px solid transparent; }
+nav.toc a:hover, nav.toc a:focus-visible { border-bottom-color: var(--accent); outline: none; }
+figure { margin: 24px 0 28px; background: var(--figure-bg); border-radius: 6px; padding: 18px; }
+figure.wide { margin-left: auto; margin-right: auto; max-width: 1040px; }
+figure img { display: block; width: 100%; height: auto; border-radius: 4px; }
+figcaption { font-size: 15px; color: var(--ink-soft); margin-top: 12px; line-height: 1.5; }
+figcaption b { color: var(--ink); }
+.prose code, figcaption code, .keypoints code, table code { overflow-wrap: anywhere; }
+.formula { font-family: var(--mono); font-size: 14.5px; line-height: 1.75; color: var(--ink); background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 10px 14px; margin: 0 0 16px; overflow-x: auto; white-space: pre; }
+.table-wrap { overflow-x: auto; }
+table.facts { border-collapse: collapse; font-size: 15px; width: 100%; }
+table.facts th, table.facts td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+table.facts th { font-family: var(--display); font-weight: 700; font-size: 14px; }
+table.facts td.n, table.facts th.n { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; font-size: 13.5px; }
+table.facts tr.focus td { background: var(--accent-wash); }
+table.compact { font-size: 14px; }
+table.compact th, table.compact td { padding: 5px 8px; }
+.prose.table-wrap { margin-bottom: 16px; }
+pre.code { background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 12px 14px; margin: 0 0 16px; font-family: var(--mono); font-size: 13px; line-height: 1.55; color: var(--ink); overflow-x: auto; tab-size: 4; }
+pre.code code { font-size: inherit; }
+pre.code .comment { color: var(--ink-soft); }
+.code-source { font-family: var(--mono); font-size: 13px; color: var(--ink-soft); margin: -10px 0 18px; }
+.key-idea { background: var(--accent-wash); border-radius: 6px; padding: 10px 14px; margin: 0 0 20px; }
+.interface { background: var(--panel); border: 1px solid var(--rule); border-left: 3px solid var(--accent); border-radius: 6px; padding: 16px 18px; margin: 4px 0 24px; }
+.interface h2 { font-family: var(--mono); font-size: 13px; font-weight: 600; line-height: 1.4; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); margin: 0 0 8px; }
+.interface dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 16px; margin: 0; font-size: 16px; }
+.interface dt { font-family: var(--mono); font-size: 13px; color: var(--ink-soft); padding-top: 3px; }
+.interface dd { margin: 0; min-width: 0; }
+@media (max-width: 560px) { .interface dl { grid-template-columns: minmax(0, 1fr); } .interface dt { padding-top: 8px; } }
+.order-label { font-family: var(--mono); font-size: 13px; color: var(--ink-soft); margin: 0 0 6px; }
+.pass-order { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; padding: 0; margin: 0 0 14px; font-family: var(--mono); font-size: 13px; }
+.pass-order li { border: 1.5px solid var(--rule); border-radius: 999px; padding: 2px 10px; background: var(--panel); }
+.pass-order li.focus { border-color: var(--accent); background: var(--accent-wash); font-weight: 600; }
+.pass-order li.warm { border-color: var(--warm); background: var(--warm-wash); }
+.bits { font-family: var(--mono); font-size: 13.5px; line-height: 1.7; background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 10px 14px; margin: 0 0 16px; overflow-x: auto; white-space: pre; }
+.concept { text-decoration: underline dotted var(--accent); text-decoration-thickness: 1.5px; text-underline-offset: 3px; cursor: help; border-radius: 2px; }
+.concept:hover, .concept:focus-visible, .concept[aria-describedby] { background: var(--accent-wash); outline: none; }
+.concept-tip { position: fixed; z-index: 50; max-width: min(320px, calc(100vw - 32px)); background: var(--panel); color: var(--ink); border: 1px solid var(--rule); border-radius: 6px; padding: 8px 11px; font-family: var(--body); font-size: 15px; line-height: 1.45; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16); pointer-events: none; }
+.concept-tip b { display: block; font-family: var(--display); font-weight: 700; font-size: 14px; margin-bottom: 2px; }
+.series-home { margin-bottom: 20px; font-family: var(--mono); font-size: 14px; }
+nav.series { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--rule); font-family: var(--mono); font-size: 14px; }
+.series-home a, nav.series a { color: var(--accent); text-underline-offset: 2px; }
+.sources { font-size: 15px; color: var(--ink-soft); line-height: 1.55; margin-top: 32px; }
+dl.reading { margin: 0; }
+dl.reading dt { font-weight: 600; margin-top: 10px; }
+dl.reading dd { margin: 0 0 4px; color: var(--ink-soft); font-size: 16px; }
+.note { font-size: 15px; color: var(--ink-soft); }
+.compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+.compare figure { margin: 0; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="sheet">
+<div class="page">
+<header class="intro prose">
+  <div class="series-home"><a href="index.html">&larr; Praxis engine reference</a></div>
+  <div class="eyebrow">Praxis &middot; after the frame &middot; <code>src/frame_monitor.rs</code></div>
+  <h1>The frame monitor</h1>
+  <p class="definition">What the window says of its own frames: a <code>FrameMonitor</code> keeps a record of each frame the window presents, judges it a few frames later by the display's refresh and the frames around it, and logs a <span class="concept" data-term="Late frame" data-tip="A frame the window presented whose interval, since the present before its own, was over two refresh periods of the display and over 1.5 times the median interval of those of the last 128 frames presented since startup or the last interruption. The window judges it once its GPU stats are read back or were skipped, a few frames later, and logs one line of it a second at most: what bound it (the GPU, the CPU, both, the present or unknown) and the systems, stages and passes that most exceeded their own medians. Frames after startup, a resize or reconfigure, a move to a display of another refresh rate, or an occluded or minimised window are not judged, and while Sustained lateness lasts a frame is none unless its interval is also over 1.5 times the median of the last two seconds&#x27; frames, once those are ten or more.">Late frame</span> or the start and end of <span class="concept" data-term="Sustained lateness" data-tip="A stretch of the window&#x27;s frames whose median interval, over the frames presented in the last two seconds, at least ten of them, was over 1.05 refresh periods of the display. The window logs a line as it starts, with that median and, as a Late frame&#x27;s line does, the bound and causes of the frame that started it, its times held to the median, and another with how long it lasted once the median has stayed at or under 1.02 refresh periods for five seconds. The two seconds count from startup or the last interruption, so one long frame alone, or the frames before an interruption, start none.">Sustained lateness</span>, each with what bound it, from a thread of its own.</p>
+  <p class="describes"><b>Describes</b> <code>main</code> at 5a237fc0 (2026-12-06) with the monitor's Sustained lateness and its refresh period read again. A change to the monitor rewrites this page and moves the commit; nothing is appended. <b>Read first:</b> <a href="frame-stats.html">Frame stats</a> for the times and counters a record copies and the GPU stats readback, <a href="waiting-on-the-gpu.html">Waiting on the GPU</a> for the frames in flight and where the main thread waits.</p>
+  <aside class="interface" aria-labelledby="interface">
+    <h2 id="interface">Interface</h2>
+    <dl>
+      <dt>Runs</dt><dd>In the window only: <code>WindowShell::redraw</code> hands it each presented frame after <code>Queue::present</code>. No bench, capture or test of the engine creates one.</dd>
+      <dt>Reads</dt><dd>The redraw's five instants (its start and the ends of the acquire, update, render and present), the frame's counters and CPU times from the <code>FrameRecorder</code>, by reference, and the GPU stats the readback returned that frame; the display's refresh period from <code>Window::current_monitor</code>.</dd>
+      <dt>Writes</dt><dd>Log lines, on the reporter thread: <code>warn</code> for a Late frame and for Sustained lateness as it starts, <code>info</code> as it ends.</dd>
+      <dt>Threads</dt><dd>The main thread records and judges; the reporter, a thread named <code>Frame Reporter</code>, formats and writes (ADR 0016).</dd>
+      <dt>Counted</dt><dd>Nothing in Frame stats: the monitor reads them and adds none.</dd>
+      <dt>Files</dt><dd><code>src/frame_monitor.rs</code>, <code>src/lib.rs</code></dd>
+    </dl>
+  </aside>
+  <nav class="toc" aria-label="Sections">
+    <a href="#record">1 &middot; A record a frame</a>
+    <a href="#due">2 &middot; Judged once its GPU stats are in</a>
+    <a href="#late">3 &middot; Late frames</a>
+    <a href="#bound">4 &middot; What bound it</a>
+    <a href="#sustained">5 &middot; Sustained lateness</a>
+    <a href="#quiet">6 &middot; Quiet frames and the refresh period</a>
+    <a href="#reporter">7 &middot; The reporter</a>
+    <a href="#tests">8 &middot; How it is tested</a>
+    <a href="#cost">9 &middot; What it costs</a>
+    <a href="#why">10 &middot; Why this way</a>
+    <a href="#limits">11 &middot; Limits</a>
+    <a href="#sources">Sources</a>
+  </nav>
+</header>
+
+<section class="part prose" id="record">
+  <div class="part-mark">1 &middot; <code>FrameMonitor::frame_presented</code></div>
+  <h2>A record a frame</h2>
+  <p class="key-idea">Lateness is measured between presents, on the CPU's side: the interval from one frame's <code>Queue::present</code> to the next is what the display waited for, and it holds the two waits no figure of Frame stats holds, the acquire before the CPU frame and the present after it.</p>
+  <p>The redraw takes an <code>Instant</code> as it starts and one after each of its four steps, and hands the five to <code>frame_presented</code> with the frame's number. The record keeps the interval since the last present, the four steps' lengths, the CPU frame, the counters that explain a frame (bytes uploaded, Chunks loaded, dropped time, whether the streamer holds, heap allocations), the display's refresh period then, and the time of every system, stage and <span class="concept" data-term="Timed pass" data-tip="A span of a frame&#x27;s GPU work that the GPU timestamps at its start and end for Frame stats: a compute or render pass, a span that markers bound (the dynamic TLAS&#x27;s build, the BLAS refit), or one from a compute pass&#x27;s start to a later render pass&#x27;s end (the Probe update). The set and its order are fixed; a frame that does not run one reads it as taking no time, and a bench lists only those its Render switches can run.">Timed pass</span>, in microseconds, by its place in a list of names the monitor builds as it meets them.</p>
+<pre class="code"><code>struct Record {
+    number: u64,
+    presented: Instant,
+    acquire: Duration,
+    update: Duration,
+    render: Duration,
+    present: Duration,
+    cpu_frame: Duration,
+    uploaded_bytes: u64,
+    chunks_loaded: u32,
+    dropped_time: Duration,
+    holding: bool,
+    heap_allocations: u64,
+    /// Since the present before its own; `None` where the frame is quiet.
+    interval: Option&lt;Duration&gt;,
+    /// The interruptions before it: it is judged by its own epoch's medians.
+    epoch: u32,
+    /// The display's as the frame was presented.
+    refresh_period: Duration,
+    /// `None` until its GPU stats are in, and for good if they were skipped.
+    gpu_frame: Option&lt;Duration&gt;,
+    /// Microseconds by span, 0 for one the frame did not run.
+    times: [u32; MAX_SPANS],
+}</code></pre>
+  <p>Records live in a ring of 128, allocated with the monitor, a frame's slot its number modulo 128. A frame's CPU times are read from the recorder by reference, through a visitor, so no name is copied: systems' and passes' names are <code>&amp;'static str</code>. A name past the 96 the record has room for is not timed.</p>
+  <p>The GPU stats the readback returns that frame belong to earlier frames: each joins its record by frame number, setting its GPU frame and adding its passes' times.</p>
+</section>
+
+<section class="part prose" id="due">
+  <div class="part-mark">2 &middot; <code>SLOT_COUNT</code></div>
+  <h2>Judged once its GPU stats are in</h2>
+  <p class="key-idea">A frame is judged when the frame that takes its readback slot is presented, seven frames later: by then its GPU stats have joined it, or never will.</p>
+  <p>The GPU stats readback keeps <code>SLOT_COUNT</code> slots, 7 with two frames in flight, and a frame's slot is taken again by the frame seven after it. So <code>frame_presented</code> ends by judging frame <i>n</i>&nbsp;&minus;&nbsp;7. A frame whose stats were skipped, or were still mapping as its slot came round, is judged without a GPU frame: its line says <code>gpu_ms=n/a</code>. At 60 Hz a line comes about 117 ms after the frame it names.</p>
+  <p>As the window closes, or a redraw fails, <code>finish</code> judges the frames still due, the last seven, before the reporter is joined: a frame that ended in a lost device is still named.</p>
+</section>
+
+<section class="part prose" id="late">
+  <div class="part-mark">3 &middot; <code>FrameMonitor::judge</code></div>
+  <h2>Late frames</h2>
+  <p class="key-idea">A frame is late only if it is late twice over: past two refresh periods, as Android's JankStats calls a frame jank, and past 1.5 times the median interval of the frames around it, so a scene that runs slow throughout is not a Late frame every frame.</p>
+  <p>The first test reads the frame's own refresh period, the one it was presented at; the second, the median interval of the ring's frames of the same epoch (section 6) that were not quiet. While Sustained lateness lasts a third applies, once the last two seconds hold enough frames to judge by (section 5): the interval must also be over 1.5 times their median.</p>
+  <p>One Late frame line is sent a second at most, by the time of the frames' presents. A Late frame within the second after the last line is held back, counted, and its interval kept if it is the worst; the next line carries <code>held_back</code> and <code>worst_held_back_ms</code>, as Linux's rate limit says how many messages it suppressed.</p>
+<pre class="code"><code>09:23:05 Late frame frame=323 interval_ms=33.5 refresh_periods=2.01 bound=present causes=gpu.probe_update +0.6 ms, gpu.shadow_mask_pass +0.5 ms, gpu.lit_pass +0.2 ms cpu_ms=2.5 gpu_ms=12.4 acquire_ms=30.9 update_ms=1.1 render_ms=1.4 present_ms=0.0 uploaded_bytes=2561640 chunks_loaded=0 dropped_ms=0.0 holding=false heap_allocations=10912</code></pre>
+  <p class="note">One of five Late frame lines in two minutes of the window on <code>world</code>, flying the bench's camera path with its Fast travel, on the Apple M4 Pro at 60 Hz on 2026-12-06, from a build before Sustained lateness. Each of the five was one missed refresh, bound by the present.</p>
+</section>
+
+<section class="part prose" id="bound">
+  <div class="part-mark">4 &middot; <code>bound</code>, <code>FrameMonitor::causes</code></div>
+  <h2>What bound it</h2>
+  <p class="key-idea">A line names the side whose time fills the interval, and the three systems, stages or passes that most exceeded their own medians: the first says where to look, the second what changed.</p>
+<pre class="code"><code>fn bound(record: &amp;Record, gpu_frame: Option&lt;Duration&gt;, interval: Duration) -&gt; &amp;'static str {
+    let is_near =
+        |time: Duration| time.as_secs_f64() &gt;= (1.0 - BOUND_FRACTION) * interval.as_secs_f64();
+    match (gpu_frame.is_some_and(is_near), is_near(record.cpu_frame)) {
+        (true, true) =&gt; "gpu and cpu",
+        (true, false) =&gt; "gpu",
+        (false, true) =&gt; "cpu",
+        (false, false) if record.acquire &gt; WAITED_ACQUIRE =&gt; "present",
+        (false, false) =&gt; "unknown",
+    }
+}</code></pre>
+  <p>A time binds the interval when it is at least 80% of it. The GPU frame is not only the frame's own: its acquire may have waited for an earlier frame in flight to finish, so the GPU side is the slowest GPU frame of the frame and the two before it in its epoch. Neither near, an acquire over 0.5 ms says the frame waited to acquire, for the display or the GPU: <code>present</code>. Else <code>unknown</code>.</p>
+  <p>The causes compare each span's time with its median over the epoch's judged frames, a pass's over the frames whose GPU stats came in, and keep the three largest excesses in order, a pass's taken from the same GPU frame as the bound. A span below its median is none, so a line can name fewer than three, or none.</p>
+</section>
+
+<section class="part prose" id="sustained">
+  <div class="part-mark">5 &middot; <code>FrameMonitor::follow_lateness</code></div>
+  <h2>Sustained lateness</h2>
+  <p class="key-idea">A frame rate a little under the display's is no Late frame, yet the eye sees it: Sustained lateness is the median interval of the last two seconds over 1.05 refresh periods, logged once as it starts and once, with its length, after five seconds back at the refresh.</p>
+  <p>Every judged frame joins the recent intervals, those presented in the last two seconds, a <code>VecDeque</code> allocated with room for 2,048, two seconds at 1 kHz; any older one falls out as each joins. They are judged by only once they are ten or more and their epoch's first judged frame began two seconds before: one 6.2-second frame alone fills two seconds, and one frame is no median.</p>
+<pre class="code"><code>fn is_recent_full(&amp;self, newest: Instant) -&gt; bool {
+    let time = self.recent_began.map(|began| newest - began);
+    self.recent_intervals.len() &gt;= SUSTAINED_FRAMES
+        &amp;&amp; time.is_some_and(|time| time &gt;= RECENT_TIME)
+}</code></pre>
+<pre class="code"><code>fn is_recent_median_over(&amp;self, limit: f64) -&gt; bool {
+    let over = self.recent_intervals.iter();
+    let over = over.filter(|(_, interval)| interval.as_secs_f64() &gt; limit);
+    2 * over.count() &gt; self.recent_intervals.len()
+}</code></pre>
+  <p>Whether the median is over a limit needs no sort: the lower median is over it exactly when more than half the intervals are. So each frame counts them once, against 1.05 periods while no Sustained lateness is under way and against 1.02 while one is, and sorts nothing.</p>
+  <p>Over 1.05, with none under way, a <code>warn</code> starts it: <code>Sustained lateness</code>, whose <code>interval_ms</code> is the recent median and whose bound and causes are those of the frame that started it, its CPU and GPU frames held to that median. At or under 1.02 from then on, a time starts; over 1.02 again, it is cleared; five seconds after it, an <code>info</code>, <code>Sustained lateness ended</code>, says how long it lasted, from its start to that time. Between 1.02 and 1.05 nothing changes: the gap keeps a median near the line from starting and ending it frame after frame.</p>
+<pre class="code"><code>WARN Sustained lateness frame=357 interval_ms=18.3 refresh_periods=1.10 bound=present causes= cpu_ms=2.0 gpu_ms=5.0 acquire_ms=1.0 …
+INFO Sustained lateness ended frame=1347 lasted_s=12.1</code></pre>
+  <p class="note">The lines a test gets from a steady 18.3 ms at 60 Hz, a return to 16.67 ms, a relapse and a second return, shortened.</p>
+  <p>While it lasts, a frame no later than the recent frames is no Late frame either: a jump from 16.7 to 40 ms at 60 Hz gives two Late frame lines, at its first frame and 25 frames on, the second carrying 24 held back, then Sustained lateness starts at its 36th frame, and no Late frame line follows, though the ring's median, over 128 frames, has not yet caught up. A frame of two seconds or more leaves itself the only recent interval, too few to judge by, so it is still a Late frame.</p>
+</section>
+
+<section class="part prose" id="quiet">
+  <div class="part-mark">6 &middot; <code>FrameMonitor::interrupt</code>, <code>FrameMonitor::set_refresh_period</code></div>
+  <h2>Quiet frames and the refresh period</h2>
+  <p class="key-idea">Time the window did not spend drawing is not a frame's: after an interruption the next 60 frames are quiet, and the frames after them are judged among themselves, in an epoch of their own.</p>
+  <p>The shell interrupts the monitor at a resize, a reconfigure, an <code>Occluded</code> or <code>Outdated</code> acquire, an unconfigured surface and a minimised window. A <code>Timeout</code> or a <code>Validation</code> does not: those hold up the next frame, which is then late. An interruption forgets the last present and starts a new epoch; each record carries its epoch, and medians, the GPU frames a bound reads and the Sustained lateness window take only their own epoch's frames.</p>
+  <p>The refresh period is the monitor's <code>refresh_rate_millihertz</code>, 60 Hz where it reports none. The shell reads it as the window opens and again at each <code>Resized</code>, <code>Moved</code> and <code>ScaleFactorChanged</code> event, any of which may mean the window now shows on another display; a period that differs from the last one is set and interrupts, and a monitor that reports none, as one may mid-move, leaves the last one. Each record keeps the period it was presented at, so the frames presented before a change, judged seven frames after it, are judged by the display they reached.</p>
+  <p>Sustained lateness outlives an interruption: its time back at the refresh restarts, and the new epoch's two seconds fill before it can end.</p>
+</section>
+
+<section class="part prose" id="reporter">
+  <div class="part-mark">7 &middot; <code>FrameMonitor::send</code>, <code>Line::log</code></div>
+  <h2>The reporter</h2>
+  <p class="key-idea">A frame neither writes nor allocates for a line: it moves a fixed-size <code>Line</code> into a bounded channel, and the reporter thread formats and writes it.</p>
+<pre class="code"><code>enum Line {
+    LateFrame(Report),
+    SustainedLateness(Report),
+    LatenessEnded {
+        frame: u64,
+        lasted: Duration,
+        dropped: u32,
+    },
+}</code></pre>
+  <p>The channel holds eight lines. <code>try_send</code> never blocks: a line the reporter has no room for is dropped and counted, and the next line sent says <code>lines_dropped</code>. The reporter formats each with <code>tracing</code>, so a line goes wherever the log does. Dropping the monitor, or <code>finish</code>, closes the channel and joins the reporter, so every line sent is written before the window's process goes on.</p>
+</section>
+
+<section class="part prose" id="tests">
+  <div class="part-mark">8 &middot; <code>cargo test --lib frame_monitor</code></div>
+  <h2>How it is tested</h2>
+  <p class="key-idea">The monitor is tested from synthetic frames to the lines it sends, with no window, device or wall clock: a test window presents frames at given intervals, returns each one's GPU stats seven frames later, and reads the lines as the reporter would write them.</p>
+  <div class="table-wrap">
+  <table class="facts compact">
+    <thead><tr><th>Test</th><th>What it pins</th></tr></thead>
+    <tbody>
+      <tr><td><code>frames_at_or_near_the_refresh_are_no_line</code></td><td>a steady 16.67 ms, one 30 ms frame, and one frame in ten at 1.2 periods send nothing</td></tr>
+      <tr><td><code>one_long_frame_is_one_late_frame_line</code></td><td>one 50 ms frame is one line with its interval and periods</td></tr>
+      <tr><td><code>sixty_late_frames_in_a_second_are_one_line_and_the_next_carries_the_count</code></td><td>one line, then a line carrying 59 held back and the worst of them</td></tr>
+      <tr><td><code>a_late_frame_names_its_bound_and_the_spans_that_grew_the_most_in_order</code></td><td>each of the five bounds, and three causes in order of excess</td></tr>
+      <tr><td><code>a_frame_whose_gpu_stats_were_skipped_is_reported</code></td><td>with <code>gpu_ms=n/a</code>; a pass's median ignores frames without stats</td></tr>
+      <tr><td><code>a_late_frame_that_waited_for_a_frame_in_flight_is_bound_by_its_gpu_frame</code></td><td>the GPU side read from the frame in flight it waited for</td></tr>
+      <tr><td><code>the_frames_after_startup_and_an_interruption_are_quiet</code></td><td>60 quiet frames; a new epoch judged by its own medians</td></tr>
+      <tr><td><code>a_steady_interval_past_the_refresh_is_one_sustained_lateness_line</code></td><td>a steady 18.3 ms at 60 Hz is one start line and no Late frame, and 17.2 ms after it, between 1.02 and 1.05 periods, neither ends nor restarts it; the line's interval is the recent median, not the worst</td></tr>
+      <tr><td><code>sustained_lateness_waits_for_two_seconds_of_frames_after_an_interruption</code></td><td>no start before the epoch's two seconds</td></tr>
+      <tr><td><code>a_frame_no_later_than_the_recent_ones_is_no_late_frame_while_lateness_lasts</code></td><td>no Late frame line after the start line, until a 3 s frame</td></tr>
+      <tr><td><code>sustained_lateness_ends_with_its_duration_once_the_refresh_holds_for_five_seconds</code></td><td>a relapse restarts the five seconds; the end line's duration</td></tr>
+      <tr><td><code>one_long_frame_alone_is_no_sustained_lateness</code></td><td>a 6.2 s frame is a Late frame only</td></tr>
+      <tr><td><code>a_new_refresh_period_judges_the_frames_after_it</code></td><td>the same period interrupts nothing; a new one quiets the next 60 frames and judges the rest by it, and the frames before it by theirs</td></tr>
+      <tr><td><code>the_reporter_has_written_every_line_when_its_monitor_is_dropped</code></td><td>the reporter thread writes every line sent before the drop returns</td></tr>
+      <tr><td><code>the_frames_still_due_are_judged_as_the_monitor_finishes</code></td><td>the last frames, their stats never in</td></tr>
+      <tr><td><code>lines_past_the_channels_room_are_dropped_and_counted</code></td><td>the next line carries the count, and the one after it none</td></tr>
+      <tr><td><code>judging_a_frame_allocates_nothing_with_lines_sent_and_one_held_back</code></td><td>no heap allocation on the frame's thread, by the counting allocator, through a Late frame sent, one held back and a Sustained lateness line</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="note">A mutation run of 46 changes to the module's thresholds, epochs, counts and rules fails a test for each.</p>
+</section>
+
+<section class="part prose" id="cost">
+  <div class="part-mark">9</div>
+  <h2>What it costs</h2>
+  <p class="key-idea">No Baseline measures it, as no bench creates it; its memory is fixed at creation and a frame's work is a copy, a join and two counts over two seconds of intervals.</p>
+  <div class="table-wrap">
+  <table class="facts compact">
+    <thead><tr><th>Held</th><th class="n">Bytes</th></tr></thead>
+    <tbody>
+      <tr><td>the ring: 128 records of 584 bytes</td><td class="n">74,752</td></tr>
+      <tr><td>the recent intervals: room for 2,048 intervals and their presents</td><td class="n">65,536</td></tr>
+      <tr><td>the channel: room for eight lines of 760 bytes, before its slots' own counters</td><td class="n">6,080</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>A frame writes its record, joins the GPU stats returned, and judges one frame: one count of the recent intervals, 120 at 60 Hz. Only a frame past two refresh periods goes on to the medians, which copy the epoch's values into a stack array and select, once per span for the causes.</p>
+</section>
+
+<section class="part prose" id="why">
+  <div class="part-mark">10 &middot; ADR 0016</div>
+  <h2>Why this way</h2>
+  <p><b>The interval, not a frame's own times.</b> The CPU frame starts after the acquire and ends before the present, and wgpu has no present timing, so the waits that make a frame late are in no figure. The interval between presents holds them, as the display saw them.</p>
+  <p><b>Two periods and 1.5 medians.</b> A limit of one period would fire on nearly every frame of a scene whose GPU frame is over 16.7 ms; JankStats takes twice the refresh for the same reason, and the median keeps a scene slow throughout from being late every frame. Slow throughout is what Sustained lateness names instead.</p>
+  <p><b>Judged late, by its GPU stats.</b> An acquire's length alone cannot tell the display's wait from the GPU's: the GPU frame's time can, and it arrives seven frames later.</p>
+  <p><b>A thread and a bounded channel.</b> A frame that formats and writes a line pays for it in the frame it is judging; a channel that blocks when full would make the frame wait for the log. A dependency for rate-limited logging does what a timestamp and a counter do.</p>
+  <p><b>A count, not a sorted median, each frame.</b> Whether the median is over a limit is whether over half the intervals are; counting answers it with no copy and no sort.</p>
+  <p><b>The period each frame was presented at.</b> A frame is judged seven frames after its present; a monitor change in between would judge it by a display it never reached.</p>
+</section>
+
+<section class="part prose" id="limits">
+  <div class="part-mark">11</div>
+  <h2>Limits</h2>
+  <p><b>The CPU's side of the present.</b> Without present timing the interval is between <code>Queue::present</code> calls, not between frames shown: a frame the compositor showed late is late only if the next acquire waited.</p>
+  <p><b>A refresh rate changed in place.</b> The period is read again when the window moves, resizes or changes scale; a display set to another rate while the window stays put, or a variable refresh rate, is judged by the period read last. Where winit reports no move, as on Wayland, a display of the same scale is not noticed.</p>
+  <p><b>Its length spans interruptions.</b> A Sustained lateness that outlives a minimised window counts the time it was minimised.</p>
+  <p><b>Causes against the epoch's medians.</b> Once a slow stretch fills most of the ring, its spans' medians are its own, so a long Sustained lateness names few causes; the bound still names the side.</p>
+  <p><b>The window only.</b> The bench judges its own frames by Hitches, against its run's median, and keeps them in its records; the monitor's lines are kept only as long as the log is.</p>
+</section>
+
+<section class="part prose" id="sources">
+  <div class="part-mark">Sources</div>
+  <h2>Sources</h2>
+  <p class="note">Primary sources the monitor rests on, each with what it settles here; the engine's registry, <code>docs/references.toml</code>, holds the section and the verbatim quote under the key the code cites.</p>
+  <dl class="reading">
+    <dt><a href="https://developer.android.com/topic/performance/jankstats">Android Developers, JankStats library, Jank heuristics</a></dt><dd>jank as a frame taking twice the refresh period, the Late frame's first test; <code>androidx-jankstats-jank</code></dd>
+    <dt><a href="https://github.com/torvalds/linux/blob/ff713698bad2e7d052960cf182fa1ab465564dfd/lib/ratelimit.c">Linux, <code>lib/ratelimit.c</code></a></dt><dd>the next message saying how many the last interval suppressed, the idea behind <code>held_back</code>; GPL-2.0-only, no code taken; <code>linux-ratelimit-suppressed</code></dd>
+  </dl>
+  <h3>History</h3>
+  <p class="note">The monitor came beside the sixth milestone, on the observability track, to replace the per-frame dumps of Frame stats, written by hand and never kept, that had explained slow frames. Late frames came first; Sustained lateness and the refresh period read again completed it.</p>
+  <footer class="sources">Written from <code>src/frame_monitor.rs</code>, <code>src/lib.rs</code>, <code>src/render/readback.rs</code>, <code>src/stats/mod.rs</code>, the tests named above, ADR 0016 and the sources above, all at <code>main</code> 5a237fc0 with the monitor's own change.</footer>
+</section>
+
+<nav class="series" aria-label="Praxis field guides"><a href="frame-stats.html">Previous: Frame stats</a><a href="index.html">All field guides</a><a href="bench.html">Next: The bench</a></nav>
+</div>
+</div>
+<div class="concept-tip" id="concept-tip" role="tooltip" hidden></div>
+<script>
+(function () {
+  "use strict";
+  const tip = document.getElementById("concept-tip");
+  let current = null;
+  let lastPointer = "mouse";
+  document.addEventListener("pointerdown", (event) => { lastPointer = event.pointerType || "mouse"; }, true);
+  function show(target) {
+    if (current && current !== target) current.removeAttribute("aria-describedby");
+    current = target;
+    tip.replaceChildren();
+    const heading = document.createElement("b");
+    heading.textContent = target.dataset.term || target.textContent.trim();
+    tip.append(heading, document.createTextNode(target.dataset.tip));
+    tip.hidden = false;
+    const box = target.getBoundingClientRect();
+    const width = tip.offsetWidth, height = tip.offsetHeight;
+    const left = Math.min(Math.max(box.left + box.width / 2 - width / 2, 12), window.innerWidth - width - 12);
+    let top = box.bottom + 8;
+    if (top + height > window.innerHeight - 12) top = box.top - height - 8;
+    tip.style.left = left + "px";
+    tip.style.top = Math.max(top, 12) + "px";
+    target.setAttribute("aria-describedby", "concept-tip");
+  }
+  function hide() {
+    if (current) current.removeAttribute("aria-describedby");
+    current = null;
+    tip.hidden = true;
+  }
+  document.querySelectorAll(".concept[data-tip]").forEach((node) => {
+    node.setAttribute("tabindex", "0");
+    node.addEventListener("pointerenter", (event) => { if (event.pointerType === "mouse") show(node); });
+    node.addEventListener("pointerleave", (event) => { if (event.pointerType === "mouse") hide(); });
+    node.addEventListener("focus", () => { if (node.matches(":focus-visible")) show(node); });
+    node.addEventListener("blur", hide);
+    node.addEventListener("click", (event) => {
+      event.stopPropagation();
+      if (current === node && lastPointer !== "mouse") hide(); else show(node);
+    });
+  });
+  document.addEventListener("click", hide);
+  document.addEventListener("keydown", (event) => { if (event.key === "Escape") hide(); });
+  window.addEventListener("scroll", hide, { passive: true });
+})();
+</script>
+</body>
+</html>
