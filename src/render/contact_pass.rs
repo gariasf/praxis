@@ -5,7 +5,11 @@
 //! `depth`, XeGTAO's spatial form on a depth chain of its own; both are
 //! filtered over depth and normals. `PRAXIS_CONTACT_RAYS`,
 //! `PRAXIS_CONTACT_REACH` (metres), `PRAXIS_CONTACT_FILTER_RADIUS`,
-//! `PRAXIS_CONTACT_SLICES` and `PRAXIS_CONTACT_STEPS` set its constants.
+//! `PRAXIS_CONTACT_SLICES`, `PRAXIS_CONTACT_STEPS`, `PRAXIS_CONTACT_STRIDE`
+//! (the term found at one pixel in each stride x stride block, the filter
+//! upsampling it) and `PRAXIS_CONTACT_ANY_HIT` (form A's rays end at their
+//! first hit) set its constants; `PRAXIS_CONTACT_DISPATCHES` records only
+//! the pass's first dispatches, to price each.
 
 use crate::render::bind_groups::{
     CONTACT_BUILD, CONTACT_FILTER_BINDINGS, CONTACT_HORIZON_BINDINGS, CONTACT_PREFILTER_BINDINGS,
@@ -55,6 +59,9 @@ struct ContactSettings {
     filter_radius: u32,
     slices: u32,
     steps: u32,
+    stride: u32,
+    any_hit: bool,
+    dispatches: usize,
 }
 
 impl ContactSettings {
@@ -71,16 +78,21 @@ impl ContactSettings {
             filter_radius: read("PRAXIS_CONTACT_FILTER_RADIUS", 2),
             slices: read("PRAXIS_CONTACT_SLICES", 3),
             steps: read("PRAXIS_CONTACT_STEPS", 3),
+            stride: read("PRAXIS_CONTACT_STRIDE", 1u32).max(1),
+            any_hit: read("PRAXIS_CONTACT_ANY_HIT", 0u32) != 0,
+            dispatches: read("PRAXIS_CONTACT_DISPATCHES", usize::MAX),
         }
     }
 
-    fn constants(&self) -> [(&'static str, f64); 5] {
+    fn constants(&self) -> [(&'static str, f64); 7] {
         [
             ("CONTACT_RAYS", f64::from(self.rays)),
             ("CONTACT_REACH", f64::from(self.reach_metres)),
             ("CONTACT_FILTER_RADIUS", f64::from(self.filter_radius)),
             ("CONTACT_SLICES", f64::from(self.slices)),
             ("CONTACT_STEPS", f64::from(self.steps)),
+            ("CONTACT_STRIDE", f64::from(self.stride)),
+            ("CONTACT_ANY_HIT", f64::from(u8::from(self.any_hit))),
         ]
     }
 }
@@ -89,6 +101,7 @@ impl ContactSettings {
 /// binds.
 pub struct ContactPass {
     form: ContactForm,
+    settings: ContactSettings,
     /// The first dispatch's: tracing, or the depth chain then the horizons.
     first_pipelines: Vec<wgpu::ComputePipeline>,
     first_layouts: Vec<wgpu::BindGroupLayout>,
@@ -143,6 +156,7 @@ impl ContactPass {
             pipeline(&CONTACT_FILTER_BINDINGS, false, "filter_contact");
         ContactPass {
             form,
+            settings,
             first_pipelines,
             first_layouts,
             filter_pipeline,
@@ -217,24 +231,28 @@ impl ContactPass {
         });
         let (width, height) = target_groups.size;
         let tiles = |tile_size: u32| (width.div_ceil(tile_size), height.div_ceil(tile_size));
-        for (index, (pipeline, group)) in self
+        let lattice_tile_size = CONTACT_TILE_SIZE * self.settings.stride;
+        let first = self
             .first_pipelines
             .iter()
             .zip(&target_groups.first_groups)
-            .enumerate()
-        {
+            .enumerate();
+        for (index, (pipeline, group)) in first.take(self.settings.dispatches) {
             pass.set_pipeline(pipeline);
             pass.set_bind_group(CONTACT_BUILD.index, group, &[]);
             let tile_size = match (self.form, index) {
                 (ContactForm::Rays, _) => {
                     pass.set_bind_group(RAY_SCENE.index, ray_scene_bind_group, &[]);
-                    CONTACT_TILE_SIZE
+                    lattice_tile_size
                 }
                 (ContactForm::Depth, 0) => CONTACT_PREFILTER_TILE_SIZE,
-                (ContactForm::Depth, _) => CONTACT_TILE_SIZE,
+                (ContactForm::Depth, _) => lattice_tile_size,
             };
             let (columns, rows) = tiles(tile_size);
             pass.dispatch_workgroups(columns, rows, 1);
+        }
+        if self.first_pipelines.len() >= self.settings.dispatches {
+            return;
         }
         pass.set_pipeline(&self.filter_pipeline);
         pass.set_bind_group(CONTACT_BUILD.index, &target_groups.filter_group, &[]);

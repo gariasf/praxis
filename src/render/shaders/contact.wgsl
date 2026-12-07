@@ -36,6 +36,8 @@ override CONTACT_REACH: f32;
 override CONTACT_FILTER_RADIUS: i32;
 override CONTACT_SLICES: u32;
 override CONTACT_STEPS: u32;
+override CONTACT_STRIDE: i32;
+override CONTACT_ANY_HIT: bool;
 
 const CONTACT_DEPTH_LEVELS: u32 = 4u;
 const FARTHEST_CONTACT_DEPTH: f32 = 1e-18;
@@ -177,7 +179,7 @@ fn contact_occluded(position: vec3<f32>, pixel_width: f32, triangle_normal: vec3
     let origin = tlas_position + triangle_normal * offset;
     let facing = dot(triangle_normal, direction);
     let mask = shadow_ray_mask(pixel_width);
-    var flags = 0u;
+    var flags = select(0u, RAY_FLAG_TERMINATE_ON_FIRST_HIT, CONTACT_ANY_HIT);
     var start_distance = 0.0;
     var hidden = false;
     loop {
@@ -203,7 +205,7 @@ fn contact_occluded(position: vec3<f32>, pixel_width: f32, triangle_normal: vec3
 @compute @workgroup_size(8, 8)
 fn trace_contact(@builtin(global_invocation_id) invocation: vec3<u32>) {
     let size = vec2<i32>(textureDimensions(depth_target));
-    let pixel = vec2<i32>(invocation.xy);
+    let pixel = vec2<i32>(invocation.xy) * CONTACT_STRIDE;
     if any(pixel >= size) {
         return;
     }
@@ -223,7 +225,7 @@ fn trace_contact(@builtin(global_invocation_id) invocation: vec3<u32>) {
         let cross_term = normal.x * normal.y * inverse;
         let tangent = vec3<f32>(1.0 + handedness * normal.x * normal.x * inverse, handedness * cross_term, -handedness * normal.x);
         let bitangent = vec3<f32>(cross_term, handedness + normal.y * normal.y * inverse, -normal.y);
-        let noise = pixel_noise(pixel);
+        let noise = pixel_noise(vec2<i32>(invocation.xy));
         var unoccluded = 0u;
         for (var ray = 0u; ray < CONTACT_RAYS; ray++) {
             let point = fract(noise + f32(ray) * R2_STEP);
@@ -347,7 +349,7 @@ fn chain_depth(point: vec2<f32>, level: u32, size: vec2<i32>) -> f32 {
 @compute @workgroup_size(8, 8)
 fn horizon_contact(@builtin(global_invocation_id) invocation: vec3<u32>) {
     let size = vec2<i32>(textureDimensions(depth_target));
-    let pixel = vec2<i32>(invocation.xy);
+    let pixel = vec2<i32>(invocation.xy) * CONTACT_STRIDE;
     if any(pixel >= size) {
         return;
     }
@@ -371,7 +373,7 @@ fn horizon_contact(@builtin(global_invocation_id) invocation: vec3<u32>) {
         let screen_radius = effect_radius / (view_depth * camera.pixel_size_per_metre);
         var sum = saturate((10.0 - screen_radius) / 100.0) * 0.5;
         let minimum_step = PIXEL_TOO_CLOSE_THRESHOLD / screen_radius;
-        let noise = pixel_noise(pixel);
+        let noise = pixel_noise(vec2<i32>(invocation.xy));
         let right = normalize(axes.right);
         let up = normalize(axes.up);
         for (var slice = 0u; slice < CONTACT_SLICES; slice++) {
@@ -433,24 +435,38 @@ fn filter_contact(@builtin(global_invocation_id) invocation: vec3<u32>) {
     if any(pixel >= size) {
         return;
     }
-    let raw = textureLoad(contact_raw, pixel, 0).rg;
-    let depth = bitcast<f32>(raw.x);
+    var depth: f32;
+    var centre: Term;
+    var sum: f32;
+    var weight_sum: f32;
+    if CONTACT_STRIDE == 1 {
+        let raw = textureLoad(contact_raw, pixel, 0).rg;
+        depth = bitcast<f32>(raw.x);
+        centre = unpack_term(raw.y);
+        sum = centre.visibility;
+        weight_sum = 1.0;
+    } else {
+        let nearest = nearest_sample(pixel);
+        depth = nearest.depth;
+        centre = Term(1.0, octahedral_decode((textureLoad(surface_normals, pixel, nearest.sample) * 2.0 - 1.0).zw));
+        // Unoccluded where no lattice point shares the centre's surface.
+        sum = 1e-4;
+        weight_sum = 1e-4;
+    }
     if depth <= FARTHEST_CONTACT_DEPTH {
         textureStore(contact_written, pixel, vec4<f32>(1.0, 0.0, 0.0, 0.0));
         return;
     }
     let target_size = vec2<f32>(size);
     let axes = view_axes();
-    let centre = unpack_term(raw.y);
     let centre_view_depth = view_depth_of(depth);
     let centre_position = view_position(axes, vec2<f32>(pixel) + 0.5, centre_view_depth, target_size);
     let tolerance = FILTER_PLANE_TOLERANCE * centre_view_depth;
-    var sum = centre.visibility;
-    var weight_sum = 1.0;
+    let lattice_base = pixel - pixel % CONTACT_STRIDE;
     for (var row = -CONTACT_FILTER_RADIUS; row <= CONTACT_FILTER_RADIUS; row++) {
         for (var column = -CONTACT_FILTER_RADIUS; column <= CONTACT_FILTER_RADIUS; column++) {
-            let neighbour = pixel + vec2<i32>(column, row);
-            if (row == 0 && column == 0) || any(neighbour < vec2<i32>(0)) || any(neighbour >= size) {
+            let neighbour = lattice_base + vec2<i32>(column, row) * CONTACT_STRIDE;
+            if (CONTACT_STRIDE == 1 && row == 0 && column == 0) || any(neighbour < vec2<i32>(0)) || any(neighbour >= size) {
                 continue;
             }
             let neighbour_raw = textureLoad(contact_raw, neighbour, 0).rg;

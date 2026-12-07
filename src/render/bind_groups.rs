@@ -370,7 +370,13 @@ pub const CONTACT_HORIZON_BINDINGS: [&str; 5] = [
     "contact_depths",
     "contact_raw_written",
 ];
-pub const CONTACT_FILTER_BINDINGS: [&str; 3] = ["camera", "contact_raw", "contact_written"];
+pub const CONTACT_FILTER_BINDINGS: [&str; 5] = [
+    "camera",
+    "depth_target",
+    "surface_normals",
+    "contact_raw",
+    "contact_written",
+];
 
 /// Group 3 of the Probe update's schedule, which gives its slots to Probes,
 /// and of the classification of those Probes after their trace: the Cascade

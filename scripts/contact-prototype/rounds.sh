@@ -2,7 +2,7 @@
 # Interleaved bench rounds of the contact term's forms against main's
 # binary on house and town (rays-64, the slowest, on house alone), each
 # form's round published as an Experiment's records:
-# [ROUNDS=3] [MAIN_DIRECTORY=<checkout of the merge base, built>]
+# [ROUNDS=3] [VARIANTS="main depth-3 ..."] [MAIN_DIRECTORY=<checkout of the merge base, built>]
 # [QUIET_WAIT_SECONDS=600] scripts/contact-prototype/rounds.sh <results directory>
 # Runs as it is on the M4 Pro (Metal) and the RTX 2070 SUPER (Vulkan, Git
 # Bash); with no MAIN_DIRECTORY it makes and builds one beside this checkout.
@@ -29,7 +29,7 @@ main_directory=$(cd "$main_directory" && pwd)
 main_binary=$main_directory/target/release/$executable
 (cd "$checkout" && cargo build --release && "$branch_binary" cook house && "$branch_binary" cook town) || exit 1
 
-variants=(main rays-4 rays-16 rays-64 depth-3 depth-9)
+read -r -a variants <<< "${VARIANTS:-main rays-4 rays-16 rays-64 depth-3 depth-9}"
 
 run_variant() {
     local name=$1 round=$2 output=$3
@@ -42,6 +42,16 @@ run_variant() {
         rays-64) environment+=(PRAXIS_CONTACT=rays PRAXIS_CONTACT_RAYS=64 PRAXIS_CONTACT_REACH=1.0) ;;
         depth-3) environment+=(PRAXIS_CONTACT=depth PRAXIS_CONTACT_SLICES=3 PRAXIS_CONTACT_REACH=0.5) ;;
         depth-9) environment+=(PRAXIS_CONTACT=depth PRAXIS_CONTACT_SLICES=9 PRAXIS_CONTACT_REACH=0.5) ;;
+        depth-3-dispatches-0) environment+=(PRAXIS_CONTACT=depth PRAXIS_CONTACT_SLICES=3 PRAXIS_CONTACT_REACH=0.5 PRAXIS_CONTACT_DISPATCHES=0) ;;
+        depth-3-dispatches-1) environment+=(PRAXIS_CONTACT=depth PRAXIS_CONTACT_SLICES=3 PRAXIS_CONTACT_REACH=0.5 PRAXIS_CONTACT_DISPATCHES=1) ;;
+        depth-3-dispatches-2) environment+=(PRAXIS_CONTACT=depth PRAXIS_CONTACT_SLICES=3 PRAXIS_CONTACT_REACH=0.5 PRAXIS_CONTACT_DISPATCHES=2) ;;
+        depth-3-radius-1) environment+=(PRAXIS_CONTACT=depth PRAXIS_CONTACT_SLICES=3 PRAXIS_CONTACT_REACH=0.5 PRAXIS_CONTACT_FILTER_RADIUS=1) ;;
+        depth-3-stride-2) environment+=(PRAXIS_CONTACT=depth PRAXIS_CONTACT_SLICES=3 PRAXIS_CONTACT_REACH=0.5 PRAXIS_CONTACT_STRIDE=2) ;;
+        depth-9-stride-2) environment+=(PRAXIS_CONTACT=depth PRAXIS_CONTACT_SLICES=9 PRAXIS_CONTACT_REACH=0.5 PRAXIS_CONTACT_STRIDE=2) ;;
+        rays-16-any-hit) environment+=(PRAXIS_CONTACT=rays PRAXIS_CONTACT_RAYS=16 PRAXIS_CONTACT_REACH=1.0 PRAXIS_CONTACT_FILTER_RADIUS=4 PRAXIS_CONTACT_ANY_HIT=1) ;;
+        rays-16-stride-2) environment+=(PRAXIS_CONTACT=rays PRAXIS_CONTACT_RAYS=16 PRAXIS_CONTACT_REACH=1.0 PRAXIS_CONTACT_STRIDE=2) ;;
+        rays-64-stride-2) environment+=(PRAXIS_CONTACT=rays PRAXIS_CONTACT_RAYS=64 PRAXIS_CONTACT_REACH=1.0 PRAXIS_CONTACT_STRIDE=2) ;;
+        *) echo "unknown variant $name"; exit 1 ;;
     esac
     if [ "$name" = main ]; then
         publish=(--no-publish)
@@ -84,7 +94,7 @@ for round in $(seq 1 "$rounds"); do
         name=${variants[$index]}
         wait_for_quiet_machine
         echo -n "$(date +%T) round $round $name: "
-        if [ "$name" = rays-64 ]; then
+        if [[ "$name" == rays-64* ]]; then
             run_variant "$name" "$round" "$results/round-$round/$name" house
         else
             run_variant "$name" "$round" "$results/round-$round/$name" "${scenes[@]}"
