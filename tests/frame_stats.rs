@@ -404,7 +404,10 @@ fn the_probes_switch_counts_four_cascades_and_each_frame_updates_as_many_probes_
         stats.gpu_memory_bytes_by_kind[kind as usize]
     };
     assert_eq!(bytes_of(last_on, GpuMemoryKind::Probes), probes_bytes);
-    assert!(probes_bytes <= 134_217_728, "{probes_bytes}");
+    let budget = praxis::bench::Budgets::checked_in()
+        .gpu_memory_bytes_by_kind
+        .probes;
+    assert!(probes_bytes <= budget, "{probes_bytes} over {budget}");
     for kind in GpuMemoryKind::ALL {
         if ![GpuMemoryKind::Probes, GpuMemoryKind::Staging].contains(&kind) {
             assert_eq!(
