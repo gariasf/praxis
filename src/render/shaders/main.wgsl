@@ -474,8 +474,8 @@ fn lit(in: VertexOutput, covered_samples: u32) -> vec4<f32> {
 }
 
 // The contact term's visibility with the light its interreflections give
-// back, GTAO's fit in visibility and albedo (Jimenez et al. 2016, "Practical
-// Real-Time Strategies for Accurate Indirect Occlusion", section 5).
+// back, GTAO's fit in visibility and albedo [ref:jimenez-2016-gtao-multibounce],
+// kept no darker than the visibility itself.
 fn multi_bounce(visibility: f32, albedo: vec3<f32>) -> vec3<f32> {
     let cubic = 2.0404 * albedo - 0.3324;
     let quadratic = -4.7951 * albedo + 0.6417;

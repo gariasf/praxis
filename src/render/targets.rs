@@ -42,6 +42,8 @@ pub const SHADOW_MASK_SAMPLES_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat:
 /// The surface normals' format: each sample's triangle normal, then the
 /// normal interpolated over the triangle, as octahedral coordinates
 /// (`octahedral_encode`, common.wgsl) of 8 bits each, mapped from [-1, 1].
+pub const SURFACE_NORMALS_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
+
 /// The contact term's depth chain, its raw term with the depth and normal it
 /// was found at, and the filtered term the lit pass reads.
 pub const CONTACT_DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::R32Float;
@@ -50,8 +52,6 @@ pub const CONTACT_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::R32Float;
 
 /// Levels of the contact term's depth chain.
 pub const CONTACT_DEPTH_LEVELS: u32 = 4;
-
-pub const SURFACE_NORMALS_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
 /// The formats of the multisampled targets the main pass draws into: depth,
 /// the HDR colour and the surface normals. The Capability floor checks 4x

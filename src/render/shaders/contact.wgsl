@@ -3,10 +3,33 @@
 // light by, complete each frame. Form A, `trace_contact`, traces
 // CONTACT_RAYS short rays of CONTACT_REACH through both TLASes; form B,
 // `prefilter_depths` then `horizon_contact`, is XeGTAO's spatial form on a
-// depth chain of its own. Both write a raw term, which `filter_contact`
-// filters over depth and normals. Ported from XeGTAO at a5b1686
-// (Source/Rendering/Shaders/XeGTAO.hlsli, MIT, Copyright (C) 2016-2021,
-// Intel Corporation).
+// depth chain of its own [ref:xegtao-a5b1686-spatial-only]. Both write a raw
+// term, which `filter_contact` filters over depth and normals. Form B, the
+// depth filter and the noise are ported from XeGTAO at a5b1686
+// (Source/Rendering/Shaders/XeGTAO.hlsli and XeGTAO.h, and
+// Source/Rendering/Shaders/vaGTAO.hlsl's `SpatioTemporalNoise`):
+//
+// MIT License
+//
+// Copyright (C) 2016-2021, Intel Corporation
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
 
 override CONTACT_RAYS: u32;
 override CONTACT_REACH: f32;
@@ -16,7 +39,7 @@ override CONTACT_STEPS: u32;
 
 const CONTACT_DEPTH_LEVELS: u32 = 4u;
 const FARTHEST_CONTACT_DEPTH: f32 = 1e-18;
-const BACKGROUND_VIEW_DEPTH: f32 = 1e30;
+const BACKGROUND_VIEW_DEPTH: f32 = 1e6;
 const CONTACT_RAY_OFFSET_SCALE: f32 = 1.52587890625e-5;
 const CONTACT_RAY_PIXEL_OFFSET: f32 = 0.03125;
 const CONTACT_LOD_ERROR_MARGIN: f32 = 3.0;
@@ -29,8 +52,8 @@ const FINAL_VALUE_POWER: f32 = 2.2;
 const DEPTH_MIP_SAMPLING_OFFSET: f32 = 3.30;
 const PIXEL_TOO_CLOSE_THRESHOLD: f32 = 1.3;
 
-// The filter's plane tolerance, a share of the centre's view depth: XeGTAO's
-// edge threshold (`XeGTAO_CalculateEdges`).
+// The filter's plane tolerance, a share of the centre's view depth: the
+// constant of XeGTAO's edge weight (`XeGTAO_CalculateEdges`), not its form.
 const FILTER_PLANE_TOLERANCE: f32 = 0.011;
 const FILTER_NORMAL_POWER: f32 = 8.0;
 
@@ -92,7 +115,8 @@ fn view_depth_of(depth: f32) -> f32 {
 }
 
 // XeGTAO's noise with no frame index: an R2 sequence along a Hilbert curve
-// over 64 x 64 pixels (`HilbertIndex`, `SpatioTemporalNoise`).
+// over 64 x 64 pixels (`HilbertIndex`, `SpatioTemporalNoise`)
+// [ref:xegtao-a5b1686-noise].
 fn pixel_noise(pixel: vec2<i32>) -> vec2<f32> {
     var x = u32(pixel.x) % 64u;
     var y = u32(pixel.y) % 64u;
@@ -351,16 +375,16 @@ fn horizon_contact(@builtin(global_invocation_id) invocation: vec3<u32>) {
         let right = normalize(axes.right);
         let up = normalize(axes.up);
         for (var slice = 0u; slice < CONTACT_SLICES; slice++) {
-            let phi = (f32(slice) + noise.x) / f32(CONTACT_SLICES) * PI;
-            let cos_phi = cos(phi);
-            let sin_phi = sin(phi);
-            let omega = vec2<f32>(cos_phi, -sin_phi) * screen_radius;
-            let direction = right * cos_phi + up * sin_phi;
-            let ortho_direction = direction - dot(direction, view_direction) * view_direction;
-            let axis = normalize(cross(ortho_direction, view_direction));
+            let slice_angle = (f32(slice) + noise.x) / f32(CONTACT_SLICES) * PI;
+            let slice_cosine = cos(slice_angle);
+            let slice_sine = sin(slice_angle);
+            let slice_extent = vec2<f32>(slice_cosine, -slice_sine) * screen_radius;
+            let direction = right * slice_cosine + up * slice_sine;
+            let direction_across_view = direction - dot(direction, view_direction) * view_direction;
+            let axis = normalize(cross(direction_across_view, view_direction));
             let projected_normal = normal - axis * dot(normal, axis);
-            let sign_normal = sign(dot(ortho_direction, projected_normal));
-            var projected_length = length(projected_normal);
+            let sign_normal = sign(dot(direction_across_view, projected_normal));
+            var projected_length = max(length(projected_normal), 1e-6);
             let cos_normal = saturate(dot(projected_normal, view_direction) / projected_length);
             let normal_angle = sign_normal * fast_acos(cos_normal);
             let low_horizon_cos_0 = cos(normal_angle + 0.5 * PI);
@@ -371,7 +395,7 @@ fn horizon_contact(@builtin(global_invocation_id) invocation: vec3<u32>) {
                 let step_noise = fract(noise.y + f32(slice + step * CONTACT_STEPS) * 0.6180339887498948482);
                 var share = (f32(step) + step_noise) / f32(CONTACT_STEPS);
                 share = pow(share, SAMPLE_DISTRIBUTION_POWER) + minimum_step;
-                var offset = share * omega;
+                var offset = share * slice_extent;
                 let level = u32(round(clamp(log2(length(offset)) - DEPTH_MIP_SAMPLING_OFFSET, 0.0, f32(CONTACT_DEPTH_LEVELS - 1u))));
                 offset = round(offset);
                 let point_0 = centre_point + offset;

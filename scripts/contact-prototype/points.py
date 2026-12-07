@@ -1,4 +1,4 @@
-"""Mean display value over a box at each of room B's points, as #1127 read them:
+"""Mean display value over a box at each of room B's points, as the contact trigger's reading of house named them:
 points.py <png>... (house frame 1320 at 2560x1440)."""
 import subprocess
 import sys
