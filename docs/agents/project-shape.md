@@ -82,7 +82,10 @@ src/
   frame_monitor.rs             # the window's Late frames and Sustained
                                  lateness, their causes, and the reporter
                                  thread that logs them and watches the
-                                 redraw in progress for a Stall
+                                 redraw in progress for a Stall;
+                                 frame_monitor/dump.rs, the ring a Late
+                                 frame dumps under `--frame-dumps`, as
+                                 Trace Event Format JSON for Perfetto
   camera/, time/, input/,      # feature modules: resource (+ systems)
     helmet/, transform/,          per domain in one mod.rs
     environment/

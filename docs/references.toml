@@ -14541,4 +14541,15 @@ checked = 2026-12-07
 url = "http://graphics.stanford.edu/~henrik/papers/nightsky/nightsky.pdf"
 section = "Jensen, Durand, Dorsey, Stark, Shirley and Premože, A Physically-Based Night Sky Model, SIGGRAPH 2001 (doi 10.1145/383259.383306), abstract (p. 1)"
 quote = '''We model both the direct appearance of the night sky and the illumination coming from the Moon, the stars, the zodiacal light, and the atmosphere. [...] Zodiacal light due to scattering in the dust covering the solar system, galactic light, and airglow due to light emission of the atmosphere are simulated from measured data. [...] we show a variety of night scenes rendered with a Monte Carlo ray tracer.'''
+
+["perfetto-chrome-json-nesting"]
+url = "https://github.com/google/perfetto/blob/c08bce1177386ac10290c1715df522d2528f3000/docs/getting-started/other-formats.md#chrome-json-format"
+section = "Perfetto documentation, Other trace formats, Chrome JSON format, Perfetto Support"
+quote = '''Chrome JSON files can be opened directly in the Perfetto UI. The UI visualizes common event types, including: [...] `X` (complete) events as slices. [...] `C` (counter) events as counter tracks. [...] Perfetto's data model requires duration events (`B`/`E` pairs and `X` events) to nest, as mandated by the spec. Overlapping, non-nested events are out of spec and inherently ambiguous; Perfetto keeps them visible by laying them out on a separate overflow track, but the result might not match what you intended.'''
+checked = 2026-12-07
+
+["trace-event-format-complete-and-counter"]
+url = "https://docs.google.com/document/d/1CvAClvFfyA5R-PhYUmn5OOQtYMH4h6I0nSsKchNAySU/preview"
+section = "Trace Event Format, JSON Object Format; Event Descriptions; Complete Events; Counter Events"
+quote = '''There is one required property, traceEvents, and some optional properties. [...] ts: The tracing clock timestamp of the event. The timestamps are provided at microsecond granularity. [...] There is an extra parameter dur to specify the tracing clock duration of complete events in microseconds. [...] The counter events can track a value or multiple values as they change over time. Counter events are specified with the C phase type. [...] Please note that counters are process-local.'''
 checked = 2026-12-07

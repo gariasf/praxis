@@ -1,3 +1,4 @@
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -69,7 +70,11 @@ impl ApplicationHandler for App {
             .ok();
         window.set_cursor_visible(false);
 
-        match pollster::block_on(WindowShell::new(window, self.scene)) {
+        match pollster::block_on(WindowShell::new(
+            window,
+            self.scene,
+            self.frame_dumps.clone(),
+        )) {
             Ok(shell) => self.shell = Some(shell),
             Err(error) => {
                 self.error = Some(error);
@@ -157,6 +162,8 @@ impl ApplicationHandler for App {
 struct App {
     /// The Reference scene the window opens on.
     scene: ReferenceScene,
+    /// Where a Late frame's ring is dumped, if anywhere.
+    frame_dumps: Option<PathBuf>,
     shell: Option<WindowShell>,
     /// Why the window could not start, or why a redraw failed, returned once
     /// the event loop exits.
@@ -181,7 +188,11 @@ struct WindowShell {
 }
 
 impl WindowShell {
-    async fn new(window: Arc<Window>, scene: ReferenceScene) -> anyhow::Result<Self> {
+    async fn new(
+        window: Arc<Window>,
+        scene: ReferenceScene,
+        frame_dumps: Option<PathBuf>,
+    ) -> anyhow::Result<Self> {
         let size = window.inner_size();
         let (context, surface, surface_format) = GpuContext::with_surface(window.clone()).await?;
         let surface_caps = surface.get_capabilities(&context.adapter);
@@ -194,7 +205,7 @@ impl WindowShell {
         );
 
         let refresh_period = refresh_period(&window).unwrap_or(UNREPORTED_REFRESH_PERIOD);
-        let frame_monitor = FrameMonitor::start(refresh_period)?;
+        let frame_monitor = FrameMonitor::start(refresh_period, frame_dumps)?;
         let is_surface_configured = size.width > 0 && size.height > 0;
         if is_surface_configured {
             surface.configure(&context.device, &config);
@@ -470,11 +481,13 @@ impl SkippedRedraws {
 }
 
 /// Opens the window on `scene`, at its camera path's first frame, and runs
-/// it until it closes.
-pub fn run(scene: ReferenceScene) -> anyhow::Result<()> {
+/// it until it closes; with `frame_dumps`, writes the frames before a Late
+/// frame into that directory.
+pub fn run(scene: ReferenceScene, frame_dumps: Option<PathBuf>) -> anyhow::Result<()> {
     let event_loop = EventLoop::new()?;
     let mut app = App {
         scene,
+        frame_dumps,
         shell: None,
         error: None,
     };
