@@ -10,7 +10,7 @@ use winit::{
 };
 
 use crate::camera::Camera;
-use crate::frame_monitor::FrameMonitor;
+use crate::frame_monitor::{FrameMonitor, Phase};
 use crate::gpu::{DeviceLoss, GpuContext};
 use crate::input::Input;
 use crate::state::State;
@@ -247,11 +247,19 @@ impl WindowShell {
         self.frame_monitor.interrupt();
     }
 
+    /// Draws a frame, which the frame monitor watches for a Stall.
+    fn redraw(&mut self) -> anyhow::Result<()> {
+        self.frame_monitor.redraw_began(Instant::now());
+        let drawn = self.draw();
+        self.frame_monitor.redraw_ended(Instant::now());
+        drawn
+    }
+
     /// Advances the State by the wall-clock time since the previous frame and
     /// presents its render, then retitles the window when that is due; a
     /// redraw that acquires no surface texture skips all three, and one that
     /// finds the device or the surface lost is an error.
-    fn redraw(&mut self) -> anyhow::Result<()> {
+    fn draw(&mut self) -> anyhow::Result<()> {
         self.window.request_redraw();
 
         // Before the acquire too, as a configure that finds the device lost
@@ -310,14 +318,17 @@ impl WindowShell {
         };
 
         // Only a frame that will be drawn advances and uploads.
+        self.frame_monitor.redraw_entered(Phase::Update, acquired);
         self.state.update(frame_delta);
         let updated = Instant::now();
+        self.frame_monitor.redraw_entered(Phase::Render, updated);
 
         let view = output
             .texture
             .create_view(&wgpu::TextureViewDescriptor::default());
         let _ = self.state.render(&view);
         let rendered = Instant::now();
+        self.frame_monitor.redraw_entered(Phase::Present, rendered);
         self.queue.present(output);
         let marks = [now, acquired, updated, rendered, Instant::now()];
 
