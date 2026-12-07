@@ -26,7 +26,11 @@ pub struct FrameStats {
     pub draw_calls: u32,
     /// Bytes the frame uploads to the GPU: the camera and light uniforms,
     /// the light buffer, the bends, the Instances it wrote and the Instance
-    /// slot count when it changed; the instance records of the dynamic
+    /// slot count when it changed; with the Probes on, what their update
+    /// writes: the Cascade it updates, the Cascades, the Interior volumes'
+    /// boxes and their Openings, and the Instances' Bounce colours; the
+    /// dynamic footprint's placement and grid while the dynamic TLAS holds
+    /// entries; the instance records of the dynamic
     /// TLAS's build and of the static TLAS's build it submits; the bytes its
     /// streamed loads of Chunks, Far proxies and mips write through the load
     /// staging, rows padded as staged; and the bytes that the moves of

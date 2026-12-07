@@ -1,10 +1,12 @@
 use bevy_ecs::prelude::*;
 
-/// The light a Scene's surroundings give, constant until ADR 0020's
-/// irradiance probes (M6) and M7's atmosphere replace it: the illuminance
-/// every surface receives from all around, and the luminance of the
-/// background, seen wherever nothing is drawn (ADR 0023). The default is
-/// dark.
+/// The light a Scene's surroundings give, constant until M7's atmosphere
+/// replaces it: the illuminance a surface receives from all around with
+/// nothing hiding it, and the luminance of the background, seen wherever
+/// nothing is drawn (ADR 0023). A Probe's ray that hits nothing takes it as
+/// the sky's light, and a surface past the last Cascade, or any with the
+/// Probes off, receives it unhidden as its ambient (ADR 0020). The default
+/// is dark.
 #[derive(Resource, Clone, Copy, Default)]
 pub struct Environment {
     pub ambient_illuminance: glam::Vec3,
