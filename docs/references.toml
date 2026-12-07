@@ -14292,3 +14292,253 @@ section = "Linux, lib/ratelimit.c, ___ratelimit (GPL-2.0-only; the idea is taken
 quote = '''printk_deferred(KERN_WARNING
 						"%s: %d callbacks suppressed\n", func, m);'''
 checked = 2026-12-06
+
+["hillaire-2020-sky-view-parameterisation"]
+url = "https://sebh.github.io/publications/egsr2020.pdf#page=4"
+section = "Hillaire, A Scalable and Production Ready Sky and Atmosphere Rendering Technique, EGSR 2020 (doi 10.1111/cgf.14050), section 5.3 Sky-View LUT and Figure 5 (p. 4), and Table 2 (p. 9)"
+quote = '''For a given point of view, we propose to render the distant sky into a latitude/longitude texture, oriented with respect to the camera local up vector on the planet’s ground for the horizon to always be a horizontal line within it. [...] we apply a non-linear transformation to the latitude l when computing the texture coordinate [...] that will compress more texels near the [...] The sun disk is not rendered as part of that texture because of the low resolution and the non linear mapping. It is composited after applying the Sky-View LUT.'''
+checked = 2026-12-07
+cost = '''Table 2: Performance for each step of our method, as measured on a PC (NVIDIA 1080) and a mobile device (iPhone 6s). PC: Transmittance 256 × 64, step count 40, 0.01ms; Sky-View 200 × 100, 30, 0.05ms; Aerial perspective 32³, 30, 0.04ms; Multi-scattering 32², 20, 0.07ms. Mobile (iPhone 6s): Transmittance 256 × 64, 40, 0.53ms; Sky-View 96 × 50, 8, 0.27ms; Aerial perspective 32² × 16, 8, 0.11ms; Multi-scattering 32², 20, 0.12ms.'''
+
+["hillaire-2020-multiple-scattering-lut"]
+url = "https://sebh.github.io/publications/egsr2020.pdf#page=5"
+section = "Hillaire 2020 (doi 10.1111/cgf.14050), section 5.5 Multiple scattering LUT (pp. 5-6), 5.5.2 LUT parameterization and the end of 5.5.3"
+quote = '''The computation can be time sliced [Hil16] but this will result in update delays, which can impact the reactivity of other systems such as global illumination or reflection cube maps captured in real time. [...] we represent this LUT as a small 2D texture. [...] For an atmosphere material setup, this LUT is valid for any point of view and light direction around the planet. [...] For our real-time use case, the integration of fms and L2nd order over the unit sphere is achieved using 64 uniformly distributed directions.'''
+checked = 2026-12-07
+
+["hillaire-2020-limits"]
+url = "https://sebh.github.io/publications/egsr2020.pdf#page=8"
+section = "Hillaire 2020 (doi 10.1111/cgf.14050), section 5.5.1 (p. 6), section 6 Results and the limitations listed with Figure 12 (p. 8) and section 9 Future work (p. 9)"
+quote = '''Visibility Vis is ignored when evaluating multiple scattering. [...] When using very high scattering coefficients, the hue can be lost or even start to drift as compared to the ground truth. [...] even though we are using a 32 bit float representation for the model (B) scattering LUT, instead of a 16 bit float representation that is enough for model (O). [...] Future work could involve investigating ways to improve the accuracy of the lookup table for anisotropic phase functions and also to support spatially varying atmospheric conditions. We believe it is important at some point to switch to spectral rendering in order to improve the accuracy of the method'''
+checked = 2026-12-07
+
+["hillaire-2020-photometric-units"]
+url = "https://sebh.github.io/publications/egsr2020.pdf#page=2"
+section = "Hillaire 2020 (doi 10.1111/cgf.14050), section 1 Introduction (p. 2) and section 5.5.3 (p. 6)"
+quote = '''This method is used in Epic Games’ Unreal Engine [...] In this paper, we will be using photometric units (luminance/illuminance) instead of radiometric units (radiance/irradiance). [...] is thus simply multiplied with any directional light illuminance'''
+checked = 2026-12-07
+
+["hillaire-2020-aerial-perspective-apply"]
+url = "https://sebh.github.io/publications/egsr2020.pdf#page=4"
+section = "Hillaire 2020 (doi 10.1111/cgf.14050), section 5.4 Aerial Perspective LUT (pp. 4-5)"
+quote = '''In-scattering is stored in the RGB channels while the transmittance is stored in the A channel, as the mean of the wavelength dependent RGB transmittance. [...] depth range can be brought back closer to the view point, in order to increase accuracy over short range. The aerial perspective volume texture is applied on opaque objects as a post process after lighting is evaluated, at the same time as the Sky-View LUT is applied on screen.'''
+checked = 2026-12-07
+
+["hillaire-2020-earlier-models-limits"]
+url = "https://sebh.github.io/publications/egsr2020.pdf#page=2"
+section = "Hillaire 2020 (doi 10.1111/cgf.14050), section 2 Previous work (p. 2)"
+quote = '''This is what Nishita et al. [NSTN93] first proposed as a method to render an atmosphere from ground and space views. [...] However, they are limited to views from the ground and to the single atmosphere type the parameters have been fitted to. [...] Bruneton and Neyret [BN08] proposed a 4D LUT while Elek [Ele09] discarded one dimension, effectively ignoring the planet’s shadowing of the atmosphere that is visible when the sun is just below the horizon. [...] visual artifacts can appear at the horizon due to resolution and parameterization precision issues.'''
+checked = 2026-12-07
+
+["hillaire-2020-space-view-ray-march"]
+url = "https://sebh.github.io/publications/egsr2020.pdf#page=8"
+section = "Hillaire 2020 (doi 10.1111/cgf.14050), section 7 Performance and Discussion (p. 8)"
+quote = '''When viewing the planet from space, as seen in Figure 10, the Sky-View LUT described in Section 5.3 becomes less accurate because a large part of it is wasted to render empty space. In this case, we seamlessly switch to simple ray marching on screen.'''
+checked = 2026-12-07
+cost = '''The planet and atmosphere render time then becomes more expensive (0.33ms) resulting in a total rendering cost of 0.5ms.'''
+
+["hillaire-2016-frostbite-sky-lut-time-sliced"]
+url = "https://media.contentapi.ea.com/content/dam/eacom/frostbite/files/s2016-pbs-frostbite-sky-clouds-new.pdf#page=21"
+section = "Hillaire (EA Frostbite), Physically Based Sky, Atmosphere and Cloud Rendering in Frostbite, SIGGRAPH 2016 course Physically Based Shading in Theory and Practice, course notes, section 3.5 Our approach and 3.5.1 Performance, Table 3 (pp. 21-22)"
+quote = '''We use a 3D look up table as in [Ele09] instead of the 4D original one [BN08]. This only means that we ignore the view/sun azimuth angle: for instance we cannot represent the shadow of the earth in the scattering look-up table. [...] (default resolution: 32x32 with 16 depth slices). [...] On Frostbite, we sample this volume texture on transparent per vertex. [...] This could take as much as 3.5ms, due to the fact that multi-scattering is also integrated. To avoid this cost, we are distributing the evaluation of the LUT on multiple frames while lerping between the last two valid results [...] It does add a little bit of latency but that has been deemed acceptable for all of our use cases [...] The first games to ship with that technology were Need for Speed 2016'''
+checked = 2026-12-07
+cost = '''Table 3: Physically based sky rendering performance on XBox One. 720p Main view 0.42 ms; AP volume 32x32x16 (Section 3.5) 0.05 ms; LUT update on one frame 3.50 ms; LUT update 19 frames 0.22 ms per frame'''
+
+["hillaire-2016-frostbite-sun-luminance"]
+url = "https://media.contentapi.ea.com/content/dam/eacom/frostbite/files/s2016-pbs-frostbite-sky-clouds-new.pdf#page=25"
+section = "Hillaire 2016 Frostbite sky course notes, sections 4.1.1 Sun illuminance and 4.1.2 Sun luminance, Figure 23 (pp. 25-27)"
+quote = '''is reported as being a value between 100000 to 120000 Lux [...] It is also given for the sun at zenith after the atmosphere transmittance has been applied to it. [...] It is also important on low exposure scene such as dusk or dawn setup for the sun to not bloom out the picture when visible. [...] Illuminance on ground Eszenith = 120000 Lux [...] Angular diameter of 0.545 deg corresponds to a solid angle of 0.0000711sr [...] = 1.69 × 109 cd.m [...] transmittance can get a value between 0.925, 0.861, 0.755 at zenith and 0.0499, 0.004'''
+checked = 2026-12-07
+
+["hillaire-2016-frostbite-limb-darkening"]
+url = "https://media.contentapi.ea.com/content/dam/eacom/frostbite/files/s2016-pbs-frostbite-sky-clouds-new.pdf#page=28"
+section = "Hillaire 2016 Frostbite sky course notes, section 4.1.3 Limb darkening (p. 28)"
+quote = '''This phenomenon results in a sun disk being visually more intense at its center than at its edge. [...] In a real-time context, you may even want to simplify and optimise these models to a simple gradient texture lookup.'''
+checked = 2026-12-07
+
+["hillaire-2016-frostbite-moon-and-stars"]
+url = "https://media.contentapi.ea.com/content/dam/eacom/frostbite/files/s2016-pbs-frostbite-sky-clouds-new.pdf#page=28"
+section = "Hillaire 2016 Frostbite sky course notes, sections 4.2 Moon, 4.3 Stars and 4.4 Results (pp. 28-29)"
+quote = '''Illuminance on ground Emoon = 0.26 Lux [...] Luminance Lmoon = 3658cd.m [...] We have not found any mean solid angle, illuminance or luminance data for stars. [...] Environment map and local reflection volumes cube-map can capture the moon, stars and other space and celestial elements.'''
+checked = 2026-12-07
+
+["frostbite-2014-sun-and-sky-luminance"]
+url = "https://seblagarde.files.wordpress.com/2015/07/course_notes_moving_frostbite_to_pbr_v32.pdf#page=37"
+section = "Lagarde and de Rousiers, Moving Frostbite to Physically Based Rendering 3.0, SIGGRAPH 2014 course notes, §4.7.3 Sun footnote 29 (p. 37) and §4.9.1 Distant light probe acquisition (pp. 60-61)"
+quote = '''Theorical luminance of the sun is around 1.6 ∗ 109 cd/m2. So lux due to the Sun at Earth surface in direction perpendicular to the ground without considering participating media should be in the range 105 000 and 114 000 lux. [...] The distant light probe can be refreshed on demand when dealing with changing condition (time of day cycles, weather changes, etc.). [...] we store the resulting luminance in a HDR texture format RGBA16F. [...] a clear sky should have a luminance around 8000 cd.m'''
+checked = 2026-12-07
+
+["preetham-1999-daylight-model"]
+url = "https://courses.cs.duke.edu/fall01/cps124/resources/p91-preetham.pdf#page=2"
+section = "Preetham, Shirley and Smits, A Practical Analytic Model for Daylight, SIGGRAPH 1999 (doi 10.1145/311535.311545), section 1 Introduction (p. 2 of the PDF) and section 4 (p. 5)"
+quote = '''This paper presents such a set of formulas that are parameterized by geographic location, time and date, and atmospheric conditions. The formulas are for clear and overcast skies only. [...] We assume that the earth is flat, which is a reasonable assumption for viewers on the ground. [...] does not depend on altitude because the viewer and source are close to the earth’s surface.'''
+checked = 2026-12-07
+
+["hosek-2012-sky-model-limits"]
+url = "https://cgg.mff.cuni.cz/projects/SkylightModelling/HosekWilkie_SkylightModel_SIGGRAPH2012_Preprint_lowres.pdf"
+section = "Hošek and Wilkie, An Analytic Model for Full Spectral Sky-Dome Radiance, ACM TOG 31(4), SIGGRAPH 2012 (doi 10.1145/2185520.2185591), preprint, sections 2, 4 and 5 and Conclusion and Future Work (PDF pp. 2-8)"
+quote = '''it fails at the opposite part of the spectrum, and paints sunsets at high turbidities a uniform orange-yellow: a well-known deficiency of the Preetham model [...] The camera is placed 10m above sea level [...] to extend the useful range of turbidities to 10. [...] the fitted model therefore does not include the solar disc, so users of the model have to include it separately. [...] our new model is slightly more costly to evaluate than the Preetham model. [...] Future work will include an investigation of after-sunset conditions. [...] because it cannot recreate the earth casting a shadow onto the atmosphere.'''
+checked = 2026-12-07
+
+["hosek-2013-reference-code-licence"]
+url = "https://cgg.mff.cuni.cz/projects/SkylightModelling/HosekWilkie_SkylightModel_C_Source.1.4a.zip"
+section = "Hošek and Wilkie, sample implementation version 1.4a (updated 2013-02-22), ArHosekSkyModel.h header; only the licence header was read"
+quote = '''This source is published under the following 3-clause BSD license. Copyright (c) 2012 - 2013, Lukas Hosek and Alexander Wilkie [...] "An Analytic Model for Full Spectral Sky-Dome Radiance" and the 2013 IEEE CG&A paper "Adding a Solar Radiance Function to the Hosek Skylight Model"'''
+checked = 2026-12-07
+
+["wilkie-2021-prague-sky-model"]
+url = "https://cgg.mff.cuni.cz/wp-content/uploads/2021/05/atmo_model.pdf"
+section = "Wilkie, Vévoda, Bashford-Rogers, Hošek, Iser, Kolářová, Rittig and Křivánek, A Fitted Radiance and Attenuation Model for Realistic Atmospheres, ACM TOG 40(4), SIGGRAPH 2021 (doi 10.1145/3450626.3459758), section 1 contributions (p. 2), section 3 (p. 4), sections 6.1 and 6.2 (pp. 10-11) and Conclusion (p. 11)"
+quote = '''Fully spherical reference images, which are generated for a range of observer altitudes up to 15 km: this is a considerable improvement over current hemispherical models that are only defined for ground-based observers. [...] are included in the model, as the new compression technique is powerful enough to deal with the changing sky dome luminance patterns after sunset. [...] A matching model for atmospheric transmittance is provided. [...] Since our model only deals with clear skies, we do not discuss clouds further. [...] each of which yields a dataset of 283MB for just radiance and transmission data [...] The entire polarisation-enabled model for ground level viewing ranges from 20 km to 130 km is 2.4GB in size [...] In our experiments we used both models in exactly the same renderer: and we found that they run at practically the same speed. [...] Therefore it requires at least 600 MB RAM to run. [...] The only limitations of our new model are the size of the dataset'''
+checked = 2026-12-07
+
+["vevoda-2022-wide-spectral-sky-model"]
+url = "https://cgg.mff.cuni.cz/wp-content/uploads/2022/09/vevoda_2022_infrared_sky.pdf"
+section = "Vévoda, Bashford-Rogers, Kolářová and Wilkie, A Wide Spectral Range Sky Radiance Model, Computer Graphics Forum 41(7), Pacific Graphics 2022, Figure 1 caption (p. 1) and section 1 (p. 2)"
+quote = '''our model covers wavelengths from 280 nm to 2480 nm using 55 regularly spaced bins. [...] The new model is only hemispherical, i.e. limited to the groundlevel observer altitude'''
+checked = 2026-12-07
+
+["prague-sky-model-2385c91-licence"]
+url = "https://github.com/PetrVevoda/pragueskymodel/blob/2385c912e9051c1258013ff8c3ce2e19e10fb917/README.md"
+section = "PetrVevoda/pragueskymodel at commit 2385c912e9051c1258013ff8c3ce2e19e10fb917 (2023-08-27, head of master), README.md Contents and Usage, and LICENSE.txt (GitHub API reports Apache-2.0); no code read"
+quote = '''Apache-2.0 license file [...] Full version (2.2 GB) [...] Ground-level version (103 MB) [...] a smaller version of the dataset, contains only a single (zero) observer altitude, does not include polarisation [...] Apache License Version 2.0, January 2004'''
+checked = 2026-12-07
+
+["oneil-2005-accurate-atmospheric-scattering"]
+url = "https://developer.nvidia.com/gpugems/gpugems2/part-ii-shading-lighting-and-shadows/chapter-16-accurate-atmospheric-scattering"
+section = "O'Neil, Accurate Atmospheric Scattering, GPU Gems 2 (2005), chapter 16, sections 16.1 and 16.5"
+quote = '''This chapter explains how to implement a real-time atmospheric scattering algorithm entirely on the GPU using the methods described in Nishita et al. 1993. [...] In this chapter, we eliminate the lookup table without sacrificing image quality, allowing us to implement the entire algorithm in a GPU shader. [...] I feel it makes the sky look too dark around 90 degrees. In theory, this problem arises because we are not implementing multiple scattering.'''
+checked = 2026-12-07
+
+["elek-2009-3d-scattering-table"]
+url = "https://old.cescg.org/CESCG-2009/papers/PragueCUNI-Elek-Oskar09.pdf"
+section = "Elek, Rendering Parametrizable Planetary Atmospheres with Multiple Scattering in Real-Time, CESCG 2009, section 2 Previous work (p. 2) and section 6 Results (p. 8)"
+quote = '''Here they presented a first real-time method that accounted for multiple scattering and also their precomputed lookup table was 4-dimensional, truly accounting for all viewing directions and observer positions at any daytime, while we use a smaller but simplified [...] Their size together is 5MB. [...] The precomputation time for the entire dataset was about 3 hours for 6 scattering orders'''
+checked = 2026-12-07
+cost = '''The hardware configuration used for testing was a desktop PC with Intel Core 2 Duo 1.86 Ghz CPU, NVidia GeForce 8800GT graphics adapter and 2GB DDR2 RAM. [...] For the screen resolution of 2560 × 2048 the average measured framerate was 62 FPS and never dropped below 33 FPS.'''
+
+["bruneton-2017-luminance-and-ozone"]
+url = "https://ebruneton.github.io/precomputed_atmospheric_scattering/"
+section = "Bruneton, Precomputed Atmospheric Scattering: a New Implementation, 2017, Introduction; and atmosphere/model.h documentation (https://ebruneton.github.io/precomputed_atmospheric_scattering/atmosphere/model.h.html), read 2026-12-07"
+quote = '''or precomputes luminance values instead of spectral radiance values, as described in Real-time Spectral Scattering in Large-scale Natural Participating Media (section 4.4). The precomputation phase is then slower than with the above option, but uses the same amount of GPU memory. This gives almost the same results as with a full spectral rendering method, at a fraction of the cost [...] In addition, the new implementation adds support for the ozone layer, and for custom density profiles for air molecules and aerosols. [...] Returns the sun and sky illuminance received on a surface patch located at [...] for the Earth case, 102 degrees is a good choice for most cases (120 [...] degrees is necessary for very high exposure values).'''
+checked = 2026-12-07
+
+["bruneton-2017-34f14e7-texture-sizes"]
+url = "https://github.com/ebruneton/precomputed_atmospheric_scattering/blob/34f14e745cff948f4ca3157d1b62a445ffa7286f/atmosphere/constants.h#L47-L61"
+section = "ebruneton/precomputed_atmospheric_scattering at commit 34f14e7 (BSD-3-Clause), atmosphere/constants.h L47-L61 and atmosphere/demo/demo.cc L70 and L219-L222"
+quote = '''constexpr int TRANSMITTANCE_TEXTURE_WIDTH = 256; constexpr int TRANSMITTANCE_TEXTURE_HEIGHT = 64; [...] constexpr int SCATTERING_TEXTURE_R_SIZE = 32; constexpr int SCATTERING_TEXTURE_MU_SIZE = 128; constexpr int SCATTERING_TEXTURE_MU_S_SIZE = 32; constexpr int SCATTERING_TEXTURE_NU_SIZE = 8; [...] constexpr int IRRADIANCE_TEXTURE_WIDTH = 64; constexpr int IRRADIANCE_TEXTURE_HEIGHT = 16; [...] constexpr double kSunAngularRadius = 0.00935 / 2.0; [...] // 300 Dobson units of ozone'''
+checked = 2026-12-07
+
+["bauer-2019-rdr2-sky-scattering"]
+url = "https://advances.realtimerendering.com/s2019/slides_public_release.pptx"
+section = "Bauer (Rockstar Games), Creating the Atmospheric World of Red Dead Redemption 2, SIGGRAPH 2019 Advances in Real-Time Rendering, PPTX slides 61 and 62 (Main Viewport: Sky Scattering), slide text and speaker notes"
+quote = '''Precomputed Atmospheric Scattering [ Bruneton07 ] Improvements from [ Hillaire16 ] Supports earth shadow Time-sliced update 32x16x32 frustum volume LUT for forward and deferred lighting + earth shadow [...] However we decided to support earth shadows as we felt that this is in important part for plausible open world rendering with dynamic Time Of Day. We are updating the LUTs via time slicing, and cache the sky scattering and transmittance in yet another frustum aligned volume to serve as a LUT for both deferred and forward application. [...] As an approximation we instead sample it once at the transmittance weighted depth after raymarching. [...] we normalize that value over the total length of the ray and modulate the sky scattering term with it.'''
+checked = 2026-12-07
+
+["patry-2021-got-sky-model-lms"]
+url = "https://advances.realtimerendering.com/s2021/jpatry_advances2021.pdf#page=10"
+section = "Patry (Sucker Punch Productions), Real-Time Samurai Cinema: Lighting, Atmosphere, and Tonemapping in Ghost of Tsushima, SIGGRAPH 2021 Advances, slides PDF with speaker notes, pages 10 (Introduction | Lighting) and 88 (Rayleigh transmittance)"
+quote = '''Speaking of skies, we use a physically based multi-scattering atmospheric scattering model for all of our atmospheric lighting, including clouds, haze, and [...] Since atmospheric scattering drives most of our world lighting, it was important for us to try to get Rayleigh scattering to be as accurate as possible. [...] As in the blog post, we used spectral primaries for the color space. We minimized the error in Rayleigh transmittance over a range of sun angles, weighting shallow angles corresponding to sunrise and sunset more heavily.'''
+checked = 2026-12-07
+
+["patry-2021-got-illuminance-exposure"]
+url = "https://advances.realtimerendering.com/s2021/jpatry_advances2021.pdf#page=129"
+section = "Patry 2021, Ghost of Tsushima, slides PDF with speaker notes, pages 129 (Tonemapping | Exposure) and 130 (Dealing with Dynamic Range)"
+quote = '''We also switched to a primarily illuminance-based exposure system, which takes albedo out of the equation altogether; [...] we only use luminance if the highlight luminance exceeds a threshold; [...] which results in a difference of up to 10 EV between the interiors and exteriors. [...] Since our skies drove our indirect lighting, it was often brighter than the environment,'''
+checked = 2026-12-07
+
+["patry-2021-got-purkinje-night"]
+url = "https://advances.realtimerendering.com/s2021/jpatry_advances2021.pdf#page=160"
+section = "Patry 2021, Ghost of Tsushima, slides PDF with speaker notes, pages 160-161 (Tonemapping | Purkinje Shift)"
+quote = '''The first challenge was to make night *feel* like night, and not just like a darker version of daytime. [...] The second challenge was to make sure that the player was able to see clearly enough at night, so that they're able to play the game. [...] but there's a color shift introduced by the rods as they take over from the cones, which is sometimes called the Purkinje shift.'''
+checked = 2026-12-07
+
+["unreal-docs-sky-atmosphere-luts"]
+url = "https://web.archive.org/web/20261014030509/https://dev.epicgames.com/documentation/en-us/unreal-engine/sky-atmosphere-component-in-unreal-engine"
+section = "Epic Games, Unreal Engine documentation, Sky Atmosphere Component (archived 2026-10-14), sections Sky Rendering Options, Atmosphere Transmittance and Additional Notes; documentation only"
+quote = '''That is why the sky is evaluated in a few lookup tables (LUTs) at low resolution. [...] FastSkyViewLUT Stores a latitude/longitude texture of the ray ray marched sky luminance around a point of view. It is applied on the sky pixels only. AerialPerspectiveLUT Stores the transmittance and scattered luminance into froxel (camera frustum voxel). This is used to apply aerial perspective on opaque and transparent meshes** [...] DistanceSkyLightLUT Stores non-occluded luminance after a scatter event with a uniform phase function. [...] Light transmittance through the atmosphere is optimized for ground-level views; a single transmittance is evaluated for the top of the planet [...] Currently, multi-scattering is not evaluated for the second light source.'''
+checked = 2026-12-07
+
+["unreal-docs-sky-atmosphere-sun-values"]
+url = "https://web.archive.org/web/20261014030509/https://dev.epicgames.com/documentation/en-us/unreal-engine/sky-atmosphere-component-in-unreal-engine"
+section = "Unreal Engine documentation, Sky Atmosphere Component (archived 2026-10-14), setup steps and Additional Notes: Setting up Physically-Based Sky Lighting; documentation only"
+quote = '''If using multiple Directional Lights , set the Atmosphere Sun Light Index for each; for instance, 0 for the Sun and 1 for the Moon. Place a Sky Light in the scene to capture Sky Atmosphere and have it contribute to the scene lighting. [...] When the sun is at its zenith, it should be set to 120000 lux (or cd:sr*m^2) for an angular diameter of 0.545 degrees. The total Lux on a white diffuse surface with a perpendicular sun at its zenith should be around 150000 Lux. Sky contribution would be 20% of that total. [...] When the moon is at its zenith, it should be set to 0.26 Lux for an angular diameter of 0.568 degrees.'''
+checked = 2026-12-07
+
+["unreal-docs-sky-atmosphere-ground-to-space"]
+url = "https://web.archive.org/web/20261014030509/https://dev.epicgames.com/documentation/en-us/unreal-engine/sky-atmosphere-component-in-unreal-engine"
+section = "Unreal Engine documentation, Sky Atmosphere Component (archived 2026-10-14), Moving from Ground to Outer Space; documentation only"
+quote = '''The Sky Atmosphere system is optimized for scenes that are on ground level. [...] from the look-up tables (LUTs) to per pixel tracing, you may sometimes experience a hitch or when this happens. [...] A high-frequency pattern can become visible when it should be absorbed by temporal anti-aliasing (TAA).'''
+checked = 2026-12-07
+
+["unity-hdrp-17-pbs-implementation"]
+url = "https://docs.unity3d.com/Packages/com.unity.render-pipelines.high-definition@17.0/manual/physically-based-sky-volume-override-reference.html"
+section = "Unity HDRP 17.0.4 documentation, Physically Based Sky Volume Override reference: Understand the sky model, Miscellaneous (Intensity Mode, Update Mode) and Implementation details, read 2026-12-07; documentation only"
+quote = '''In World Mode , the simulation runs as a pre-process, meaning that it runs once instead of on every frame. [...] In Camera Mode , the simulation is precomputed for a given set of lights, meaning that it needs to be recomputed every time a light moves. However, since the position of the camera is not taken into account in this mode, the tables used to store the precomputation are much smaller and faster to compute. [...] Ozone particles, which do not contribute to scattering but absorb light. It contributes greatly to the blue color of the sky during twilight. [...] Exposure : HDRP calculates intensity from an exposure value in EV100. [...] On Changed : HDRP updates the sky environment when one of the sky properties changes. • On Demand : HDRP waits until you manually call for a sky environment update from a script. • Realtime : HDRP updates the sky environment at regular intervals defined by the Update Period . [...] This sky type is a practical implementation of the method outlined in the paper Precomputed Atmospheric Scattering (Bruneton and Neyret, 2008), as well as the method outlined in A Scalable and Production Ready Sky and Atmosphere Rendering Technique (Hillaire 2020). [...] This operation is fast but may slightly impact the framerate if done everyframe.'''
+checked = 2026-12-07
+
+["unity-hdrp-17-pbs-setup"]
+url = "https://docs.unity3d.com/Packages/com.unity.render-pipelines.high-definition@17.0/manual/create-a-physically-based-sky.html"
+section = "Unity HDRP 17.0.4 documentation, Create a physically based sky: Using Physically Based Sky and Viewing the Physically Based Sky from space, read 2026-12-07; documentation only"
+quote = '''For physically correct results, set the Light's intensity to 130,000 lux. [...] For performance reasons, by default the sun light attenuation from the atmosphere is computed as if the objects are situated on the ground. Also the LUT used to compute atmospheric attenuation on objects has a maximum range of 128km.'''
+checked = 2026-12-07
+
+["godot-4.7.2-physical-sky-preetham"]
+url = "https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/doc/classes/PhysicalSkyMaterial.xml#L7-L8"
+section = "Godot 4.7.2 at commit ed1daf0 (MIT), doc/classes/PhysicalSkyMaterial.xml, description"
+quote = '''The [PhysicalSkyMaterial] uses the Preetham analytic daylight model to draw a sky based on physical properties. [...] The [PhysicalSkyMaterial] only supports one sun.'''
+checked = 2026-12-07
+
+["godot-4.7.2-fog-aerial-perspective"]
+url = "https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/doc/classes/Environment.xml#L85-L89"
+section = "Godot 4.7.2 at commit ed1daf0 (MIT), doc/classes/Environment.xml, member fog_aerial_perspective"
+quote = '''If set above [code]0.0[/code] (exclusive), blends between the fog's color and the color of the background [Sky], as read from the radiance cubemap. [...] Notice that this does not sample the [Sky] directly, but rather the radiance cubemap. The cubemap is sampled at a mipmap level depending on the depth of the rendered pixel'''
+checked = 2026-12-07
+
+["godot-4.7.2-sky-process-modes"]
+url = "https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/doc/classes/Sky.xml#L54-L59"
+section = "Godot 4.7.2 at commit ed1daf0 (MIT), doc/classes/Sky.xml, constants PROCESS_MODE_INCREMENTAL and PROCESS_MODE_REALTIME"
+quote = '''Uses the same high quality importance sampling to process the radiance map as [constant PROCESS_MODE_QUALITY], but updates over several frames. [...] Uses the fast filtering algorithm to process the radiance map. In general this results in lower quality, but substantially faster run times. [...] The fast filtering algorithm is limited to 256×256 cubemaps'''
+checked = 2026-12-07
+
+["bevy-0.20.1-atmosphere-hillaire"]
+url = "https://github.com/bevyengine/bevy/blob/a0577b5c6a7b208719dd761c5c6a7a539e472a97/crates/bevy_pbr/src/atmosphere/mod.rs#L1-L37"
+section = "Bevy v0.20.1 (commit a0577b5, MIT OR Apache-2.0), crates/bevy_pbr/src/atmosphere/mod.rs: module documentation (L1-L37), AtmosphereSettings documentation and Default (L276-L360) and AtmosphereMode (L419-L435)"
+quote = '''This plugin implements [Hillaire's 2020 paper](https://sebh.github.io/publications/egsr2020.pdf) [...] since it's applied as a post-processing [...] texture will be distributed linearly from the camera [...] The sky-view lut is essentially the actual skybox, storing the light scattered [...] transmittance_lut_size: UVec2::new(256, 128), [...] multiscattering_lut_size: UVec2::new(32, 32), [...] sky_view_lut_size: UVec2::new(400, 200), [...] aerial_view_lut_size: UVec3::new(32, 32, 32), [...] aerial_view_lut_max_distance: 3.2e4, [...] Uses a set of lookup textures to approximate scattering integration. [...] Slower, more accurate rendering method for any type of scene. [...] Integrates the scattering numerically with raymarching'''
+checked = 2026-12-07
+
+["bevy-0.20.1-atmosphere-environment-light"]
+url = "https://github.com/bevyengine/bevy/blob/a0577b5c6a7b208719dd761c5c6a7a539e472a97/crates/bevy_light/src/probe.rs#L296-L327"
+section = "Bevy v0.20.1 (commit a0577b5, MIT OR Apache-2.0), crates/bevy_light/src/probe.rs, AtmosphereEnvironmentMapLight and its Default"
+quote = '''Lets the atmosphere contribute environment lighting (reflections and ambient diffuse) to your scene. [...] Behind the scenes, this generates an environment map from the atmosphere for image-based lighting [...] Cubemap resolution in pixels (must be a power-of-two). [...] size: UVec2::new(128, 128),'''
+checked = 2026-12-07
+
+["bevy-0.20.1-sun-disk"]
+url = "https://github.com/bevyengine/bevy/blob/a0577b5c6a7b208719dd761c5c6a7a539e472a97/crates/bevy_light/src/directional_light.rs#L255-L287"
+section = "Bevy v0.20.1 (commit a0577b5, MIT OR Apache-2.0), crates/bevy_light/src/directional_light.rs, SunDisk and SunDisk::EARTH"
+quote = '''Affects only the disk’s appearance, not the light’s illuminance or shadows. [...] In order to cause the sun to "glow" and light up the surrounding sky, enable bloom [...] angular_size: 0.00930842,'''
+checked = 2026-12-07
+
+["wright-2022-lumen-sky-misses"]
+url = "https://advances.realtimerendering.com/s2022/SIGGRAPH2022-Advances-Lumen-Wright%20et%20al.pdf#page=9"
+section = "Wright, Narkowicz and Kelly (Epic Games), Lumen: Real-time Global Illumination in Unreal Engine 5, SIGGRAPH 2022 Advances in Real-Time Rendering, speaker notes of PDF pages 9, 46, 168 and 169"
+quote = '''then we do Software Ray Tracing or Hardware, depending on what is configured, and finally skylight if the ray misses any geometry. [...] And finally any ray miss will sample the skylight. [...] The shortest range indirect lighting can’t afford any latency, but the skylight can get away with a lot of latency. [...] and the skylight can be slowly updated over many frames.'''
+checked = 2026-12-07
+
+["unreal-docs-lumen-sky-shadowing"]
+url = "https://web.archive.org/web/20261129035850/https://dev.epicgames.com/documentation/en-us/unreal-engine/lumen-global-illumination-and-reflections-in-unreal-engine"
+section = "Unreal Engine documentation, Lumen Global Illumination and Reflections (archived 2026-11-29), Lumen with Sky Lighting and Post Process settings; documentation only"
+quote = '''Sky lighting is solved as part of Lumen's Final Gather process. It includes sky shadowing, allowing indoor spaces to be much darker than outdoor lighting, providing a much more natural effect. [...] Skylight Leaking Controls what fraction of the Sky Light intensity should be allowed to leak. This is useful as an art direction knob (non-physically based) to keep indoor areas from going fully black.'''
+checked = 2026-12-07
+
+["schneegans-2024-mie-theory-atmospheres"]
+url = "https://cgvr.cs.uni-bremen.de/papers/cgf24/v43i2_15_15010.pdf"
+section = "Schneegans, Meyran, Ginkel, Zachmann and Gerndt, Physically Based Real-Time Rendering of Atmospheres using Mie Theory, Computer Graphics Forum 43(2), Eurographics 2024 (doi 10.1111/cgf.15010), abstract (p. 1) and section 4 (p. 8)"
+quote = '''we extend the model by Bruneton et al. [BN08] and implement it into CosmoScout VR, an open-source visualization [...] The precomputation typically requires a couple of seconds for our Martian dust model and a couple of minutes for simulating the complex phase functions of a rainbow. [...] As all the scattering is precomputed, the rendering performance is independent of the type of involved particles. [...] It is very similar to the performance reported by Bruneton et al. as there are no fundamental changes in the rendering logic [...] Therefore, we will not evaluate the performance in detail in this paper.'''
+checked = 2026-12-07
+
+["jensen-2001-night-sky-model"]
+url = "http://graphics.stanford.edu/~henrik/papers/nightsky/nightsky.pdf"
+section = "Jensen, Durand, Dorsey, Stark, Shirley and Premože, A Physically-Based Night Sky Model, SIGGRAPH 2001 (doi 10.1145/383259.383306), abstract (p. 1)"
+quote = '''We model both the direct appearance of the night sky and the illumination coming from the Moon, the stars, the zodiacal light, and the atmosphere. [...] Zodiacal light due to scattering in the dust covering the solar system, galactic light, and airglow due to light emission of the atmosphere are simulated from measured data. [...] we show a variety of night scenes rendered with a Monte Carlo ray tracer.'''
+checked = 2026-12-07
