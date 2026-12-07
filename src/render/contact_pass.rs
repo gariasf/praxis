@@ -8,12 +8,14 @@
 //! `PRAXIS_CONTACT_SLICES`, `PRAXIS_CONTACT_STEPS`, `PRAXIS_CONTACT_STRIDE`
 //! (the term found at one pixel in each stride x stride block, the filter
 //! upsampling it) and `PRAXIS_CONTACT_ANY_HIT` (form A's rays end at their
-//! first hit) set its constants; `PRAXIS_CONTACT_DISPATCHES` records only
-//! the pass's first dispatches, to price each.
+//! first hit) set its constants; `PRAXIS_CONTACT_SEPARABLE` filters rows
+//! then columns; `PRAXIS_CONTACT_DISPATCHES` records only the pass's first
+//! dispatches, to price each.
 
 use crate::render::bind_groups::{
-    CONTACT_BUILD, CONTACT_FILTER_BINDINGS, CONTACT_HORIZON_BINDINGS, CONTACT_PREFILTER_BINDINGS,
-    CONTACT_TRACE_BINDINGS, RAY_SCENE, compute_pipeline, pipeline_layout,
+    CONTACT_ACROSS_BINDINGS, CONTACT_BUILD, CONTACT_DOWN_BINDINGS, CONTACT_FILTER_BINDINGS,
+    CONTACT_HORIZON_BINDINGS, CONTACT_PREFILTER_BINDINGS, CONTACT_TRACE_BINDINGS, RAY_SCENE,
+    compute_pipeline, pipeline_layout,
 };
 use crate::render::culling_pass::CullingPass;
 use crate::render::ray_scene::RayScene;
@@ -61,6 +63,7 @@ struct ContactSettings {
     steps: u32,
     stride: u32,
     any_hit: bool,
+    separable: bool,
     dispatches: usize,
 }
 
@@ -80,6 +83,7 @@ impl ContactSettings {
             steps: read("PRAXIS_CONTACT_STEPS", 3),
             stride: read("PRAXIS_CONTACT_STRIDE", 1u32).max(1),
             any_hit: read("PRAXIS_CONTACT_ANY_HIT", 0u32) != 0,
+            separable: read("PRAXIS_CONTACT_SEPARABLE", 0u32) != 0,
             dispatches: read("PRAXIS_CONTACT_DISPATCHES", usize::MAX),
         }
     }
@@ -105,8 +109,9 @@ pub struct ContactPass {
     /// The first dispatch's: tracing, or the depth chain then the horizons.
     first_pipelines: Vec<wgpu::ComputePipeline>,
     first_layouts: Vec<wgpu::BindGroupLayout>,
-    filter_pipeline: wgpu::ComputePipeline,
-    filter_layout: wgpu::BindGroupLayout,
+    /// The filter's: whole, or across rows then down columns.
+    filter_pipelines: Vec<wgpu::ComputePipeline>,
+    filter_layouts: Vec<wgpu::BindGroupLayout>,
     camera: wgpu::Buffer,
     instance_offsets: wgpu::Buffer,
 }
@@ -115,7 +120,7 @@ pub struct ContactPass {
 /// the targets' size.
 pub struct ContactTargetGroups {
     first_groups: Vec<wgpu::BindGroup>,
-    filter_group: wgpu::BindGroup,
+    filter_groups: Vec<wgpu::BindGroup>,
     size: (u32, u32),
 }
 
@@ -152,15 +157,22 @@ impl ContactPass {
             ],
         };
         let (first_pipelines, first_layouts) = first.into_iter().unzip();
-        let (filter_pipeline, filter_layout) =
-            pipeline(&CONTACT_FILTER_BINDINGS, false, "filter_contact");
+        let filter: Vec<_> = if settings.separable {
+            vec![
+                pipeline(&CONTACT_ACROSS_BINDINGS, false, "filter_across"),
+                pipeline(&CONTACT_DOWN_BINDINGS, false, "filter_down"),
+            ]
+        } else {
+            vec![pipeline(&CONTACT_FILTER_BINDINGS, false, "filter_contact")]
+        };
+        let (filter_pipelines, filter_layouts) = filter.into_iter().unzip();
         ContactPass {
             form,
             settings,
             first_pipelines,
             first_layouts,
-            filter_pipeline,
-            filter_layout,
+            filter_pipelines,
+            filter_layouts,
             camera: shared.camera.clone(),
             instance_offsets: culling_pass.instance_offsets().clone(),
         }
@@ -186,6 +198,9 @@ impl ContactPass {
                 "contact_depth_level_2" => view(&levels[2]),
                 "contact_depth_level_3" => view(&levels[3]),
                 "contact_raw_written" | "contact_raw" => view(render_targets.contact_raw()),
+                "contact_across_written" | "contact_across" => {
+                    view(render_targets.contact_across())
+                }
                 "contact_written" => view(render_targets.contact()),
                 _ => unreachable!("{name} is a binding of CONTACT_BUILD"),
             }
@@ -207,10 +222,21 @@ impl ContactPass {
             .zip(first_names)
             .map(|(layout, names)| group(layout, names))
             .collect();
+        let filter_names: &[&[&'static str]] = if self.settings.separable {
+            &[&CONTACT_ACROSS_BINDINGS, &CONTACT_DOWN_BINDINGS]
+        } else {
+            &[&CONTACT_FILTER_BINDINGS]
+        };
+        let filter_groups = self
+            .filter_layouts
+            .iter()
+            .zip(filter_names)
+            .map(|(layout, names)| group(layout, names))
+            .collect();
         let size = render_targets.contact().texture().size();
         ContactTargetGroups {
             first_groups,
-            filter_group: group(&self.filter_layout, &CONTACT_FILTER_BINDINGS),
+            filter_groups,
             size: (size.width, size.height),
         }
     }
@@ -225,8 +251,10 @@ impl ContactPass {
     ) {
         let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
             label: Some(CONTACT_PASS),
+            // A pass with no dispatch writes zeros as its timestamps on Metal.
             timestamp_writes: timestamps
                 .as_mut()
+                .filter(|_| self.settings.dispatches > 0)
                 .map(|timestamps| timestamps.pass(CONTACT_PASS).compute()),
         });
         let (width, height) = target_groups.size;
@@ -251,12 +279,28 @@ impl ContactPass {
             let (columns, rows) = tiles(tile_size);
             pass.dispatch_workgroups(columns, rows, 1);
         }
-        if self.first_pipelines.len() >= self.settings.dispatches {
-            return;
+        let filter = self
+            .filter_pipelines
+            .iter()
+            .zip(&target_groups.filter_groups)
+            .enumerate();
+        let remaining = self
+            .settings
+            .dispatches
+            .saturating_sub(self.first_pipelines.len());
+        for (index, (pipeline, group)) in filter.take(remaining) {
+            pass.set_pipeline(pipeline);
+            pass.set_bind_group(CONTACT_BUILD.index, group, &[]);
+            let (columns, rows) = tiles(CONTACT_TILE_SIZE);
+            let across = self.settings.separable && index == 0;
+            let rows = if across {
+                height
+                    .div_ceil(self.settings.stride)
+                    .div_ceil(CONTACT_TILE_SIZE)
+            } else {
+                rows
+            };
+            pass.dispatch_workgroups(columns, rows, 1);
         }
-        pass.set_pipeline(&self.filter_pipeline);
-        pass.set_bind_group(CONTACT_BUILD.index, &target_groups.filter_group, &[]);
-        let (columns, rows) = tiles(CONTACT_TILE_SIZE);
-        pass.dispatch_workgroups(columns, rows, 1);
     }
 }

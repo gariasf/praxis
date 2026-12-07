@@ -343,6 +343,14 @@ pub const CONTACT_BUILD: BindGroupDefinition = BindGroupDefinition {
             false,
             wgpu::ShaderStages::COMPUTE,
         ),
+        written_texture("contact_across_written", CONTACT_RAW_FORMAT),
+        loaded_texture(
+            "contact_across",
+            "texture_2d<u32>",
+            wgpu::TextureSampleType::Uint,
+            false,
+            wgpu::ShaderStages::COMPUTE,
+        ),
         written_texture("contact_written", CONTACT_FORMAT),
     ],
 };
@@ -375,6 +383,20 @@ pub const CONTACT_FILTER_BINDINGS: [&str; 5] = [
     "depth_target",
     "surface_normals",
     "contact_raw",
+    "contact_written",
+];
+pub const CONTACT_ACROSS_BINDINGS: [&str; 5] = [
+    "camera",
+    "depth_target",
+    "surface_normals",
+    "contact_raw",
+    "contact_across_written",
+];
+pub const CONTACT_DOWN_BINDINGS: [&str; 5] = [
+    "camera",
+    "depth_target",
+    "surface_normals",
+    "contact_across",
     "contact_written",
 ];
 

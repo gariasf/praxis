@@ -112,6 +112,9 @@ pub struct RenderTargets {
     contact_depths: Counted<wgpu::TextureView>,
     contact_depth_levels: Vec<wgpu::TextureView>,
     contact_raw: Counted<wgpu::TextureView>,
+    /// The raw term filtered across rows, which the separable filter's
+    /// second dispatch filters down columns.
+    contact_across: Counted<wgpu::TextureView>,
     contact: Counted<wgpu::TextureView>,
 }
 
@@ -240,6 +243,12 @@ impl RenderTargets {
                 1,
                 wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::TEXTURE_BINDING,
             ),
+            contact_across: target(
+                "Contact Across",
+                CONTACT_RAW_FORMAT,
+                1,
+                wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::TEXTURE_BINDING,
+            ),
             contact: target(
                 "Contact",
                 CONTACT_FORMAT,
@@ -325,6 +334,10 @@ impl RenderTargets {
 
     pub fn contact_raw(&self) -> &wgpu::TextureView {
         &self.contact_raw
+    }
+
+    pub fn contact_across(&self) -> &wgpu::TextureView {
+        &self.contact_across
     }
 
     pub fn contact(&self) -> &wgpu::TextureView {

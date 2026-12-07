@@ -486,3 +486,100 @@ fn filter_contact(@builtin(global_invocation_id) invocation: vec3<u32>) {
     // GTAO's raw term overshoots 1 on open surfaces; a contact term only darkens.
     textureStore(contact_written, pixel, vec4<f32>(min(sum / weight_sum, 1.0), 0.0, 0.0, 0.0));
 }
+
+// The separable filter's centre: from the term the dispatch reads where it
+// holds one at `pixel`, else from the targets.
+struct FilterCentre {
+    depth: f32,
+    normal: vec3<f32>,
+    position: vec3<f32>,
+    tolerance: f32,
+}
+
+fn filter_centre(pixel: vec2<i32>, raw: vec2<u32>, held: bool, axes: ViewAxes, target_size: vec2<f32>) -> FilterCentre {
+    var depth: f32;
+    var normal: vec3<f32>;
+    if held {
+        depth = bitcast<f32>(raw.x);
+        normal = unpack_term(raw.y).normal;
+    } else {
+        let nearest = nearest_sample(pixel);
+        depth = nearest.depth;
+        normal = octahedral_decode((textureLoad(surface_normals, pixel, nearest.sample) * 2.0 - 1.0).zw);
+    }
+    let view_depth = view_depth_of(max(depth, FARTHEST_CONTACT_DEPTH));
+    let position = view_position(axes, vec2<f32>(pixel) + 0.5, view_depth, target_size);
+    return FilterCentre(depth, normal, position, FILTER_PLANE_TOLERANCE * view_depth);
+}
+
+// One tap's weighted visibility and weight: `filter_contact`'s weight, its
+// normal power of 8 as three products.
+fn filter_tap(centre: FilterCentre, axes: ViewAxes, target_size: vec2<f32>, neighbour: vec2<i32>, raw: vec2<u32>) -> vec2<f32> {
+    let neighbour_depth = bitcast<f32>(raw.x);
+    if neighbour_depth <= FARTHEST_CONTACT_DEPTH {
+        return vec2<f32>(0.0);
+    }
+    let term = unpack_term(raw.y);
+    let position = view_position(axes, vec2<f32>(neighbour) + 0.5, view_depth_of(neighbour_depth), target_size);
+    let plane_distance = abs(dot(centre.normal, position - centre.position));
+    let agreement = saturate(dot(centre.normal, term.normal));
+    let agreement_squared = agreement * agreement;
+    let agreement_fourth = agreement_squared * agreement_squared;
+    let weight = saturate(1.0 - plane_distance / centre.tolerance) * agreement_fourth * agreement_fourth;
+    return vec2<f32>(weight * term.visibility, weight);
+}
+
+// The separable filter's first dispatch: the raw term over 2
+// CONTACT_FILTER_RADIUS + 1 lattice points along each lattice row.
+@compute @workgroup_size(8, 8)
+fn filter_across(@builtin(global_invocation_id) invocation: vec3<u32>) {
+    let size = vec2<i32>(textureDimensions(contact_raw));
+    let pixel = vec2<i32>(i32(invocation.x), i32(invocation.y) * CONTACT_STRIDE);
+    if any(pixel >= size) {
+        return;
+    }
+    let target_size = vec2<f32>(size);
+    let axes = view_axes();
+    let centre = filter_centre(pixel, textureLoad(contact_raw, pixel, 0).rg, pixel.x % CONTACT_STRIDE == 0, axes, target_size);
+    // Unoccluded where no lattice point shares the centre's surface.
+    var sum = vec2<f32>(1e-4);
+    if centre.depth > FARTHEST_CONTACT_DEPTH {
+        let base = pixel.x - pixel.x % CONTACT_STRIDE;
+        for (var column = -CONTACT_FILTER_RADIUS; column <= CONTACT_FILTER_RADIUS; column++) {
+            let neighbour = vec2<i32>(base + column * CONTACT_STRIDE, pixel.y);
+            if neighbour.x < 0 || neighbour.x >= size.x {
+                continue;
+            }
+            sum += filter_tap(centre, axes, target_size, neighbour, textureLoad(contact_raw, neighbour, 0).rg);
+        }
+    }
+    textureStore(contact_across_written, pixel, vec4<u32>(bitcast<u32>(centre.depth), pack_term(sum.x / sum.y, centre.normal), 0u, 0u));
+}
+
+// The separable filter's second dispatch: the first's term over 2
+// CONTACT_FILTER_RADIUS + 1 lattice rows down each column.
+@compute @workgroup_size(8, 8)
+fn filter_down(@builtin(global_invocation_id) invocation: vec3<u32>) {
+    let size = vec2<i32>(textureDimensions(contact_across));
+    let pixel = vec2<i32>(invocation.xy);
+    if any(pixel >= size) {
+        return;
+    }
+    let target_size = vec2<f32>(size);
+    let axes = view_axes();
+    let centre = filter_centre(pixel, textureLoad(contact_across, pixel, 0).rg, pixel.y % CONTACT_STRIDE == 0, axes, target_size);
+    if centre.depth <= FARTHEST_CONTACT_DEPTH {
+        textureStore(contact_written, pixel, vec4<f32>(1.0, 0.0, 0.0, 0.0));
+        return;
+    }
+    var sum = vec2<f32>(1e-4);
+    let base = pixel.y - pixel.y % CONTACT_STRIDE;
+    for (var row = -CONTACT_FILTER_RADIUS; row <= CONTACT_FILTER_RADIUS; row++) {
+        let neighbour = vec2<i32>(pixel.x, base + row * CONTACT_STRIDE);
+        if neighbour.y < 0 || neighbour.y >= size.y {
+            continue;
+        }
+        sum += filter_tap(centre, axes, target_size, neighbour, textureLoad(contact_across, neighbour, 0).rg);
+    }
+    textureStore(contact_written, pixel, vec4<f32>(min(sum.x / sum.y, 1.0), 0.0, 0.0, 0.0));
+}
