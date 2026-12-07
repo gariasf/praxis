@@ -273,7 +273,10 @@ impl FrameMonitor {
         let mut monitor = Self::new(refresh_period, lines);
         let mut writer = None;
         if let Some(directory) = dump_directory {
-            std::fs::create_dir_all(&directory)?;
+            std::fs::create_dir_all(&directory).map_err(|error| {
+                let message = format!("frame dumps directory {}: {error}", directory.display());
+                std::io::Error::new(error.kind(), message)
+            })?;
             let dumps = FrameDumps::new();
             writer = Some(dumps.writer(directory));
             monitor.dumps = Some(dumps);
@@ -1284,7 +1287,8 @@ mod tests {
             &window.once(after(millis(50))),
             &["Late frame", "frame=300 "],
         );
-        let file = std::fs::read(directory.join("late-frame-300.json")).unwrap();
+        let name = format!("praxis-{}-late-frame-300.json", std::process::id());
+        let file = std::fs::read(directory.join(name)).unwrap();
         let trace: Value = serde_json::from_slice(&file).unwrap();
         std::fs::remove_dir_all(&directory).unwrap();
 

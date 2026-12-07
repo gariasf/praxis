@@ -17,7 +17,7 @@ const MAX_DUMPS: u32 = 20;
 pub(super) struct Dump {
     trigger: u64,
     /// Counted from 1; 0 before the first.
-    number: u32,
+    ordinal: u32,
     records: Vec<Option<Record>>,
     spans: Vec<Span>,
     gpu_stats: Option<GpuFrameStats>,
@@ -36,7 +36,7 @@ impl FrameDumps {
     pub(super) fn new() -> Self {
         let dump = Dump {
             trigger: 0,
-            number: 0,
+            ordinal: 0,
             records: vec![None; RECORDS],
             spans: Vec::with_capacity(super::MAX_SPANS),
             gpu_stats: None,
@@ -77,13 +77,11 @@ impl FrameDumps {
         if self.made == MAX_DUMPS || is_early {
             return false;
         }
-        // Held only while the reporter writes, at least `DUMP_GAP` before
-        // the next is due.
         let Ok(mut dump) = self.dump.try_lock() else {
             return false;
         };
         dump.trigger = trigger.number;
-        dump.number = self.made + 1;
+        dump.ordinal = self.made + 1;
         dump.records.copy_from_slice(records);
         dump.spans.clear();
         dump.spans.extend_from_slice(spans);
@@ -109,10 +107,13 @@ impl DumpWriter {
         let Ok(dump) = self.dump.lock() else {
             return;
         };
-        if dump.number == 0 || dump.trigger != frame {
+        if dump.ordinal == 0 || dump.trigger != frame {
             return;
         }
-        let path = self.directory.join(format!("late-frame-{frame}.json"));
+        let run = std::process::id();
+        let path = self
+            .directory
+            .join(format!("praxis-{run}-late-frame-{frame}.json"));
         let written = serde_json::to_vec(&trace(&dump))
             .map_err(std::io::Error::from)
             .and_then(|json| std::fs::write(&path, json));
@@ -121,7 +122,7 @@ impl DumpWriter {
             Ok(()) => tracing::info!(path = %path, "Frame dump written"),
             Err(error) => tracing::error!(path = %path, %error, "Frame dump not written"),
         }
-        if dump.number == MAX_DUMPS {
+        if dump.ordinal == MAX_DUMPS {
             tracing::warn!(
                 dumps = MAX_DUMPS,
                 directory = %self.directory.display(),
@@ -142,7 +143,7 @@ fn trace(dump: &Dump) -> Value {
         |record: &Record| [record.acquire, record.update, record.render, record.present];
     let began = |record: &Record| record.presented - phase_times(record).iter().sum::<Duration>();
     let origin = records.first().map(|&first| began(first));
-    let at = |instant: Instant| origin.map_or(0.0, |origin| microseconds(instant - origin));
+    let at = |instant: Instant| origin.map_or(0.0, |origin| trace_microseconds(instant - origin));
 
     let mut events = vec![json!({
         "name": "thread_name", "ph": "M", "pid": 1, "tid": 1, "args": {"name": "Frames"},
@@ -150,7 +151,7 @@ fn trace(dump: &Dump) -> Value {
     let slice = |name: String, start: Instant, time: Duration, args: Value| {
         json!({
             "name": name, "ph": "X", "pid": 1, "tid": 1,
-            "ts": at(start), "dur": microseconds(time), "args": args,
+            "ts": at(start), "dur": trace_microseconds(time), "args": args,
         })
     };
     let counter = |name: String, start: Instant, key: &str, value: u64| json!({"name": name, "ph": "C", "pid": 1, "ts": at(start), "args": {key: value}});
@@ -209,6 +210,6 @@ fn gpu_args(stats: &GpuFrameStats) -> Value {
     })
 }
 
-fn microseconds(time: Duration) -> f64 {
+fn trace_microseconds(time: Duration) -> f64 {
     time.as_secs_f64() * 1e6
 }
