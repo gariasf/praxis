@@ -124,7 +124,7 @@ Three ways to split them:
 
 ## Fit to Praxis
 
-- **ADR 0013.** Every measurement here is the M4 Pro's at one source. No RTX 2070 SUPER figure was taken; its `town` Baselines (`shadow_mask_pass` 3,703.1 µs on Vulkan and 2,783.3 on DX12, at `92927566`) come from another source, so no ratio is quoted and no cost here rejects a technique.
+- **ADR 0013.** Every measurement here is the M4 Pro's at one source. No RTX 2070 SUPER figure was taken; its `town` Baselines on 2026-11-27 (`shadow_mask_pass` 3,703.1 µs on Vulkan and 2,783.3 on DX12, at `92927566`) came from another source, so no ratio is quoted and no cost here rejects a technique.
 - **ADR 0007 and ADR 0021.** One TLAS root (10) and Metal's intersector outside passthrough (9) need wgpu-hal or naga changes; passthrough itself is a wgpu feature, which would join the Capability floor or keep a path without it.
 - **ADR 0020.** Techniques 1, 3, 4, 5 and 6 amend its one ray per light or its BLAS clause; 13, 14, 17 and 18 its direct-light clause; 16 its Consequence on shadow maps; 7 to 12 and 15 fit as written.
 - **Code in the ray-query kernel costs.** Technique 1 measured it again: work added to `build_shadow_mask` costs occupancy whether or not it saves rays (#404, #417). A cut decided outside that kernel (in `list_shadow_edges`, which holds no ray query, or a pass before it) is the form #407 and #440 point to.
