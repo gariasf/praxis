@@ -25,15 +25,9 @@ This branch holds data only and is never merged.
 
 A machine is quiet when preflight warned of no GPU load over 10%, one-minute
 load average over 2, other praxis process, battery power or busy display at
-the run's start, and no process outside praxis held 50% of a core or more at
-the scene's start or end. A scene's GPU frames held steady when, each over
-the median of the 31 around it, they stayed under 1.06 at their p95. A record
-from a quiet machine joins its Series when its frames held steady, or when
-they were measured and did not but every other scene published with it, at
-least one, held steady: the unevenness is then the scene's own, not the
-machine's. A scene
-published alone, or among scenes that also spread, is tagged machine not
-quiet.
+the run's start, no process outside praxis held 50% of a core or more at the
+scene's start or end, and the run's GPU frames, each over the median of
+the 31 around it, stayed under 1.06 at their p95.
 
 lavapipe's records hold CPU, GPU and pass times like any other, but lavapipe
 renders on a shared runner's CPU, so the page draws only its counters and its
