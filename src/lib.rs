@@ -322,6 +322,9 @@ impl WindowShell {
         self.state.update(frame_delta);
         let updated = Instant::now();
         self.frame_monitor.redraw_entered(Phase::Render, updated);
+        if self.state.frames_rendered() == 120 {
+            std::thread::sleep(Duration::from_secs(7));
+        }
 
         let view = output
             .texture
