@@ -22,7 +22,7 @@ regions=(
   whole town 300 0 0 2560 1440
 )
 for label scene frame x y width height in $regions; do
-  for variant in neither a b; do
+  for variant in ${=VARIANTS:-neither rays-64 rays-16 rays-4 depth-9 depth-3}; do
     result=$($blender -b --factory-startup --python-exit-code 1 --python $compare -- region \
       $captures/$scene-$variant-hdr-frame-$frame.png $gallery/cycles/$scene-frame-$frame/cycles.exr \
       $x $y $width $height 2>&1 | grep -E " EV" | tail -1)

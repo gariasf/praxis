@@ -12,11 +12,16 @@ mkdir -p $output
 typeset -A variants
 variants=(
   neither ""
-  a "PRAXIS_CONTACT=rays PRAXIS_CONTACT_RAYS=${A_RAYS:-64} PRAXIS_CONTACT_REACH=${A_REACH:-1.0}"
-  b "PRAXIS_CONTACT=depth PRAXIS_CONTACT_SLICES=${B_SLICES:-9} PRAXIS_CONTACT_REACH=${B_REACH:-1.0}"
+  rays-64 "PRAXIS_CONTACT=rays PRAXIS_CONTACT_RAYS=64 PRAXIS_CONTACT_REACH=1.0"
+  rays-16 "PRAXIS_CONTACT=rays PRAXIS_CONTACT_RAYS=16 PRAXIS_CONTACT_REACH=1.0 PRAXIS_CONTACT_FILTER_RADIUS=4"
+  rays-4 "PRAXIS_CONTACT=rays PRAXIS_CONTACT_RAYS=4 PRAXIS_CONTACT_REACH=1.0"
+  depth-9 "PRAXIS_CONTACT=depth PRAXIS_CONTACT_SLICES=9 PRAXIS_CONTACT_REACH=1.0"
+  depth-3 "PRAXIS_CONTACT=depth PRAXIS_CONTACT_SLICES=3 PRAXIS_CONTACT_REACH=1.0"
 )
-for variant in neither a b; do
+order=(neither rays-64 rays-16 rays-4 depth-9 depth-3)
+for variant in $order; do
   for scene frames in house 300,1320 town 59,300; do
+    [ -f $output/$scene-$variant-hdr-frame-${frames%%,*}.png ] && continue
     env ${=variants[$variant]} $praxis capture $scene $output/$scene-$variant.png 2560x1440 --frame $frames >/dev/null 2>&1
     env ${=variants[$variant]} $praxis capture $scene $output/$scene-$variant-hdr.png 2560x1440 --frame $frames --buffer hdr >/dev/null 2>&1
   done
@@ -32,10 +37,13 @@ crops=(
 )
 for name scene frame geometry in $crops; do
   images=()
-  for variant in neither a b; do
-    magick $output/$scene-$variant-frame-$frame.png -crop $geometry +repage -filter point -resize 200% $output/crop-$name-$variant.png
+  label=(-font ${LABEL_FONT:-/System/Library/Fonts/Supplemental/Arial.ttf} -gravity north -background black -fill white -pointsize 22 -splice 0x30 -annotate +0+4)
+  for variant in $order; do
+    magick $output/$scene-$variant-frame-$frame.png -alpha off -crop $geometry +repage -filter point -resize 200% \
+      $label $variant $output/crop-$name-$variant.png
     images+=$output/crop-$name-$variant.png
   done
-  magick $gallery/$scene-frame-$frame-cycles.png -crop $geometry +repage -filter point -resize 200% $output/crop-$name-cycles.png
+  magick $gallery/$scene-frame-$frame-cycles.png -alpha off -crop $geometry +repage -filter point -resize 200% \
+    $label cycles $output/crop-$name-cycles.png
   magick $images $output/crop-$name-cycles.png +append $output/strip-$name.png
 done
