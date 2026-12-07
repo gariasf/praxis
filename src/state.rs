@@ -266,7 +266,7 @@ impl State {
         self.renderer.pause_before_frame_submit = pause;
     }
 
-    /// The GPU stats of earlier frames that the last `update` or
+    /// The GPU stats of earlier frames that the last `render` or
     /// `flush_gpu_frame_stats` read back, by frame number, counted from 0.
     pub fn gpu_frame_stats(&self) -> &[GpuFrameStats] {
         self.renderer.gpu_frame_stats()
