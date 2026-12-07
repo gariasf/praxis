@@ -3,10 +3,13 @@
 //! one's GPU stats as they are read back, then judges it by the display's
 //! refresh and the frames around it, and hands what it finds over a bounded
 //! channel to a thread of its own, the reporter: no frame writes a line or
-//! allocates for one.
+//! allocates for one. The reporter also watches the redraw in progress, and
+//! reports a Stall by the phase it is in while it lasts.
 
 use std::collections::VecDeque;
-use std::sync::mpsc::{SyncSender, TrySendError, sync_channel};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, TrySendError, sync_channel};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -48,6 +51,101 @@ const WAITED_ACQUIRE: Duration = Duration::from_micros(500);
 
 const LISTED_CAUSES: usize = 3;
 const CHANNEL_LINES: usize = 8;
+
+/// A redraw in progress this long is a Stall, as Apple samples a main thread
+/// unresponsive for one second [ref:apple-hang-backtrace-at-one-second], and
+/// this long a long one.
+const STALL: Duration = Duration::from_secs(1);
+const LONG_STALL: Duration = Duration::from_secs(5);
+/// How often the reporter looks at the redraw in progress.
+const LOOK_PERIOD: Duration = Duration::from_millis(100);
+
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Phase {
+    Acquire,
+    Update,
+    Render,
+    Present,
+}
+
+const PHASES: [Phase; 4] = [Phase::Acquire, Phase::Update, Phase::Render, Phase::Present];
+
+impl Phase {
+    fn name(self) -> &'static str {
+        match self {
+            Phase::Acquire => "acquire",
+            Phase::Update => "update",
+            Phase::Render => "render",
+            Phase::Present => "present",
+        }
+    }
+}
+
+/// The redraw in progress, as the main thread says: the count of redraws
+/// begun and ended is odd while one is, as Chromium's GPU watchdog is armed
+/// while its counter is [ref:chromium-gpu-watchdog-odd-counter].
+#[derive(Default)]
+struct Progress {
+    count: AtomicU64,
+    phase: AtomicU8,
+}
+
+/// The reporter's view of the redraws in progress at its looks.
+#[derive(Default)]
+struct StallWatch {
+    watched: Option<Watched>,
+    /// The count of the last redraw reported, until its end line is written.
+    reported: Option<u64>,
+}
+
+struct Watched {
+    count: u64,
+    first_seen: Instant,
+    lines: u8,
+}
+
+impl StallWatch {
+    /// The line due at a look that finds the progress count at `count`, in
+    /// `phase`.
+    fn look(&mut self, count: u64, phase: Phase, now: Instant) -> Option<Line> {
+        if count.is_multiple_of(2) {
+            self.watched = None;
+            return None;
+        }
+        let watched = match &mut self.watched {
+            Some(watched) if watched.count == count => watched,
+            watched => {
+                *watched = Some(Watched {
+                    count,
+                    first_seen: now,
+                    lines: 0,
+                });
+                return None;
+            }
+        };
+        let stuck = now - watched.first_seen;
+        let lines = u8::from(stuck >= STALL) + u8::from(stuck >= LONG_STALL);
+        if lines <= watched.lines {
+            return None;
+        }
+        watched.lines = lines;
+        self.reported = Some(count);
+        Some(Line::Stall {
+            redraw: count / 2,
+            phase,
+            stuck,
+            is_long: lines == 2,
+        })
+    }
+
+    /// Whether the redraw `count` ends was reported; its end line is
+    /// written only then.
+    fn ended(&mut self, count: u64) -> bool {
+        self.reported
+            .take_if(|reported| *reported == count)
+            .is_some()
+    }
+}
 
 type Causes = [Option<(Span, u32)>; LISTED_CAUSES];
 
@@ -92,6 +190,18 @@ enum Line {
         lasted: Duration,
         dropped: u32,
     },
+    Stall {
+        redraw: u64,
+        phase: Phase,
+        stuck: Duration,
+        is_long: bool,
+    },
+    StallEnded {
+        count: u64,
+        length: Duration,
+        phase_times: [Duration; PHASES.len()],
+        dropped: u32,
+    },
 }
 
 struct Report {
@@ -113,6 +223,11 @@ struct Lateness {
 pub(crate) struct FrameMonitor {
     lines: Option<SyncSender<Line>>,
     reporter: Option<JoinHandle<()>>,
+    progress: Arc<Progress>,
+    /// The progress count, which only this thread writes.
+    redraw_count: u64,
+    /// When the redraw in progress, or the last, entered each phase.
+    phases_entered: [Option<Instant>; PHASES.len()],
     refresh_period: Duration,
     last_presented: Option<Instant>,
     last_number: Option<u64>,
@@ -141,20 +256,22 @@ impl FrameMonitor {
 
     fn start_with(refresh_period: Duration, write: fn(&Line)) -> std::io::Result<Self> {
         let (lines, received) = sync_channel(CHANNEL_LINES);
+        let mut monitor = Self::new(refresh_period, lines);
+        let progress = Arc::clone(&monitor.progress);
         let reporter = std::thread::Builder::new()
             .name("Frame Reporter".to_owned())
-            .spawn(move || received.iter().for_each(|line| write(&line)))?;
-        Ok(Self::new(refresh_period, lines, Some(reporter)))
+            .spawn(move || report(&received, &progress, write))?;
+        monitor.reporter = Some(reporter);
+        Ok(monitor)
     }
 
-    fn new(
-        refresh_period: Duration,
-        lines: SyncSender<Line>,
-        reporter: Option<JoinHandle<()>>,
-    ) -> Self {
+    fn new(refresh_period: Duration, lines: SyncSender<Line>) -> Self {
         Self {
             lines: Some(lines),
-            reporter,
+            reporter: None,
+            progress: Arc::default(),
+            redraw_count: 0,
+            phases_entered: [None; PHASES.len()],
             refresh_period,
             last_presented: None,
             last_number: None,
@@ -188,6 +305,54 @@ impl FrameMonitor {
         self.last_presented = None;
         self.epoch += 1;
         self.quiet_left = QUIET_FRAMES;
+    }
+
+    /// A redraw begins `at`, in its acquire.
+    pub(crate) fn redraw_began(&mut self, at: Instant) {
+        self.phases_entered = [Some(at), None, None, None];
+        self.progress
+            .phase
+            .store(Phase::Acquire as u8, Ordering::Relaxed);
+        self.redraw_count += 1;
+        self.progress
+            .count
+            .store(self.redraw_count, Ordering::Relaxed);
+    }
+
+    pub(crate) fn redraw_entered(&mut self, phase: Phase, at: Instant) {
+        self.phases_entered[phase as usize] = Some(at);
+        self.progress.phase.store(phase as u8, Ordering::Relaxed);
+    }
+
+    /// The redraw in progress ends `at`; one a Stall long sends its end
+    /// line, which the reporter writes if it reported the Stall.
+    pub(crate) fn redraw_ended(&mut self, at: Instant) {
+        let count = self.redraw_count;
+        self.redraw_count += 1;
+        self.progress
+            .count
+            .store(self.redraw_count, Ordering::Relaxed);
+        let Some(began) = self.phases_entered[0] else {
+            return;
+        };
+        if at - began < STALL {
+            return;
+        }
+        let mut phase_times = [Duration::ZERO; PHASES.len()];
+        let mut next = at;
+        for (time, entered) in phase_times.iter_mut().zip(self.phases_entered).rev() {
+            if let Some(entered) = entered {
+                *time = next - entered;
+                next = entered;
+            }
+        }
+        let dropped = self.dropped;
+        self.send(Line::StallEnded {
+            count,
+            length: at - began,
+            phase_times,
+            dropped,
+        });
     }
 
     pub(crate) fn finish(&mut self) {
@@ -460,6 +625,25 @@ impl Drop for FrameMonitor {
     }
 }
 
+/// Writes the lines `received` and the Stalls the progress shows at a look
+/// every `LOOK_PERIOD`, until the monitor is gone.
+fn report(received: &Receiver<Line>, progress: &Progress, write: fn(&Line)) {
+    let mut watch = StallWatch::default();
+    loop {
+        match received.recv_timeout(LOOK_PERIOD) {
+            Ok(Line::StallEnded { count, .. }) if !watch.ended(count) => {}
+            Ok(line) => write(&line),
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => return,
+        }
+        let count = progress.count.load(Ordering::Relaxed);
+        let phase = PHASES[usize::from(progress.phase.load(Ordering::Relaxed))];
+        if let Some(line) = watch.look(count, phase, Instant::now()) {
+            write(&line);
+        }
+    }
+}
+
 fn slot(number: u64) -> usize {
     (number % RECORDS as u64) as usize
 }
@@ -526,6 +710,38 @@ impl Line {
                 lines_dropped = (*dropped > 0).then_some(*dropped),
                 "Sustained lateness ended"
             ),
+            Line::Stall {
+                redraw,
+                phase,
+                stuck,
+                is_long,
+            } => {
+                let stuck_s = format_args!("{:.1}", stuck.as_secs_f64());
+                let phase = phase.name();
+                if *is_long {
+                    tracing::error!(redraw, phase = %phase, stuck_s = %stuck_s, "Stall");
+                } else {
+                    tracing::warn!(redraw, phase = %phase, stuck_s = %stuck_s, "Stall");
+                }
+            }
+            Line::StallEnded {
+                count,
+                length,
+                phase_times,
+                dropped,
+            } => {
+                let [acquire, update, render, present] = phase_times.map(milliseconds);
+                tracing::info!(
+                    redraw = count / 2,
+                    length_s = %format_args!("{:.1}", length.as_secs_f64()),
+                    acquire_ms = %acquire,
+                    update_ms = %update,
+                    render_ms = %render,
+                    present_ms = %present,
+                    lines_dropped = (*dropped > 0).then_some(*dropped),
+                    "Stall ended"
+                );
+            }
         }
     }
 }
@@ -624,7 +840,7 @@ mod tests {
         fn on(refresh_period: Duration) -> Self {
             let (sender, lines) = sync_channel(CHANNEL_LINES);
             Self {
-                monitor: FrameMonitor::new(refresh_period, sender, None),
+                monitor: FrameMonitor::new(refresh_period, sender),
                 lines,
                 now: Instant::now(),
                 frames: Vec::with_capacity(4096),
@@ -974,5 +1190,102 @@ mod tests {
         recorder.end();
         assert_eq!(recorder.counters.heap_allocations, 0);
         assert_eq!((held_back, window.lines.try_iter().count()), (1, 2));
+    }
+
+    /// The lines of a watch that looks every `LOOK_PERIOD` for `time` while
+    /// the count and phase hold.
+    fn watch_lines(
+        watch: &mut StallWatch,
+        now: &mut Instant,
+        count: u64,
+        phase: Phase,
+        time: Duration,
+    ) -> Vec<String> {
+        let mut lines = Vec::new();
+        let end = *now + time;
+        while *now < end {
+            *now += LOOK_PERIOD;
+            if let Some(line) = watch.look(count, phase, *now) {
+                lines.push(logged(|| line.log()).1);
+            }
+        }
+        lines
+    }
+
+    #[test]
+    fn the_time_between_frames_is_no_stall() {
+        let mut watch = StallWatch::default();
+        let mut now = Instant::now();
+        let lines = watch_lines(&mut watch, &mut now, 2, Phase::Present, millis(10_000));
+        assert_eq!(lines, NO_LINES);
+    }
+
+    #[test]
+    fn a_stuck_frame_is_a_warning_at_one_second_and_an_error_at_five_and_no_more() {
+        let mut watch = StallWatch::default();
+        let mut now = Instant::now();
+        let stuck = |watch: &mut StallWatch, now: &mut Instant, time| {
+            watch_lines(watch, now, 7, Phase::Render, millis(time))
+        };
+        assert_eq!(stuck(&mut watch, &mut now, 1_000), NO_LINES);
+        let warning = stuck(&mut watch, &mut now, 100);
+        assert_line(
+            &warning,
+            &["WARN", "Stall", "redraw=3 ", "phase=render", "stuck_s=1.0"],
+        );
+        assert_eq!(stuck(&mut watch, &mut now, 3_900), NO_LINES);
+        let error = stuck(&mut watch, &mut now, 100);
+        assert_line(
+            &error,
+            &["ERROR", "Stall", "redraw=3 ", "phase=render", "stuck_s=5.0"],
+        );
+        assert_eq!(stuck(&mut watch, &mut now, 60_000), NO_LINES);
+        assert!(watch.ended(7));
+        assert!(!watch.ended(7), "one end line");
+    }
+
+    #[test]
+    fn a_frame_that_starts_and_ends_between_two_looks_is_never_a_stall() {
+        let mut watch = StallWatch::default();
+        let mut now = Instant::now();
+        for count in [1, 3, 5, 6, 7, 8, 9] {
+            let lines = watch_lines(&mut watch, &mut now, count, Phase::Update, LOOK_PERIOD);
+            assert_eq!(lines, NO_LINES);
+            now += millis(4_000);
+        }
+        assert!(!watch.ended(9));
+    }
+
+    #[test]
+    fn a_stall_ends_with_its_length_and_each_phase_time() {
+        let mut window = steady_window();
+        let began = window.now;
+        let mut redraw = |phase_times: [u64; PHASES.len()]| {
+            let mut at = began;
+            window.monitor.redraw_began(at);
+            for (phase, time) in PHASES.into_iter().zip(phase_times) {
+                if phase != Phase::Acquire {
+                    window.monitor.redraw_entered(phase, at);
+                }
+                at += millis(time);
+            }
+            window.monitor.redraw_ended(at);
+            let lines = window.lines.try_iter();
+            lines
+                .map(|line| logged(|| line.log()).1)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(redraw([1, 2, 900, 3]), NO_LINES, "under a second");
+        let lines = redraw([1, 2, 7_000, 3]);
+        assert_line(
+            &lines,
+            &[
+                "INFO",
+                "Stall ended",
+                "redraw=1 ",
+                "length_s=7.0",
+                "acquire_ms=1.0 update_ms=2.0 render_ms=7000.0 present_ms=3.0",
+            ],
+        );
     }
 }

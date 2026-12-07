@@ -318,6 +318,10 @@ _Avoid_: Hitch (the bench's, over twice its run's median), jank, missed frame
 A stretch of the window's frames whose median interval, over the frames presented in the last two seconds, at least ten of them, was over 1.05 refresh periods of the display. The window logs a line as it starts, with that median and, as a Late frame's line does, the bound and causes of the frame that started it, its times held to the median, and another with how long it lasted once the median has stayed at or under 1.02 refresh periods for five seconds. The two seconds count from startup or the last interruption, so one long frame alone, or the frames before an interruption, start none.
 _Avoid_: Low frame rate, Late frame (one frame, against the frames around it)
 
+**Stall**:
+A redraw of the window still in progress a second after the frame monitor's reporter first saw it, which it names by the phase the redraw is in: acquire, update, render or present. The reporter logs a warning then, an error at five seconds, and as the redraw ends a line with its length and the time each phase took: three lines at most, whatever its length. It looks ten times a second, so a redraw that begins and ends between two looks is none, and time between redraws is none. It only logs; nothing is aborted.
+_Avoid_: Hang, freeze, watchdog (which aborts), Late frame (judged once presented)
+
 **Bench history**:
 Every Bench record kept, from sessions, CI and the machines' own runs, including those kept off a Series.
 _Avoid_: Metrics database, telemetry

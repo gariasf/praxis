@@ -14270,6 +14270,22 @@ section = "JankStats library, Usage, Jank heuristics"
 quote = '''By default, the system defines jank as a frame taking twice as long to render as the current refresh rate. It doesn't treat jank as anything over the refresh rate because the information around app rendering time isn't entirely clear.'''
 checked = 2026-11-29
 
+["chromium-gpu-watchdog-odd-counter"]
+url = "https://github.com/chromium/chromium/blob/7062011408542bce4fa04b7120575cf83884e3bc/gpu/ipc/service/gpu_watchdog_thread.cc#L433-L462"
+section = "Chromium, gpu/ipc/service/gpu_watchdog_thread.cc, GpuWatchdogThread::Arm, Disarm and IsArmed (BSD-3-Clause; the idea is taken, no code copied)"
+quote = '''  arm_disarm_counter_.fetch_add(1, std::memory_order_relaxed);
+
+  // Arm/Disarm are always called in sequence. Now it's an odd number.
+[...]
+// The watchdog is considered armed if the `arm_disarm_counter_` is odd.'''
+checked = 2026-12-07
+
+["apple-hang-backtrace-at-one-second"]
+url = "https://developer.apple.com/documentation/xcode/analyzing-responsiveness-issues-in-your-shipping-app"
+section = "Analyzing responsiveness issues in your shipping app, Analyze hang reports to determine a course of action"
+quote = '''When the main thread is unresponsive for 1 s or longer, the system also samples the app to capture a backtrace profile, highlighting where the app is spending its time during the hang.'''
+checked = 2026-12-07
+
 ["linux-ratelimit-suppressed"]
 url = "https://github.com/torvalds/linux/blob/ff713698bad2e7d052960cf182fa1ab465564dfd/lib/ratelimit.c"
 section = "Linux, lib/ratelimit.c, ___ratelimit (GPL-2.0-only; the idea is taken, no code copied): the next interval says how many callbacks the last one suppressed"
