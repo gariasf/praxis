@@ -706,6 +706,112 @@ mod tests {
         }
     }
 
+    /// 2,048² Textures, their tails from mip 3, in a full Channel, where a
+    /// move evicts a Texture whose eviction moves it to a coarser chain,
+    /// taking a slice of that chain's class. With seven classes, the default
+    /// Texture's, three of tails, one of mip-1 chains holding a Texture
+    /// needing mip 3, and two of mip-2 chains, the newer with one slice
+    /// free: a move to mip 1 evicts that Texture into the free mip-2 slice,
+    /// so a move to mip 2 finds no room. With eight, the default Texture's,
+    /// three of tails, two of mip-0 chains holding three Textures needing
+    /// mip 2, and two of mip-1 chains, the newer with one slice free: of two
+    /// moves to mip 0 the first evicts a Texture into the free mip-1 slice,
+    /// and the second finds no Texture that keeps its need when evicted.
+    /// Only the moves that find room are requested, and each, applied in
+    /// turn, moves.
+    #[test]
+    fn a_plan_counts_the_room_an_evicted_textures_coarser_chain_takes() {
+        let Some(context) = crate::assets::pools::tests::gpu_context() else {
+            return;
+        };
+        let device = &context.device;
+        let channel = crate::assets::MaterialChannel::Albedo;
+        let format = wgpu::TextureFormat::Bc7RgbaUnormSrgb;
+        let [first, second, third, fourth, fifth, sixth, seventh] =
+            [10, 11, 12, 13, 14, 15, 16].map(AssetId);
+        let evicted_needing_its_tail = (
+            7,
+            vec![
+                (first, 1, 8.5),
+                (second, 2, 4.5),
+                (third, 2, 4.5),
+                (fourth, 3, 2.5),
+                (fifth, 3, 4.5),
+            ],
+            vec![(fourth, 1..3)],
+        );
+        let evicted_needing_its_coarser_chain = (
+            8,
+            vec![
+                (first, 0, 4.5),
+                (second, 0, 4.5),
+                (third, 0, 4.5),
+                (fourth, 1, 2.5),
+                (fifth, 1, 2.5),
+                (sixth, 3, 0.5),
+                (seventh, 3, 0.5),
+            ],
+            vec![(sixth, 0..3)],
+        );
+        for (classes, textures, expected) in
+            [evicted_needing_its_tail, evicted_needing_its_coarser_chain]
+        {
+            let (mut pool, mut staging) = pool_of_classes(&context, classes);
+            let mut uses = Vec::new();
+            for (texture, first_level, distance) in textures {
+                let reader = TextureReader {
+                    first_level,
+                    side: 2048,
+                };
+                pool.load_texture(device, &mut staging, &reader, channel, texture, &mut |_| {
+                    false
+                })
+                .expect("the Texture loads");
+                uses.push(texture_use(texture, distance));
+            }
+            let drawn = chunk(1, false);
+            let mut priority = MipPriority::default();
+            priority.uses.insert(drawn.id, uses);
+
+            let (_, requests) = priority.plan(
+                DVec3::ZERO,
+                false,
+                std::iter::once((&drawn, Sight::Drawn)),
+                std::iter::empty(),
+                &LoadedMeshes::default(),
+                &pool,
+            );
+            let requested: Vec<_> = (requests.iter())
+                .map(|request| (request.texture, request.levels.clone()))
+                .collect();
+            let applied: Vec<_> = (requested.iter())
+                .map(|(texture, levels)| {
+                    let level_bytes: Vec<_> = (levels.clone())
+                        .map(|level| {
+                            vec![0; crate::cooked::level_bytes(format, 2048, 2048, level as usize)]
+                        })
+                        .collect();
+                    let eviction_rank = |evicted, resident_level| {
+                        priority.eviction_rank(evicted, resident_level, levels.start)
+                    };
+                    pool.stream_mips(
+                        device,
+                        &mut staging,
+                        *texture,
+                        levels.start,
+                        &level_bytes,
+                        &eviction_rank,
+                    )
+                })
+                .collect();
+
+            assert_eq!(requested, expected, "classes: {classes}");
+            let moved = crate::assets::material::StreamedMips::Moved;
+            assert_eq!(applied, vec![moved; expected.len()], "classes: {classes}");
+            staging.submit(&context.queue);
+        }
+    }
+
     /// A drawn 2,052² Texture at its tail, mip 3, needing mip 1: its mips 1
     /// and 2 are not whole blocks, so its request starts at mip 0.
     #[test]
