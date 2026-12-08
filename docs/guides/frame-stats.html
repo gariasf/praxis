@@ -668,7 +668,7 @@ const COMPLETION_LAG: u64 = FRAMES_IN_FLIGHT as u64 + 1;
 /// requested at the earliest, once that copy completed. The bench has
 /// waited for that frame by then, so each frame requests one map whatever
 /// the GPU's timing, and the frame's first submission maps it
-/// [ref:wgpu-30-submit-maintains]. A map requested with the copy maps in
+/// [ref:wgpu-31-submit-maintains]. A map requested with the copy maps in
 /// whichever submission or poll first sees the copy complete
 /// [ref:wgpu-30-map-after-submission], and wgpu allocates for it there
 /// [ref:wgpu-30-handle-mapping]: inside a frame or between two, as the GPU's
@@ -1050,7 +1050,7 @@ fn path_frame_times(
     <dt><a href="https://github.com/gfx-rs/wgpu/blob/v30.0.1/wgpu-hal/src/lib.rs#L1210-L1212">wgpu-hal 30.0.1, <code>Device::generate_allocator_report</code> default</a></dt><dd>the default returns <code>None</code> and only DX12 and Vulkan override it, so Metal has no allocator report and the engine sums its own; <code>wgpu-hal-30-allocator-report-default</code></dd>
     <dt><a href="https://web.archive.org/web/20260924114533/https://developer.apple.com/metal/Metal-Feature-Set-Tables.pdf#page=8">Metal Feature Set Tables, GPU implementation limits by family</a></dt><dd>32 counter sample buffers at most on every Apple family, and on Metal each query set is one, so every slot's queries share one set; <code>metal-feature-set-tables-sample-buffers</code></dd>
     <dt><a href="https://developer.apple.com/documentation/metal/mtlfence">Apple Developer Documentation, Metal, MTLFence</a></dt><dd>Apple GPUs update and respond to fences per stage: a pass's vertex stage can run while its fragment stage waits for another pass, which is why a render pass counts from the latest end of the passes before it; <code>apple-metal-fence-per-stage</code></dd>
-    <dt><a href="https://github.com/gfx-rs/wgpu/blob/v30.0.1/wgpu-core/src/device/queue.rs#L1536-L1541">wgpu-core 30.0.1, <code>Queue::submit</code></a></dt><dd>every submission ends by maintaining the device, which retires finished submissions and maps the buffers ready to map, so a frame's first submission maps the slot whose map it requested; <code>wgpu-30-submit-maintains</code></dd>
+    <dt><a href="https://github.com/gfx-rs/wgpu/blob/v30.0.1/wgpu-core/src/device/queue.rs#L1536-L1541">wgpu-core 30.0.1, <code>Queue::submit</code></a></dt><dd>every submission ends by maintaining the device, which retires finished submissions and maps the buffers ready to map, so a frame's first submission maps the slot whose map it requested; <code>wgpu-31-submit-maintains</code></dd>
     <dt><a href="https://github.com/gfx-rs/wgpu/blob/v30.0.1/wgpu-core/src/device/life.rs#L236-L250">wgpu-core 30.0.1, LifetimeTracker::map</a></dt><dd>a map waits on the latest pending submission that uses the buffer, else is ready at the next maintenance, so a map requested with its copy lands wherever the GPU's timing falls; <code>wgpu-30-map-after-submission</code></dd>
     <dt><a href="https://github.com/gfx-rs/wgpu/blob/v30.0.1/wgpu-core/src/device/life.rs#L396-L413">wgpu-core 30.0.1, LifetimeTracker::handle_mapping</a></dt><dd>each maintenance that finds buffers ready to map allocates their callbacks' list, the allocation the map lag pins to one frame; <code>wgpu-30-handle-mapping</code></dd>
   </dl>
