@@ -1109,7 +1109,8 @@ fn tlas_instance(
 ) -> wgpu::TlasInstance {
     let mask = instance_mask(thin_radius_metres, &transform);
     let flags = wgpu::AccelerationStructureInstanceFlags::empty();
-    wgpu::TlasInstance::new(blas, transform, slot, mask, 0, flags)
+    let intersection_index = 0;
+    wgpu::TlasInstance::new(blas, transform, slot, mask, intersection_index, flags)
 }
 
 /// A ray meets an entry whose mask shares a bit with its own

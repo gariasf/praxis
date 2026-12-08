@@ -5,7 +5,8 @@ has them. Each is the crate exactly as crates.io serves it, plus the changes
 listed below, wired in through `[patch.crates-io]` in `Cargo.toml`. A copy
 is deleted, with its `[patch.crates-io]` entry, by the version bump whose
 release carries its fixes, which also rewrites what names the copy:
-CLAUDE.md's Stack, the tree in `docs/agents/project-shape.md` and ADR 0007.
+CLAUDE.md's Stack, the tree in `docs/agents/project-shape.md`, ADR 0007 and
+the row of `docs/research/wgpu-capability-matrix.md` that names it.
 
 ## wgpu-core 31.0.1
 

@@ -122,7 +122,7 @@ fn a_binding_seen_by_a_stage_that_does_not_use_it_or_hidden_from_one_that_does_f
             instance_capacity: None,
         },
     ];
-    let (vertex, both) = (
+    let (vertex, vertex_and_fragment) = (
         wgpu::ShaderStages::VERTEX,
         wgpu::ShaderStages::VERTEX_FRAGMENT,
     );
@@ -131,8 +131,8 @@ fn a_binding_seen_by_a_stage_that_does_not_use_it_or_hidden_from_one_that_does_f
         [
             "vertex module: stray: declared in a part, not by its bind group's definition"
                 .to_owned(),
-            format!("Values: hidden: visible to {vertex:?}, used by {both:?}"),
-            format!("Values: seen: visible to {both:?}, used by {vertex:?}"),
+            format!("Values: hidden: visible to {vertex:?}, used by {vertex_and_fragment:?}"),
+            format!("Values: seen: visible to {vertex_and_fragment:?}, used by {vertex:?}"),
         ]
     );
 }
