@@ -2,6 +2,7 @@ use anyhow::Context;
 
 use crate::assets::{
     MaterialChannel, MaterialHandle, MaterialPool, MaterialUse, MeshHandle, MeshPool, MeshUse,
+    RoomFor,
 };
 use crate::cooked::{AssetId, CookedCache, CookedChunk, CookedMaterial, CookedMesh, CookedTexture};
 use crate::render::LoadStaging;
@@ -255,14 +256,19 @@ impl PoolLoader<'_> {
 /// What a Material pool load calls once it has no unused Material left to
 /// free: frees `mesh_pool`'s least recently used unused Mesh, loaded for
 /// `mesh_use` when one is given, counting a user fewer of each Material it
-/// named, and says whether it freed one.
+/// named, and says whether it freed one. A Far proxy's Mesh freed for an
+/// entry of the Far proxies' count is freed past `ENTRIES_FREED_PER_FRAME`.
 fn free_unused_mesh(
     mesh_pool: &mut MeshPool,
     mesh_use: Option<MeshUse>,
-) -> impl FnMut(&mut MaterialPool) -> bool + '_ {
+) -> impl FnMut(&mut MaterialPool, RoomFor) -> bool + '_ {
     let mut released_materials = Vec::new();
-    move |material_pool| {
-        let freed = mesh_pool.free_least_recently_used(mesh_use, &mut released_materials);
+    move |material_pool, room_for| {
+        let freed = if room_for == RoomFor::Entry && mesh_use == Some(MeshUse::FarProxy) {
+            mesh_pool.free_past_the_frames_cap(mesh_use, &mut released_materials)
+        } else {
+            mesh_pool.free_least_recently_used(mesh_use, &mut released_materials)
+        };
         for material in released_materials.drain(..) {
             material_pool.remove_user(material);
         }
@@ -274,6 +280,7 @@ fn free_unused_mesh(
 mod tests {
     use super::*;
     use crate::assets::PoolCapacities;
+    use crate::assets::pools::ENTRIES_FREED_PER_FRAME;
     use crate::assets::pools::tests::{gpu_context, logged};
     use crate::cooked::{
         CookedMaterial, CookedMesh, CookedMeshlet, CookedPrimitive, CookedTexture, CookedVertex,
@@ -381,6 +388,81 @@ mod tests {
         assert!(loader.mesh_pool.get(placement.mesh).is_none());
         assert!(!loader.material_pool.is_loaded(baked));
         assert!(loader.mesh_pool.get(unused).is_some());
+        std::fs::remove_dir_all(&directory).ok();
+    }
+
+    /// With the Far proxies' count full, a frame that loads more Far
+    /// proxies than `ENTRIES_FREED_PER_FRAME` frees an unused Far proxy's
+    /// Mesh, and the Material baked for it, for each load after the one
+    /// that fills the count, and refuses none.
+    #[test]
+    fn a_full_far_proxy_count_frees_a_far_proxy_for_each_load_past_the_frames_frees() {
+        let Some(context) = gpu_context() else {
+            return;
+        };
+        let directory = std::env::temp_dir().join(format!(
+            "praxis-far-proxy-frame-frees-{}",
+            std::process::id()
+        ));
+        let cache = CookedCache::new(&directory);
+        let material = CookedMaterial {
+            base_color: [1.0; 4],
+            metallic: 0.0,
+            roughness: 1.0,
+            emissive: [0.0; 3],
+            normal_scale: 1.0,
+            textures: [None; 5],
+        };
+        let triangle = crate::assets::pools::tests::mesh(3, vec![0, 1, 2]);
+        let far_proxies = ENTRIES_FREED_PER_FRAME as u128 + 2;
+        let baked = |far_proxy: u128| AssetId(1000 + far_proxy);
+        for far_proxy in 0..far_proxies {
+            let id = baked(far_proxy);
+            cache.write(id, "key", &material.to_blob()).unwrap();
+            let primitive = CookedPrimitive {
+                material: Some(id),
+                ..triangle.primitives[0].clone()
+            };
+            let mesh = CookedMesh {
+                primitives: vec![primitive],
+                ..triangle.clone()
+            };
+            let blob = mesh.to_blob().unwrap();
+            cache.write(AssetId(far_proxy), "key", &blob).unwrap();
+        }
+        let mut staging = LoadStaging::new(context.device.clone());
+        let memory = gpu_memory(&context);
+        let capacities = PoolCapacities {
+            far_proxy_materials: 1,
+            ..PoolCapacities::checked_in()
+        };
+        let mut mesh_pool = MeshPool::new(&context.device, &memory, &capacities);
+        let mut material_pool =
+            MaterialPool::new(&context.device, &memory, &mut staging, &capacities, false);
+        let mut loader = PoolLoader {
+            device: &context.device,
+            staging: &mut staging,
+            reader: &cache,
+            mesh_pool: &mut mesh_pool,
+            material_pool: &mut material_pool,
+            defers_blases: false,
+        };
+
+        let (loaded, log) = logged(|| {
+            (0..far_proxies)
+                .map(|far_proxy| {
+                    let loaded = loader.far_proxy(AssetId(far_proxy)).is_ok();
+                    (loader.mesh_pool).remove_user(AssetId(far_proxy), MeshUse::FarProxy);
+                    loaded
+                })
+                .collect::<Vec<_>>()
+        });
+        assert!(loaded.iter().all(|&loaded| loaded), "{log}");
+        assert_eq!(loader.material_pool.take_refusals(), 0);
+        let freed = ENTRIES_FREED_PER_FRAME + 1;
+        assert_eq!(loader.mesh_pool.take_frame_frees(), freed);
+        assert_eq!(loader.material_pool.take_frame_frees(), freed);
+        assert!(loader.material_pool.is_loaded(baked(far_proxies - 1)));
         std::fs::remove_dir_all(&directory).ok();
     }
 

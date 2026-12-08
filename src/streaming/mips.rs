@@ -582,7 +582,7 @@ mod tests {
                 &reader,
                 channel,
                 texture,
-                &mut |_| false,
+                &mut |_, _| false,
             )
             .expect("a tail loads");
         }
@@ -670,9 +670,14 @@ mod tests {
                 };
                 let channel = crate::assets::MaterialChannel::Albedo;
                 let device = &context.device;
-                pool.load_texture(device, &mut staging, &reader, channel, texture, &mut |_| {
-                    false
-                })
+                pool.load_texture(
+                    device,
+                    &mut staging,
+                    &reader,
+                    channel,
+                    texture,
+                    &mut |_, _| false,
+                )
                 .expect("the Texture loads");
             };
             if evicts {
@@ -763,9 +768,14 @@ mod tests {
                     first_level,
                     side: 2048,
                 };
-                pool.load_texture(device, &mut staging, &reader, channel, texture, &mut |_| {
-                    false
-                })
+                pool.load_texture(
+                    device,
+                    &mut staging,
+                    &reader,
+                    channel,
+                    texture,
+                    &mut |_, _| false,
+                )
                 .expect("the Texture loads");
                 uses.push(texture_use(texture, distance));
             }
@@ -911,7 +921,7 @@ mod tests {
                 },
                 texture,
                 crate::assets::MaterialUse::Ordinary,
-                &mut |_| false,
+                &mut |_, _| false,
             )
             .expect("the Material loads");
         (pool, staging, material)
