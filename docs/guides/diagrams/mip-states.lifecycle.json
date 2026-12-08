@@ -1,0 +1,286 @@
+{
+  "schema_version": 3,
+  "diagram_type": "lifecycle",
+  "meta": {
+    "title": "A streamed Texture's mips",
+    "locale": "en",
+    "output": ".archify/lifecycle-mip-states-20261208-200800/mip-states.html",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/gariasf/praxis.git",
+      "provider": "github",
+      "link_mode": "web",
+      "revision": "3c2827790ddde19c874f6ef54682d16ca14161ef"
+    }
+  },
+  "mainPath": [
+    "tail",
+    "needed",
+    "in_flight",
+    "landed"
+  ],
+  "states": [
+    {
+      "id": "tail",
+      "type": "start",
+      "label": "Resident tail",
+      "sublabel": "no chain",
+      "sources": [
+        {
+          "path": "src/assets/material.rs",
+          "line": 547,
+          "end_line": 561,
+          "label": "ChannelTextures::push"
+        },
+        {
+          "path": "src/streaming/mips.rs",
+          "line": 218,
+          "end_line": 226,
+          "label": "MipPriority::plan"
+        }
+      ]
+    },
+    {
+      "id": "needed",
+      "type": "decision",
+      "label": "Finer mip needed",
+      "sublabel": "waits for room",
+      "sources": [
+        {
+          "path": "src/streaming/mips.rs",
+          "line": 240,
+          "end_line": 254,
+          "label": "MipPriority::plan"
+        },
+        {
+          "path": "src/assets/material.rs",
+          "line": 347,
+          "end_line": 398,
+          "label": "MipRoom::take"
+        }
+      ]
+    },
+    {
+      "id": "in_flight",
+      "type": "waiting",
+      "label": "In flight",
+      "sublabel": "IO pool reads",
+      "sources": [
+        {
+          "path": "src/streaming/mips.rs",
+          "line": 255,
+          "end_line": 258,
+          "label": "MipPriority::plan"
+        },
+        {
+          "path": "src/streaming/io.rs",
+          "line": 590,
+          "end_line": 598,
+          "label": "decode_mips"
+        },
+        {
+          "path": "src/streaming/io.rs",
+          "line": 421,
+          "end_line": 426,
+          "label": "IoPool::take"
+        }
+      ]
+    },
+    {
+      "id": "landed",
+      "type": "waiting",
+      "label": "Read landed",
+      "sublabel": "waits for load bytes",
+      "sources": [
+        {
+          "path": "src/streaming/io.rs",
+          "line": 1194,
+          "end_line": 1206,
+          "label": "MipStreaming::apply"
+        },
+        {
+          "path": "src/streaming/io.rs",
+          "line": 1207,
+          "end_line": 1232,
+          "label": "MipStreaming::apply"
+        },
+        {
+          "path": "src/assets/material.rs",
+          "line": 1287,
+          "end_line": 1310,
+          "label": "stream_mips"
+        }
+      ]
+    },
+    {
+      "id": "chain",
+      "type": "success",
+      "label": "Chain Resident",
+      "sublabel": "finer Texture class",
+      "sources": [
+        {
+          "path": "src/assets/material.rs",
+          "line": 1311,
+          "end_line": 1334,
+          "label": "stream_mips"
+        },
+        {
+          "path": "src/streaming/mips.rs",
+          "line": 299,
+          "end_line": 313,
+          "label": "rank"
+        },
+        {
+          "path": "src/assets/material.rs",
+          "line": 1349,
+          "end_line": 1388,
+          "label": "evict_for, evictable"
+        }
+      ]
+    },
+    {
+      "id": "refused",
+      "type": "failure",
+      "label": "Read refused",
+      "sublabel": "not requested again",
+      "sources": [
+        {
+          "path": "src/streaming/mips.rs",
+          "line": 289,
+          "end_line": 295,
+          "label": "MipPriority::finished"
+        },
+        {
+          "path": "src/streaming/mips.rs",
+          "line": 157,
+          "end_line": 162,
+          "label": "MipPriority::plan"
+        }
+      ]
+    },
+    {
+      "id": "evicted",
+      "type": "active",
+      "label": "Finest mip evicted",
+      "sublabel": "slice to the mover",
+      "sources": [
+        {
+          "path": "src/assets/material.rs",
+          "line": 1403,
+          "end_line": 1412,
+          "label": "evict_finest_mip"
+        },
+        {
+          "path": "src/assets/material.rs",
+          "line": 1413,
+          "end_line": 1432,
+          "label": "evict_finest_mip"
+        },
+        {
+          "path": "src/assets/material.rs",
+          "line": 143,
+          "end_line": 151,
+          "label": "evicted_level"
+        }
+      ]
+    },
+    {
+      "id": "dropped",
+      "type": "neutral",
+      "label": "Read dropped",
+      "sublabel": "nothing remembered",
+      "sources": [
+        {
+          "path": "src/assets/material.rs",
+          "line": 1287,
+          "end_line": 1292,
+          "label": "stream_mips"
+        },
+        {
+          "path": "src/streaming/mips.rs",
+          "line": 289,
+          "end_line": 295,
+          "label": "MipPriority::finished"
+        }
+      ]
+    }
+  ],
+  "transitions": [
+    {
+      "id": "tail-needed",
+      "from": "tail",
+      "to": "needed",
+      "label": "needs finer"
+    },
+    {
+      "id": "needed-in-flight",
+      "from": "needed",
+      "to": "in_flight",
+      "label": "room found"
+    },
+    {
+      "id": "in-flight-landed",
+      "from": "in_flight",
+      "to": "landed",
+      "label": "read back"
+    },
+    {
+      "id": "landed-chain",
+      "from": "landed",
+      "to": "chain",
+      "label": "moved",
+      "variant": "emphasis"
+    },
+    {
+      "id": "landed-needed-refused",
+      "from": "landed",
+      "to": "needed",
+      "label": "move refused",
+      "note": "no slice left: counted"
+    },
+    {
+      "id": "landed-dropped",
+      "from": "landed",
+      "to": "dropped",
+      "label": "stale",
+      "note": "evicted or freed in flight"
+    },
+    {
+      "id": "landed-refused",
+      "from": "landed",
+      "to": "refused",
+      "label": "read failed"
+    },
+    {
+      "id": "refused-needed",
+      "from": "refused",
+      "to": "needed",
+      "label": "any Material freed"
+    },
+    {
+      "id": "chain-needed",
+      "from": "chain",
+      "to": "needed",
+      "label": "needs finer"
+    },
+    {
+      "id": "chain-evicted",
+      "from": "chain",
+      "to": "evicted",
+      "label": "picked to give way",
+      "note": "need 2+ coarser, class full"
+    },
+    {
+      "id": "evicted-chain",
+      "from": "evicted",
+      "to": "chain",
+      "label": "next whole-block mip"
+    },
+    {
+      "id": "evicted-tail",
+      "from": "evicted",
+      "to": "tail",
+      "label": "back to tail"
+    }
+  ]
+}

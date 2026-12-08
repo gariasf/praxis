@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "lifecycle",
+  "quality": "showcase",
+  "specification": {
+    "path": "docs/guides/diagrams/mip-states.lifecycle.json",
+    "sha256": "c5f64748aff62a518b55abaf9faeaf616aaaecd39c4e227d1a91809769801d24",
+    "bytes": 6446
+  },
+  "artifact": {
+    "path": ".archify/lifecycle-mip-states-20261208-200800/mip-states.html",
+    "sha256": "c2683f8589d11c1d1cf170176f57ff4cc1fe951bdf765b372cfa374c0ab8ff06",
+    "bytes": 947903
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "pass"
+  },
+  "diagnostics": [],
+  "diagnosticSummary": {
+    "total": 0,
+    "shown": 0,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": ".archify/lifecycle-mip-states-20261208-200800/mip-states.finalize.json",
+    "summaryReceipt": ".archify/lifecycle-mip-states-20261208-200800/mip-states.finalize-summary.json",
+    "browserCheckReceipt": ".archify/lifecycle-mip-states-20261208-200800/mip-states.browser-check.json"
+  },
+  "repositoryReferences": {
+    "status": "verified",
+    "revision": "3c2827790ddde19c874f6ef54682d16ca14161ef",
+    "count": 20
+  },
+  "visualReview": "not-requested",
+  "durationMs": 2255,
+  "browserCheck": {
+    "requested": true,
+    "ran": true
+  },
+  "visualReviewRecommendation": {
+    "action": "inspect-route-readability",
+    "signals": {
+      "resolvedCrossovers": 2
+    },
+    "reason": "Automated gates passed, but crossings or detours still need perceptual review before claiming visual quality.",
+    "affectedRoutes": {
+      "crossings": [
+        {
+          "left": {
+            "id": "landed-chain",
+            "from": "landed",
+            "to": "chain",
+            "label": "moved",
+            "collectionIndex": 3,
+            "artifactIndex": 4
+          },
+          "right": {
+            "id": "landed-refused",
+            "from": "landed",
+            "to": "refused",
+            "label": "read failed",
+            "collectionIndex": 6,
+            "artifactIndex": 7
+          },
+          "point": [
+            908,
+            174
+          ],
+          "sharedNode": "landed"
+        },
+        {
+          "left": {
+            "id": "landed-chain",
+            "from": "landed",
+            "to": "chain",
+            "label": "moved",
+            "collectionIndex": 3,
+            "artifactIndex": 4
+          },
+          "right": {
+            "id": "refused-needed",
+            "from": "refused",
+            "to": "needed",
+            "label": "any Material freed",
+            "collectionIndex": 7,
+            "artifactIndex": 8
+          },
+          "point": [
+            778.5,
+            192
+          ]
+        }
+      ],
+      "detours": [],
+      "truncated": false
+    },
+    "repair": "Advisory only: this mode places or routes these relationships itself. Report them; do not remove relationships or meaning to reduce crossings."
+  }
+}

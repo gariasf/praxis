@@ -61,6 +61,8 @@ nav.toc a { text-decoration: none; border-bottom: 1px solid transparent; }
 nav.toc a:hover, nav.toc a:focus-visible { border-bottom-color: var(--accent); outline: none; }
 figure { margin: 24px 0 28px; background: var(--figure-bg); border-radius: 6px; padding: 18px; }
 figure.wide { margin-left: auto; margin-right: auto; max-width: 1040px; }
+figure.diagram { box-sizing: border-box; width: min(1040px, calc(100vw - 32px)); margin-left: 50%; transform: translateX(-50%); }
+figure.diagram img { min-width: 860px; }
 figure img { display: block; width: 100%; height: auto; border-radius: 4px; }
 figcaption { font-size: 15px; color: var(--ink-soft); margin-top: 12px; line-height: 1.5; }
 figcaption b { color: var(--ink); }
@@ -221,6 +223,7 @@ need.drawn = need.drawn.min(drawn);</code></pre>
   <div class="part-mark">3 &middot; <code>MipPriority::plan</code> &middot; <code>decode_mips</code></div>
   <h2>Requests</h2>
   <p class="key-idea">A Texture whose need is finer than its finest Resident mip is requested once, for the mips between the two, from the whole-block mip that holds its need, when its move would find room besides the room the requests in flight and those before it in the plan take. The frame's requests go to the IO pool finest-needed first, then by Asset ID. A Texture with a request in flight is not requested again. The IO pool takes them after every Chunk read queued and before any Far proxy read.</p>
+  <figure class="diagram"><div class="table-wrap"><picture><source srcset="diagrams/mip-states-dark.svg" media="(prefers-color-scheme: dark)"><img src="diagrams/mip-states-light.svg" alt="A state diagram of one streamed Texture's mips. Top row, one request: Resident tail, then Finer mip needed once its need is finer, then In flight once its move finds room, then Read landed when the read comes back. From Read landed: moved, to Chain Resident; move refused, no slice left, back to Finer mip needed; read failed, to Read refused, which returns to Finer mip needed when any Material is freed; stale, evicted or freed in flight, to Read dropped, where nothing is remembered. Chain Resident returns to Finer mip needed when it needs finer, or, its need two or more mips coarser and a mover's class full, is picked to give way and goes to Finest mip evicted, which returns to Chain Resident at its next whole-block mip or back to Resident tail." width="1175" height="418"></picture></div><figcaption><b>One streamed Texture's mips, state by state.</b> The top row is one request, from the plan that finds the need to the frame that applies the read; through it the Texture stays Resident at its tail or its chain and is sampled there. The lower row is where the request ends, and what an eviction does later. A Far proxy's atlas, and a Texture read whole, start at Chain Resident; a Texture whose last Material is freed leaves from any state. Sections 3 to 5 tell each arrow. Drawn from the source at 3c282779, later than the commit this page describes.</figcaption></figure>
 <pre class="code"><code>for (&amp;texture, need) in &amp;self.needed {
     let Some((shape, resident)) = materials.texture_residency(texture) else {
         continue;
