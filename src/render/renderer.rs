@@ -924,13 +924,14 @@ impl Renderer {
     /// submits it after the dynamic TLAS's build, if it has one, which the
     /// Ray scene records into a command buffer of its own; with BLAS
     /// updates, the Ray scene submits the frame's commands up to its bend
-    /// pass and the updates before the build. Returns the frame's submission.
+    /// pass and the updates before the build. Returns the frame's submission,
+    /// or None when it did not start.
     pub fn render(
         &mut self,
         frame: &FrameData,
         target: &wgpu::TextureView,
         recorder: &mut FrameRecorder,
-    ) -> wgpu::SubmissionIndex {
+    ) -> Option<wgpu::SubmissionIndex> {
         let started = Instant::now();
         let mut encoder = self
             .frame_encoder
@@ -5125,6 +5126,7 @@ pub(crate) mod tests {
             format: TARGET_FORMAT,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         });
         let mut recorder = FrameRecorder::new();
         renderer.upload(frame, &mut recorder);

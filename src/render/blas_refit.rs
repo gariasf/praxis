@@ -143,7 +143,7 @@ impl BlasRefit {
         }
         if self.waits_on_cpu {
             let wait = wgpu::PollType::Wait {
-                submission_index: Some(submission),
+                submission_index: submission,
                 timeout: None,
             };
             if let Err(error) = device.poll(wait) {

@@ -456,6 +456,7 @@ pub(crate) mod tests {
                 format: wgpu::TextureFormat::Rgba8Unorm,
                 usage: wgpu::TextureUsages::TEXTURE_BINDING,
                 view_formats: &[],
+                texture_binding_view_dimension: None,
             },
         );
         // Three slices of RGBA8 mips from 512 × 512: 1 MiB and 256 KiB, then

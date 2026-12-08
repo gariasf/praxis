@@ -5,7 +5,7 @@ edition = "2024"
 license = "MIT"
 
 [dependencies]
-wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "dx12", "metal", "vulkan", "wgsl"] }
+wgpu = { version = "31", default-features = false, features = ["std", "dx12", "metal", "vulkan", "wgsl"] }
 winit = "0.30"
 glam = "0.34"
 tracing = "0.1"
@@ -32,7 +32,7 @@ offset-allocator = "0.2.0"
 image = { version = "0.25", default-features = false, features = ["png"] }
 texture2ddecoder = "0.1.2"
 # shader_tests validates WGSL with the Capability floor, mapped as wgpu maps it.
-wgpu-naga-bridge = "30"
+wgpu-naga-bridge = "31"
 
 [features]
 default = ["cook"]

@@ -51,7 +51,7 @@ impl TonemappingPass {
         staging: &mut LoadStaging,
     ) -> TonemappingPass {
         debug_assert!(
-            !target_format.is_srgb(),
+            !target_format.has_srgb_suffix(),
             "the tonemapping pass encodes sRGB itself, so writes no sRGB view"
         );
         let shader = device.create_shader_module(shaders::TONEMAPPING.descriptor());
@@ -101,6 +101,7 @@ impl TonemappingPass {
                 format: wgpu::TextureFormat::R8Unorm,
                 usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
                 view_formats: &[],
+                texture_binding_view_dimension: None,
             },
         );
         staging.write_texture(&dither_mask, 0, 0, DITHER_MASK);
@@ -236,6 +237,7 @@ mod tests {
             format,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         });
         let view = target.create_view(&wgpu::TextureViewDescriptor::default());
         // Exposed colours and their sRGB codes: 0, 127.8, (87.6, 123.4,
@@ -313,6 +315,7 @@ mod tests {
             format: TARGET_FORMAT,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         });
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("Dither Test Encoder"),

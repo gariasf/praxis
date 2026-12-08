@@ -174,13 +174,18 @@ fn hal_built_bytes<A: wgpu::hal::Api>(
     let instance_buffer_bytes = match *geometry {
         Geometry::Triangles(_) => 0,
         Geometry::Instances(count) => {
-            let instance = hal_device.tlas_instance_to_bytes(hal::TlasInstance {
-                transform: [0.0; 12],
-                custom_data: 0,
-                mask: 0,
-                blas_address: 0,
-                pipeline_intersection_data_offset: 0,
-            });
+            let mut instance = Vec::new();
+            hal_device.tlas_instance_to_bytes(
+                hal::TlasInstance {
+                    transform: [0.0; 12],
+                    custom_data: 0,
+                    mask: 0,
+                    flags: wgpu::AccelerationStructureInstanceFlags::empty(),
+                    blas_address: 0,
+                    pipeline_intersection_data_offset: 0,
+                },
+                &mut instance,
+            );
             instance.len() as u64 * u64::from(count.max(1))
         }
     };
@@ -1103,7 +1108,9 @@ fn tlas_instance(
     thin_radius_metres: Option<f32>,
 ) -> wgpu::TlasInstance {
     let mask = instance_mask(thin_radius_metres, &transform);
-    wgpu::TlasInstance::new(blas, transform, slot, mask)
+    let flags = wgpu::AccelerationStructureInstanceFlags::empty();
+    let intersection_index = 0;
+    wgpu::TlasInstance::new(blas, transform, slot, mask, intersection_index, flags)
 }
 
 /// A ray meets an entry whose mask shares a bit with its own

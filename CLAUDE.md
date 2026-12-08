@@ -86,7 +86,7 @@ Single-context: one `CONTEXT.md` plus `docs/adr/` at the repo root. See `docs/ag
 ## Stack (frozen between milestone exits)
 
 - **Language:** Rust (edition 2024)
-- **Graphics:** wgpu 30, WGSL shaders
+- **Graphics:** wgpu 31, WGSL shaders
 - **Windowing:** winit 0.30
 - **Math:** glam
 - **ECS:** `bevy_ecs` (sub-crate only — no full Bevy stack), with
@@ -102,11 +102,10 @@ Pinned in `Cargo.toml`. Version bumps and new dependencies are owner
 decisions: propose them in the ticket, justify them in the PR. Each
 milestone's exit reviews the releases published since the last one
 (`docs/agents/workflow.md`, The ladder), and checks ADR 0007's reopen
-trigger there. One
-standing exception: until wgpu 31 ships, a fix Praxis needs from wgpu's
-trunk is carried on a vendored 30.0.2 crate under `vendor/`, behind
-`[patch.crates-io]`, without a further decision; `vendor/README.md` names
-each upstream commit applied.
+trigger there. `vendor/` carries
+wgpu-core 31.0.1 with one fix no wgpu release has, behind
+`[patch.crates-io]`; `vendor/README.md` names it, and carrying another
+is an owner decision.
 
 ## Project shape (feature-based)
 
@@ -133,7 +132,7 @@ tests/               # integration tests at agreed seams; goldens/
 bench/               # budgets.json, baselines/<adapter>/, cycles/
 scripts/             # verify, gallery, pr-lint, sweep, lavapipe-files,
                        ci-test-shard, ci-cooked-key, cycles-reference/
-vendor/              # crates.io crates carrying upstream fixes
+vendor/              # crates.io crates carrying fixes no release has
 ```
 
 What each holds, file by file and pass by pass: `docs/agents/project-shape.md`.

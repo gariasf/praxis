@@ -138,6 +138,7 @@ mod tests {
                 format: wgpu::TextureFormat::Bc7RgbaUnorm,
                 usage: wgpu::TextureUsages::TEXTURE_BINDING,
                 view_formats: &[],
+                texture_binding_view_dimension: None,
             },
             wgpu::util::TextureDataOrder::LayerMajor,
             blocks.as_flattened(),
