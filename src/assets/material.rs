@@ -27,7 +27,7 @@ pub(crate) const SLICES_PER_CLASS: u32 = FLOOR_TEXTURE_ARRAY_LAYERS;
 /// whole: the first submit that draws with a view bound has wgpu zero-fill
 /// the slices it spans that nothing wrote
 /// [ref:wgpu-core-30-bound-view-needs-initialised]
-/// [ref:wgpu-core-30-submit-initialises-textures].
+/// [ref:wgpu-core-31-submit-initialises-textures].
 const WHOLE_VIEW_ARRAY_BYTES: u64 = 32 << 20;
 
 /// The colour Channels' anisotropy (albedo, emissive) and the data

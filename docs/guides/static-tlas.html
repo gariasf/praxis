@@ -458,7 +458,7 @@ fn tlas_instance(
 }
 
 /// A ray meets an entry whose mask shares a bit with its own
-/// [ref:wgpu-30-tlas-instance-fields], so `shadow_ray_mask` reads these bits.
+/// [ref:wgpu-31-tlas-instance-fields], so `shadow_ray_mask` reads these bits.
 fn instance_mask(thin_radius_metres: Option&lt;f32&gt;, transform: &amp;[f32; 12]) -&gt; u8 {
     const ORDINARY_MASK: u8 = 1;
     let Some(radius_metres) = thin_radius_metres else {
@@ -964,7 +964,7 @@ static_tlas_instances: entries(
 /// dynamic one: at submit, wgpu-core walks a TLAS's dependencies, one per
 /// distinct BLAS it holds [ref:wgpu-pr-9835], for each flush of a group
 /// holding it, at least once per pass that binds one
-/// [ref:wgpu-30-use-tlas-per-flush] [ref:wgpu-30-submit-tlas-dependencies].
+/// [ref:wgpu-31-bind-tlas-per-flush] [ref:wgpu-31-submit-tlas-dependencies].
 pub const RAY_SCENE: BindGroupDefinition = BindGroupDefinition {
     index: 2,
     label: "Ray Scene Bind Group",

@@ -164,7 +164,7 @@ const COMPLETION_LAG: u64 = FRAMES_IN_FLIGHT as u64 + 1;
 /// requested at the earliest, once that copy completed. The bench has
 /// waited for that frame by then, so each frame requests one map whatever
 /// the GPU's timing, and the frame's first submission maps it
-/// [ref:wgpu-30-submit-maintains]. A map requested with the copy maps in
+/// [ref:wgpu-31-submit-maintains]. A map requested with the copy maps in
 /// whichever submission or poll first sees the copy complete
 /// [ref:wgpu-30-map-after-submission], and wgpu allocates for it there
 /// [ref:wgpu-30-handle-mapping]: inside a frame or between two, as the GPU's
@@ -419,7 +419,7 @@ if let Err(error) = self.device.poll(wgpu::PollType::Poll) {
 /// every encoder the frames reuse records the frame's passes within its
 /// first two frames, and the state Metal keeps per encoder, which grows
 /// to the largest pipeline and bindings it recorded and never shrinks
-/// [ref:wgpu-hal-30-metal-command-state], has grown by then. Created in
+/// [ref:wgpu-hal-31-metal-command-state], has grown by then. Created in
 /// the other order, each keeps its role, until the GPU finishes a frame's
 /// build but not its passes before the next frame starts: that frame's
 /// passes then reuse the build's encoder, whose state grows in a frame

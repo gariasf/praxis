@@ -118,7 +118,7 @@ fn built_bytes(
 /// [ref:wgpu-30-blas-size-at-create] [ref:wgpu-30-tlas-size-at-create], and
 /// the Instance buffer a slot of wgpu-hal's Instance encoding each, for at
 /// least one slot [ref:wgpu-30-tlas-instance-buffer]
-/// [ref:wgpu-hal-30-metal-instance-bytes] [ref:wgpu-hal-30-instance-bytes].
+/// [ref:wgpu-hal-31-metal-instance-bytes] [ref:wgpu-hal-30-instance-bytes].
 fn hal_built_bytes<A: wgpu::hal::Api>(
     device: &wgpu::Device,
     input: &wgpu::Buffer,
@@ -205,7 +205,7 @@ const FAR_PROXY_BUILD_WAIT_FRAMES: u64 = 120;
 
 /// Bytes a TLAS build uploads per filled entry on `backend`: the backend's
 /// own instance record, which wgpu-core converts each to and stages
-/// [ref:wgpu-30-tlas-instance-staging].
+/// [ref:wgpu-31-tlas-instance-staging].
 fn tlas_entry_upload_bytes(backend: wgpu::Backend) -> u64 {
     match backend {
         // `MTLIndirectAccelerationStructureInstanceDescriptor`
@@ -1053,7 +1053,7 @@ impl DynamicTlas {
     /// every encoder the frames reuse records the frame's passes within its
     /// first two frames, and the state Metal keeps per encoder, which grows
     /// to the largest pipeline and bindings it recorded and never shrinks
-    /// [ref:wgpu-hal-30-metal-command-state], has grown by then. Created in
+    /// [ref:wgpu-hal-31-metal-command-state], has grown by then. Created in
     /// the other order, each keeps its role, until the GPU finishes a frame's
     /// build but not its passes before the next frame starts: that frame's
     /// passes then reuse the build's encoder, whose state grows in a frame
@@ -1114,7 +1114,7 @@ fn tlas_instance(
 }
 
 /// A ray meets an entry whose mask shares a bit with its own
-/// [ref:wgpu-30-tlas-instance-fields], so `shadow_ray_mask` reads these bits.
+/// [ref:wgpu-31-tlas-instance-fields], so `shadow_ray_mask` reads these bits.
 fn instance_mask(thin_radius_metres: Option<f32>, transform: &[f32; 12]) -> u8 {
     const ORDINARY_MASK: u8 = 1;
     let Some(radius_metres) = thin_radius_metres else {
@@ -1590,7 +1590,7 @@ pub(crate) mod tests {
     }
 
     /// An entry's custom data is its slot, of which wgpu accepts only the
-    /// lower 24 bits [ref:wgpu-30-tlas-instance-fields].
+    /// lower 24 bits [ref:wgpu-31-tlas-instance-fields].
     #[test]
     fn every_slot_the_checked_in_budgets_give_fits_an_entrys_custom_data() {
         let capacities = RenderCapacities::checked_in();
