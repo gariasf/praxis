@@ -1,5 +1,5 @@
 use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use crate::assets::MeshPool;
@@ -219,6 +219,94 @@ fn tlas_entry_upload_bytes(backend: wgpu::Backend) -> u64 {
     }
 }
 
+/// The prototype's split of the static Instances over several static
+/// TLASes, read once from `PRAXIS_STATIC_TLAS_SPLIT`, as
+/// `<grid>x<block>[:<near capacity>[:<far capacity>]]`: `grid` squared near
+/// TLASes, each holding the static Instances whose position lies in the
+/// blocks of `block` by `block` Chunks its place in the grid repeats over,
+/// and one more TLAS holding every Far proxy. `PRAXIS_STATIC_TLAS_BOUNDS=off`
+/// traces every TLAS whatever the ray. Unset, there is one static TLAS.
+pub(crate) struct StaticTlasSplit {
+    pub grid: u32,
+    pub block_chunks: u32,
+    near_capacity: Option<u32>,
+    far_capacity: Option<u32>,
+    pub tests_bounds: bool,
+}
+
+pub(crate) fn static_tlas_split() -> Option<&'static StaticTlasSplit> {
+    static SPLIT: OnceLock<Option<StaticTlasSplit>> = OnceLock::new();
+    SPLIT
+        .get_or_init(|| {
+            let value = std::env::var("PRAXIS_STATIC_TLAS_SPLIT").ok()?;
+            let mut fields = value.split(':');
+            let (grid, block_chunks) = fields
+                .next()
+                .and_then(|shape| shape.split_once('x'))
+                .expect("PRAXIS_STATIC_TLAS_SPLIT is <grid>x<block>[:<near>[:<far>]]");
+            let number = |field: Option<&str>| {
+                field.map(|field| field.parse::<u32>().expect("a whole number"))
+            };
+            let split = StaticTlasSplit {
+                grid: number(Some(grid)).filter(|&grid| grid > 0).expect("a grid"),
+                block_chunks: number(Some(block_chunks))
+                    .filter(|&block_chunks| block_chunks > 0)
+                    .expect("a block"),
+                near_capacity: number(fields.next()),
+                far_capacity: number(fields.next()),
+                tests_bounds: std::env::var("PRAXIS_STATIC_TLAS_BOUNDS").as_deref() != Ok("off"),
+            };
+            tracing::info!(
+                grid = split.grid,
+                block_chunks = split.block_chunks,
+                tests_bounds = split.tests_bounds,
+                "Static TLAS split"
+            );
+            Some(split)
+        })
+        .as_ref()
+}
+
+/// How many static TLASes rays trace.
+pub(crate) fn static_tlas_count() -> usize {
+    static_tlas_split().map_or(1, StaticTlasSplit::tlas_count)
+}
+
+impl StaticTlasSplit {
+    pub fn tlas_count(&self) -> usize {
+        (self.grid * self.grid) as usize + 1
+    }
+
+    /// The entries the TLAS of `group` holds, of the `total` one TLAS would.
+    fn capacity(&self, group: usize, total: u32) -> u32 {
+        if group + 1 == self.tlas_count() {
+            self.far_capacity.unwrap_or(total / 4)
+        } else {
+            (self.near_capacity)
+                .unwrap_or((2 * total / (self.grid * self.grid)).min(total))
+        }
+    }
+
+    /// The TLAS that holds a static Instance at `position`.
+    fn group_of(&self, position: InstancePosition, far_proxy: bool) -> usize {
+        if far_proxy {
+            return self.tlas_count() - 1;
+        }
+        let block = |axis: usize| {
+            let metres = f64::from(position.anchor[axis]) * ANCHOR_CELL_SIZE
+                + f64::from(position.offset[axis]);
+            let chunk = (metres / CHUNK_EDGE_METRES).floor() as i64;
+            chunk
+                .div_euclid(i64::from(self.block_chunks))
+                .rem_euclid(i64::from(self.grid)) as usize
+        };
+        block(0) + self.grid as usize * block(2)
+    }
+}
+
+/// A box that holds nothing, which no ray meets.
+pub(crate) const EMPTY_BOX: [[f32; 3]; 2] = [[1e30; 3], [-1e30; 3]];
+
 /// The static TLAS (ADR 0020): each static Instance in an entry of its own,
 /// tagged with its slot, in a frame whose origin is the corner of an Anchor:
 /// the camera's when the first static Instance took an entry, or when a
@@ -261,6 +349,8 @@ pub struct StaticTlas {
     far_proxy_by_slot: Vec<bool>,
     /// Bytes each filled entry uploads per build.
     entry_upload_bytes: u64,
+    /// Which of the split's TLASes it is; 0 with no split.
+    group: usize,
 }
 
 /// One of the static TLAS's two TLASes, in the frame whose origin is the
@@ -272,6 +362,11 @@ struct AnchoredTlas {
     anchor: [i32; 3],
     /// By entry, up to the highest entry filled; an emptied entry's is stale.
     positions: Vec<InstancePosition>,
+    /// With the split, each filled entry's box about its position, by entry.
+    boxes: Vec<Option<[[f32; 3]; 2]>>,
+    /// With the split, the box that held every entry at its last build, in
+    /// its frame.
+    holding_box: [[f32; 3]; 2],
 }
 
 /// An Instance's position: its Anchor and its offset from that cell's corner
@@ -297,6 +392,8 @@ impl InstancePosition {
 struct StaticInstance {
     tlas_instance: wgpu::TlasInstance,
     position: InstancePosition,
+    /// With the split, the box that holds its triangles, about `position`.
+    bounds: Option<[[f32; 3]; 2]>,
 }
 
 /// The TLAS that is not bound.
@@ -312,6 +409,7 @@ enum Spare {
         worker: std::thread::JoinHandle<Work>,
         built_from: Option<u64>,
         uploaded_bytes: u64,
+        records_build: bool,
     },
     /// Its build submitted, bound from the next frame.
     Submitted {
@@ -358,17 +456,31 @@ pub struct StaticTlasUpdate {
 impl StaticTlas {
     /// An empty static TLAS of `capacity` entries, both TLASes counted in
     /// `memory` and built at once through `queue`.
+    #[cfg(test)]
     pub fn new(
         device: &wgpu::Device,
         memory: &GpuMemory,
         queue: &wgpu::Queue,
         capacity: u32,
     ) -> Self {
-        let create = |label| AnchoredTlas {
+        Self::of_group(device, memory, queue, capacity, 0)
+    }
+
+    /// `new`, as the split's TLAS of `group`, at the capacity the split
+    /// gives it of `capacity`.
+    pub fn of_group(
+        device: &wgpu::Device,
+        memory: &GpuMemory,
+        queue: &wgpu::Queue,
+        capacity: u32,
+        group: usize,
+    ) -> Self {
+        let capacity = static_tlas_split().map_or(capacity, |split| split.capacity(group, capacity));
+        let create = |index: usize| AnchoredTlas {
             tlas: memory.create_tlas(
                 device,
                 &wgpu::CreateTlasDescriptor {
-                    label: Some(label),
+                    label: Some(&format!("Static TLAS {group}.{index}")),
                     max_instances: capacity,
                     // Rebuilt only when its Instances change or it re-anchors,
                     // traced every frame.
@@ -378,9 +490,11 @@ impl StaticTlas {
             ),
             anchor: [0; 3],
             positions: Vec::new(),
+            boxes: Vec::new(),
+            holding_box: EMPTY_BOX,
         };
-        let bound = create("Static TLAS 0");
-        let spare = create("Static TLAS 1");
+        let bound = create(0);
+        let spare = create(1);
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("Static TLAS Encoder"),
         });
@@ -399,6 +513,7 @@ impl StaticTlas {
             left_out: BTreeMap::new(),
             far_proxy_by_slot: Vec::new(),
             entry_upload_bytes: tlas_entry_upload_bytes(device.adapter_info().backend),
+            group,
         }
     }
 
@@ -411,6 +526,7 @@ impl StaticTlas {
     /// re-anchor at `frame`'s camera. With `wait`, it waits for that worker,
     /// and a Far proxy's entry change starts a build as any other does, so
     /// no frame depends on the worker's timing or on the frames before it.
+    #[cfg(test)]
     pub fn update(
         &mut self,
         frame: &FrameData,
@@ -418,6 +534,21 @@ impl StaticTlas {
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         wait: bool,
+    ) -> StaticTlasUpdate {
+        self.update_in_turn(frame, mesh_pool, device, queue, wait, &mut true)
+    }
+
+    /// `update`, which without `wait` submits a build only while
+    /// `may_submit`, and clears it when it submits one, so the split's
+    /// TLASes submit one build a frame between them.
+    pub fn update_in_turn(
+        &mut self,
+        frame: &FrameData,
+        mesh_pool: &MeshPool,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        wait: bool,
+        may_submit: &mut bool,
     ) -> StaticTlasUpdate {
         self.frame = frame.number;
         self.follow_the_camera_while_empty(frame.camera.anchor);
@@ -444,7 +575,7 @@ impl StaticTlas {
                 built_from.map(|built_from| (self.frame - built_from) as u32);
         }
         loop {
-            self.collect(queue, wait, &mut update);
+            self.collect(queue, wait, may_submit, &mut update);
             if !self.start(device, frame.camera.anchor) || !wait {
                 break;
             }
@@ -491,7 +622,12 @@ impl StaticTlas {
                             mesh_pool.is_far_proxy(handle),
                         ))
                     })
-                    .flatten();
+                    .flatten()
+                    .filter(|&(_, _, far_proxy)| {
+                        static_tlas_split().is_none_or(|split| {
+                            split.group_of(InstancePosition::of(instance), far_proxy) == self.group
+                        })
+                    });
                 let held_far_proxy =
                     (self.far_proxy_by_slot.get_mut(slot as usize)).is_some_and(std::mem::take);
                 let Some((blas, thin_radius_metres, far_proxy)) = blas else {
@@ -519,6 +655,12 @@ impl StaticTlas {
                         thin_radius_metres,
                     ),
                     position: InstancePosition::of(instance),
+                    bounds: static_tlas_split().and_then(|_| {
+                        let mesh = mesh_pool.get(mesh_pool.handle_at(instance.mesh)?)?;
+                        let [lowest, highest] =
+                            placed_bounds(&unplaced_transform(instance), mesh.bounds);
+                        Some([lowest.into(), highest.into()])
+                    }),
                 };
                 match self.entry_of(slot) {
                     Some(entry) => {
@@ -557,17 +699,29 @@ impl StaticTlas {
 
     /// Takes the worker's result, with `wait` waiting for it, else once it
     /// is done, and submits its build through `queue`.
-    fn collect(&mut self, queue: &wgpu::Queue, wait: bool, update: &mut StaticTlasUpdate) {
-        let Some(Spare::Working { worker, .. }) = &self.spare else {
+    fn collect(
+        &mut self,
+        queue: &wgpu::Queue,
+        wait: bool,
+        may_submit: &mut bool,
+        update: &mut StaticTlasUpdate,
+    ) {
+        let Some(Spare::Working {
+            worker,
+            records_build,
+            ..
+        }) = &self.spare
+        else {
             return;
         };
-        if !wait && !worker.is_finished() {
+        if !wait && (!worker.is_finished() || (*records_build && !*may_submit)) {
             return;
         }
         let Some(Spare::Working {
             worker,
             built_from,
             uploaded_bytes,
+            ..
         }) = self.spare.take()
         else {
             unreachable!("matched")
@@ -578,6 +732,7 @@ impl StaticTlas {
         self.spare = Some(match work.build {
             Some(build) => {
                 queue.submit(std::iter::once(build));
+                *may_submit = false;
                 update.build_time = Some(work.time);
                 update.uploaded_bytes = uploaded_bytes;
                 Spare::Submitted {
@@ -639,6 +794,9 @@ impl StaticTlas {
                 if moved {
                     tlas.place_every_entry();
                 }
+                if device.is_some() && static_tlas_split().is_some() {
+                    tlas.hold_every_entry();
+                }
                 let build = device.map(|device| {
                     let mut encoder =
                         device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
@@ -661,6 +819,7 @@ impl StaticTlas {
             worker,
             built_from,
             uploaded_bytes,
+            records_build,
         });
         true
     }
@@ -760,6 +919,12 @@ impl StaticTlas {
     pub fn instances_left_out(&self) -> u32 {
         self.left_out.len() as u32
     }
+
+    /// With the split, the box that holds the bound TLAS's entries, in its
+    /// frame.
+    pub fn holding_box(&self) -> [[f32; 3]; 2] {
+        self.bound.holding_box
+    }
 }
 
 impl AnchoredTlas {
@@ -772,14 +937,43 @@ impl AnchoredTlas {
                     .resize(entry + 1, InstancePosition::default());
             }
             self.positions[entry] = instance.position;
+            if instance.bounds.is_some() {
+                if entry >= self.boxes.len() {
+                    self.boxes.resize(entry + 1, None);
+                }
+                self.boxes[entry] = instance.bounds;
+            }
             let mut tlas_instance = instance.tlas_instance.clone();
             place(&mut tlas_instance.transform, instance.position, self.anchor);
             tlas_instance
         });
+        if instance.is_none()
+            && let Some(held) = self.boxes.get_mut(entry)
+        {
+            *held = None;
+        }
         *self
             .tlas
             .get_mut_single(entry)
             .expect("entries are taken under its capacity") = instance;
+    }
+
+    /// Sets `holding_box` to the box that holds every filled entry's.
+    fn hold_every_entry(&mut self) {
+        let mut holding_box = EMPTY_BOX.map(glam::Vec3::from);
+        for (position, bounds) in self.positions.iter().zip(&self.boxes) {
+            let Some([lowest, highest]) = bounds.map(|bounds| bounds.map(glam::Vec3::from)) else {
+                continue;
+            };
+            let mut translation = [0.0; 12];
+            place(&mut translation, *position, self.anchor);
+            let translation = glam::Vec3::new(translation[3], translation[7], translation[11]);
+            holding_box = [
+                holding_box[0].min(translation + lowest),
+                holding_box[1].max(translation + highest),
+            ];
+        }
+        self.holding_box = holding_box.map(<[f32; 3]>::from);
     }
 
     /// Composes every entry's translation anew in its frame.

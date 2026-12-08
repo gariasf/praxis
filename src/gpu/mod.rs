@@ -118,7 +118,11 @@ impl GpuContext {
                 // and probes need them, so the floor (ADR 0021) takes that
                 // risk.
                 experimental_features: unsafe { wgpu::ExperimentalFeatures::enabled() },
-                required_limits: floor_limits(),
+                required_limits: wgpu::Limits {
+                    max_acceleration_structures_per_shader_stage:
+                        crate::render::acceleration_structures::static_tlas_count() as u32 + 1,
+                    ..floor_limits()
+                },
                 memory_hints: wgpu::MemoryHints::Manual {
                     suballocated_device_memory_block_size: DEVICE_MEMORY_BLOCK_BYTES
                         ..DEVICE_MEMORY_BLOCK_BYTES,

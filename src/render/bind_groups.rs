@@ -118,6 +118,37 @@ pub const RAY_SCENE: BindGroupDefinition = BindGroupDefinition {
     ],
 };
 
+/// `definition`, or for the Ray scene under the prototype's split
+/// (`StaticTlasSplit`) its group with every static TLAS: `static_tlas`, the
+/// first, `dynamic_tlas`, the others as `static_tlas_<index>`, and
+/// `static_tlas_groups`, each one's place.
+pub fn in_use(definition: &'static BindGroupDefinition) -> &'static BindGroupDefinition {
+    static SPLIT_RAY_SCENE: std::sync::OnceLock<BindGroupDefinition> = std::sync::OnceLock::new();
+    let count = crate::render::acceleration_structures::static_tlas_count();
+    if definition.label != RAY_SCENE.label || count == 1 {
+        return definition;
+    }
+    SPLIT_RAY_SCENE.get_or_init(|| {
+        let mut bindings = RAY_SCENE.bindings.iter().map(Binding::copy).collect::<Vec<_>>();
+        bindings.extend((1..count).map(|index| {
+            acceleration_structure(
+                format!("static_tlas_{index}").leak(),
+                wgpu::ShaderStages::COMPUTE,
+            )
+        }));
+        bindings.push(uniform(
+            "static_tlas_groups",
+            format!("array<StaticTlasGroup, {count}>").leak(),
+            wgpu::ShaderStages::COMPUTE,
+        ));
+        BindGroupDefinition {
+            index: RAY_SCENE.index,
+            label: RAY_SCENE.label,
+            bindings: bindings.leak(),
+        }
+    })
+}
+
 /// Group 3 of the culling pass: the Instance slots in use, which the CPU
 /// writes when they change, and what the pass writes: each slot's offsets in
 /// the frame's draw, and the draw, its Meshlet records, its packed indices,
@@ -696,6 +727,19 @@ pub struct Binding {
 pub enum Writer {
     Cpu,
     Gpu,
+}
+
+impl Binding {
+    fn copy(&self) -> Self {
+        Self {
+            name: self.name,
+            wgsl_type: self.wgsl_type,
+            binding_type: self.binding_type,
+            stages: self.stages,
+            count: self.count,
+            writer: self.writer,
+        }
+    }
 }
 
 impl BindGroupDefinition {

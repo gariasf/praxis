@@ -602,14 +602,73 @@ impl ShaderModule {
             source.push_str(&format!("override {switch}: bool;\n"));
         }
         for bind_group in self.bind_groups {
-            source.push_str(&bind_group.declarations());
+            source.push_str(&crate::render::bind_groups::in_use(bind_group).declarations());
         }
         let mut starts = Vec::with_capacity(self.parts.len());
         for part in self.parts {
             starts.push(source.len());
-            source.push_str(part.source);
+            source.push_str(&split_static_trace(part.source));
             source.push('\n');
         }
         (source, starts)
     }
+}
+
+/// `part`, or under the prototype's split (`StaticTlasSplit`) the Ray scene's
+/// part with `first_intersection`'s static trace as a trace of each static
+/// TLAS in turn, from the ray's origin in that TLAS's frame, nearest hit
+/// kept, skipping one whose box the ray misses before the nearest hit so
+/// far, and every one after a hit that ends the ray.
+fn split_static_trace(part: &'static str) -> std::borrow::Cow<'static, str> {
+    const STATIC_TRACE: &str = "    rayQueryInitialize(&query, static_tlas, RayDesc(ray_flags, mask, start_distance, end_distance, origin, direction));
+    rayQueryProceed(&query);
+    let static_hit = rayQueryGetCommittedIntersection(&query);
+    let found = static_hit.kind != RAY_QUERY_INTERSECTION_NONE;
+";
+    let Some(split) = crate::render::acceleration_structures::static_tlas_split() else {
+        return part.into();
+    };
+    if !part.contains(STATIC_TRACE) {
+        return part.into();
+    }
+    let mut trace = String::from(
+        "    var static_hit: RayIntersection;
+    var static_end_distance = end_distance;
+    var found = false;
+    let ends_at_first_hit = (flags & RAY_FLAG_TERMINATE_ON_FIRST_HIT) != 0u;
+",
+    );
+    for index in 0..split.tlas_count() {
+        let tlas = match index {
+            0 => "static_tlas".to_string(),
+            _ => format!("static_tlas_{index}"),
+        };
+        let meets_box = if split.tests_bounds {
+            format!(
+                " && segment_meets_box(origin, direction, start_distance, static_end_distance, static_tlas_groups[{index}].bounds_min, static_tlas_groups[{index}].bounds_max)"
+            )
+        } else {
+            String::new()
+        };
+        trace.push_str(&format!(
+            "    if !(found && ends_at_first_hit){meets_box} {{
+        rayQueryInitialize(&query, {tlas}, RayDesc(ray_flags, mask, start_distance, static_end_distance, origin + static_tlas_groups[{index}].origin_offset, direction));
+        rayQueryProceed(&query);
+        let group_hit = rayQueryGetCommittedIntersection(&query);
+        if group_hit.kind != RAY_QUERY_INTERSECTION_NONE {{
+            static_hit = group_hit;
+            static_end_distance = group_hit.t;
+            found = true;
+        }}
+    }}
+"
+        ));
+    }
+    let structure = "struct StaticTlasGroup {
+    origin_offset: vec3<f32>,
+    bounds_min: vec3<f32>,
+    bounds_max: vec3<f32>,
+}
+";
+    format!("{structure}{}", part.replace(STATIC_TRACE, &trace)).into()
 }

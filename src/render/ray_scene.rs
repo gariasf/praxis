@@ -8,12 +8,15 @@ use std::time::{Duration, Instant};
 
 use crate::assets::MeshPool;
 use crate::render::FrameData;
-use crate::render::acceleration_structures::{DYNAMIC_TLAS_BUILD, DynamicTlas, StaticTlas};
-use crate::render::bind_groups::RAY_SCENE;
+use crate::render::acceleration_structures::{
+    DYNAMIC_TLAS_BUILD, DynamicTlas, EMPTY_BOX, StaticTlas, static_tlas_count,
+};
+use crate::render::bind_groups::{RAY_SCENE, in_use};
+use crate::render::instance::ANCHOR_CELL_SIZE;
 use crate::render::blas_refit::{BLAS_REFIT_PASS, BlasRefit};
 use crate::render::readback::FrameTimestamps;
 use crate::render::renderer::{CrowdForm, RenderCapacities, RenderSwitches};
-use crate::stats::{FrameRecorder, GpuMemory};
+use crate::stats::{Counted, FrameRecorder, GpuMemory, GpuMemoryKind};
 
 /// The CPU stage that records the frame's BLAS updates, with the crowd's
 /// refit or rebuild form, and submits them with the frame's commands before
@@ -45,7 +48,12 @@ pub struct RaySceneFrame {
 /// the frame's loads have landed, `record_builds` once the bend pass is
 /// recorded, `submit_build` before the frame's own submit.
 pub struct RayScene {
-    static_tlas: StaticTlas,
+    /// One, or the prototype's split's (`StaticTlasSplit`), the first giving
+    /// the frame rays are composed in.
+    static_tlases: Vec<StaticTlas>,
+    /// With the split, each static TLAS's place: what a ray's origin gains
+    /// in its frame, and the box that holds its entries in the first's.
+    static_tlas_groups: Option<Counted<wgpu::Buffer>>,
     dynamic_tlas: DynamicTlas,
     /// With the crowd's refit or rebuild form.
     blas_refit: Option<BlasRefit>,
@@ -54,8 +62,9 @@ pub struct RayScene {
     /// fail the first marker's query, as `DynamicTlas::mark` says.
     marks_dynamic_tlas_build: bool,
     layout: wgpu::BindGroupLayout,
-    /// One per static TLAS, as `StaticTlas::bindings` orders them.
-    bind_groups: [wgpu::BindGroup; 2],
+    /// One per choice of each static TLAS's bound TLAS: the choice's bit
+    /// for a static TLAS is its `bound_index`.
+    bind_groups: Vec<wgpu::BindGroup>,
     /// The dynamic TLAS's build `record_builds` recorded, until
     /// `submit_build` submits it.
     build: Option<wgpu::CommandBuffer>,
@@ -70,22 +79,60 @@ impl RayScene {
         switches: RenderSwitches,
         capacities: &RenderCapacities,
     ) -> Self {
-        let static_tlas = StaticTlas::new(device, memory, queue, capacities.static_tlas_instances);
+        let static_tlases: Vec<StaticTlas> = (0..static_tlas_count())
+            .map(|group| {
+                StaticTlas::of_group(
+                    device,
+                    memory,
+                    queue,
+                    capacities.static_tlas_instances,
+                    group,
+                )
+            })
+            .collect();
         let dynamic_tlas = DynamicTlas::new(device, memory, queue, backend);
-        let layout = RAY_SCENE.layout(device);
-        let bind_groups = static_tlas.bindings().map(|static_binding| {
-            RAY_SCENE.bind_group(
+        let definition = in_use(&RAY_SCENE);
+        let layout = definition.layout(device);
+        let static_tlas_groups = (static_tlases.len() > 1).then(|| {
+            memory.create_buffer(
                 device,
-                &layout,
-                [
-                    ("static_tlas", static_binding),
-                    ("dynamic_tlas", dynamic_tlas.binding()),
-                ],
+                GpuMemoryKind::SceneAndPassBuffers,
+                &wgpu::BufferDescriptor {
+                    label: Some("Static TLAS Groups"),
+                    size: (static_tlases.len() * size_of::<[[f32; 4]; 3]>()) as u64,
+                    usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                    mapped_at_creation: false,
+                },
             )
         });
+        let names: Vec<&'static str> = (definition.bindings.iter())
+            .map(|binding| binding.name)
+            .filter(|name| name.starts_with("static_tlas") && *name != "static_tlas_groups")
+            .collect();
+        let bind_groups = (0..1usize << static_tlases.len())
+            .map(|choice| {
+                let static_bindings = (static_tlases.iter().zip(&names).enumerate()).map(
+                    |(group, (static_tlas, name))| {
+                        let [first, second] = static_tlas.bindings();
+                        (*name, if choice >> group & 1 == 0 { first } else { second })
+                    },
+                );
+                let groups = static_tlas_groups
+                    .as_ref()
+                    .map(|groups| ("static_tlas_groups", groups.as_entire_binding()));
+                definition.bind_group(
+                    device,
+                    &layout,
+                    static_bindings
+                        .chain(std::iter::once(("dynamic_tlas", dynamic_tlas.binding())))
+                        .chain(groups),
+                )
+            })
+            .collect();
         let blas_refit = BlasRefit::new(device, memory, queue, backend, switches.crowd_form);
         Self {
-            static_tlas,
+            static_tlases,
+            static_tlas_groups,
             dynamic_tlas,
             blas_refit,
             wait_for_static_tlas: switches.wait_for_static_tlas,
@@ -117,18 +164,37 @@ impl RayScene {
         let prepare_time = recorder.stage(DYNAMIC_TLAS_RECORDING, preparing);
         let encoder = create_frame_encoder(device);
         let updating = Instant::now();
-        let static_tlas_update =
-            self.static_tlas
-                .update(frame, mesh_pool, device, queue, self.wait_for_static_tlas);
-        let update_time = recorder.stage(STATIC_TLAS_UPDATE, updating);
-        recorder.counters.static_tlas_build_time =
-            static_tlas_update.build_time.unwrap_or_default();
-        recorder.counters.frames_until_traced = static_tlas_update.frames_until_traced;
-        recorder.counters.uploaded_bytes += static_tlas_update.uploaded_bytes;
-        recorder.counters.static_instances_left_out = self.static_tlas.instances_left_out();
+        let mut may_submit = true;
+        let mut build_time = Duration::ZERO;
+        let mut frames_until_traced = None;
+        for static_tlas in &mut self.static_tlases {
+            let update = static_tlas.update_in_turn(
+                frame,
+                mesh_pool,
+                device,
+                queue,
+                self.wait_for_static_tlas,
+                &mut may_submit,
+            );
+            build_time += update.build_time.unwrap_or_default();
+            frames_until_traced = frames_until_traced.max(update.frames_until_traced);
+            recorder.counters.uploaded_bytes += update.uploaded_bytes;
+        }
+        recorder.counters.static_tlas_build_time = build_time;
+        recorder.counters.frames_until_traced = frames_until_traced;
+        recorder.counters.static_instances_left_out =
+            (self.static_tlases.iter()).map(StaticTlas::instances_left_out).sum();
         // After the update, which may have just swapped in a TLAS at a new
         // Anchor.
-        let anchor = self.static_tlas.anchor();
+        let anchor = self.static_tlases[0].anchor();
+        if let Some(groups) = &self.static_tlas_groups {
+            let places: Vec<[[f32; 4]; 3]> = (self.static_tlases.iter())
+                .map(|static_tlas| group_place(static_tlas, anchor))
+                .collect();
+            queue.write_buffer(groups, 0, bytemuck::cast_slice(&places));
+            recorder.counters.uploaded_bytes += groups.size();
+        }
+        let update_time = recorder.stage(STATIC_TLAS_UPDATE, updating);
         let filling = Instant::now();
         let dynamic_bounds = self.dynamic_tlas.fill(frame, mesh_pool, anchor);
         let fill_time = recorder.stage(DYNAMIC_TLAS_RECORDING, filling);
@@ -221,28 +287,59 @@ impl RayScene {
     }
 
     pub fn traced_through(&self) -> u64 {
-        self.static_tlas.traced_through()
+        (self.static_tlases.iter())
+            .map(StaticTlas::traced_through)
+            .min()
+            .expect("it holds a static TLAS")
     }
 
     /// The newest Frame data whose static changes rays trace this frame.
     pub fn bound_traced_through(&self) -> u64 {
-        self.static_tlas.bound_traced_through()
+        (self.static_tlases.iter())
+            .map(StaticTlas::bound_traced_through)
+            .min()
+            .expect("it holds a static TLAS")
     }
 
     /// Whether a ray passes through static Instances no build has brought yet.
     pub fn awaits_its_first_static_build(&self) -> bool {
-        self.static_tlas.awaits_its_first_build()
+        (self.static_tlases.iter()).any(StaticTlas::awaits_its_first_build)
     }
 
     /// The group of the static TLAS rays trace this frame.
     pub fn bind_group(&self) -> &wgpu::BindGroup {
-        &self.bind_groups[self.static_tlas.bound_index()]
+        let choice = (self.static_tlases.iter().enumerate())
+            .map(|(group, static_tlas)| static_tlas.bound_index() << group)
+            .sum::<usize>();
+        &self.bind_groups[choice]
     }
 
     #[cfg(test)]
     pub(crate) fn anchor(&self) -> [i32; 3] {
-        self.static_tlas.anchor()
+        self.static_tlases[0].anchor()
     }
+}
+
+/// A static TLAS's place as `static_tlas_groups` holds it: what a ray
+/// composed from `ray_anchor`'s corner adds to its origin in the TLAS's
+/// frame, then the box that holds its entries from `ray_anchor`'s corner,
+/// grown by the share of the largest coordinate the dynamic TLAS's box
+/// grows by, of 8 km at least.
+fn group_place(static_tlas: &StaticTlas, ray_anchor: [i32; 3]) -> [[f32; 4]; 3] {
+    let anchor = static_tlas.anchor();
+    let offset = glam::Vec3::from_array(std::array::from_fn(|axis| {
+        ((i64::from(ray_anchor[axis]) - i64::from(anchor[axis])) as f64 * ANCHOR_CELL_SIZE) as f32
+    }));
+    let holding_box = static_tlas.holding_box();
+    let [lowest, highest] = holding_box.map(glam::Vec3::from);
+    let corners = if holding_box == EMPTY_BOX {
+        [lowest, highest]
+    } else {
+        let [lowest, highest] = [lowest - offset, highest - offset];
+        let margin = lowest.abs().max(highest.abs()).max_element().max(8192.0) / 65_536.0;
+        [lowest - margin, highest + margin]
+    };
+    [offset, corners[0], corners[1]].map(|row| row.extend(0.0).to_array())
 }
 
 pub(super) fn create_frame_encoder(device: &wgpu::Device) -> wgpu::CommandEncoder {
