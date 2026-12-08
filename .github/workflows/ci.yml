@@ -129,6 +129,16 @@ jobs:
       - name: Test
         run: cargo test
 
+      - name: Clippy without cook
+        run: cargo clippy --all-targets --no-default-features -- -D warnings
+
+      - name: No source decoder linked
+        run: |
+          tree=$(cargo tree --no-default-features -e normal,build --prefix none)
+          if echo "$tree" | grep -E '^(gltf|image|intel_tex_2|bevy_mikktspace) v'; then
+            echo "linked without cook"; exit 1
+          fi
+
   windows-check:
     name: Check & Clippy (Windows)
     needs: changes
@@ -249,10 +259,10 @@ jobs:
   shipping-goldens:
     # The runtime opens no source path (ADR 0018): a build without `cook`
     # links no source decoder, and renders every CI Golden from a cooked
-    # `cooked/` with `assets/` absent.
+    # `cooked/` with `assets/` absent. Pushes to main only: a PR's run checks
+    # that the shipping build compiles and links no decoder, in `check`.
     name: Goldens from a shipping build (software Vulkan), ${{ matrix.shard }}
-    needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.engine_changed != 'false' }}
+    if: github.event_name == 'push'
     strategy:
       fail-fast: false
       matrix:
@@ -263,12 +273,10 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
-        with:
-          components: clippy
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          save-if: ${{ github.ref == 'refs/heads/main' && matrix.shard == 'goldens-4' }}
+          save-if: ${{ matrix.shard == 'goldens-4' }}
 
       - name: Install lavapipe
         run: |
@@ -276,39 +284,10 @@ jobs:
           sudo apt-get install -y -q --no-install-recommends \
             mesa-vulkan-drivers=$LAVAPIPE_VERSION
 
-      - name: Clippy without cook
-        if: matrix.shard == 'goldens-4'
-        run: cargo clippy --all-targets --no-default-features -- -D warnings
-
-      - name: No source decoder linked
-        if: matrix.shard == 'goldens-4'
-        run: |
-          tree=$(cargo tree --no-default-features -e normal,build --prefix none)
-          if echo "$tree" | grep -E '^(gltf|image|intel_tex_2|bevy_mikktspace) v'; then
-            echo "linked without cook"; exit 1
-          fi
-
-      - name: The cooked cache's key
-        id: cooked
-        run: |
-          key=$(scripts/ci-cooked-key.sh)
-          echo "key=$key" >> "$GITHUB_OUTPUT"
-
-      # main cooks from nothing, so its run meets what only a cook on demand shows.
-      - name: Restore the cooked cache
-        if: github.event_name == 'pull_request'
-        id: restore
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: cooked
-          key: cooked-${{ matrix.shard }}-${{ steps.cooked.outputs.key }}
-
       - name: Cook
         run: cargo run -- cook
 
-      # A hit holds what the dev build's shard of this name loaded for the same Goldens.
       - name: Cook what world's Goldens load
-        if: steps.restore.outputs.cache-hit != 'true'
         run: |
           case "$(scripts/ci-test-shard.sh ${{ matrix.shard }} --selection)" in
             *world*) cargo run -- capture world target/world.png --golden-frames --no-probes ;;
