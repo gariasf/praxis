@@ -65,14 +65,14 @@ pub struct GpuContext {
 }
 
 impl GpuContext {
-    /// A context with no window or surface. In the lib's tests it first
-    /// blocks until its test may hold a device on the adapter
-    /// (`test_devices`).
+    /// A context with no window or surface. In the lib's tests, on a
+    /// discrete adapter, it first waits for its thread's hold on the
+    /// adapter's memory (`test_devices`).
     pub async fn headless() -> anyhow::Result<Self> {
         let adapter =
             first_backend(async |wgpu_instance| request_adapter(wgpu_instance, None).await).await?;
         #[cfg(test)]
-        test_devices::hold_for_this_test(&adapter.get_info());
+        test_devices::hold_for_this_thread(&adapter.get_info());
         Self::request_device(adapter).await
     }
 
