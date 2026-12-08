@@ -132,6 +132,7 @@ impl RenderTargets {
                     format,
                     usage,
                     view_formats: &[],
+                    texture_binding_view_dimension: None,
                 },
             );
             let dimension = if layers > 1 {
@@ -187,6 +188,7 @@ impl RenderTargets {
                 // Each level is written as storage, then read to reduce the next.
                 usage: wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::TEXTURE_BINDING,
                 view_formats: &[],
+                texture_binding_view_dimension: None,
             },
         );
         RenderTargets {

@@ -246,7 +246,7 @@ scripts/lavapipe-files.sh      # has CI record a pushed branch's lavapipe
                                  Goldens and Baselines, or takes a run's,
                                  and copies the changed ones into the tree,
                                  removing those the run removed
-vendor/                        # crates.io crates carrying upstream fixes
-                                 until their release (README.md): wgpu-core
-                                 30.0.2 with the TLAS dependency dedup
+vendor/                        # crates.io crates carrying fixes no release
+                                 has (README.md): wgpu-core 31.0.1 with a
+                                 TLAS build's BLASes kept resident
 ```

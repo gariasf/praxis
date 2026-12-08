@@ -1,35 +1,37 @@
 # Vendored crates
 
-Copies of published crates that carry upstream fixes Praxis needs before
-their release. Each is the crate exactly as crates.io serves it, plus the
-upstream commits listed below, wired in through `[patch.crates-io]` in
-`Cargo.toml`. Until wgpu 31 is published, a fix Praxis needs from wgpu's
-trunk is carried here ([decision](https://github.com/gariasf/praxis/issues/17#issuecomment-6749721020));
-the wgpu 31 bump deletes each copy whose fixes 31 carries, with its
-`[patch.crates-io]` entry, and rewrites what names the copy: CLAUDE.md's
-Stack, the tree in `docs/agents/project-shape.md` and ADR 0020's static
-TLAS clause.
+Copies of published crates that carry fixes Praxis needs before a release
+has them. Each is the crate exactly as crates.io serves it, plus the changes
+listed below, wired in through `[patch.crates-io]` in `Cargo.toml`. A copy
+is deleted, with its `[patch.crates-io]` entry, by the version bump whose
+release carries its fixes, which also rewrites what names the copy:
+CLAUDE.md's Stack, the tree in `docs/agents/project-shape.md` and ADR 0007.
 
-## wgpu-core 30.0.2
+## wgpu-core 31.0.1
 
-- **Source:** crates.io `wgpu-core` 30.0.2, the `.crate` whose SHA-256 in
+- **Source:** crates.io `wgpu-core` 31.0.1, the `.crate` whose SHA-256 in
   the crates.io index is
-  `ad661da2ee99f208c30090b585284b2ab5b8bf2358ddf2d2215592808ec62f1a`. It
-  carries no `.cargo_vcs_info.json`; its `src/`, `build.rs` and
-  `Cargo.toml.orig` equal gfx-rs/wgpu's `wgpu-core` at the `v30.0.2` tag,
-  `2b38d994b38dd001157d31fd3321111103a8dd80`.
+  `6db6d9be1e22e62742c9471baaa551f6a24accc60ae49deb1c57e43555072827`. Its
+  `.cargo_vcs_info.json` names gfx-rs/wgpu's
+  `c1581b33f57e9fa48a2fa9dcaa2f7d367abd4951`.
 - **Licence:** MIT OR Apache-2.0, `LICENSE.MIT` and `LICENSE.APACHE`
   beside it.
-- **Applied:** gfx-rs/wgpu
-  [`59209f276143212cc0aa3298a694d9c959a20e3b`](https://github.com/gfx-rs/wgpu/commit/59209f276143212cc0aa3298a694d9c959a20e3b),
-  "Deduplicate TLAS build dependencies by unique BLAS" (gfx-rs/wgpu#9835,
-  merged into trunk 2026-07-17), +12/−3 in `src/command/ray_tracing.rs`,
-  applied unchanged: 30.0.2 leaves that file as 30.0.1 had it. A TLAS
-  build records one dependency per distinct BLAS rather than per Instance,
-  so each submit's walk of a TLAS's dependencies and Metal's residency set
-  for them shrink from the Instances to the distinct BLASes. Measured in
-  `docs/performance.md`, "`world`'s CPU p99" (2026-11-09).
+- **Applied:** three lines of Praxis's own in
+  `src/command/ray_tracing.rs`, `set_acceleration_structure_dependencies`:
+  a command buffer that builds a TLAS names that TLAS's BLASes among its
+  acceleration structure dependencies again, as wgpu-core 30 did. gfx-rs/wgpu
+  [`8392a3bc534f15b9265c2e52485f7c16766693a3`](https://github.com/gfx-rs/wgpu/commit/8392a3bc534f15b9265c2e52485f7c16766693a3),
+  "Avoid overlapping locks in `set_acceleration_structure_dependencies`"
+  (gfx-rs/wgpu#9479, merged into trunk 2026-09-18), replaced them there
+  with the BLASes the command buffer builds, and trunk read the same on
+  2026-12-08. Metal makes those dependencies resident for the command
+  buffer, and its TLAS instances name their BLASes by resource ID, so
+  without the lines a TLAS built in a command buffer that neither builds
+  nor binds its BLASes can hold Instances no ray hits: on the M4 Pro the
+  static TLAS lost a streamed Chunk's shadows in seven of nine runs of
+  `a_far_proxy_casts_and_takes_its_chunks_shadows_and_a_swap_is_traced_within_ten_frames`
+  and five of `world`'s Goldens moved, and with the lines eight of eight
+  runs pass and every Golden is bit-exact.
 
 To check the copy against its source, extract the `.crate` from crates.io
-and diff it against this directory: the only difference is the commit
-above.
+and diff it against this directory: the only difference is the lines above.

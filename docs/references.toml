@@ -14553,3 +14553,15 @@ url = "https://docs.google.com/document/d/1CvAClvFfyA5R-PhYUmn5OOQtYMH4h6I0nSsKc
 section = "Trace Event Format, JSON Object Format; Event Descriptions; Complete Events; Counter Events"
 quote = '''There is one required property, traceEvents, and some optional properties. [...] ts: The tracing clock timestamp of the event. The timestamps are provided at microsecond granularity. [...] There is an extra parameter dur to specify the tracing clock duration of complete events in microseconds. [...] The counter events can track a value or multiple values as they change over time. Counter events are specified with the C phase type. [...] Please note that counters are process-local.'''
 checked = 2026-12-07
+
+["wgpu-31-changelog-tlas-unique-blas"]
+url = "https://github.com/gfx-rs/wgpu/blob/v31.0.1/CHANGELOG.md#L546"
+section = "wgpu CHANGELOG at v31.0.1, v31.0.0, Performance, General"
+quote = '''`Queue::submit` validation and tracking of built TLASes now scale with the number of unique BLASes instead of the number of instances.'''
+checked = 2026-12-08
+
+["wgpu-31-changelog-metal-multi-draw-icb"]
+url = "https://github.com/gfx-rs/wgpu/blob/v31.0.1/CHANGELOG.md#L285"
+section = "wgpu CHANGELOG at v31.0.1, v31.0.0, Added/New Features, Metal"
+quote = '''Metal now runs fixed-count multi-draws of 512 or more draws through GPU-generated indirect command buffers, instead of one indirect draw per command on the CPU.'''
+checked = 2026-12-08

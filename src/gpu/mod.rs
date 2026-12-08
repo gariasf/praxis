@@ -109,6 +109,7 @@ impl GpuContext {
         let (device, queue) = adapter
             .request_device(&wgpu::DeviceDescriptor {
                 label: None,
+                default_queue: wgpu::QueueDescriptor::default(),
                 required_features: floor_features(),
                 // SAFETY: ray queries are an experimental wgpu feature, and
                 // enabling them accepts that a wgpu bug may cause undefined
@@ -638,7 +639,7 @@ mod tests {
             .union(wgpu::TextureFormatFeatureFlags::MULTISAMPLE_X4)
             .union(wgpu::TextureFormatFeatureFlags::MULTISAMPLE_RESOLVE);
 
-    /// The Apple M4 Pro's features on wgpu 30.0.1: the floor's, plus the
+    /// The Apple M4 Pro's features on wgpu 31.0.1: the floor's, plus the
     /// optional ones the capability report prints.
     fn m4_pro_features() -> wgpu::Features {
         floor_features()
@@ -657,7 +658,7 @@ mod tests {
             .union(wgpu::DownlevelFlags::COMPUTE_SHADERS)
             .union(wgpu::DownlevelFlags::INDIRECT_EXECUTION);
 
-    /// The Apple M4 Pro's limits on wgpu 30.0.1.
+    /// The Apple M4 Pro's limits on wgpu 31.0.1.
     fn m4_pro_limits() -> wgpu::Limits {
         wgpu::Limits {
             max_texture_dimension_1d: 16384,
@@ -672,7 +673,11 @@ mod tests {
             max_sampled_textures_per_shader_stage: 96,
             max_samplers_per_shader_stage: 16,
             max_storage_buffers_per_shader_stage: 29,
+            max_storage_buffers_in_vertex_stage: 29,
+            max_storage_buffers_in_fragment_stage: 29,
             max_storage_textures_per_shader_stage: 32,
+            max_storage_textures_in_vertex_stage: 32,
+            max_storage_textures_in_fragment_stage: 32,
             max_uniform_buffers_per_shader_stage: 29,
             max_binding_array_elements_per_shader_stage: 1000000,
             max_binding_array_acceleration_structure_elements_per_shader_stage: 0,

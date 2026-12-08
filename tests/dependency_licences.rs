@@ -11,6 +11,7 @@ const ALLOWED: &[&str] = &[
     "Apache-2.0",
     "Apache-2.0 AND MIT",
     "Apache-2.0 OR MIT",
+    "Apache-2.0 OR MIT OR Zlib",
     "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
     "Apache-2.0/MIT",
     "BSD-2-Clause",

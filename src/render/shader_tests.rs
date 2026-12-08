@@ -122,12 +122,17 @@ fn a_binding_seen_by_a_stage_that_does_not_use_it_or_hidden_from_one_that_does_f
             instance_capacity: None,
         },
     ];
+    let (vertex, both) = (
+        wgpu::ShaderStages::VERTEX,
+        wgpu::ShaderStages::VERTEX_FRAGMENT,
+    );
     assert_eq!(
         stage_problems(&PASSES),
         [
-            "vertex module: stray: declared in a part, not by its bind group's definition",
-            "Values: hidden: visible to ShaderStages(VERTEX), used by ShaderStages(VERTEX | FRAGMENT)",
-            "Values: seen: visible to ShaderStages(VERTEX | FRAGMENT), used by ShaderStages(VERTEX)",
+            "vertex module: stray: declared in a part, not by its bind group's definition"
+                .to_owned(),
+            format!("Values: hidden: visible to {vertex:?}, used by {both:?}"),
+            format!("Values: seen: visible to {both:?}, used by {vertex:?}"),
         ]
     );
 }

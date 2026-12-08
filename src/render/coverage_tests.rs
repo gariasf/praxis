@@ -329,6 +329,7 @@ fn cs_read(@builtin(global_invocation_id) pixel: vec3<u32>) {{
                 format,
                 usage,
                 view_formats: &[],
+                texture_binding_view_dimension: None,
             })
             .create_view(&Default::default())
     };
