@@ -31,6 +31,10 @@ pub enum Counter {
     LateMips,
     TlasBuildAllocations,
     InstanceSlotsInUse,
+    MeshesRefused,
+    MaterialsRefused,
+    TexturesRefused,
+    ChunksNotLoaded,
 }
 
 /// How a counter takes one value from the frames it counts.
@@ -38,15 +42,15 @@ pub enum Counter {
 pub enum CounterRule {
     /// The median frame's, as the counter repeats exactly on every run.
     Median,
-    /// The most of any frame: a refusal, as one in any frame is a defect,
-    /// whatever the IO pool's timing.
+    /// The most of any frame: a refusal or a failed Chunk load, as one in any
+    /// frame is a defect, whatever the IO pool's timing.
     Most,
     /// The sum over the frames, as each frame counts events.
     Total,
 }
 
 impl Counter {
-    pub const ALL: [Self; 24] = [
+    pub const ALL: [Self; 28] = [
         Self::DrawCalls,
         Self::InstancesDrawn,
         Self::TrianglesDrawn,
@@ -71,6 +75,10 @@ impl Counter {
         Self::LateMips,
         Self::TlasBuildAllocations,
         Self::InstanceSlotsInUse,
+        Self::MeshesRefused,
+        Self::MaterialsRefused,
+        Self::TexturesRefused,
+        Self::ChunksNotLoaded,
     ];
 
     pub const COUNT: usize = Self::ALL.len();
@@ -102,6 +110,10 @@ impl Counter {
             Self::LateMips => "late_mips",
             Self::TlasBuildAllocations => "tlas_build_allocations",
             Self::InstanceSlotsInUse => "instance_slots_in_use",
+            Self::MeshesRefused => "meshes_refused",
+            Self::MaterialsRefused => "materials_refused",
+            Self::TexturesRefused => "textures_refused",
+            Self::ChunksNotLoaded => "chunks_not_loaded",
         }
     }
 
@@ -123,7 +135,11 @@ impl Counter {
             | Self::MovingInstancesLeftOut
             | Self::BendsLeftOut
             | Self::FroxelLightsOverflowed
-            | Self::ShadowMaskLightsOverflowed => CounterRule::Most,
+            | Self::ShadowMaskLightsOverflowed
+            | Self::MeshesRefused
+            | Self::MaterialsRefused
+            | Self::TexturesRefused
+            | Self::ChunksNotLoaded => CounterRule::Most,
             Self::LateChunks
             | Self::LateFarProxies
             | Self::ChunksLoaded
@@ -161,7 +177,11 @@ impl Counter {
             | Self::ChunksUnloaded
             | Self::BytesRead
             | Self::PoolEntriesFreed
-            | Self::InstanceSlotsInUse => true,
+            | Self::InstanceSlotsInUse
+            | Self::MeshesRefused
+            | Self::MaterialsRefused
+            | Self::TexturesRefused
+            | Self::ChunksNotLoaded => true,
         }
     }
 
@@ -192,7 +212,11 @@ impl Counter {
             | Self::PoolEntriesFreed
             | Self::LateMips
             | Self::TlasBuildAllocations
-            | Self::InstanceSlotsInUse => true,
+            | Self::InstanceSlotsInUse
+            | Self::MeshesRefused
+            | Self::MaterialsRefused
+            | Self::TexturesRefused
+            | Self::ChunksNotLoaded => true,
         }
     }
 
@@ -227,6 +251,10 @@ impl Counter {
             Self::LateMips => stats.late_mips.into(),
             Self::TlasBuildAllocations => stats.tlas_build_allocations,
             Self::InstanceSlotsInUse => stats.instance_slots_in_use.into(),
+            Self::MeshesRefused => stats.meshes_refused.into(),
+            Self::MaterialsRefused => stats.materials_refused.into(),
+            Self::TexturesRefused => stats.textures_refused.into(),
+            Self::ChunksNotLoaded => stats.chunks_not_loaded.into(),
         }
     }
 

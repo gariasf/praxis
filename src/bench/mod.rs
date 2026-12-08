@@ -1852,6 +1852,8 @@ mod tests {
         assert_eq!(parsed, current);
     }
 
+    /// A counter a Baseline lacks is written back as zero, so its lines are
+    /// left out of the bytes compared.
     #[test]
     fn every_committed_baseline_parses_and_writes_back_its_own_bytes() {
         for entry in std::fs::read_dir(BASELINE_DIRECTORY).expect("Baselines") {
@@ -1865,8 +1867,28 @@ mod tests {
                     let parsed = Measurements::from_baseline_json(json.as_bytes())
                         .unwrap_or_else(|error| panic!("{}: {error:#}", path.display()));
                     let written = serde_json::to_string_pretty(&parsed).unwrap() + "\n";
+                    let recorded: serde_json::Value = serde_json::from_str(&json).unwrap();
+                    let absent_counters: Vec<String> = (Counter::ALL.into_iter())
+                        .filter(|counter| {
+                            counter.absent_reads_as_none() && recorded.get(counter.name()).is_none()
+                        })
+                        .map(|counter| format!("\"{}\": 0", counter.name()))
+                        .collect();
+                    let mut kept_lines: Vec<&str> = Vec::new();
+                    for line in written.lines() {
+                        let field = line.trim_start().trim_end_matches(',');
+                        if absent_counters.iter().any(|absent| absent == field) {
+                            continue;
+                        }
+                        if line.trim_start().starts_with('}')
+                            && let Some(last) = kept_lines.last_mut()
+                        {
+                            *last = last.trim_end_matches(',');
+                        }
+                        kept_lines.push(line);
+                    }
                     assert!(
-                        written == json,
+                        kept_lines.join("\n") + "\n" == json,
                         "{} writes back other bytes",
                         path.display()
                     );
@@ -3143,6 +3165,45 @@ mod tests {
                 ("renderables_refused", Verdict::Fail)
             ]
         );
+    }
+
+    #[test]
+    fn a_pool_refusal_or_a_chunk_not_loaded_in_one_measured_frame_fails() {
+        let configuration = Configuration::REFERENCE;
+        let measured = |frames: &[FrameStats]| {
+            measure(
+                ReferenceScene::PbrSweep,
+                "Apple M4 Pro".to_owned(),
+                wgpu::Backend::Metal,
+                configuration,
+                frames,
+                &frames_without_rays(configuration),
+            )
+            .expect("every frame read back its GPU stats")
+        };
+        let baseline_streamed = measured(&frames(configuration));
+        assert!(baseline_streamed.counters.streamed());
+        let defects = [
+            Counter::MeshesRefused,
+            Counter::MaterialsRefused,
+            Counter::TexturesRefused,
+            Counter::ChunksNotLoaded,
+        ];
+        for counter in defects {
+            let mut frames = frames(configuration);
+            let stats = &mut frames[1000];
+            *match counter {
+                Counter::MeshesRefused => &mut stats.meshes_refused,
+                Counter::MaterialsRefused => &mut stats.materials_refused,
+                Counter::TexturesRefused => &mut stats.textures_refused,
+                Counter::ChunksNotLoaded => &mut stats.chunks_not_loaded,
+                _ => unreachable!("{counter:?} is not a defect counter"),
+            } = 1;
+            assert_eq!(
+                verdicts(&measured(&frames), &baseline_streamed, CompareMode::Local),
+                [(counter.name(), Verdict::Fail)]
+            );
+        }
     }
 
     #[test]
