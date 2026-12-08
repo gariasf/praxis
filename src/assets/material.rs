@@ -301,17 +301,31 @@ fn opened_slices(newest_slices: Option<u32>) -> u32 {
 /// The room one mip plan's moves take in turn in their Channels' Texture
 /// classes, as `MaterialPool::stream_mips` takes it: a free slice of the
 /// move's class, else one of a class its Channel can still open, else the
-/// slice an eviction gives back (ADR 0017).
+/// slice an eviction gives back, less the slice the evicted Texture's
+/// coarser chain takes (ADR 0017).
 #[derive(Default)]
 pub(crate) struct MipRoom {
     /// The slices each class shape has left, and the slice count of its
     /// newest class, by Channel.
     free_slices: HashMap<(MaterialChannel, TextureShape), (u32, Option<u32>)>,
     classes_to_open: [u32; MaterialChannel::ALL.len()],
-    /// The finest mip each Texture eviction can take needs, by Channel and
-    /// the class shape of its chain, found at the first move that needs one.
-    evictable_needs: Vec<((MaterialChannel, TextureShape), u32)>,
-    evictable_needs_found: bool,
+    /// The Textures eviction can take, found at the first move that needs
+    /// one.
+    evictable_textures: Vec<EvictableTexture>,
+    evictable_textures_found: bool,
+}
+
+/// A Texture eviction can take, as `MipRoom` counts it: its Asset ID, the
+/// Channel and class shape of its chain, its rank, and the class shape of
+/// the coarser chain `MaterialPool::evict_finest_mip` moves it to, when it
+/// has one, and whether it needs that chain to keep its need.
+#[derive(Clone, Copy)]
+struct EvictableTexture {
+    texture: AssetId,
+    class: (MaterialChannel, TextureShape),
+    rank: EvictionRank,
+    coarser_chain: Option<TextureShape>,
+    needs_coarser_chain: bool,
 }
 
 impl MipRoom {
@@ -320,14 +334,16 @@ impl MipRoom {
         self.free_slices.clear();
         self.classes_to_open = (pool.channels.each_ref())
             .map(|channel| channel.table.capacity - channel.table.classes.len() as u32);
-        self.evictable_needs.clear();
-        self.evictable_needs_found = false;
+        self.evictable_textures.clear();
+        self.evictable_textures_found = false;
     }
 
     /// Whether a move of the Texture `id` to `first_level` in `pool` finds
     /// room besides that taken since `clear`, which it then takes: an
     /// eviction takes the Texture of the coarsest need coarser than
-    /// `first_level` that `eviction_rank` lets it.
+    /// `first_level` that `eviction_rank` lets it, as `evict_for` picks it,
+    /// and a slice of the class of its coarser chain, if one is left; a
+    /// Texture that needs that chain is not taken without one.
     pub(crate) fn take(
         &mut self,
         pool: &MaterialPool,
@@ -339,34 +355,81 @@ impl MipRoom {
             return false;
         };
         let class = (loaded.channel, loaded.shape.mips_from(first_level));
-        let table = &pool.channels[loaded.channel as usize].table;
-        let (free, newest_slices) =
-            (self.free_slices.entry(class)).or_insert_with(|| table.free_slices(class.1));
-        let classes_to_open = &mut self.classes_to_open[loaded.channel as usize];
-        if *free == 0 && *classes_to_open > 0 {
-            *classes_to_open -= 1;
-            let slices = opened_slices(*newest_slices);
-            (*free, *newest_slices) = (slices, Some(slices));
-        }
-        if *free > 0 {
-            *free -= 1;
+        if self.take_slice(pool, class) {
             return true;
         }
-        if !std::mem::replace(&mut self.evictable_needs_found, true) {
+        if !std::mem::replace(&mut self.evictable_textures_found, true) {
             for (&texture, loaded) in &pool.loaded_textures {
                 if let Some((shape, rank)) = pool.evictable(texture, loaded, eviction_rank) {
-                    let need = rank.finest_mip_needed;
-                    self.evictable_needs.push(((loaded.channel, shape), need));
+                    let evicted_level = loaded.shape.evicted_level(loaded.resident_level);
+                    let tail_level = loaded.shape.resident_tail_level();
+                    self.evictable_textures.push(EvictableTexture {
+                        texture,
+                        class: (loaded.channel, shape),
+                        rank,
+                        coarser_chain: (evicted_level < tail_level)
+                            .then(|| loaded.shape.mips_from(evicted_level)),
+                        needs_coarser_chain: rank.finest_mip_needed < tail_level,
+                    });
                 }
             }
         }
-        let coarsest = (self.evictable_needs.iter().enumerate())
-            .filter(|(_, (victim_class, need))| *victim_class == class && *need > first_level)
-            .max_by_key(|(_, (_, need))| *need)
+        let coarsest = (self.evictable_textures.iter().enumerate())
+            .filter(|(_, evictable)| {
+                evictable.class == class
+                    && evictable.rank.finest_mip_needed > first_level
+                    && (!evictable.needs_coarser_chain
+                        || (evictable.coarser_chain)
+                            .is_some_and(|shape| self.has_slice(pool, (class.0, shape))))
+            })
+            .min_by_key(|(_, evictable)| {
+                let rank = evictable.rank;
+                let coarsest_need = std::cmp::Reverse(rank.finest_mip_needed);
+                (coarsest_need, rank.last_used_plan, evictable.texture.0)
+            })
             .map(|(index, _)| index);
-        coarsest
-            .map(|index| self.evictable_needs.swap_remove(index))
-            .is_some()
+        let Some(index) = coarsest else {
+            return false;
+        };
+        if let Some(shape) = self.evictable_textures.swap_remove(index).coarser_chain {
+            self.take_slice(pool, (class.0, shape));
+        }
+        true
+    }
+
+    /// Whether `class` has a free slice, or its Channel a class it can still
+    /// open, besides those taken since `clear`.
+    fn has_slice(&self, pool: &MaterialPool, class: (MaterialChannel, TextureShape)) -> bool {
+        let (free, _) = self.slices_left(pool, class);
+        free > 0 || self.classes_to_open[class.0 as usize] > 0
+    }
+
+    /// The slices `class` has left besides those taken since `clear`, and
+    /// the slice count of its newest class.
+    fn slices_left(
+        &self,
+        pool: &MaterialPool,
+        class: (MaterialChannel, TextureShape),
+    ) -> (u32, Option<u32>) {
+        let table = &pool.channels[class.0 as usize].table;
+        (self.free_slices.get(&class).copied()).unwrap_or_else(|| table.free_slices(class.1))
+    }
+
+    /// Takes a free slice of `class`, else one of a class its Channel can
+    /// still open, as `ClassTable::place` gives it, if either is left.
+    fn take_slice(&mut self, pool: &MaterialPool, class: (MaterialChannel, TextureShape)) -> bool {
+        let (mut free, mut newest_slices) = self.slices_left(pool, class);
+        let classes_to_open = &mut self.classes_to_open[class.0 as usize];
+        if free == 0 && *classes_to_open > 0 {
+            *classes_to_open -= 1;
+            let slices = opened_slices(newest_slices);
+            (free, newest_slices) = (slices, Some(slices));
+        }
+        if free == 0 {
+            return false;
+        }
+        self.free_slices.insert(class, (free - 1, newest_slices));
+        true
     }
 }
 
