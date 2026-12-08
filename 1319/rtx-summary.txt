@@ -1,0 +1,56 @@
+adapter, backend, branch commit: [('NVIDIA GeForce RTX 2070 SUPER', 'vulkan', 'b8b5a4b93ccbd89d3768c430d7828ad7cf5a7c3c')]
+variant rounds gpu_frame sky_transmittance sky_multiple_scattering sky_view sky_aerial_perspective sky_lighting sky_rebuild lit_pass probe_update tonemapping_pass sky_rebuild_p95 sky_rebuild_maximum gpu_memory_bytes
+main 3 4965.3 0.0 0.0 0.0 0.0 0.0 0.0 996.9 874.1 192.7 0.0 0.0 3132561799.0
+off 3 4922.5 0.0 0.0 0.0 0.0 0.0 0.0 993.1 870.4 192.8 0.0 0.0 3132562511.0
+off-up 3 3715.8 0.0 0.0 0.0 0.0 0.0 0.0 704.5 871.5 192.6 0.0 0.0 3132562511.0
+s1 3 5076.2 10.2 31.9 10.4 31.5 6.2 0.0 1069.6 881.0 192.8 0.0 0.0 3133129775.0
+s1-aerial-x8 3 5152.8 10.2 31.9 10.4 31.5 6.2 0.0 1189.9 872.2 192.7 0.0 0.0 3133129775.0
+s1-draw-x8 3 5098.0 10.2 31.9 10.4 31.5 6.2 0.0 1131.6 874.5 192.8 0.0 0.0 3133129775.0
+s1-probes-x8 3 4994.3 10.2 32.0 10.4 31.5 6.2 0.0 991.2 905.4 192.8 0.0 0.0 3133129775.0
+s1-tables 3 5028.5 10.2 31.9 10.4 31.5 6.2 0.0 990.5 876.6 192.7 0.0 0.0 3133129775.0
+s1-up 3 3920.4 10.2 32.0 10.4 31.6 6.2 0.0 787.9 886.8 193.7 0.0 0.0 3133129775.0
+s2 3 5060.6 0.0 0.0 5.3 6.6 6.4 0.0 1075.8 897.3 192.9 0.0 0.0 3183516207.0
+s2-draw-x8 3 5132.6 0.0 0.0 5.3 6.5 6.3 0.0 1160.6 891.7 193.1 0.0 0.0 3183516207.0
+s2-rebuild 3 5418.7 0.0 0.0 5.2 6.5 6.4 408.1 1065.5 892.9 193.0 744.0 1944.1 3183516207.0
+s2-up 3 3865.6 0.0 0.0 5.2 6.8 6.4 0.0 797.5 898.5 193.7 0.0 0.0 3183516207.0
+s2-whole 3 58562.2 0.0 0.0 5.1 6.8 6.6 53573.7 1101.8 912.7 197.7 57135.3 61335.8 3183516207.0
+s3 3 5159.5 10.2 31.9 135.1 31.5 6.2 0.0 1071.1 874.5 192.9 0.0 0.0 3133913479.0
+
+cost: medians of rounds, then their differences
+s1 sky_transmittance: 10.2
+s1 sky_multiple_scattering: 31.9
+s1 sky_view: 10.4
+s1 sky_aerial_perspective: 31.5
+s1 sky_lighting: 6.2
+s1 tables, every frame (the stages' sum): 90.1
+s1 whole frame (gpu frame, s1 less off): 153.7
+s1 GPU memory bytes (s1 less off): 567264.0
+s2 sky_transmittance: 0.0
+s2 sky_multiple_scattering: 0.0
+s2 sky_view: 5.3
+s2 sky_aerial_perspective: 6.6
+s2 sky_lighting: 6.4
+s2 tables, every frame (the stages' sum): 18.2
+s2 whole frame (gpu frame, s2 less off): 138.1
+s2 GPU memory bytes (s2 less off): 50953696.0
+s3 sky_transmittance: 10.2
+s3 sky_multiple_scattering: 31.9
+s3 sky_view: 135.1
+s3 sky_aerial_perspective: 31.5
+s3 sky_lighting: 6.2
+s3 tables, every frame (the stages' sum): 214.9
+s3 whole frame (gpu frame, s3 less off): 237.0
+s3 GPU memory bytes (s3 less off): 1350968.0
+sky draw, sky view per pixel, as s1 and s3 (lit_pass, s1-draw-x8 less s1-tables, over 8): 17.6
+sky draw, Bruneton's table per pixel, s2 (lit_pass, s2-draw-x8 less s1-tables, over 8): 21.3
+A1 lookup (lit_pass, s1-aerial-x8 less s1-tables, over 8): 24.9
+P1 Probe misses (probe_update, s1-probes-x8 less s1-tables, over 8): 3.6
+a full-screen pass, for A2: the tonemapping pass (s1-tables): 192.7
+s1 draw and A1, sky filling the frame (lit_pass, s1-up less off-up): 83.4
+s2 draw and A1, sky filling the frame (lit_pass, s2-up less off-up): 93.0
+s2 rebuild slice, median (s2-rebuild): 408.1
+s2 rebuild slice, p95 (s2-rebuild): 744.0
+s2 rebuild slice, maximum (s2-rebuild): 1944.1
+s2 whole frame while rebuilding (gpu frame, s2-rebuild less off): 496.2
+s2 whole rebuild in one frame (s2-whole): 53573.7
+the prototype with the sky off, against main (gpu frame, off less main): -42.8
