@@ -21,6 +21,7 @@ mod tests {
 
     use super::*;
     use crate::assets::pools::tests::gpu_context;
+    use crate::render::acceleration_structures::NVIDIA_VENDOR;
     use crate::render::depth_pyramid_pass::tests::read_texture;
 
     const KERNEL: &str = "
@@ -40,9 +41,19 @@ mod tests {
     /// code Table 108's fifths put at 201.6 / 255 and it at 200 / 255.
     const LARGEST_DIFFERENCE: f32 = 375.0 / 224.0 / 255.0;
 
+    /// Direct3D's bound on a texel of `block` [ref:d3d11.3-bc4-error-tolerance]:
+    /// 1/65535 plus 3% of the distance between its endpoints. An NVIDIA GPU
+    /// is held to it, as the RTX 2070 SUPER weighs red₁ about 0.3735 at code 3
+    /// of the fifths and 0.6265 at code 4, where Table 108 gives 0.4 and 0.6:
+    /// 0.0265 of that distance off, about 6.75 / 255 at the widest.
+    fn direct3d_tolerance(block: [u8; 8]) -> f32 {
+        1.0 / 65535.0 + 0.03 * f32::from(block[0].abs_diff(block[1])) / 255.0
+    }
+
     /// 4,096 blocks, half with the first endpoint above the second, the first
     /// of them `fa 00 04 00 00 00 00 00` and the rest random, against the
-    /// GPU's own decoding, within `LARGEST_DIFFERENCE`.
+    /// GPU's own decoding, within `direct3d_tolerance` on an NVIDIA GPU and
+    /// `LARGEST_DIFFERENCE` on any other.
     #[test]
     fn the_first_texel_of_a_block_is_the_gpus() {
         let Some(context) = gpu_context() else {
@@ -95,19 +106,28 @@ mod tests {
         let decoded = read_texture(&context, KERNEL, &view, [64, 64], 4);
         let decoded = decoded.as_chunks::<4>().0;
 
-        let difference =
-            |&(block, gpu_texel): &([u8; 8], f32)| (first_texel(block) - gpu_texel).abs();
+        let tolerance = |block: [u8; 8]| {
+            if context.vendor() == NVIDIA_VENDOR {
+                direct3d_tolerance(block)
+            } else {
+                LARGEST_DIFFERENCE
+            }
+        };
+        let excess = |&(block, gpu_texel): &([u8; 8], f32)| {
+            (first_texel(block) - gpu_texel).abs() - tolerance(block)
+        };
         let (block, gpu_texel) = blocks
             .iter()
             .zip(decoded)
             .map(|(&block, texel)| (block, texel[0]))
-            .max_by(|first, second| difference(first).total_cmp(&difference(second)))
+            .max_by(|first, second| excess(first).total_cmp(&excess(second)))
             .expect("4,096 blocks");
         assert!(
-            difference(&(block, gpu_texel)) <= LARGEST_DIFFERENCE,
-            "{block:02x?} decodes to {} / 255, Table 108's {} / 255",
+            excess(&(block, gpu_texel)) <= 0.0,
+            "{block:02x?} decodes to {} / 255, Table 108's {} / 255, past {} / 255",
             gpu_texel * 255.0,
-            first_texel(block) * 255.0
+            first_texel(block) * 255.0,
+            tolerance(block) * 255.0
         );
     }
 }
