@@ -6,6 +6,8 @@ Severity, for this class of game: *blocks* means a feature the class expects has
 
 Dated note, 2026-11-14: the ladder was renumbered on 2026-11-05 ([decision](https://github.com/gariasf/praxis/issues/17#issuecomment-6664471210)), and this note keeps the numbers of its writing. M3 and M4 are unchanged; its M5 (GI) is now M6, its M6 (world content) M7, its M7 (gameplay core) M8 and its M9 (editor) M10; M5 is now the far field. The survey its volumetrics row and paragraph ask for is `docs/research/volumetrics-without-screen-space-history.md`.
 
+Dated note, 2026-12-08: the ladder was renumbered again on 2026-12-08 ([decision](https://github.com/gariasf/praxis/issues/17#issuecomment-7509104624)). Its M6 (world content) is now four milestones, M7 to M10, its M7 (gameplay core) M11 and its M9 (editor) M13.
+
 ## Comparison
 
 | Probe | ADR clauses | Severity | What the constraint buys | Escape hatch and its cost | Revisit |

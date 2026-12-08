@@ -1,6 +1,6 @@
 # Coverage in the main pass is a written `sample_mask`, and alpha-to-coverage stays off
 
-A fragment of the main pass that stands for part of a pixel says so by writing `sample_mask`, the samples it keeps of the pixel's four, and alpha-to-coverage stays off in every pipeline of the main pass. Geometry that writes the mask draws through pipelines of its own, so no other geometry pays for it. Accepted 2026-11-14 ([decision](https://github.com/gariasf/praxis/issues/797#issuecomment-6874904284), items 2 and 12; kept by both prototypes, [the LOD switch's](https://github.com/gariasf/praxis/issues/800#issuecomment-6875787005) for its cost and [the widening's](https://github.com/gariasf/praxis/issues/801#issuecomment-6876086730) for its look). Implemented for Thin Primitives ([#360](https://github.com/gariasf/praxis/issues/360)) and small Instances ([#821](https://github.com/gariasf/praxis/issues/821)). Not yet: M7's masked Materials.
+A fragment of the main pass that stands for part of a pixel says so by writing `sample_mask`, the samples it keeps of the pixel's four, and alpha-to-coverage stays off in every pipeline of the main pass. Geometry that writes the mask draws through pipelines of its own, so no other geometry pays for it. Accepted 2026-11-14 ([decision](https://github.com/gariasf/praxis/issues/797#issuecomment-6874904284), items 2 and 12; kept by both prototypes, [the LOD switch's](https://github.com/gariasf/praxis/issues/800#issuecomment-6875787005) for its cost and [the widening's](https://github.com/gariasf/praxis/issues/801#issuecomment-6876086730) for its look). Implemented for Thin Primitives ([#360](https://github.com/gariasf/praxis/issues/360)) and small Instances ([#821](https://github.com/gariasf/praxis/issues/821)). Not yet: M8's masked Materials.
 
 ## Decision
 
@@ -15,7 +15,7 @@ A fragment of the main pass that stands for part of a pixel says so by writing `
 
 - **Alpha-to-coverage.** Which samples a given alpha keeps is the platform's choice, so two machines would draw two images, and a pipeline that enables it may not also write `sample_mask` [ref:webgpu-alpha-to-coverage-sample-mask], which the same passes need.
 - **A dither between the levels.** The right mean coverage at any width, as a stipple that crawls under a moving camera. The owner flew `town` on both and chose rounding ([decision](https://github.com/gariasf/praxis/issues/801#issuecomment-6876086730), item 1).
-- **Alpha blending**, as phone-wire antialiasing fades the line it widens. Continuous at any distance, but it needs M7's sorted transparent pass.
+- **Alpha blending**, as phone-wire antialiasing fades the line it widens. Continuous at any distance, but it needs M8's sorted transparent pass.
 - **Accumulating coverage over frames.** Excluded by ADR 0008.
 - **The mask in the pipelines every Instance draws through.** On the M4 Pro at 2560×1440, a `sample_mask` output in both depth passes and the lit pass cost `town`'s GPU frame 0.73 ms with shadow rays on and its gate 0.56 ms, as much as a `discard` there; the cost followed the share of indices drawn through the stages that write it, and a second pipeline and draw a pass cost nothing ([#800](https://github.com/gariasf/praxis/issues/800)). Measured on the M4 Pro alone.
 
