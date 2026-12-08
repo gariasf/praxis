@@ -270,6 +270,10 @@ _Avoid_: Test scene, benchmark
 A committed image that a Reference scene must reproduce within tolerance.
 _Avoid_: Snapshot, screenshot
 
+**Look target**:
+The frame, stated in words, that a milestone's images are judged against for appearance, as Cycles judges them for correctness: with the frames that show it and the published figures that bound it. The owner signs off against it.
+_Avoid_: Reference image, mood board
+
 **Settled frame**:
 A frame rendered only after every load it requested is Resident and placed, so streaming cannot change what it shows. With the Probes on, one whose image a capture reads back is also held, drawn again with nothing moving, until every Cascade has had a fixed count of updates, so the frames drawn before it cannot either. Captures and Goldens render them, and the bench its frames up to the end of the counter frames, which wait for the loads alone; a window never waits for one.
 _Avoid_: Blocking load, sync mode
