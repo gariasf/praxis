@@ -38,6 +38,177 @@ its commit.
 | `FAR_GROUND_DEPTH_METRES` (`src/scenes/world.rs`) | `world` frames 59 and 1500 at 2560×1440, with the ground past the View distance, 1,024 km from the world's middle to its edge, given another Material: it shows in 107,414 and 107,233 pixels, one band under the horizon, at 0.5, 0.1 and 0.02 m under the tiles, and on frame 59 as many pixels show the background without it; at 0.005 m it shows in 107,414 and 2,538,251, through the tiles. Reaching 102.4 km, it shows in 104,854 and 104,673 pixels, a row fewer, at 0.05, 0.01 and 0.002 m, and through the tiles at 0.0005 m | M4 Pro, Metal | 13fa4920 with #815's change (2026-11-18) | A probe that draws the ground past the View distance with `slate` and reads its reach and its depth from the environment; `praxis capture world <png> 2560x1440 --frame 59,1500` at each depth, and `praxis difference` against the capture that draws it with `grass` |
 | `WHOLE_VIEW_ARRAY_BYTES` (`src/assets/material.rs`) | wgpu's zero-fill of a new Texture class's array took 6.6 to 7.1 µs of `submit` and 18.0 to 21.5 µs of GPU a MiB (two 2,048² classes of 64 slices, 672 MiB: 4.4 and 12.1 ms; of 128 slices, 1,344 MiB: 9.6 and 28.9 ms); a view of the slices placed on every array instead cost 509 to 510 bind group builds a traversal against 173 to 175, and `world`'s `encode` median 4 to 30 µs | M4 Pro, Metal | f24809ca with the change (2026-11-22, #988) | "The traversal's fill frame" below |
 | `LoadStaging::keep_slots` (`src/render/staging.rs`, called by `State::new` for `world`) | Taking a `StagingBelt` buffer for each Texture write cost 90.6 to 108.9 µs a MiB written, 1.07 to 1.29 ms a frame of the Far field's fill on average and 12.8 ms in one frame, beside a copy of 70.3 to 83.8 µs a MiB; into a kept slot it reads 1.8 to 1.9 µs a frame, and `world`'s CPU p99 3,538.6 to 3,753.0 µs against `main`'s 5,062.5 to 5,524.6 over three interleaved quiet rounds | M4 Pro, Metal | e8922330 with the change (2026-11-23, #989) | "`world`'s CPU p99: a fill frame's Texture writes created and zeroed their staging" below |
+| `StaticTlas`'s `PREFER_FAST_TRACE` (`src/render/acceleration_structures.rs`) | Created with `PREFER_FAST_BUILD` instead, the frame before a build's submit read 1,566 and 1,702 µs over its neighbours at the median against 1,303 to 1,348, the traversal held 53 and 51 frames past 12 ms of GPU against 31 to 34, and its GPU frame median read 6,582.6 and 6,599.2 µs against 6,436.0 to 6,482.9 | M4 Pro, Metal | ba5ec6d2 with a probe (2026-12-08, #1059) | "The traversal's GPU frame maximum: a static TLAS build runs beside the frame before it" below |
+
+## The traversal's GPU frame maximum: a static TLAS build runs beside the frame before it (2026-12-08, #1059)
+
+**Summary.** Every traversal frame past 12 ms of GPU on the M4 Pro is the
+frame drawn just before a static TLAS build is submitted, or the frame that
+submits it: 31, 31 and 34 frames in three probed traversals, and no other
+frame passes 12 ms.
+A build is of every entry (ADR 0020), and what it adds to that one frame
+follows its size: 0.9 ms at the median for the smaller builds, 3.8 to 4.3 ms
+for the larger, 7.9 ms at most. The maximum reads 14,978.2, 15,865.3 and
+13,807.4 µs, 90%, 95% and 83% of the 16,667 µs no frame may pass, on a
+different frame each run; with the Probes off it reads 10,607.0 µs. Frames of
+the same kind set `world`'s bench segment: all 34 frames at or above its GPU
+p99, and its maximum, in each of three runs, one of which reads 16,500.2 µs.
+Nothing is fixed here, and nothing shows such a frame cannot pass the bound.
+Creating the static TLAS to prefer a fast build does not lower it. The Fast
+travel's hold and fill, which held the maximum until #988, read 6.9 ms at
+most. What would lower it is fewer entries in a build, which is ADR 0020's
+to decide (Open, below).
+
+It affects a scene whose static TLAS is large and changes in flight: `world`,
+on its traversal and its bench segment (#1060).
+
+Apple M4 Pro, macOS 27.2.1, Metal, release builds at 2560×1440, on AC power
+under `caffeinate -dims`, in two quiet turns on 2026-12-08, each after three
+quiet preflight reads in a row. Runs 1 and 2 and the run with the Probes off
+(`praxis traverse --no-probes`) ran from 11:20 to 11:29 UTC, run 3, the two
+fast-build runs and the three bench runs from 14:11 to 14:26, all from one
+binary of `ba5ec6d2` (wgpu 30.0.2) with a probe; the last traversal, at
+14:26, from a binary of `49f94eaa` (wgpu 31) with the same probe. A third
+traversal of the first turn and its second run without Probes overlapped
+three compiler processes and a virtual machine at a core, and are left out.
+The probe writes a row per frame with its GPU frame, its passes, its CPU
+stages and its counters, and each pass's timestamps for a frame past 10 ms;
+an environment switch creates the static TLAS with `PREFER_FAST_BUILD`. The
+bench stamps its three runs not quiet, as its GPU load reads 99% straight
+after the run before; none lists a busy process.
+
+### Where the frames fall
+
+| `praxis traverse` | Run 1 | Run 2 | Run 3 | Probes off | `49f94eaa` |
+|---|---:|---:|---:|---:|---:|
+| GPU frame maximum, µs | 14,978.2 | 15,865.3 | 13,807.4 | 10,607.0 | 15,729.2 |
+| Its frame | 19315 | 25832 | 21609 | 27969 | 25829 |
+| GPU frame p99, µs | 8,348.9 | 8,401.4 | 8,517.4 | 5,521.8 | 8,739.8 |
+| CPU frame maximum, µs | 5,733.1 | 8,206.4 | 6,013.8 | 5,649.0 | 5,782.8 |
+| Frames past 12 ms of GPU | 31 | 31 | 34 | 0 | 44 |
+| Of them: the frame before a build's submit / the frame that submits it / neither | 30 / 1 / 0 | 28 / 3 / 0 | 34 / 0 / 0 | — | 42 / 1 / 1 |
+| Of them: on the side / on the diagonal / in the Fast travel's hold or a fill | 0 / 31 / 0 | 1 / 30 / 0 | 1 / 33 / 0 | — | 0 / 44 / 0 |
+| Frames past 16,667 µs of GPU | 0 | 0 | 0 | 0 | 0 |
+| Static TLAS builds submitted | 383 | 383 | 383 | 382 | 397 |
+| GPU frame before a build's submit, over the median of the 31 frames around it: median / p90 / most, µs | 1,348 / 3,997 / 7,075 | 1,303 / 3,790 / 7,870 | 1,345 / 4,007 / 6,022 | 1,360 / 3,696 / 5,906 | 1,500 / 4,180 / 7,710 |
+| The same for the frame that submits it | 25 / 227 / 5,030 | 19 / 188 / 5,502 | 21 / 417 / 3,239 | 150 / 650 / 2,486 | 58 / 559 / 7,314 |
+| Frames more than 2 ms over that median / of them beside a build | 129 / 129 | 127 / 127 | 135 / 135 | 139 / 139 | 159 / 155 |
+| Largest GPU frame of the hold, µs | 4,977.4 | 5,396.7 | 4,966.6 | 4,223.2 | 5,403.6 |
+| Of the Far field's fill, µs | 6,881.1 | 6,875.3 | 6,903.0 | 5,617.1 | 6,930.0 |
+| Of the Probes' fill, µs | 6,726.2 | 6,591.5 | 6,458.5 | — | 6,871.0 |
+
+A frame past 12 ms is one frame long: at the median, the frame two before a
+build's submit and the frame after it read within 0.1 ms of their
+neighbours. No Chunk loads in it, the Texture pool does not grow, and its
+CPU frame reads 1.9 to 3.5 ms. 20 frames are past 12 ms in all three runs
+and 47 in at least one. In runs 1 to 3 and with the Probes off, every frame
+that reads more than 2 ms over the median of the 31 around it is beside a
+build: the Probes do not cause the step, they raise the frame it lands on
+from 4.2 ms at the median to 6.4.
+
+### What the frame waits on
+
+A worker records the build and the main thread submits it at the start of a
+frame, ahead of that frame's own commands (`StaticTlas::update`). The GPU
+still draws the frame before then, as the traversal's CPU frame takes 1.7 to
+1.8 ms at the median and its GPU frame 6.4 to 6.5. In that frame the two
+passes that trace rays, and the lit pass, which waits for the shadow mask,
+read longer, and no pass is added: in run 2's frame 25832 `probe_update`
+reads 9,072.2 µs against 4,025.0 the frame before, `shadow_mask_pass` 5,200.3
+against 2,747.1 and `lit_pass` 7,300.8 against 2,549.4. That is what a build
+sharing the GPU with them would show; the build itself carries no timestamps.
+
+| Pass, the frame before a build's submit against eight frames before it: median / most, µs | Run 1 | Run 2 | Run 3 |
+|---|---:|---:|---:|
+| `probe_update` | 3,726 / 11,434 against 3,305 / 6,987 | 3,748 / 9,072 against 3,301 / 5,864 | 3,755 / 7,986 against 3,302 / 6,947 |
+| `shadow_mask_pass` | 3,024 / 6,035 against 2,255 / 3,781 | 2,994 / 5,963 against 2,257 / 3,365 | 3,047 / 5,647 against 2,260 / 3,916 |
+| `lit_pass` | 2,302 / 6,685 against 1,839 / 3,046 | 2,329 / 7,301 against 1,845 / 3,042 | 2,314 / 6,057 against 1,844 / 3,110 |
+
+What a build adds follows how much it uploads, 72 bytes a filled entry on
+Metal beside the 2.1 MiB every frame uploads and what the frame streams:
+
+| Bytes the build's frame uploads, MiB: builds, then the frame before over its neighbours, median / most, µs | Run 1 | Run 2 | Run 3 |
+|---|---:|---:|---:|
+| 0 to 8 | 236: 912 / 3,440 | 237: 882 / 2,512 | 239: 948 / 2,640 |
+| 8 to 12 | 69: 2,330 / 4,192 | 67: 2,377 / 4,206 | 68: 2,337 / 3,943 |
+| 12 to 16 | 54: 4,252 / 5,551 | 53: 3,848 / 5,773 | 53: 4,246 / 6,022 |
+| 16 and over | 24: 3,212 / 7,075 | 26: 3,029 / 7,870 | 23: 3,411 / 5,799 |
+
+`docs/research/acceleration-structures-for-streamed-worlds.md` measured a
+static TLAS build outside the engine at 8.5 to 8.8 ms of GPU for 244,256
+Instances when it followed other work. #662 took the build's recording off
+the main thread; its GPU time stayed in a frame, and this is the first
+measure of which.
+
+When the GPU reaches a build after the frame before's last pass, the frame
+that submits it reads it as `dynamic_tlas_build`, which counts from that
+pass's end. In runs 1 to 3 every frame whose `dynamic_tlas_build` reads over
+2 ms submits a static build: 2, 5 and 1 frames, 5.5 ms at most. The 4.1 ms
+the dynamic TLAS's build read in one fill frame of three after #988 ("The
+traversal's fill frame", below) is likely the same: the fill submits a static
+build in frame 11985, whose `dynamic_tlas_build` reads 0.7 to 0.8 ms in these
+runs, which did not repeat the 4.1 ms.
+
+### A fast build does not lower it on the M4 Pro
+
+| `praxis traverse` | `PREFER_FAST_TRACE`, runs 1 / 2 / 3 | `PREFER_FAST_BUILD`, two runs |
+|---|---:|---:|
+| Frames past 12 ms of GPU | 31 / 31 / 34 | 53 / 51 |
+| GPU frame before a build's submit over its neighbours, median, µs | 1,348 / 1,303 / 1,345 | 1,566 / 1,702 |
+| GPU frame median, µs | 6,436.0 / 6,449.8 / 6,482.9 | 6,599.2 / 6,582.6 |
+| `shadow_mask_pass` median, µs | 2,269.6 / 2,272.7 / 2,279.6 | 2,318.6 / 2,333.2 |
+| `probe_update` median, µs | 3,312.3 / 3,315.5 / 3,327.1 | 3,366.7 / 3,378.6 |
+
+The two fast-build runs came after run 3 in the second turn, either side of
+the bench runs, not interleaved with it. On the M4 Pro the flag buys nothing
+at a build and costs 1.5 to 2.5% of the frame at the median; the RTX 2070
+SUPER is not measured.
+
+Six frames past 12 ms in the fast-build runs and one at `49f94eaa` are beside
+no build. In each the timed passes read their usual lengths and the frame
+holds time no pass accounts for: a wait of 2.7 to 10.8 ms ahead of culling
+phase one or of the depth pre-pass, or a `dynamic_tlas_build` of 2.3 to
+4.2 ms with no static build submitted. The five of the first fast-build run
+have CPU frames of 6.3 to 9.6 ms. One, in the second, reads 19,758.4 µs, the
+only frame of the seven traversals past 16,667 µs: 10.8 ms pass between
+culling phase one's end and the depth pre-pass's start, with a CPU frame of
+3.6 ms. Runs 1 to 3 hold none. Not placed; M6's exit read 21,527.1 µs once,
+unprobed, and no frame beside a build here reaches it.
+
+### `world`'s bench segment (#1060)
+
+| `praxis bench --no-publish world` | Run 1 | Run 2 | Run 3 |
+|---|---:|---:|---:|
+| GPU frame median, µs | 8,357.0 | 8,464.5 | 8,405.8 |
+| GPU frame p99, µs | 11,852.0 | 11,702.5 | 11,806.2 |
+| GPU frame maximum, µs | 15,623.9 | 16,500.2 | 15,932.6 |
+| Its frame, each the frame before a build's submit | 3309 | 1938 | 3437 |
+| Static TLAS builds in the measured frames | 69 | 69 | 69 |
+| Frames at or above the p99: the frame before a build's submit / the frame that submits it / neither | 33 / 1 / 0 | 33 / 1 / 0 | 33 / 1 / 0 |
+| GPU frame p99 without the frames beside a build, µs | 9,561.3 | 9,904.4 | 9,804.0 |
+| GPU frame maximum without them, µs | 9,886.0 | 10,385.2 | 10,432.7 |
+| GPU frames over neighbours, p95 | 1.040 | 1.091 | 1.074 |
+| Frames over 1.06 of their neighbours / of them beside a build | 110 / 71 | 373 / 82 | 229 / 80 |
+
+The cause explains #1060's p99 and its maximum whole: without the frames
+beside a build the segment's p99 reads 9.6 to 9.9 ms against a 12 ms bound
+and its maximum 9.9 to 10.4 ms. It explains part of its spread: the builds
+put 71 to 82 frames over 1.06 of their neighbours in every run, and the
+frames that carry the p95 from 1.040 to 1.091 between runs, 39 to 291 of
+them, are beside none. Those are not placed.
+
+### Open
+
+1. Which way the static TLAS's builds get smaller: several static TLASes,
+   each rebuilt alone, fewer entries, or a Chunk's static Instances merged
+   into one BLAS, the options the research note lists for ADR 0020, none
+   measured in the engine. The owner's, with a prototype ticket ahead of it.
+2. The frames that hold time no pass accounts for, beside no build: seven,
+   in three of the seven traversals, one past 16,667 µs.
+3. The bench segment's frames over 1.06 of their neighbours that are beside
+   no build, 39 to 291 a run.
+4. The RTX 2070 SUPER's figure for a build beside a frame, and for the
+   fast-build flag.
 
 ## M6 exit (2026-12-05, #1231)
 
@@ -770,8 +941,10 @@ and the depth pre-pass starts at 34.1 ms. The dynamic TLAS's build, 0.8 and
 1.3 ms in the frames either side, reads 4.7 ms there, and the fills do not
 explain it: with the change, the build of the frame that opens the two
 classes reads 0.8 ms in two runs and 4.1 ms in the third, whose 8.8 ms is the
-fill's largest GPU frame. That reading is not placed. Every frame that opens
-a class of 64 MiB or more shows the fills' two costs, in proportion:
+fill's largest GPU frame. That reading is not placed (2026-12-08: likely a
+static TLAS build's time read as the dynamic one's, "The traversal's GPU
+frame maximum" above). Every frame that opens a class of 64 MiB or more shows
+the fills' two costs, in proportion:
 
 | Texture pool added, MiB | Frame | `submit`, µs | GPU frame, µs | GPU frame less its passes, µs | `submit` with the change | GPU frame with the change | Less its passes, with the change |
 |---:|---:|---:|---:|---:|---:|---:|---:|
