@@ -41,13 +41,25 @@ mod tests {
     /// code Table 108's fifths put at 201.6 / 255 and it at 200 / 255.
     const LARGEST_DIFFERENCE: f32 = 375.0 / 224.0 / 255.0;
 
-    /// Direct3D's bound on a texel of `block` [ref:d3d11.3-bc4-error-tolerance]:
-    /// 1/65535 plus 3% of the distance between its endpoints. An NVIDIA GPU
-    /// is held to it, as the RTX 2070 SUPER weighs red₁ about 0.3735 at code 3
-    /// of the fifths and 0.6265 at code 4, where Table 108 gives 0.4 and 0.6:
-    /// 0.0265 of that distance off, about 6.75 / 255 at the widest.
+    /// Direct3D's bound on the first texel of `block`
+    /// [ref:d3d11.3-bc4-error-tolerance]: 1/65535 plus 3% of the distance
+    /// between its endpoints, and 1/65535 alone, a UNORM16 step, where it
+    /// decodes to an endpoint, 0 or 1, which Direct3D has exact. An NVIDIA GPU
+    /// is held to it on either backend, as the same hardware decodes under
+    /// both: the RTX 2070 SUPER weighs red₁ about 0.37354 at code 3 of the
+    /// fifths and 0.62646 at code 4, where Table 108 gives 0.4 and 0.6, 0.02646
+    /// of that distance off, about 6.75 / 255 at the widest.
     fn direct3d_tolerance(block: [u8; 8]) -> f32 {
-        1.0 / 65535.0 + 0.03 * f32::from(block[0].abs_diff(block[1])) / 255.0
+        let exact = matches!(
+            (block[0] > block[1], block[2] & 7),
+            (_, 0 | 1) | (false, 6 | 7)
+        );
+        let distance = if exact {
+            0
+        } else {
+            block[0].abs_diff(block[1])
+        };
+        1.0 / 65535.0 + 0.03 * f32::from(distance) / 255.0
     }
 
     /// 4,096 blocks, half with the first endpoint above the second, the first
