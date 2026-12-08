@@ -33,8 +33,12 @@ mod tests {
         }
     ";
 
-    /// PENDING the M4 Pro's figure: lavapipe's largest difference, 1.6 / 255.
-    const LARGEST_DIFFERENCE: f32 = 1.6 / 255.0;
+    /// The larger of two GPUs' largest differences from Table 108: the M4
+    /// Pro's, 375/224 / 255, about 1.674 / 255, at the first block below,
+    /// whose code 4 it weighs as 37/64 of red₀ with no rounding to 8 bits,
+    /// 144.53125 / 255 against 1000/7 / 255; lavapipe's is 1.6 / 255, at a
+    /// code Table 108's fifths put at 201.6 / 255 and it at 200 / 255.
+    const LARGEST_DIFFERENCE: f32 = 375.0 / 224.0 / 255.0;
 
     /// 4,096 blocks, half with the first endpoint above the second, the first
     /// of them `fa 00 04 00 00 00 00 00` and the rest random, against the
@@ -63,9 +67,9 @@ mod tests {
                 bytes
             })
             .collect();
-        // Red₀ 250 and red₁ 0 at code 4, where BC7's weight of 27/64
-        // [ref:khronos-dfs-bc7], rounded to 8 bits, gives 145 / 255, 2.14 / 255
-        // from Table 108's 1000/7.
+        // Red₀ 250 and red₁ 0 at code 4, Table 108's 1000/7, where BC7's
+        // weight of 27/64 [ref:khronos-dfs-bc7] gives 144.53125 unrounded and
+        // 145 rounded to 8 bits, 1.67 / 255 and 2.14 / 255 off.
         blocks[0] = [0xfa, 0x00, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00];
         let texture = context.device.create_texture_with_data(
             &context.queue,
