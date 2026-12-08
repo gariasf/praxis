@@ -58,10 +58,13 @@ desktop only: Windows, Linux, macOS
 | M4 | Streamed world: Chunk streaming and texture residency | done |
 | M5 | Far field: LOD, HLOD and the 2 km view | done |
 | M6 | Global illumination: ray-traced probes | |
-| M7 | World content | |
-| M8 | Gameplay core and physics | |
-| M9 | Audio and AI | |
-| M10 | Editor | |
+| M7 | The look: exposure, light colours, textured buildings, sky | |
+| M8 | Authored content and surfaces | |
+| M9 | Ground and growth: terrain, placement rules, vegetation | |
+| M10 | Water and weather | |
+| M11 | Gameplay core and physics | |
+| M12 | Audio and AI | |
+| M13 | Editor | |
 
 A milestone closes when its exit criteria, commands with numbers, have
 been run. The long view is in [ROADMAP.md](ROADMAP.md).

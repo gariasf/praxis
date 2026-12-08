@@ -2,6 +2,8 @@
 
 Researched 2026-11-21 for ticket #945 (parent #944, the world-systems track). The owner asked whether anything in the graphics articles on https://blog.maximeheckel.com is useful to Praxis now or later. This note reads the 18 graphics articles the blog listed that day, places each, and reads them a second time as explainers. It chooses no technique.
 
+Dated note, 2026-12-08: the ladder was renumbered on 2026-12-08 ([decision](https://github.com/gariasf/praxis/issues/17#issuecomment-7509104624)), and this note keeps the numbers of its writing. Its M7 (world content) is now four milestones, M7 to M10: transparency is M8's and water M10's.
+
 **Summary.** One question bears on M6, and it is the only *now* item. Two things are worth a line on the ladder's map at M7, and both rest on primary sources this note opened, not on the articles.
 
 - **The GI article holds one thing for M6's charting to weigh against ADR 0020: probe visibility by a ray at shading time.** Its probe grid is a small version of DDGI, the technique ADR 0020 decides, with one difference that matters: where DDGI tests stored distance moments, the article traces from the shaded point to each probe and drops the hidden ones. By construction a traced test sees a wall of any thickness and would need no authored Interior volume; that is this note's inference, since the article's scenes have no thin wall. Its cost is 8 to 27 rays per pixel, which the article neither sources nor prices. It is a question to price or rule out at M6's charting, not a technique this note keeps. The article's other half, screen-space GI with a history buffer, is Temporal class (c), which ADR 0008 excludes and whose failures the author reports himself.

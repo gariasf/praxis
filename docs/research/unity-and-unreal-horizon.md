@@ -2,6 +2,8 @@
 
 Researched 2026-11-21 for ticket #955 (parent #944, the world-systems track). It holds what Unity and Unreal Engine have shipped since late 2025, or announced, against the lines of the ladder's map (#17), the ADRs and the notes in this folder. It decides nothing: it ends in lines proposed for #17, challenges stated for the owner, and pointers for the track's other tickets.
 
+Dated note, 2026-12-08: the ladder was renumbered on 2026-12-08 ([decision](https://github.com/gariasf/praxis/issues/17#issuecomment-7509104624)), and this note keeps the numbers of its writing. Its M7 (world content) is now four milestones, M7 to M10: transparency is M8's and placement rules M9's. Its M8 (Gameplay core) is now M11 and its M10 (the World editor) M13.
+
 **Summary.** Nothing either engine has shipped or announced meets an ADR's reopen trigger, and most of what is new is already held. Four things have no line and Praxis's target would want them; two features bear on a choice an ADR made that no note has weighed, and neither meets its trigger.
 
 - **Versions, as the publishers state them on 2026-11-21.** Unreal Engine 5.8 is the current release (2026-06-17); 5.9 is in Preview 2, a release Epic had not planned, built in about a week for a game jam, with the full release "next year"; Unreal Engine 6 is announced, Early Access "at the end of 2027". Unity 6.6 is the current release (6000.6.10f1 of 2026-11-19, an Update release; 6.3 is the current LTS); Unity 6.7 LTS is in beta (6000.7.0b10); Unity 7 is in alpha (7000.0.0a20), announced for the first quarter of 2027. The owner's names match the publishers'.
