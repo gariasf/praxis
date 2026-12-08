@@ -11,12 +11,15 @@
       "provider": "github",
       "link_mode": "web",
       "revision": "3c2827790ddde19c874f6ef54682d16ca14161ef"
+    },
+    "translations": {
+      "diagram.description.lifecycle": "The states of one streamed Texture's mips and what moves it from each to the next."
     }
   },
   "mainPath": [
     "tail",
     "needed",
-    "in_flight",
+    "in-flight",
     "landed"
   ],
   "states": [
@@ -61,7 +64,7 @@
       ]
     },
     {
-      "id": "in_flight",
+      "id": "in-flight",
       "type": "waiting",
       "label": "In flight",
       "sublabel": "IO pool reads",
@@ -95,12 +98,6 @@
         {
           "path": "src/streaming/io.rs",
           "line": 1194,
-          "end_line": 1206,
-          "label": "MipStreaming::apply"
-        },
-        {
-          "path": "src/streaming/io.rs",
-          "line": 1207,
           "end_line": 1232,
           "label": "MipStreaming::apply"
         },
@@ -167,12 +164,6 @@
         {
           "path": "src/assets/material.rs",
           "line": 1403,
-          "end_line": 1412,
-          "label": "evict_finest_mip"
-        },
-        {
-          "path": "src/assets/material.rs",
-          "line": 1413,
           "end_line": 1432,
           "label": "evict_finest_mip"
         },
@@ -215,12 +206,12 @@
     {
       "id": "needed-in-flight",
       "from": "needed",
-      "to": "in_flight",
+      "to": "in-flight",
       "label": "room found"
     },
     {
       "id": "in-flight-landed",
-      "from": "in_flight",
+      "from": "in-flight",
       "to": "landed",
       "label": "read back"
     },
@@ -232,7 +223,7 @@
       "variant": "emphasis"
     },
     {
-      "id": "landed-needed-refused",
+      "id": "landed-needed-move-refused",
       "from": "landed",
       "to": "needed",
       "label": "move refused",
@@ -246,13 +237,13 @@
       "note": "evicted or freed in flight"
     },
     {
-      "id": "landed-refused",
+      "id": "landed-read-refused",
       "from": "landed",
       "to": "refused",
       "label": "read failed"
     },
     {
-      "id": "refused-needed",
+      "id": "read-refused-needed",
       "from": "refused",
       "to": "needed",
       "label": "any Material freed"
