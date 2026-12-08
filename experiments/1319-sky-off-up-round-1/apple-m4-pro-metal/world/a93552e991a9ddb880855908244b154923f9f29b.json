@@ -1,0 +1,443 @@
+{
+  "adapter": "Apple M4 Pro",
+  "arena_bytes_in_use": 60515532,
+  "backend": "metal",
+  "bends_left_out": 0,
+  "bytes_read": 161260552,
+  "chunks_loaded": 42,
+  "chunks_not_loaded": 0,
+  "chunks_unloaded": 41,
+  "committed_unix_seconds": 1796746298,
+  "counter_frames": {
+    "arena_bytes_in_use": 39993020,
+    "bends_left_out": 0,
+    "bytes_read": 83790,
+    "chunks_loaded": 1,
+    "chunks_not_loaded": 0,
+    "chunks_unloaded": 0,
+    "draw_calls": 11,
+    "frames": {
+      "end": 72,
+      "start": 8
+    },
+    "froxel_lights_overflowed": 0,
+    "gpu_memory_bytes": 2798641887,
+    "heap_allocations": 10745,
+    "instance_slots_in_use": 164559,
+    "instances_drawn": 12448,
+    "instances_overflowed": 0,
+    "late_chunks": 0,
+    "late_far_proxies": 0,
+    "late_mips": 0,
+    "lights_overflowed": 0,
+    "materials_refused": 0,
+    "meshes_refused": 0,
+    "moving_instances_left_out": 0,
+    "pool_entries_freed": 0,
+    "renderables_refused": 0,
+    "shadow_mask_lights_overflowed": 0,
+    "static_instances_left_out": 0,
+    "textures_refused": 0,
+    "tlas_build_allocations": 10071,
+    "triangles_drawn": 215652,
+    "uploaded_bytes": 2212008
+  },
+  "cpu_frame_hitches": 39,
+  "cpu_frame_microseconds": {
+    "maximum": 5499.3330000000005,
+    "median": 1861.792,
+    "p95": 2761.167,
+    "p99": 3752.0
+  },
+  "cpu_time_microseconds": {
+    "any_with_component": {
+      "maximum": 1.4160000000000001,
+      "median": 0.041999999999999996,
+      "p95": 0.417,
+      "p99": 0.7080000000000001
+    },
+    "clear_just_pressed": {
+      "maximum": 6.1659999999999995,
+      "median": 0.041999999999999996,
+      "p95": 0.334,
+      "p99": 0.667
+    },
+    "dynamic_tlas": {
+      "maximum": 1725.7920000000001,
+      "median": 793.208,
+      "p95": 888.458,
+      "p99": 981.375
+    },
+    "dynamic_tlas_submit": {
+      "maximum": 85.666,
+      "median": 19.083,
+      "p95": 38.541000000000004,
+      "p99": 56.875
+    },
+    "encode": {
+      "maximum": 1288.459,
+      "median": 298.417,
+      "p95": 464.458,
+      "p99": 525.2090000000001
+    },
+    "fly_camera": {
+      "maximum": 17.709,
+      "median": 0.5419999999999999,
+      "p95": 1.625,
+      "p99": 2.375
+    },
+    "open_door": {
+      "maximum": 6.958,
+      "median": 0.25,
+      "p95": 0.834,
+      "p99": 1.125
+    },
+    "prepare_frame": {
+      "maximum": 1252.291,
+      "median": 311.042,
+      "p95": 691.25,
+      "p99": 920.9580000000001
+    },
+    "propagate_world_transforms": {
+      "maximum": 252.25,
+      "median": 109.583,
+      "p95": 206.209,
+      "p99": 223.292
+    },
+    "record_previous_curvatures": {
+      "maximum": 6.542,
+      "median": 0.041999999999999996,
+      "p95": 0.458,
+      "p99": 0.7080000000000001
+    },
+    "record_previous_world_transforms": {
+      "maximum": 113.125,
+      "median": 49.083,
+      "p95": 83.001,
+      "p99": 96.958
+    },
+    "reset_teleported": {
+      "maximum": 77.41699999999999,
+      "median": 0.25,
+      "p95": 3.0829999999999997,
+      "p99": 6.958
+    },
+    "resource_exists": {
+      "maximum": 8.375,
+      "median": 0.041999999999999996,
+      "p95": 0.25,
+      "p99": 0.5419999999999999
+    },
+    "spin": {
+      "maximum": 10.416,
+      "median": 1.0839999999999999,
+      "p95": 2.041,
+      "p99": 2.625
+    },
+    "static_tlas_update": {
+      "maximum": 816.0409999999999,
+      "median": 11.5,
+      "p95": 53.792,
+      "p99": 295.70799999999997
+    },
+    "stream_chunks": {
+      "maximum": 1867.458,
+      "median": 95.083,
+      "p95": 343.583,
+      "p99": 1087.0
+    },
+    "submit": {
+      "maximum": 1716.5,
+      "median": 85.333,
+      "p95": 118.66699999999999,
+      "p99": 164.125
+    },
+    "sway": {
+      "maximum": 8.542,
+      "median": 0.33299999999999996,
+      "p95": 1.0,
+      "p99": 1.375
+    },
+    "switch_on_lamp": {
+      "maximum": 7.25,
+      "median": 0.20800000000000002,
+      "p95": 0.75,
+      "p99": 1.0
+    },
+    "turn_sun": {
+      "maximum": 7.25,
+      "median": 0.125,
+      "p95": 0.625,
+      "p99": 0.958
+    },
+    "upload": {
+      "maximum": 641.043,
+      "median": 59.75,
+      "p95": 242.084,
+      "p99": 343.5
+    },
+    "wrap_around_camera": {
+      "maximum": 8.459,
+      "median": 0.9169999999999999,
+      "p95": 2.0,
+      "p99": 2.7089999999999996
+    }
+  },
+  "culling_per_slot_microseconds": {
+    "maximum": 2831.583,
+    "median": 386.875,
+    "p95": 444.95799999999997,
+    "p99": 487.66700000000003
+  },
+  "draw_calls": 11,
+  "dynamic_tlas_cpu_microseconds": {
+    "maximum": 1745.5000000000002,
+    "median": 812.7509999999999,
+    "p95": 921.083,
+    "p99": 1028.75
+  },
+  "experiment": {
+    "merge_base": "b6a43b6be389b3445304abc976b9c5fa4ee40abb",
+    "merge_base_source_hash": "c34648a03a32788cef77c1dff6cd01fd1f1a7b06",
+    "name": "1319-sky-off-up-round-1"
+  },
+  "far_field_fill": {
+    "frames": 121,
+    "milliseconds": 863.979667
+  },
+  "fast_travel_hold": {
+    "frames": 9,
+    "milliseconds": 59.058625
+  },
+  "frames_until_traced": 5,
+  "froxel_lights_overflowed": 0,
+  "frozen_probes_gpu_frame_microseconds": {
+    "maximum": 9845.166000000001,
+    "median": 4699.0419999999995,
+    "p95": 5519.833,
+    "p99": 7042.251
+  },
+  "gate_microseconds": {
+    "maximum": 8249.958,
+    "median": 2727.208,
+    "p95": 3025.209,
+    "p99": 3893.291
+  },
+  "gate_pass_microseconds": {
+    "culling_phase_one_slots": {
+      "maximum": 627.7080000000001,
+      "median": 204.125,
+      "p95": 236.625,
+      "p99": 273.0
+    },
+    "culling_phase_one_triangles": {
+      "maximum": 489.87499999999994,
+      "median": 38.791999999999994,
+      "p95": 54.791,
+      "p99": 57.0
+    },
+    "culling_phase_two_slots": {
+      "maximum": 601.3340000000001,
+      "median": 185.542,
+      "p95": 216.125,
+      "p99": 235.125
+    },
+    "culling_phase_two_triangles": {
+      "maximum": 68.459,
+      "median": 8.25,
+      "p95": 11.165999999999999,
+      "p99": 12.667
+    },
+    "depth_prepass": {
+      "maximum": 3491.791,
+      "median": 182.70800000000003,
+      "p95": 211.375,
+      "p99": 217.084
+    },
+    "depth_pyramid_pass": {
+      "maximum": 801.0409999999999,
+      "median": 209.25,
+      "p95": 218.333,
+      "p99": 229.333
+    },
+    "froxel_pass": {
+      "maximum": 134.709,
+      "median": 5.875,
+      "p95": 7.167,
+      "p99": 45.125
+    },
+    "lit_pass": {
+      "maximum": 3062.708,
+      "median": 1884.375,
+      "p95": 2101.959,
+      "p99": 2377.4579999999996
+    }
+  },
+  "gpu_frame_hitches": 1,
+  "gpu_frame_microseconds": {
+    "maximum": 13207.959,
+    "median": 6511.209,
+    "p95": 7144.209000000001,
+    "p99": 9315.125
+  },
+  "gpu_memory_bytes": 3051560466,
+  "gpu_memory_bytes_by_kind": {
+    "acceleration_structures": 184885540,
+    "geometry_arenas": 83886072,
+    "probes": 110095912,
+    "render_targets": 270335860,
+    "resident_tails": 130723768,
+    "scene_and_pass_buffers": 230891796,
+    "staging": 268435932,
+    "texture_pool": 1772617728
+  },
+  "gpu_pass_microseconds": {
+    "bend_pass": {
+      "maximum": 0.0,
+      "median": 0.0,
+      "p95": 0.0,
+      "p99": 0.0
+    },
+    "blas_refit": {
+      "maximum": 0.0,
+      "median": 0.0,
+      "p95": 0.0,
+      "p99": 0.0
+    },
+    "culling_phase_one_slots": {
+      "maximum": 2625.5,
+      "median": 200.25,
+      "p95": 233.208,
+      "p99": 261.458
+    },
+    "culling_phase_one_triangles": {
+      "maximum": 202.583,
+      "median": 38.708999999999996,
+      "p95": 54.5,
+      "p99": 56.333
+    },
+    "culling_phase_two_slots": {
+      "maximum": 606.25,
+      "median": 186.792,
+      "p95": 215.0,
+      "p99": 231.875
+    },
+    "culling_phase_two_triangles": {
+      "maximum": 117.334,
+      "median": 8.375,
+      "p95": 9.584,
+      "p99": 11.083
+    },
+    "depth_prepass": {
+      "maximum": 1299.5420000000001,
+      "median": 272.375,
+      "p95": 309.166,
+      "p99": 316.042
+    },
+    "depth_pyramid_pass": {
+      "maximum": 623.208,
+      "median": 210.25,
+      "p95": 218.333,
+      "p99": 227.084
+    },
+    "dynamic_tlas_build": {
+      "maximum": 4990.334,
+      "median": 4.5,
+      "p95": 475.625,
+      "p99": 654.7080000000001
+    },
+    "froxel_pass": {
+      "maximum": 24.334,
+      "median": 5.75,
+      "p95": 7.458,
+      "p99": 9.542
+    },
+    "lit_pass": {
+      "maximum": 4932.791,
+      "median": 1882.042,
+      "p95": 2131.459,
+      "p99": 2531.8329999999996
+    },
+    "phase_two_depth_pass": {
+      "maximum": 361.875,
+      "median": 73.25,
+      "p95": 103.83399999999999,
+      "p99": 116.41600000000001
+    },
+    "probe_update": {
+      "maximum": 7017.75,
+      "median": 3333.292,
+      "p95": 3604.5840000000003,
+      "p99": 4794.6669999999995
+    },
+    "shadow_mask_pass": {
+      "maximum": 4302.125,
+      "median": 2088.75,
+      "p95": 2269.5,
+      "p99": 3173.625
+    },
+    "tonemapping_pass": {
+      "maximum": 2325.917,
+      "median": 344.79200000000003,
+      "p95": 386.875,
+      "p99": 572.9580000000001
+    }
+  },
+  "heap_allocations": 10745,
+  "height": 1440,
+  "instance_slots_in_use": 307266,
+  "instances_drawn": 8988,
+  "instances_overflowed": 0,
+  "late_chunks": 0,
+  "late_far_proxies": 0,
+  "late_mips": 12,
+  "lights_overflowed": 0,
+  "lit_pass_wait_microseconds": {
+    "maximum": 94.0,
+    "median": 4.0840000000000005,
+    "p95": 10.667,
+    "p99": 12.375
+  },
+  "materials_refused": 0,
+  "measured_frames": 3352,
+  "meshes_refused": 0,
+  "moving_instances_left_out": 0,
+  "pool_entries_freed": 1130,
+  "profile": "release",
+  "provenance": {
+    "branch": "HEAD",
+    "busy_processes": [],
+    "commit": "b8b5a4b93ccbd89d3768c430d7828ad7cf5a7c3c",
+    "dirty": false,
+    "driver": "",
+    "driver_info": "",
+    "gpu_frame_p95_over_median": 1.0972169684616175,
+    "gpu_frame_p95_over_neighbours": 1.059368168529331,
+    "gpu_load_percent": 1,
+    "harness_version": 14,
+    "one_minute_load_average": 1.89,
+    "other_processes": [],
+    "quiet": true,
+    "scene_content_hash": "1f0713c4283c3430ab3e072c8ce9343bdbb8a73d43419f021fc320a3c87d539d",
+    "source_hash": "a93552e991a9ddb880855908244b154923f9f29b",
+    "started_unix_seconds": 1796756747
+  },
+  "renderables_refused": 0,
+  "scene": "world",
+  "shadow_mask_lights_overflowed": 0,
+  "shadow_ray_microseconds": {
+    "maximum": 7493.291,
+    "median": 2299.125,
+    "p95": 2616.875000000001,
+    "p99": 4842.875
+  },
+  "static_instances_left_out": 0,
+  "tags": [
+    "source not main's"
+  ],
+  "textures_refused": 0,
+  "tlas_build_allocations": 10071,
+  "triangles_drawn": 168316,
+  "uploaded_bytes": 2212008,
+  "width": 2560
+}
