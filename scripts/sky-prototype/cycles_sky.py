@@ -23,10 +23,11 @@ Cycles renders the volume by null scattering, unbiased against a majorant
 baked into a per-object octree of at most 128 cells a side, from 16 shader
 evaluations per cell. Cells of this atmosphere are ~100 km, so those samples
 would miss the dense bottom of a cell and bake a majorant below the density
-there. The bake shades with a zero ray direction, so the material adds, only
-where Geometry > Incoming is zero, an extinction of MAJORANT_PER_METRE at
-random half the samples: every cell bakes the range [~0, ≥ MAJORANT], a
-bound on the density everywhere, and shadow rays take ~MAJORANT · length
+there, which Cycles meets with a biased correction. The bake shades with a
+zero ray direction, so the material adds, only where Geometry > Incoming is
+zero, an extinction of MAJORANT_PER_METRE at a random half of the samples:
+every cell bakes a maximum of at least that, above the density anywhere, and
+a range about as wide, so shadow rays take ~MAJORANT_PER_METRE · length
 samples of the extinction.
 """
 import argparse
@@ -65,16 +66,18 @@ from transmittance import (  # noqa: E402
     TOP_RADIUS,
 )
 
-# Scattering orders past 32 carry under 1/10,000 of the sky's light even at
-# the horizon of a low sun, where the optical depth is largest.
+# Under a sun on the horizon, the sky's mean radiance gains 26% from 0 to 2
+# volume bounces, 1% from 2 to 4, 0.07% from 4 to 8 and under 0.005% past 8.
 VOLUME_BOUNCES = 32
-# The densest extinction, blue at the ground, is 3.75e-5 per metre; twice it
-# keeps shadow rays' extinction samples ~13 km apart.
-MAJORANT_PER_METRE = 7.5e-5
+# Just above the densest extinction, blue at the ground, 3.754e-5 per metre:
+# every evaluation along a ray costs time, and shadow rays' samples ~26 km
+# apart already hold transmittance within 0.1%.
+MAJORANT_PER_METRE = 3.8e-5
 # Cornette–Shanks is Draine's phase function with α = 1.
 DRAINE_ALPHA = 1.0
-# Faces of an icosphere this fine sit at most ~320 m inside its vertices,
-# where the density is ~e^-12 of the ground's.
+# This icosphere's 20,480 faces sit at most 1.84 km inside its vertices,
+# where the density is e^-12.3 of the ground's: an optical depth of ~1e-6
+# above them.
 ATMOSPHERE_SUBDIVISIONS = 6
 
 
@@ -270,9 +273,8 @@ def parse(argv):
     return parser.parse_args(argv)
 
 
-def main():
-    render.require_blender()
-    options = parse(render.arguments())
+def prepared(options):
+    """The scene `options` describe, ready to render."""
     directory = os.path.abspath(options.directory)
     with open(os.path.join(directory, "scene.json")) as file:
         exported = json.load(file)
@@ -280,14 +282,16 @@ def main():
         sys.exit("the export has no directional light to take the sun's azimuth from")
     # The direction toward the sun is opposite the one its light travels.
     azimuth = Vector(render.to_blender(-np.array(exported["directional_lights"][0]["direction"])))
+    width, height = (int(value) for value in options.size.split("x"))
     if options.no_scene:
         # build() reads the scene from a directory: one without renderables.
         exported.update(renderables=[], meshes={}, materials={}, point_lights=[])
-        directory = tempfile.mkdtemp(prefix="praxis-sky-")
-        with open(os.path.join(directory, "scene.json"), "w") as file:
-            json.dump(exported, file)
-    width, height = (int(value) for value in options.size.split("x"))
-    scene = render.build(directory, width, height, options.samples, diffuse_bounces=True)
+        with tempfile.TemporaryDirectory(prefix="praxis-sky-") as temporary:
+            with open(os.path.join(temporary, "scene.json"), "w") as file:
+                json.dump(exported, file)
+            scene = render.build(temporary, width, height, options.samples, diffuse_bounces=True)
+    else:
+        scene = render.build(directory, width, height, options.samples, diffuse_bounces=True)
     camera = exported["camera"]
     exposure = 1.0 / (1.2 * 2.0 ** camera["ev100"])
     # build() puts the camera at the origin, the scene's ground, y = 0 in
@@ -302,6 +306,13 @@ def main():
         f"sky: sun elevation {options.sun_elevation} deg, toward {tuple(round(value, 4) for value in sun_direction)},"
         f" exposure {exposure:.6g}, camera altitude {camera['position'][1]} m"
     )
+    return scene
+
+
+def main():
+    render.require_blender()
+    options = parse(render.arguments())
+    scene = prepared(options)
     scene.render.filepath = os.path.abspath(options.output)
     bpy.ops.render.render(write_still=True)
 
