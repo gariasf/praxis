@@ -35,6 +35,9 @@ pub enum Counter {
     MaterialsRefused,
     TexturesRefused,
     ChunksNotLoaded,
+    ProbesUpdated,
+    ProbeRaysTraced,
+    ProbeHitLightsOverflowed,
 }
 
 /// How a counter takes one value from the frames it counts.
@@ -50,7 +53,7 @@ pub enum CounterRule {
 }
 
 impl Counter {
-    pub const ALL: [Self; 28] = [
+    pub const ALL: [Self; 31] = [
         Self::DrawCalls,
         Self::InstancesDrawn,
         Self::TrianglesDrawn,
@@ -79,6 +82,9 @@ impl Counter {
         Self::MaterialsRefused,
         Self::TexturesRefused,
         Self::ChunksNotLoaded,
+        Self::ProbesUpdated,
+        Self::ProbeRaysTraced,
+        Self::ProbeHitLightsOverflowed,
     ];
 
     pub const COUNT: usize = Self::ALL.len();
@@ -114,6 +120,9 @@ impl Counter {
             Self::MaterialsRefused => "materials_refused",
             Self::TexturesRefused => "textures_refused",
             Self::ChunksNotLoaded => "chunks_not_loaded",
+            Self::ProbesUpdated => "probes_updated",
+            Self::ProbeRaysTraced => "probe_rays_traced",
+            Self::ProbeHitLightsOverflowed => "probe_hit_lights_overflowed",
         }
     }
 
@@ -127,7 +136,9 @@ impl Counter {
             | Self::ArenaBytesInUse
             | Self::HeapAllocations
             | Self::TlasBuildAllocations
-            | Self::InstanceSlotsInUse => CounterRule::Median,
+            | Self::InstanceSlotsInUse
+            | Self::ProbesUpdated
+            | Self::ProbeRaysTraced => CounterRule::Median,
             Self::InstancesOverflowed
             | Self::RenderablesRefused
             | Self::LightsOverflowed
@@ -139,7 +150,8 @@ impl Counter {
             | Self::MeshesRefused
             | Self::MaterialsRefused
             | Self::TexturesRefused
-            | Self::ChunksNotLoaded => CounterRule::Most,
+            | Self::ChunksNotLoaded
+            | Self::ProbeHitLightsOverflowed => CounterRule::Most,
             Self::LateChunks
             | Self::LateFarProxies
             | Self::ChunksLoaded
@@ -151,11 +163,16 @@ impl Counter {
     }
 
     /// Whether a comparison judges it, rather than only reporting it: the
-    /// late mips depend on when the IO pool's reads land, and the heap
-    /// allocations already hold the TLAS build's.
+    /// late mips depend on when the IO pool's reads land, the heap
+    /// allocations already hold the TLAS build's, and the Probes updated and
+    /// their rays are the Probe update's fixed size in each frame it runs,
+    /// which the Renderer's tests pin.
     pub fn judged(self) -> bool {
         match self {
-            Self::LateMips | Self::TlasBuildAllocations => false,
+            Self::LateMips
+            | Self::TlasBuildAllocations
+            | Self::ProbesUpdated
+            | Self::ProbeRaysTraced => false,
             Self::DrawCalls
             | Self::InstancesDrawn
             | Self::TrianglesDrawn
@@ -181,7 +198,8 @@ impl Counter {
             | Self::MeshesRefused
             | Self::MaterialsRefused
             | Self::TexturesRefused
-            | Self::ChunksNotLoaded => true,
+            | Self::ChunksNotLoaded
+            | Self::ProbeHitLightsOverflowed => true,
         }
     }
 
@@ -216,7 +234,10 @@ impl Counter {
             | Self::MeshesRefused
             | Self::MaterialsRefused
             | Self::TexturesRefused
-            | Self::ChunksNotLoaded => true,
+            | Self::ChunksNotLoaded
+            | Self::ProbesUpdated
+            | Self::ProbeRaysTraced
+            | Self::ProbeHitLightsOverflowed => true,
         }
     }
 
@@ -255,6 +276,9 @@ impl Counter {
             Self::MaterialsRefused => stats.materials_refused.into(),
             Self::TexturesRefused => stats.textures_refused.into(),
             Self::ChunksNotLoaded => stats.chunks_not_loaded.into(),
+            Self::ProbesUpdated => stats.probes_updated.iter().copied().map(u64::from).sum(),
+            Self::ProbeRaysTraced => stats.probe_rays_traced.into(),
+            Self::ProbeHitLightsOverflowed => gpu_value(|gpu| gpu.probe_hit_lights_overflowed),
         }
     }
 

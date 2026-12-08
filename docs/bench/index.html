@@ -272,7 +272,7 @@ const NON_METRIC_FIELDS = new Set(["commit", "source_hash", "committed_unix_seco
 // How many of a Series' latest counter changes show before the rest fold.
 const SHOWN_COUNTER_CHANGES = 6;
 // Each counter's name, as `Counter::name` spells it: a row holds them flat for the counter frames and under `measured_counters` for the measured frames.
-const COUNTERS = ["draw_calls", "instances_drawn", "triangles_drawn", "instances_overflowed", "uploaded_bytes", "gpu_memory_bytes", "arena_bytes_in_use", "heap_allocations", "renderables_refused", "lights_overflowed", "static_instances_left_out", "moving_instances_left_out", "bends_left_out", "froxel_lights_overflowed", "shadow_mask_lights_overflowed", "late_chunks", "late_far_proxies", "chunks_loaded", "chunks_unloaded", "bytes_read", "pool_entries_freed", "late_mips", "tlas_build_allocations", "instance_slots_in_use", "meshes_refused", "materials_refused", "textures_refused", "chunks_not_loaded"];
+const COUNTERS = ["draw_calls", "instances_drawn", "triangles_drawn", "instances_overflowed", "uploaded_bytes", "gpu_memory_bytes", "arena_bytes_in_use", "heap_allocations", "renderables_refused", "lights_overflowed", "static_instances_left_out", "moving_instances_left_out", "bends_left_out", "froxel_lights_overflowed", "shadow_mask_lights_overflowed", "late_chunks", "late_far_proxies", "chunks_loaded", "chunks_unloaded", "bytes_read", "pool_entries_freed", "late_mips", "tlas_build_allocations", "instance_slots_in_use", "meshes_refused", "materials_refused", "textures_refused", "chunks_not_loaded", "probes_updated", "probe_rays_traced", "probe_hit_lights_overflowed"];
 // `COUNTER_FRAMES`' length (src/bench/mod.rs): a row that measured no more frames than these holds the same counters twice.
 const COUNTER_FRAME_COUNT = 64;
 // `BudgetRule::all` (src/bench/mod.rs), each rule's metric and statistic, less the rules whose value no Series row holds: GPU memory by kind and the culling guard.
@@ -307,6 +307,9 @@ const METRIC_LABELS = {
   meshes_refused: "Meshes refused",
   moving_instances_left_out: "Moving Instances left out of the dynamic TLAS",
   pool_entries_freed: "Pool entries freed",
+  probe_hit_lights_overflowed: "Lights a Probe hit had no room for",
+  probe_rays_traced: "Probe rays traced",
+  probes_updated: "Probes updated",
   renderables_refused: "Renderables refused",
   shadow_mask_lights_overflowed: "Shadow mask lights overflowed",
   static_instances_left_out: "Static Instances left out of the static TLAS",
