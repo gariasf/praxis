@@ -1,0 +1,45 @@
+noon s1 sky-high: ok    -0.12 EV, praxis 0.18197 and Cycles 0.19836 exposed
+noon s1 sky-horizon: ok    -0.01 EV, praxis 0.28562 and Cycles 0.28687 exposed
+noon s1 far-ground: ok    -0.01 EV, praxis 0.19160 and Cycles 0.19324 exposed
+noon s1 far-buildings: ok    +0.17 EV, praxis 0.10224 and Cycles 0.09069 exposed
+noon s1 near-ground: ok    +0.00 EV, praxis 0.18174 and Cycles 0.18130 exposed
+noon s2 sky-high: ok    -0.11 EV, praxis 0.18443 and Cycles 0.19836 exposed
+noon s2 sky-horizon: ok    +0.06 EV, praxis 0.29905 and Cycles 0.28687 exposed
+noon s2 far-ground: ok    -0.02 EV, praxis 0.19094 and Cycles 0.19324 exposed
+noon s2 far-buildings: ok    +0.18 EV, praxis 0.10242 and Cycles 0.09069 exposed
+noon s2 near-ground: ok    +0.00 EV, praxis 0.18174 and Cycles 0.18130 exposed
+sunset s1 sky-high: ok    +0.15 EV, praxis 0.31047 and Cycles 0.27989 exposed
+sunset s1 sky-horizon: FAIL  +0.59 EV, praxis 0.26955 and Cycles 0.17865 exposed: past 0.5 EV
+sunset s1 far-ground: ok    -0.33 EV, praxis 0.03352 and Cycles 0.04201 exposed
+sunset s1 far-buildings: FAIL  +0.55 EV, praxis 0.04051 and Cycles 0.02772 exposed: past 0.5 EV
+sunset s1 near-ground: ok    -0.04 EV, praxis 0.02754 and Cycles 0.02839 exposed
+sunset s2 sky-high: ok    +0.21 EV, praxis 0.32287 and Cycles 0.27989 exposed
+sunset s2 sky-horizon: FAIL  +0.72 EV, praxis 0.29520 and Cycles 0.17865 exposed: past 0.5 EV
+sunset s2 far-ground: ok    -0.32 EV, praxis 0.03359 and Cycles 0.04201 exposed
+sunset s2 far-buildings: FAIL  +0.55 EV, praxis 0.04048 and Cycles 0.02772 exposed: past 0.5 EV
+sunset s2 near-ground: ok    -0.02 EV, praxis 0.02802 and Cycles 0.02839 exposed
+twilight s1 sky-high: FAIL  -0.60 EV, praxis 0.34526 and Cycles 0.52302 exposed: past 0.5 EV
+twilight s1 sky-horizon: FAIL  -1.16 EV, praxis 0.33231 and Cycles 0.74178 exposed: past 0.5 EV
+twilight s1 far-ground: FAIL  -0.62 EV, praxis 0.05900 and Cycles 0.09047 exposed: past 0.5 EV
+twilight s1 far-buildings: ok    +0.22 EV, praxis 0.07292 and Cycles 0.06263 exposed
+twilight s1 near-ground: ok    -0.03 EV, praxis 0.05797 and Cycles 0.05907 exposed
+twilight s2 sky-high: FAIL  -1.17 EV, praxis 0.23230 and Cycles 0.52302 exposed: past 0.5 EV
+twilight s2 sky-horizon: FAIL  -2.07 EV, praxis 0.17696 and Cycles 0.74178 exposed: past 0.5 EV
+twilight s2 far-ground: FAIL  -0.80 EV, praxis 0.05214 and Cycles 0.09047 exposed: past 0.5 EV
+twilight s2 far-buildings: ok    +0.14 EV, praxis 0.06891 and Cycles 0.06263 exposed
+twilight s2 near-ground: ok    -0.28 EV, praxis 0.04874 and Cycles 0.05907 exposed
+noon s3 sky-high: ok    -0.11 EV, praxis 0.18418 and Cycles 0.19836 exposed
+noon s3 sky-horizon: ok    -0.11 EV, praxis 0.26503 and Cycles 0.28687 exposed
+noon s3 far-ground: ok    -0.05 EV, praxis 0.18645 and Cycles 0.19324 exposed
+noon s3 far-buildings: ok    +0.20 EV, praxis 0.10445 and Cycles 0.09069 exposed
+noon s3 near-ground: ok    -0.04 EV, praxis 0.17662 and Cycles 0.18130 exposed
+sunset s3 sky-high: ok    -0.45 EV, praxis 0.20457 and Cycles 0.27989 exposed
+sunset s3 sky-horizon: ok    -0.46 EV, praxis 0.12955 and Cycles 0.17865 exposed
+sunset s3 far-ground: FAIL  -0.61 EV, praxis 0.02744 and Cycles 0.04201 exposed: past 0.5 EV
+sunset s3 far-buildings: ok    +0.15 EV, praxis 0.03078 and Cycles 0.02772 exposed
+sunset s3 near-ground: ok    -0.29 EV, praxis 0.02314 and Cycles 0.02839 exposed
+twilight s3 sky-high: FAIL  -2.47 EV, praxis 0.09427 and Cycles 0.52302 exposed: past 0.5 EV
+twilight s3 sky-horizon: FAIL  -3.20 EV, praxis 0.08066 and Cycles 0.74178 exposed: past 0.5 EV
+twilight s3 far-ground: FAIL  -1.31 EV, praxis 0.03653 and Cycles 0.09047 exposed: past 0.5 EV
+twilight s3 far-buildings: FAIL  -0.75 EV, praxis 0.03722 and Cycles 0.06263 exposed: past 0.5 EV
+twilight s3 near-ground: FAIL  -1.25 EV, praxis 0.02491 and Cycles 0.05907 exposed: past 0.5 EV

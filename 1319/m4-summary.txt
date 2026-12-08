@@ -1,0 +1,56 @@
+adapter, backend, branch commit: [('Apple M4 Pro', 'metal', 'b8b5a4b93ccbd89d3768c430d7828ad7cf5a7c3c')]
+variant rounds gpu_frame sky_transmittance sky_multiple_scattering sky_view sky_aerial_perspective sky_lighting sky_rebuild lit_pass probe_update tonemapping_pass sky_rebuild_p95 sky_rebuild_maximum gpu_memory_bytes
+main 3 8430.5 0.0 0.0 0.0 0.0 0.0 0.0 2301.8 3756.5 372.6 0.0 0.0 3051559754.0
+off 3 8344.4 0.0 0.0 0.0 0.0 0.0 0.0 2280.8 3716.7 369.3 0.0 0.0 3051560466.0
+off-up 3 6512.5 0.0 0.0 0.0 0.0 0.0 0.0 1882.0 3334.6 344.9 0.0 0.0 3051560466.0
+s1 3 8610.0 15.0 58.5 24.7 70.5 16.5 0.0 2402.1 3841.1 369.7 0.0 0.0 3052127730.0
+s1-aerial-x8 3 8968.9 15.0 58.2 25.0 70.9 16.4 0.0 2820.0 4235.8 369.4 0.0 0.0 3052127730.0
+s1-draw-x8 3 8495.1 15.0 59.5 24.1 70.7 17.1 0.0 2295.6 3739.4 371.4 0.0 0.0 3052127730.0
+s1-probes-x8 3 8518.0 15.0 60.2 25.3 70.5 16.0 0.0 2314.3 3752.5 374.8 0.0 0.0 3052127730.0
+s1-tables 3 8474.3 15.0 59.7 24.5 70.2 16.6 0.0 2290.5 3725.8 371.8 0.0 0.0 3052127730.0
+s1-up 3 6693.3 15.0 58.8 24.4 70.2 16.8 0.0 1968.9 3423.2 373.7 0.0 0.0 3052127730.0
+s2 3 8502.2 0.0 0.0 6.3 8.8 10.5 0.0 2404.7 3847.9 370.2 0.0 0.0 3102514162.0
+s2-draw-x8 3 8394.7 0.0 0.0 6.3 8.8 10.8 0.0 2295.6 3740.0 369.8 0.0 0.0 3102514162.0
+s2-rebuild 3 9294.5 0.0 0.0 534.9 35.3 8.0 744.5 2403.9 3840.6 368.9 873.4 1316.3 3102514162.0
+s2-up 3 6580.2 0.0 0.0 6.2 8.5 11.2 0.0 1969.5 3423.9 374.7 0.0 0.0 3102514162.0
+s2-whole 3 96655.2 0.0 0.0 7.2 8.8 8.1 88715.2 2441.9 3898.0 375.8 90806.1 103321.6 3102514162.0
+s3 3 8749.2 15.9 220.9 274.9 52.6 8.0 0.0 2396.6 3837.5 370.8 0.0 0.0 3052911434.0
+
+cost: medians of rounds, then their differences
+s1 sky_transmittance: 15.0
+s1 sky_multiple_scattering: 58.5
+s1 sky_view: 24.7
+s1 sky_aerial_perspective: 70.5
+s1 sky_lighting: 16.5
+s1 tables, every frame (the stages' sum): 185.1
+s1 whole frame (gpu frame, s1 less off): 265.6
+s1 GPU memory bytes (s1 less off): 567264.0
+s2 sky_transmittance: 0.0
+s2 sky_multiple_scattering: 0.0
+s2 sky_view: 6.3
+s2 sky_aerial_perspective: 8.8
+s2 sky_lighting: 10.5
+s2 tables, every frame (the stages' sum): 25.6
+s2 whole frame (gpu frame, s2 less off): 157.8
+s2 GPU memory bytes (s2 less off): 50953696.0
+s3 sky_transmittance: 15.9
+s3 sky_multiple_scattering: 220.9
+s3 sky_view: 274.9
+s3 sky_aerial_perspective: 52.6
+s3 sky_lighting: 8.0
+s3 tables, every frame (the stages' sum): 572.3
+s3 whole frame (gpu frame, s3 less off): 404.7
+s3 GPU memory bytes (s3 less off): 1350968.0
+sky draw, sky view per pixel, as s1 and s3 (lit_pass, s1-draw-x8 less s1-tables, over 8): 0.6
+sky draw, Bruneton's table per pixel, s2 (lit_pass, s2-draw-x8 less s1-tables, over 8): 0.6
+A1 lookup (lit_pass, s1-aerial-x8 less s1-tables, over 8): 66.2
+P1 Probe misses (probe_update, s1-probes-x8 less s1-tables, over 8): 3.3
+a full-screen pass, for A2: the tonemapping pass (s1-tables): 371.8
+s1 draw and A1, sky filling the frame (lit_pass, s1-up less off-up): 86.9
+s2 draw and A1, sky filling the frame (lit_pass, s2-up less off-up): 87.5
+s2 rebuild slice, median (s2-rebuild): 744.5
+s2 rebuild slice, p95 (s2-rebuild): 873.4
+s2 rebuild slice, maximum (s2-rebuild): 1316.3
+s2 whole frame while rebuilding (gpu frame, s2-rebuild less off): 950.1
+s2 whole rebuild in one frame (s2-whole): 88715.2
+the prototype with the sky off, against main (gpu frame, off less main): -86.0

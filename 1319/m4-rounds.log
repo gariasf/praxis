@@ -1,0 +1,48 @@
+    Finished `release` profile [optimized] target(s) in 0.34s
+cooked 0, unchanged 10512, dangling references 0
+20:00:52 round 1 main: gpu_us median=8431.4 lit_pass=2307.7 probe_update=3756.5 tonemapping_pass=371.5 
+20:04:06 round 1 off: gpu_us median=8344.4 lit_pass=2279.4 probe_update=3716.7 tonemapping_pass=369.1 
+20:05:46 round 1 off-up: gpu_us median=6511.2 lit_pass=1882.0 probe_update=3333.3 tonemapping_pass=344.8 
+20:07:37 round 1 s1: gpu_us median=8600.2 lit_pass=2399.5 probe_update=3841.1 sky_aerial_perspective=70.2 sky_lighting=16.6 sky_multiple_scattering=58.5 sky_transmittance=15.0 sky_view=24.4 tonemapping_pass=370.2 
+20:10:45 round 1 s2: gpu_us median=8502.2 lit_pass=2402.8 probe_update=3842.6 sky_aerial_perspective=8.7 sky_lighting=10.3 sky_rebuild=0.0 sky_view=6.3 tonemapping_pass=370.5 
+20:13:17 round 1 s3: gpu_us median=8750.0 lit_pass=2398.2 probe_update=3839.2 sky_aerial_perspective=52.6 sky_lighting=8.0 sky_multiple_scattering=220.8 sky_transmittance=15.9 sky_view=274.9 tonemapping_pass=370.8 
+20:15:24 round 1 s1-tables: gpu_us median=8474.3 lit_pass=2290.5 probe_update=3725.8 sky_aerial_perspective=70.5 sky_lighting=16.6 sky_multiple_scattering=60.2 sky_transmittance=15.0 sky_view=24.5 tonemapping_pass=371.7 
+20:18:20 round 1 s1-draw-x8: gpu_us median=8494.3 lit_pass=2295.6 probe_update=3740.3 sky_aerial_perspective=70.7 sky_lighting=16.2 sky_multiple_scattering=60.5 sky_transmittance=15.0 sky_view=25.1 tonemapping_pass=369.8 
+20:20:15 round 1 s2-draw-x8: gpu_us median=8389.2 lit_pass=2295.6 probe_update=3740.2 sky_aerial_perspective=8.8 sky_lighting=10.8 sky_rebuild=0.0 sky_view=6.3 tonemapping_pass=369.8 
+20:22:07 round 1 s1-aerial-x8: gpu_us median=8965.7 lit_pass=2810.0 probe_update=4234.6 sky_aerial_perspective=70.9 sky_lighting=17.3 sky_multiple_scattering=58.2 sky_transmittance=15.0 sky_view=23.9 tonemapping_pass=368.8 
+20:25:32 round 1 s1-probes-x8: gpu_us median=8513.8 lit_pass=2307.1 probe_update=3746.5 sky_aerial_perspective=70.5 sky_lighting=16.0 sky_multiple_scattering=60.2 sky_transmittance=15.0 sky_view=25.2 tonemapping_pass=374.8 
+20:27:13 round 1 s2-rebuild: gpu_us median=9282.4 lit_pass=2408.0 probe_update=3844.5 sky_aerial_perspective=35.3 sky_lighting=8.0 sky_rebuild=744.5 sky_view=535.0 tonemapping_pass=368.8 
+20:32:06 round 1 s2-whole: gpu_us median=96157.1 lit_pass=2429.0 probe_update=3881.3 sky_aerial_perspective=8.7 sky_lighting=8.1 sky_rebuild=87951.8 sky_view=7.2 tonemapping_pass=370.9 
+20:50:19 round 1 s1-up: gpu_us median=7140.6 lit_pass=2096.4 probe_update=3671.4 sky_aerial_perspective=76.3 sky_lighting=18.0 sky_multiple_scattering=65.6 sky_transmittance=16.8 sky_view=27.0 tonemapping_pass=406.9 
+20:51:50 round 1 s2-up: gpu_us median=6661.2 lit_pass=1989.5 probe_update=3453.0 sky_aerial_perspective=8.7 sky_lighting=11.1 sky_rebuild=0.0 sky_view=6.4 tonemapping_pass=374.2 
+20:58:24 round 2 off: gpu_us median=8410.8 lit_pass=2295.4 probe_update=3743.8 tonemapping_pass=370.4 
+21:01:18 round 2 main: gpu_us median=8430.5 lit_pass=2301.8 probe_update=3762.9 tonemapping_pass=373.4 
+21:02:54 round 2 s2-up: gpu_us median=6580.2 lit_pass=1968.2 probe_update=3423.9 sky_aerial_perspective=8.5 sky_lighting=11.2 sky_rebuild=0.0 sky_view=6.2 tonemapping_pass=374.7 
+21:07:01 round 2 s1-up: gpu_us median=6693.3 lit_pass=1968.9 probe_update=3423.2 sky_aerial_perspective=70.0 sky_lighting=16.8 sky_multiple_scattering=58.7 sky_transmittance=15.0 sky_view=24.4 tonemapping_pass=373.0 
+21:09:54 round 2 s2-whole: gpu_us median=96655.2 lit_pass=2441.9 probe_update=3898.0 sky_aerial_perspective=8.8 sky_lighting=8.0 sky_rebuild=88715.2 sky_view=7.2 tonemapping_pass=375.8 
+21:37:36 round 2 s2-rebuild: gpu_us median=9297.6 lit_pass=2403.9 probe_update=3840.6 sky_aerial_perspective=34.1 sky_lighting=7.9 sky_rebuild=744.2 sky_view=534.9 tonemapping_pass=368.9 
+21:39:38 round 2 s1-probes-x8: gpu_us median=8518.0 lit_pass=2314.3 probe_update=3752.5 sky_aerial_perspective=70.3 sky_lighting=15.9 sky_multiple_scattering=58.7 sky_transmittance=15.1 sky_view=25.4 tonemapping_pass=374.5 
+21:42:33 round 2 s1-aerial-x8: gpu_us median=9072.5 lit_pass=2840.9 probe_update=4275.2 sky_aerial_perspective=71.0 sky_lighting=16.4 sky_multiple_scattering=58.2 sky_transmittance=15.0 sky_view=25.0 tonemapping_pass=369.4 
+21:45:33 round 2 s2-draw-x8: gpu_us median=8394.7 lit_pass=2295.2 probe_update=3733.5 sky_aerial_perspective=8.8 sky_lighting=10.9 sky_rebuild=0.0 sky_view=6.3 tonemapping_pass=369.8 
+21:47:25 round 2 s1-draw-x8: gpu_us median=8495.1 lit_pass=2296.7 probe_update=3734.7 sky_aerial_perspective=70.3 sky_lighting=17.1 sky_multiple_scattering=59.5 sky_transmittance=15.0 sky_view=24.1 tonemapping_pass=371.4 
+21:49:07 round 2 s1-tables: gpu_us median=8470.2 lit_pass=2288.6 probe_update=3723.0 sky_aerial_perspective=70.2 sky_lighting=17.0 sky_multiple_scattering=59.7 sky_transmittance=15.0 sky_view=24.2 tonemapping_pass=371.8 
+21:52:02 round 2 s3: gpu_us median=8739.7 lit_pass=2396.6 probe_update=3834.8 sky_aerial_perspective=52.6 sky_lighting=8.0 sky_multiple_scattering=221.2 sky_transmittance=15.8 sky_view=274.9 tonemapping_pass=369.9 
+21:54:58 round 2 s2: gpu_us median=8502.2 lit_pass=2404.7 probe_update=3848.1 sky_aerial_perspective=8.8 sky_lighting=10.6 sky_rebuild=0.0 sky_view=6.3 tonemapping_pass=369.0 
+21:56:39 round 2 s1: gpu_us median=8610.0 lit_pass=2402.1 probe_update=3840.0 sky_aerial_perspective=70.5 sky_lighting=16.1 sky_multiple_scattering=58.7 sky_transmittance=15.0 sky_view=25.2 tonemapping_pass=369.6 
+21:58:58 round 2 off-up: gpu_us median=6518.0 lit_pass=1882.2 probe_update=3334.6 tonemapping_pass=345.5 
+22:01:14 round 3 off-up: gpu_us median=6512.5 lit_pass=1879.5 probe_update=3337.0 tonemapping_pass=344.9 
+22:04:31 round 3 s1: gpu_us median=8619.6 lit_pass=2403.1 probe_update=3843.8 sky_aerial_perspective=70.5 sky_lighting=16.5 sky_multiple_scattering=58.5 sky_transmittance=15.0 sky_view=24.7 tonemapping_pass=369.7 
+22:08:16 round 3 s2: gpu_us median=8490.5 lit_pass=2406.4 probe_update=3847.9 sky_aerial_perspective=8.8 sky_lighting=10.5 sky_rebuild=0.0 sky_view=6.3 tonemapping_pass=370.2 
+22:10:09 round 3 s3: gpu_us median=8749.2 lit_pass=2394.0 probe_update=3837.5 sky_aerial_perspective=52.6 sky_lighting=8.0 sky_multiple_scattering=220.9 sky_transmittance=15.9 sky_view=274.9 tonemapping_pass=370.8 
+22:12:18 round 3 s1-tables: gpu_us median=8656.5 lit_pass=2294.8 probe_update=3750.2 sky_aerial_perspective=70.2 sky_lighting=16.5 sky_multiple_scattering=59.2 sky_transmittance=15.0 sky_view=24.9 tonemapping_pass=372.5 
+22:14:23 round 3 s1-draw-x8: gpu_us median=8510.4 lit_pass=2293.3 probe_update=3739.4 sky_aerial_perspective=70.7 sky_lighting=17.2 sky_multiple_scattering=59.0 sky_transmittance=15.0 sky_view=24.1 tonemapping_pass=371.7 
+22:16:29 round 3 s2-draw-x8: gpu_us median=8404.7 lit_pass=2299.9 probe_update=3740.0 sky_aerial_perspective=8.8 sky_lighting=10.8 sky_rebuild=0.0 sky_view=6.3 tonemapping_pass=370.2 
+22:18:10 round 3 s1-aerial-x8: gpu_us median=8968.9 lit_pass=2820.0 probe_update=4235.8 sky_aerial_perspective=70.5 sky_lighting=16.0 sky_multiple_scattering=58.2 sky_transmittance=15.0 sky_view=25.2 tonemapping_pass=369.8 
+22:20:44 round 3 s1-probes-x8: gpu_us median=8527.1 lit_pass=2328.0 probe_update=3774.0 sky_aerial_perspective=70.5 sky_lighting=16.8 sky_multiple_scattering=60.6 sky_transmittance=15.0 sky_view=25.3 tonemapping_pass=376.6 
+22:23:28 round 3 s2-rebuild: gpu_us median=9294.5 lit_pass=2403.6 probe_update=3838.0 sky_aerial_perspective=36.4 sky_lighting=8.0 sky_rebuild=744.6 sky_view=534.3 tonemapping_pass=370.9 
+22:26:18 round 3 s2-whole: gpu_us median=98764.5 lit_pass=2477.4 probe_update=3949.8 sky_aerial_perspective=9.0 sky_lighting=8.4 sky_rebuild=90340.4 sky_view=7.2 tonemapping_pass=394.0 
+22:45:33 round 3 s1-up: gpu_us median=6676.4 lit_pass=1960.5 probe_update=3416.6 sky_aerial_perspective=70.2 sky_lighting=16.8 sky_multiple_scattering=58.8 sky_transmittance=15.0 sky_view=24.3 tonemapping_pass=373.7 
+22:48:26 round 3 s2-up: gpu_us median=6577.1 lit_pass=1969.5 probe_update=3416.8 sky_aerial_perspective=8.5 sky_lighting=11.2 sky_rebuild=0.0 sky_view=6.2 tonemapping_pass=374.9 
+22:51:43 round 3 main: gpu_us median=8342.5 lit_pass=2282.3 probe_update=3732.0 tonemapping_pass=372.6 
+22:53:55 round 3 off: gpu_us median=8316.5 lit_pass=2280.8 probe_update=3713.7 tonemapping_pass=369.3 
+22:55:21 rounds done
