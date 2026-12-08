@@ -67,6 +67,8 @@ pub struct MainPass {
     sky: SkyInputs,
     /// With the sky prototype's draw on, the sky where nothing else is drawn.
     sky_pipeline: Option<wgpu::RenderPipeline>,
+    /// How many times the sky is drawn: the prototype's repeats.
+    sky_draws: u32,
 }
 
 /// The sky prototype's uniform, tables and sampler.
@@ -221,6 +223,7 @@ impl MainPass {
         let sky_switches = sky_pass.switches();
         let mut constants = switches.constants().to_vec();
         constants.push(("SKY_AERIAL", f64::from(u8::from(sky_switches.aerial))));
+        constants.push(("SKY_REPEATS", f64::from(sky_switches.repeats)));
         let mut lit_descriptor = wgpu::RenderPipelineDescriptor {
             label: Some("Lit Pass Pipeline"),
             layout: Some(&lit_layout),
@@ -319,6 +322,7 @@ impl MainPass {
                 sampler: sky_pass.sampler().clone(),
             },
             sky_pipeline,
+            sky_draws: sky_switches.repeats,
         }
     }
 
@@ -503,7 +507,9 @@ impl MainPass {
         lit_pass.draw_indexed_indirect(&self.frame_draw_buffer, PHASE_TWO_THIN_DRAW_OFFSET);
         if let Some(sky_pipeline) = &self.sky_pipeline {
             lit_pass.set_pipeline(sky_pipeline);
-            lit_pass.draw(0..3, 0..1);
+            for _ in 0..self.sky_draws {
+                lit_pass.draw(0..3, 0..1);
+            }
         }
         if let Some(probe_view) = probe_view {
             probe_view.record(&mut lit_pass);

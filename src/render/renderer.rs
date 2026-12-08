@@ -25,7 +25,10 @@ use crate::render::probe_view_pass::ProbeViewPass;
 use crate::render::ray_scene::{RayScene, create_frame_encoder};
 use crate::render::readback::GpuStatsReadback;
 use crate::render::shadow_mask_pass::{SHADOW_MASK_PASS, ShadowMaskPass, ShadowMaskTargetGroups};
-use crate::render::sky_pass::{SKY_REBUILD_PASS, SKY_TABLES_PASS, SkyModel, SkyPass, SkySwitches};
+use crate::render::sky_pass::{
+    SKY_AERIAL_PERSPECTIVE_PASS, SKY_LIGHTING_PASS, SKY_MULTIPLE_SCATTERING_PASS, SKY_REBUILD_PASS,
+    SKY_TRANSMITTANCE_PASS, SKY_VIEW_PASS, SkyPass, SkySwitches,
+};
 use crate::render::targets::RenderTargets;
 use crate::render::tonemapping_pass::{TONEMAPPING_PASS, TonemappingPass, TonemappingTargetGroups};
 use crate::render::{
@@ -47,12 +50,16 @@ use crate::stats::{
 /// shadow mask pass only with shadow rays on, and the Probe update only with
 /// the Probes on. The rebuild form, an oracle, times neither its rebuild nor
 /// its build.
-pub(crate) const TIMED_PASSES: [&str; 17] = [
+pub(crate) const TIMED_PASSES: [&str; 21] = [
     DYNAMIC_TLAS_BUILD,
     BEND_PASS,
     BLAS_REFIT_PASS,
     SKY_REBUILD_PASS,
-    SKY_TABLES_PASS,
+    SKY_TRANSMITTANCE_PASS,
+    SKY_MULTIPLE_SCATTERING_PASS,
+    SKY_VIEW_PASS,
+    SKY_AERIAL_PERSPECTIVE_PASS,
+    SKY_LIGHTING_PASS,
     CullingPhase::One.slots_label(),
     CullingPhase::One.triangles_label(),
     FROXEL_PASS,
@@ -210,9 +217,7 @@ impl RenderSwitches {
     /// Whether a Renderer with these switches can run `pass`, of
     /// `TIMED_PASSES`.
     pub(crate) fn can_time(&self, pass: &str) -> bool {
-        (pass != PROBE_UPDATE_PASS || self.probes)
-            && (pass != SKY_TABLES_PASS || self.sky.model.is_some())
-            && (pass != SKY_REBUILD_PASS || self.sky.model == Some(SkyModel::Bruneton))
+        (pass != PROBE_UPDATE_PASS || self.probes) && self.sky.runs(pass)
     }
 }
 

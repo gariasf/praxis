@@ -110,7 +110,13 @@ fn trace_probe_rays(@builtin(global_invocation_id) invocation: vec3<u32>) {
         var sky_radiance = light.ambient_illuminance.rgb / PI;
         // The sky prototype's P1: the sky view toward the ray.
         if sky.flags.y == 1u {
-            sky_radiance = sky_view_luminance(direction);
+            // Each repeat a hair aside, so none is the lookup before it.
+            sky_radiance = vec3<f32>(0.0);
+            for (var repeat = 0u; repeat < SKY_REPEATS; repeat++) {
+                let aside = select(normalize(direction + vec3<f32>(f32(repeat) * 1.0e-3)), direction, repeat == 0u);
+                sky_radiance += sky_view_luminance(aside);
+            }
+            sky_radiance /= f32(SKY_REPEATS);
         }
         probe_rays[result_index] = vec4<f32>(sky_radiance, PROBE_DEPTH_LIMIT_SPACINGS);
         return;

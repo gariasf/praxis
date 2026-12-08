@@ -1,0 +1,6 @@
+sky-high:0,40,2560,190
+sky-toward-sun-low:1080,614,400,152
+sky-side-low:0,614,400,152
+ground-far:2100,870,460,30
+ground-near:1400,1300,1160,140
+buildings-near:100,1100,1100,250

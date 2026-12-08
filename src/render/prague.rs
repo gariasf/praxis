@@ -13,10 +13,10 @@
 
 use std::io::{Read, Seek, SeekFrom};
 
-use crate::render::sky_pass::{
-    READ_ONLY_STORAGE, Stage, StageBinding, UNIFORM, stage, written, D2,
-};
 use crate::render::shaders;
+use crate::render::sky_pass::{
+    D2, READ_ONLY_STORAGE, Stage, StageBinding, UNIFORM, stage, written,
+};
 use crate::stats::{Counted, GpuMemory, GpuMemoryKind};
 
 const CHANNELS: usize = 11;
@@ -171,8 +171,8 @@ impl Dataset {
         let zenith_breaks = reader.doubles();
         let emphasis_breaks = reader.doubles();
         let configurations_per_visibility = channels * elevations.len() * albedos.len();
-        let configuration_bytes = ((sun_breaks.len() + zenith_breaks.len()) * 2 + 8) * rank
-            + emphasis_breaks.len() * 2;
+        let configuration_bytes =
+            ((sun_breaks.len() + zenith_breaks.len()) * 2 + 8) * rank + emphasis_breaks.len() * 2;
         reader.skip(
             ((visibilities.len() - 1) * configurations_per_visibility * configuration_bytes) as u64,
         );
@@ -209,12 +209,16 @@ impl Dataset {
             distance_count * transmittance_altitude_count * transmittance_rank * altitude_count;
         let v_count =
             transmittance_visibility_count * transmittance_rank * channels * altitude_count;
-        let transmittance_u = (0..u_count).map(|_| reader.float()).collect();
-        let transmittance_v = (0..v_count).map(|_| reader.float()).collect();
+        let transmittance_u: Vec<f32> = (0..u_count).map(|_| reader.float()).collect();
+        let transmittance_v: Vec<f32> = (0..v_count).map(|_| reader.float()).collect();
+        // What the model keeps in CPU memory: its radiance and transmittance.
+        let held_bytes =
+            size_of::<f32>() * (radiance.len() + transmittance_u.len() + transmittance_v.len());
         tracing::info!(
             path,
             visibility_km = visibilities[visibilities.len() - 1],
             floats = radiance.len(),
+            held_bytes,
             "read the Prague dataset"
         );
         Dataset {
@@ -318,8 +322,8 @@ impl Dataset {
     ) -> f64 {
         let rank = self.transmittance_rank;
         let altitude_count = self.transmittance_altitudes.len();
-        let coefficients =
-            &self.transmittance_v[((visibility * altitude_count + altitude) * CHANNELS + channel) * rank..];
+        let coefficients = &self.transmittance_v
+            [((visibility * altitude_count + altitude) * CHANNELS + channel) * rank..];
         let mut values = [0.0f64; 4];
         let mut index = 0;
         for a in a_index..=a_index + 1 {
@@ -392,7 +396,10 @@ fn transmittance_interpolation(value: f64, count: usize, power: f64) -> (usize, 
     if index >= count - 1 {
         return (index, 0.0);
     }
-    let (low, high) = (index as f64 / count as f64, (index + 1) as f64 / count as f64);
+    let (low, high) = (
+        index as f64 / count as f64,
+        (index + 1) as f64 / count as f64,
+    );
     let factor = (value.powf(power) - low.powf(power)) / (high.powf(power) - low.powf(power));
     (index, factor.clamp(0.0, 1.0))
 }

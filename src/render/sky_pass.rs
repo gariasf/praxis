@@ -1,13 +1,16 @@
-//! The sky prototype's tables, never merged: each frame, before culling, a
-//! compute pass fills the sky view, the aerial-perspective volume and the
-//! sky's light at the ground for the sky model the `PRAXIS_SKY` variable
-//! names, which the lit pass's sky draw and lookup and the Probe update's
-//! misses read. `s1` rebuilds Hillaire 2020's tables each frame; `s2` and
-//! `s3` fill the same tables from Bruneton 2017's precomputed tables and the
-//! Prague fitted model. `PRAXIS_SKY_PARTS` lists which readers run: `draw`,
-//! `aerial`, `probes`, all three unset. The frame then copies the sky's
-//! irradiance into the light uniform's ambient and the sun's illuminance at
-//! the ground into the first directional light.
+//! The sky prototype's tables, never merged: each frame, before culling,
+//! compute passes, one a stage, fill the sky view, the aerial-perspective
+//! volume and the sky's light at the ground for the sky model the
+//! `PRAXIS_SKY` variable names, which the lit pass's sky draw and lookup and
+//! the Probe update's misses read. `s1` rebuilds Hillaire 2020's tables each
+//! frame; `s2` and `s3` fill the same tables from Bruneton 2017's
+//! precomputed tables and the Prague fitted model. `PRAXIS_SKY_PARTS` lists
+//! which readers run: `draw`, `aerial`, `probes`, all three unset;
+//! `PRAXIS_SKY_REPEATS` runs each that runs that many times;
+//! `PRAXIS_SKY_REBUILD`, `1` or `whole`, rebuilds Bruneton's tables a slice
+//! a frame without end, or whole every frame. The frame then copies the
+//! sky's irradiance into the light uniform's ambient and the sun's
+//! illuminance at the ground into the first directional light.
 
 use crate::render::bruneton::BrunetonTables;
 use crate::render::prague::PragueSky;
@@ -16,8 +19,13 @@ use crate::render::shaders;
 use crate::render::uniforms::{CameraUniform, LightData, LightUniform};
 use crate::stats::{Counted, GpuMemory, GpuMemoryKind};
 
-/// The sky tables' compute pass's label, and its name in frame stats.
-pub(crate) const SKY_TABLES_PASS: &str = "sky_tables";
+/// The sky tables' compute passes, one a stage, each its label and its name
+/// in frame stats, in the order a frame records them.
+pub(crate) const SKY_TRANSMITTANCE_PASS: &str = "sky_transmittance";
+pub(crate) const SKY_MULTIPLE_SCATTERING_PASS: &str = "sky_multiple_scattering";
+pub(crate) const SKY_VIEW_PASS: &str = "sky_view";
+pub(crate) const SKY_AERIAL_PERSPECTIVE_PASS: &str = "sky_aerial_perspective";
+pub(crate) const SKY_LIGHTING_PASS: &str = "sky_lighting";
 
 /// The Bruneton tables' time-sliced rebuild's label, and its name in frame
 /// stats.
@@ -60,9 +68,22 @@ pub struct SkySwitches {
     pub aerial: bool,
     /// Whether a Probe ray that misses reads the sky view (P1).
     pub probes: bool,
-    /// With Bruneton's tables, whether their rebuild starts again whenever
-    /// it ends, so every frame carries a slice of it.
-    pub rebuild: bool,
+    /// With Bruneton's tables, how they are rebuilt.
+    pub rebuild: SkyRebuild,
+    /// How many times the frame runs each reader that runs: the sky draw,
+    /// A1's lookup and P1's, so a reader's cost is a measurable multiple.
+    pub repeats: u32,
+}
+
+/// How the prototype rebuilds Bruneton's tables.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SkyRebuild {
+    /// Once, a slice a frame from the first.
+    Once,
+    /// A slice a frame, starting again whenever a rebuild ends.
+    Sliced,
+    /// Every slice, every frame, in one pass: the whole rebuild's cost.
+    Whole,
 }
 
 impl SkySwitches {
@@ -81,7 +102,32 @@ impl SkySwitches {
             draw: has("draw"),
             aerial: has("aerial"),
             probes: has("probes"),
-            rebuild: std::env::var("PRAXIS_SKY_REBUILD").is_ok_and(|value| value == "1"),
+            rebuild: match std::env::var("PRAXIS_SKY_REBUILD").ok().as_deref() {
+                Some("1") => SkyRebuild::Sliced,
+                Some("whole") => SkyRebuild::Whole,
+                _ => SkyRebuild::Once,
+            },
+            repeats: std::env::var("PRAXIS_SKY_REPEATS")
+                .ok()
+                .and_then(|value| value.parse().ok())
+                .unwrap_or(1)
+                .max(1),
+        }
+    }
+
+    /// Whether Hillaire's transmittance and multiple-scattering tables are
+    /// built each frame: S1's own, and S3's for A1's volume.
+    fn hillaire_tables(self) -> bool {
+        matches!(self.model, Some(SkyModel::Hillaire | SkyModel::Prague))
+    }
+
+    /// Whether a frame with a sun runs `pass`: every pass not the sky's.
+    pub(crate) fn runs(self, pass: &str) -> bool {
+        match pass {
+            SKY_REBUILD_PASS => self.model == Some(SkyModel::Bruneton),
+            SKY_TRANSMITTANCE_PASS | SKY_MULTIPLE_SCATTERING_PASS => self.hillaire_tables(),
+            SKY_VIEW_PASS | SKY_AERIAL_PERSPECTIVE_PASS | SKY_LIGHTING_PASS => self.model.is_some(),
+            _ => true,
         }
     }
 
@@ -266,7 +312,7 @@ pub struct SkyPass {
     lighting: Counted<wgpu::Buffer>,
     sampler: wgpu::Sampler,
     /// The frame's stages, in order.
-    stages: Vec<Stage>,
+    stages: Vec<(&'static str, Stage)>,
     bruneton: Option<BrunetonTables>,
     prague: Option<PragueSky>,
     /// A 1³ stand-in for Bruneton's scattering table where it is absent.
@@ -280,14 +326,30 @@ impl SkyPass {
     pub fn new(device: &wgpu::Device, memory: &GpuMemory, switches: SkySwitches) -> SkyPass {
         let on = switches.model.is_some();
         let sized = |size: [u32; 3]| if on { size } else { [1, 1, 1] };
-        let [tw, th] = TRANSMITTANCE_SIZE;
-        let [mw, mh] = MULTIPLE_SCATTERING_SIZE;
-        let [vw, vh] = SKY_VIEW_SIZE;
-        let (transmittance, transmittance_view) =
-            table(device, memory, "Sky Transmittance", sized([tw, th, 1]), D2);
-        let (multiple_scattering, multiple_scattering_view) =
-            table(device, memory, "Sky Multiple Scattering", sized([mw, mh, 1]), D2);
-        let (sky_view, sky_view_view) = table(device, memory, "Sky View", sized([vw, vh, 1]), D2);
+        let [transmittance_width, transmittance_height] = TRANSMITTANCE_SIZE;
+        let [scattering_width, scattering_height] = MULTIPLE_SCATTERING_SIZE;
+        let [view_width, view_height] = SKY_VIEW_SIZE;
+        let (transmittance, transmittance_view) = table(
+            device,
+            memory,
+            "Sky Transmittance",
+            sized([transmittance_width, transmittance_height, 1]),
+            D2,
+        );
+        let (multiple_scattering, multiple_scattering_view) = table(
+            device,
+            memory,
+            "Sky Multiple Scattering",
+            sized([scattering_width, scattering_height, 1]),
+            D2,
+        );
+        let (sky_view, sky_view_view) = table(
+            device,
+            memory,
+            "Sky View",
+            sized([view_width, view_height, 1]),
+            D2,
+        );
         let (aerial_perspective, aerial_perspective_view) = table(
             device,
             memory,
@@ -326,9 +388,8 @@ impl SkyPass {
             min_filter: wgpu::FilterMode::Linear,
             ..wgpu::SamplerDescriptor::default()
         });
-        let bruneton = (switches.model == Some(SkyModel::Bruneton)).then(|| {
-            BrunetonTables::new(device, memory, &uniform, &transmittance_view, &sampler)
-        });
+        let bruneton = (switches.model == Some(SkyModel::Bruneton))
+            .then(|| BrunetonTables::new(device, memory, &uniform, &transmittance_view, &sampler));
         let prague = (switches.model == Some(SkyModel::Prague))
             .then(|| PragueSky::new(device, memory, &uniform, &sky_view_view));
         let mut stages = Vec::new();
@@ -339,93 +400,118 @@ impl SkyPass {
             let view = wgpu::BindingResource::TextureView;
             let transmittance_read = || (2, sampled(D2), view(&transmittance_view));
             let multiple_scattering_read = || (3, sampled(D2), view(&multiple_scattering_view));
-            let hillaire_tables = matches!(
-                switches.model,
-                Some(SkyModel::Hillaire | SkyModel::Prague)
-            );
-            if hillaire_tables {
-                stages.push(stage(
-                    device,
-                    &module,
-                    "build_transmittance",
-                    vec![
-                        uniform_binding(),
-                        (5, written(D2), view(&transmittance_view)),
-                    ],
-                    [tw.div_ceil(8), th.div_ceil(8), 1],
+            if switches.hillaire_tables() {
+                stages.push((
+                    SKY_TRANSMITTANCE_PASS,
+                    stage(
+                        device,
+                        &module,
+                        "build_transmittance",
+                        vec![
+                            uniform_binding(),
+                            (5, written(D2), view(&transmittance_view)),
+                        ],
+                        [
+                            transmittance_width.div_ceil(8),
+                            transmittance_height.div_ceil(8),
+                            1,
+                        ],
+                    ),
                 ));
-                stages.push(stage(
-                    device,
-                    &module,
-                    "build_multiple_scattering",
-                    vec![
-                        uniform_binding(),
-                        sampler_binding(),
-                        transmittance_read(),
-                        // Never read with the isotropic phase this table
-                        // takes, but named by the integration it shares.
-                        (3, sampled(D2), view(&transmittance_view)),
-                        (6, written(D2), view(&multiple_scattering_view)),
-                    ],
-                    [mw, mh, 1],
+                stages.push((
+                    SKY_MULTIPLE_SCATTERING_PASS,
+                    stage(
+                        device,
+                        &module,
+                        "build_multiple_scattering",
+                        vec![
+                            uniform_binding(),
+                            sampler_binding(),
+                            transmittance_read(),
+                            // Never read with the isotropic phase this table
+                            // takes, but named by the integration it shares.
+                            (3, sampled(D2), view(&transmittance_view)),
+                            (6, written(D2), view(&multiple_scattering_view)),
+                        ],
+                        [scattering_width, scattering_height, 1],
+                    ),
                 ));
             }
             match switches.model {
-                Some(SkyModel::Hillaire) => stages.push(stage(
-                    device,
-                    &module,
-                    "build_sky_view",
-                    vec![
-                        uniform_binding(),
-                        sampler_binding(),
-                        transmittance_read(),
-                        multiple_scattering_read(),
-                        (7, written(D2), view(&sky_view_view)),
-                    ],
-                    [vw.div_ceil(8), vh.div_ceil(8), 1],
+                Some(SkyModel::Hillaire) => stages.push((
+                    SKY_VIEW_PASS,
+                    stage(
+                        device,
+                        &module,
+                        "build_sky_view",
+                        vec![
+                            uniform_binding(),
+                            sampler_binding(),
+                            transmittance_read(),
+                            multiple_scattering_read(),
+                            (7, written(D2), view(&sky_view_view)),
+                        ],
+                        [view_width.div_ceil(8), view_height.div_ceil(8), 1],
+                    ),
                 )),
                 Some(SkyModel::Bruneton) => {
                     if let Some(bruneton) = &bruneton {
-                        stages.push(bruneton.sky_view_stage(device, &sky_view_view));
+                        stages.push((
+                            SKY_VIEW_PASS,
+                            bruneton.sky_view_stage(device, &sky_view_view),
+                        ));
                     }
                 }
                 Some(SkyModel::Prague) => {
                     if let Some(prague) = &prague {
-                        stages.push(prague.sky_view_stage(device));
+                        stages.push((SKY_VIEW_PASS, prague.sky_view_stage(device)));
                     }
                 }
                 None => {}
             }
-            let [aw, ah, ad] = AERIAL_PERSPECTIVE_SIZE;
-            if hillaire_tables {
-                stages.push(stage(
+            let [volume_width, volume_height, volume_depth] = AERIAL_PERSPECTIVE_SIZE;
+            if switches.hillaire_tables() {
+                stages.push((
+                    SKY_AERIAL_PERSPECTIVE_PASS,
+                    stage(
+                        device,
+                        &module,
+                        "build_aerial_perspective",
+                        vec![
+                            uniform_binding(),
+                            sampler_binding(),
+                            transmittance_read(),
+                            multiple_scattering_read(),
+                            (8, written(D3), view(&aerial_perspective_view)),
+                        ],
+                        [
+                            volume_width.div_ceil(8),
+                            volume_height.div_ceil(8),
+                            volume_depth,
+                        ],
+                    ),
+                ));
+            } else if let Some(bruneton) = &bruneton {
+                stages.push((
+                    SKY_AERIAL_PERSPECTIVE_PASS,
+                    bruneton.aerial_perspective_stage(device, &aerial_perspective_view),
+                ));
+            }
+            stages.push((
+                SKY_LIGHTING_PASS,
+                stage(
                     device,
                     &module,
-                    "build_aerial_perspective",
+                    "build_sky_lighting",
                     vec![
                         uniform_binding(),
                         sampler_binding(),
                         transmittance_read(),
-                        multiple_scattering_read(),
-                        (8, written(D3), view(&aerial_perspective_view)),
+                        (4, sampled(D2), view(&sky_view_view)),
+                        (9, STORAGE, lighting.as_entire_binding()),
                     ],
-                    [aw.div_ceil(8), ah.div_ceil(8), ad],
-                ));
-            } else if let Some(bruneton) = &bruneton {
-                stages.push(bruneton.aerial_perspective_stage(device, &aerial_perspective_view));
-            }
-            stages.push(stage(
-                device,
-                &module,
-                "build_sky_lighting",
-                vec![
-                    uniform_binding(),
-                    sampler_binding(),
-                    transmittance_read(),
-                    (4, sampled(D2), view(&sky_view_view)),
-                    (9, STORAGE, lighting.as_entire_binding()),
-                ],
-                [1, 1, 1],
+                    [1, 1, 1],
+                ),
             ));
         }
         SkyPass {
@@ -502,8 +588,7 @@ impl SkyPass {
         let altitude_metres = f64::from(camera.anchor[1])
             * crate::render::instance::ANCHOR_CELL_SIZE
             + f64::from(camera.offset[1]);
-        let solid_angle =
-            2.0 * std::f32::consts::PI * (1.0 - SUN_ANGULAR_RADIUS.cos());
+        let solid_angle = 2.0 * std::f32::consts::PI * (1.0 - SUN_ANGULAR_RADIUS.cos());
         let sun_at_ground = self
             .prague
             .as_ref()
@@ -511,10 +596,7 @@ impl SkyPass {
         if let Some(prague) = &mut self.prague {
             prague.update(queue, toward_sun);
         }
-        let bruneton_whole = self
-            .bruneton
-            .as_ref()
-            .is_some_and(BrunetonTables::whole);
+        let bruneton_whole = self.bruneton.as_ref().is_some_and(BrunetonTables::whole);
         let uniform = SkyUniform {
             inverse_view_projection: view_projection.inverse().to_cols_array_2d(),
             sun_direction: toward_sun.extend(SUN_ANGULAR_RADIUS.cos()).to_array(),
@@ -559,16 +641,14 @@ impl SkyPass {
         if let Some(bruneton) = &mut self.bruneton {
             bruneton.record_rebuild(encoder, timestamps, self.switches.rebuild);
         }
-        {
+        for &(name, ref stage) in &self.stages {
             let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
-                label: Some(SKY_TABLES_PASS),
+                label: Some(name),
                 timestamp_writes: timestamps
                     .as_mut()
-                    .map(|timestamps| timestamps.pass(SKY_TABLES_PASS).compute()),
+                    .map(|timestamps| timestamps.pass(name).compute()),
             });
-            for stage in &self.stages {
-                stage.record(&mut pass);
-            }
+            stage.record(&mut pass);
         }
         let vec4 = size_of::<[f32; 4]>() as u64;
         encoder.copy_buffer_to_buffer(&self.lighting, 0, light, 0, vec4);

@@ -463,7 +463,11 @@ fn lit(in: VertexOutput, covered_samples: u32) -> vec4<f32> {
     var luminance = ambient_luminance(surface, indirect_illuminance(in.camera_relative_position, normal, view_direction)) + outgoing_luminance
         + surface.emissive;
     if SKY_AERIAL {
-        luminance = sky_aerial_perspective(in.clip_position.xy, in.camera_relative_position, luminance);
+        // Each repeat a hair farther, so none is the lookup before it.
+        for (var repeat = 0u; repeat < SKY_REPEATS; repeat++) {
+            let farther = in.camera_relative_position * (1.0 + f32(repeat) * 1.0e-4);
+            luminance = sky_aerial_perspective(in.clip_position.xy, farther, luminance);
+        }
     }
     // Pre-exposed in f32 and clamped to fp16's range before the HDR target
     // stores it (ADR 0023), weighted for the resolve.

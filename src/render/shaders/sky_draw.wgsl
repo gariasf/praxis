@@ -41,7 +41,8 @@ fn vs_sky(@builtin(vertex_index) vertex_index: u32) -> @builtin(position) vec4<f
 fn fs_sky(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
     let direction = sky_pixel_ray(position.xy);
     var luminance: vec3<f32>;
-    if sky.flags.x == 2u {
+    // Bruneton's table per pixel once its first rebuild has ended.
+    if sky.flags.x == 2u && sky.flags.w == 1u {
         luminance = bruneton_sky_luminance(direction);
     } else {
         luminance = sky_view_luminance(direction);

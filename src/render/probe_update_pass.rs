@@ -295,7 +295,7 @@ impl ProbeUpdatePass {
             ),
             &trace_shader,
             "trace_probe_rays",
-            &[],
+            &[("SKY_REPEATS", f64::from(sky_pass.switches().repeats))],
         );
         let trace_bind_group = PROBE_TRACE_INPUTS.bind_group(
             device,

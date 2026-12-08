@@ -66,6 +66,5 @@ fn bruneton_sky_luminance(direction: vec3<f32>) -> vec3<f32> {
         mie = combined.rgb * combined.a / combined.r * (SKY_RAYLEIGH_SCATTERING.r / SKY_RAYLEIGH_SCATTERING);
     }
     let relative = combined.rgb * sky_rayleigh_phase(nu) + mie * sky_mie_phase(nu);
-    // Before the first rebuild ends, the table holds nothing yet.
-    return select(sky_view_luminance(direction), relative * sky.sun_illuminance.rgb, sky.flags.w == 1u);
+    return relative * sky.sun_illuminance.rgb;
 }

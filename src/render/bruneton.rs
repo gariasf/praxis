@@ -13,7 +13,7 @@
 use crate::render::readback::FrameTimestamps;
 use crate::render::shaders;
 use crate::render::sky_pass::{
-    AERIAL_PERSPECTIVE_SIZE, D2, D3, SAMPLER, SKY_REBUILD_PASS, SKY_VIEW_SIZE, Stage,
+    AERIAL_PERSPECTIVE_SIZE, D2, D3, SAMPLER, SKY_REBUILD_PASS, SKY_VIEW_SIZE, SkyRebuild, Stage,
     TRANSMITTANCE_SIZE, UNIFORM, sampled, stage, table, written,
 };
 use crate::stats::{Counted, GpuMemory, GpuMemoryKind};
@@ -516,18 +516,21 @@ impl BrunetonTables {
         ]
     }
 
-    /// Records the frame's slice of a rebuild, timed into `timestamps`: the
-    /// first rebuild's, or with `again` a new one's whenever the last ended.
+    /// Records the frame's part of a rebuild, timed into `timestamps`, as
+    /// `rebuild` says: a slice of the first rebuild, or of a new one
+    /// whenever the last ended, or every slice of one.
     pub fn record_rebuild(
         &mut self,
         encoder: &mut wgpu::CommandEncoder,
         timestamps: &mut Option<FrameTimestamps<'_>>,
-        again: bool,
+        rebuild: SkyRebuild,
     ) {
-        let slice = match self.next_slice {
-            Some(slice) => slice,
-            None if !self.whole || again => 0,
-            None => return,
+        let slices = match (self.next_slice, rebuild) {
+            (_, SkyRebuild::Whole) => 0..self.slices.len(),
+            (Some(slice), _) => slice..slice + 1,
+            (None, SkyRebuild::Sliced) => 0..1,
+            (None, SkyRebuild::Once) if !self.whole => 0..1,
+            (None, SkyRebuild::Once) => return,
         };
         {
             let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
@@ -536,18 +539,18 @@ impl BrunetonTables {
                     .as_mut()
                     .map(|timestamps| timestamps.pass(SKY_REBUILD_PASS).compute()),
             });
-            for dispatch in &self.slices[slice] {
+            for dispatch in self.slices[slices.clone()].iter().flatten() {
                 pass.set_pipeline(&dispatch.pipeline);
                 pass.set_bind_group(0, &dispatch.bind_group, &[]);
                 let [x, y, z] = dispatch.workgroups;
                 pass.dispatch_workgroups(x, y, z);
             }
         }
-        if slice + 1 == self.slices.len() {
+        if slices.end == self.slices.len() {
             self.whole = true;
             self.next_slice = None;
         } else {
-            self.next_slice = Some(slice + 1);
+            self.next_slice = Some(slices.end);
         }
     }
 }

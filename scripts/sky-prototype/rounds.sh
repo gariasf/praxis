@@ -9,19 +9,26 @@
 # Runs as it is on the M4 Pro (Metal) and the RTX 2070 SUPER (Vulkan, Git
 # Bash); with no MAIN_DIRECTORY it makes and builds one beside this checkout.
 #
-# What each variant prices, from the bench's per-pass medians:
-#   s1/s2/s3            sky_tables (and s2's sky_rebuild slice), the sky
-#                       draw, A1 and P1 together
-#   <model>-tables      the tables alone, no reader (lit_pass and
-#                       probe_update as off's)
-#   <model>-draw        + the sky draw: lit_pass less <model>-tables'
-#   <model>-aerial      + A1: lit_pass less <model>-tables'
-#   <model>-probes      + P1: probe_update less <model>-tables'
-#   s2-rebuild          a slice of Bruneton's rebuild every frame
-# A1 and P1 read the same volume and sky view whichever model fills them, so
-# s1 alone prices them.
-#   *-up                the camera turned to the sun and 15° up, so the sky
-#                       fills most of the frame: the sky draw's worst case
+# What each variant prices, from the bench's per-pass medians (summary.py):
+#   off, off-up, main   no sky on the branch, the camera level or turned up;
+#                       main's binary, no sky: the prototype's own overhead
+#   s1, s2, s3          everything: each table stage as its own pass
+#                       (sky_transmittance, sky_multiple_scattering,
+#                       sky_view, sky_aerial_perspective, sky_lighting), the
+#                       whole frame, and the GPU memory the model adds; s2's
+#                       first rebuild ends in the bench's warm-up
+#   s1-tables           the tables, no reader: the lit pass and the Probe
+#                       update the readers' variants are measured against
+#   <model>-<reader>-x8 one reader, run eight times a frame, so its cost is
+#                       an eighth of the difference: draw (s1, the sky view
+#                       per pixel, as s3's; s2, Bruneton's table per pixel),
+#                       aerial (A1) and probes (P1), which read the same
+#                       volume and sky view whichever model fills them
+#   s2-rebuild          a slice of Bruneton's rebuild every frame, without
+#                       end: the slices' median, p95 and maximum
+#   s2-whole            the whole rebuild every frame, in one pass
+#   s1-up, s2-up        the camera turned to the sun and 15 degrees up, so
+#                       the sky fills most of the frame, against off-up
 set -u
 
 results=${1:?results directory}
@@ -54,35 +61,47 @@ main_directory=$(cd "$main_directory" && pwd)
 main_binary=$main_directory/target/release/$executable
 (cd "$checkout" && cargo build --release && "$branch_binary" cook world) || exit 1
 
-read -r -a variants <<< "${VARIANTS:-main off s1 s1-tables s1-draw s1-aerial s1-probes s2 s2-tables s2-draw s2-rebuild s3 s3-tables s3-draw off-up s1-up s2-up s3-up}"
+read -r -a variants <<< "${VARIANTS:-main off off-up s1 s2 s3 s1-tables s1-draw-x8 s2-draw-x8 s1-aerial-x8 s1-probes-x8 s2-rebuild s2-whole s1-up s2-up}"
 
 run_variant() {
     local name=$1 round=$2 output=$3
     local environment=("RUST_LOG=praxis=info") binary=$branch_binary directory=$checkout publish
-    local model=${name%%-*} parts=${name#*-}
-    [ "$model" = "$name" ] && parts=all
+    # <model>[-<part>[-x<repeats>]]
+    local model=${name%%-*} rest="" part="" repeats=""
+    [ "$model" != "$name" ] && rest=${name#*-}
+    part=${rest%%-*}
+    [ "$part" != "$rest" ] && repeats=${rest#*-}
     case $model in
         main) binary=$main_binary; directory=$main_directory ;;
         off) ;;
         s1|s2|s3) environment+=(PRAXIS_SKY=$model PRAXIS_PRAGUE_DATASET=$dataset) ;;
         *) echo "unknown variant $name"; exit 1 ;;
     esac
-    case $parts in
-        all|up) ;;
+    case $part in
+        "") ;;
+        up) environment+=(PRAXIS_CAMERA_YAW_TO_SUN=1 PRAXIS_CAMERA_PITCH=15) ;;
         tables) environment+=(PRAXIS_SKY_PARTS=none) ;;
-        draw|aerial|probes) environment+=(PRAXIS_SKY_PARTS=$parts) ;;
+        draw|aerial|probes) environment+=(PRAXIS_SKY_PARTS=$part) ;;
         rebuild) environment+=(PRAXIS_SKY_REBUILD=1) ;;
+        whole) environment+=(PRAXIS_SKY_REBUILD=whole) ;;
         *) echo "unknown variant $name"; exit 1 ;;
     esac
-    [ "$parts" = up ] && environment+=(PRAXIS_CAMERA_YAW_TO_SUN=1 PRAXIS_CAMERA_PITCH=15)
+    case $repeats in
+        "") ;;
+        x[0-9]*) environment+=(PRAXIS_SKY_REPEATS=${repeats#x}) ;;
+        *) echo "unknown variant $name"; exit 1 ;;
+    esac
     if [ "$model" = main ]; then
         publish=(--no-publish)
     else
         publish=(--experiment "1319-sky-$name-round-$round")
     fi
     mkdir -p "$output"
-    (cd "$directory" && env "${environment[@]}" "$binary" bench "$output" --skip-aliasing "${publish[@]}" world) > "$output/log.txt" 2>&1
-    grep -E "^world " "$output/log.txt" | grep -oE "gpu_us median=[0-9.]+|sky_tables=[0-9.]+|sky_rebuild=[0-9.]+|lit_pass=[0-9.]+|probe_update=[0-9.]+" | tr "\n" " "
+    if ! (cd "$directory" && env "${environment[@]}" "$binary" bench "$output" --skip-aliasing "${publish[@]}" world) > "$output/log.txt" 2>&1; then
+        echo "bench failed: $output/log.txt"
+        return
+    fi
+    grep -E "^world " "$output/log.txt" | grep -oE "gpu_us median=[0-9.]+|sky_[a-z_]+=[0-9.]+|lit_pass=[0-9.]+|probe_update=[0-9.]+|tonemapping_pass=[0-9.]+" | tr "\n" " "
     echo
 }
 
