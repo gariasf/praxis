@@ -1344,9 +1344,11 @@ pub fn compare(
     Ok(findings)
 }
 
-/// Every counter and `Aliasing` metric of `current` that a recording would
-/// fail against `baseline`, which must have run its scene in its profile at
-/// its size: `compare` in `CompareMode::Recording` against no Budget.
+/// Every counter and `Aliasing` metric of `current` that moved from
+/// `baseline`, which must have run its scene in its profile at its size:
+/// what `compare` in `CompareMode::Recording` fails against no Budget, and
+/// each judged counter of the counter frames, which a Baseline also holds,
+/// wherever `compares_counter_frames` left `compare` the measured frames'.
 fn counters_moved(current: &Measurements, baseline: &Measurements) -> anyhow::Result<Vec<Finding>> {
     const NO_BUDGET: Budgets = Budgets {
         cpu_frame_microseconds: f64::INFINITY,
@@ -1361,6 +1363,24 @@ fn counters_moved(current: &Measurements, baseline: &Measurements) -> anyhow::Re
     };
     let mut findings = compare(current, baseline, &NO_BUDGET, CompareMode::Recording)?;
     findings.retain(|finding| finding.verdict == Verdict::Fail);
+    if !compares_counter_frames(current, baseline) {
+        let (counters, baseline_counters) = (
+            &current.counter_frames.counters,
+            &baseline.counter_frames.counters,
+        );
+        for counter in Counter::ALL.into_iter().filter(|counter| counter.judged()) {
+            let (value, baseline_value) = (counters[counter], baseline_counters[counter]);
+            if value != baseline_value {
+                findings.push(Finding {
+                    metric: counter.name(),
+                    verdict: Verdict::Fail,
+                    detail: format!(
+                        "{value} in the counter frames against Baseline {baseline_value}"
+                    ),
+                });
+            }
+        }
+    }
     Ok(findings)
 }
 
