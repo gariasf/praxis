@@ -18,6 +18,8 @@
 #   <model>-aerial      + A1: lit_pass less <model>-tables'
 #   <model>-probes      + P1: probe_update less <model>-tables'
 #   s2-rebuild          a slice of Bruneton's rebuild every frame
+# A1 and P1 read the same volume and sky view whichever model fills them, so
+# s1 alone prices them.
 #   *-up                the camera turned to the sun and 15° up, so the sky
 #                       fills most of the frame: the sky draw's worst case
 set -u
@@ -52,7 +54,7 @@ main_directory=$(cd "$main_directory" && pwd)
 main_binary=$main_directory/target/release/$executable
 (cd "$checkout" && cargo build --release && "$branch_binary" cook world) || exit 1
 
-read -r -a variants <<< "${VARIANTS:-main off s1 s1-tables s1-draw s1-aerial s1-probes s2 s2-tables s2-draw s2-aerial s2-probes s2-rebuild s3 s3-tables s3-draw off-up s1-up s2-up s3-up}"
+read -r -a variants <<< "${VARIANTS:-main off s1 s1-tables s1-draw s1-aerial s1-probes s2 s2-tables s2-draw s2-rebuild s3 s3-tables s3-draw off-up s1-up s2-up s3-up}"
 
 run_variant() {
     local name=$1 round=$2 output=$3

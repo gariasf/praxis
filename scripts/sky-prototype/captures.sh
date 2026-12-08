@@ -6,7 +6,7 @@
 # atmosphere of the same view, exported with the camera, the sun and the
 # exposure the captures take:
 # [SIZE=2560x1440] [SAMPLES=256] [MODELS="s1 s2 s3"] [ELEVATIONS="59.76 0 -3"]
-# [PRAXIS_BLENDER=<blender>] [PRAXIS_PRAGUE_DATASET=<dataset>]
+# [PRAXIS_BLENDER=<blender>] [PRAXIS_PRAGUE_DATASET=<dataset>] [CYCLES=0, no Cycles]
 # scripts/sky-prototype/captures.sh <output directory>
 # Run from a release build's checkout with world cooked.
 set -u
@@ -48,7 +48,7 @@ for elevation in "${elevations[@]}"; do
         env "${view[@]}" "${sun[@]}" "${sky[@]}" "$binary" capture world "$output/$name-$model.png" "$size" \
             --frame "$frame" > "$output/$name-$model.log" 2>&1 || exit 1
     done
-    if [ ! -f "$output/$name-cycles.exr" ]; then
+    if [ "${CYCLES:-1}" = 1 ] && [ ! -f "$output/$name-cycles.exr" ]; then
         echo "$(date +%T) $name cycles"
         env "${view[@]}" "${sun[@]}" "$binary" export-scene world "$output/$name-export" --frame "$frame" \
             > "$output/$name-export.log" 2>&1 || exit 1
