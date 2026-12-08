@@ -1890,6 +1890,11 @@ fn a_cascades_share_falls_to_none_over_the_last_two_spacings_of_its_box() {
         ([-9.0, 7.5, 40.0], [0.0, 7.0, 30.0, 0.0]),
     ];
     let (points, expected) = (cases.map(|case| case.0), cases.map(|case| case.1));
+    // WGSL floor 0 where the division by `CASCADE_FADE_SPACINGS`, 2, is exact,
+    // as it is when correctly rounded or taken as a reciprocal: `floor`,
+    // `clamp` and each distance to a face, a difference of values of a few
+    // bits, are exact. A division 2.5 ULP off [ref:wgsl-2026-float-accuracy]
+    // would move 0.75 by up to 1.5e-7.
     assert_eq!(cages("vec3<f32>(30.5, 14.0, 29.0)", &points), expected);
     let in_an_empty_box = cages("vec3<f32>(-1.0)", &points);
     assert!(in_an_empty_box.iter().all(|result| result[3] == 0.0));
@@ -1926,6 +1931,9 @@ fn a_cascade_gives_its_share_of_what_the_finer_ones_leave() {
         [0.0, 8.0, 0.0, 0.0],
         [0.0, 0.0, 8.0, 0.0],
     ];
+    // WGSL floor 0, here and below: every share, field, product and sum is a
+    // dyadic value of under 12 significant bits, exact in any rounding, fused
+    // or not.
     assert_eq!(blended(apart, &shares), expected);
     for uniform in blended(["vec3<f32>(625.0)"; 3], &shares) {
         assert_eq!(uniform, [625.0, 625.0, 625.0, 0.0]);
@@ -1971,6 +1979,13 @@ fn a_probe_maps_texels_to_directions_that_round_trip_with_the_axes_in_place() {
             "vec4<f32>(octahedral_encode(input.xyz), 0.0, 0.0)",
             &direction_inputs,
         );
+        // WGSL floors: a coordinate that round-trips, about 8u, 4.8e-7 (9.5e-7
+        // under round toward zero): the encode's projection is scale-free, so
+        // what is left of the decode's error is its roundings, beside the
+        // encode's sum, fold and 2.5 ULP division; a direction's length, about
+        // 9u, 5.4e-7, from the dot's γ₃, `inverseSqrt`'s 2 ULP
+        // [ref:vulkan-glsl-std-450-precision], the products and glam's f32
+        // length; an axis, the mean of directions each that near.
         for ((&[column, row], direction), coordinates) in
             texels.iter().zip(&directions).zip(encoded)
         {
@@ -2054,6 +2069,9 @@ fn a_probes_texel_facing_a_texels_direction_is_that_texel_in_the_probes_map() {
             &directions,
         );
         for (&[column, row], texel) in texels.iter().zip(facing) {
+            // WGSL floor 0 in effect: each direction is a texel's centre, half a
+            // texel from its edges, and the round trip moves it about 8u of a
+            // coordinate, under 1e-5 texel.
             assert_eq!(
                 [texel[0], texel[1]],
                 [first_column + column, first_row + row].map(|index| index as f32),
@@ -2095,6 +2113,16 @@ fn a_hits_point_light_attenuation_bounds_the_inverse_square_at_its_rays_cone() {
          point_light_attenuation(input.x, input.y), 0.0, 0.0)",
         &inputs,
     );
+    // WGSL floor about 5.25e-6, of a light 17.5 m from a hit 150 m along its
+    // ray, of an 18 m range: the range's window, 1 − (d/r)⁴ = 0.107, makes the
+    // ratio's 2.5 ULP division [ref:wgsl-2026-float-accuracy] and its square's
+    // rounding 17 times larger, 2.9e-6; the cone's tan², which naga folds in
+    // f32, is 1.7e-6 over 127/3969; and the later divisions and products, in
+    // any order, add 6.4e-7 (4.9e-6 in all under round toward zero, where the
+    // square's rounding can only raise the result, so adds nothing to how far
+    // the rest lower it). Every other case's is under 2.4e-6, and this one's
+    // 2.7e-6 where the divisions round correctly.
+    let tolerance = 5.3e-6;
     for ([distance_squared, range, ray_length, _], result) in inputs.into_iter().zip(results) {
         let (distance_squared, range) = (f64::from(distance_squared), f64::from(range));
         let cone_radius = f64::from(ray_length) * half_angle.tan();
@@ -2104,7 +2132,9 @@ fn a_hits_point_light_attenuation_bounds_the_inverse_square_at_its_rays_cone() {
             "a light {} m from a hit {ray_length} m along its ray, of a {range} m range",
             distance_squared.sqrt()
         );
-        assert_close(result[0], expected, RELATIVE_TOLERANCE * expected, case);
+        assert_close(result[0], expected, tolerance * expected, case);
+        // WGSL floor 0: past the cone the function returns
+        // `point_light_attenuation`'s own value.
         if cone_radius * cone_radius <= distance_squared {
             assert_eq!(result[0], result[1], "{case}");
         }
@@ -2154,6 +2184,10 @@ fn a_lambertian_hit_sends_back_its_albedo_times_the_illuminance_times_the_cosine
     );
     for ((_, expected), result) in cases.iter().zip(results) {
         for (actual, expected) in result.iter().zip(expected) {
+            // WGSL floor about 7.5u relative, 4.5e-7 (5.7e-7 under round toward
+            // zero): `/ PI`'s 2.5 ULP division, at most 5u, f32 π's 2.8e-8 over
+            // π and two products; the cosines here, 1, 0.5, 0 and −1, are
+            // exact.
             assert!(
                 (actual - expected).abs() <= TOLERANCE * expected.abs().max(1.0),
                 "{:?}, expected {expected:?}",
@@ -2164,7 +2198,7 @@ fn a_lambertian_hit_sends_back_its_albedo_times_the_illuminance_times_the_cosine
 }
 
 /// A Probe's map is sampled at the centre of the texel facing a direction,
-/// within a 1e-3 texel, and half a texel or more inside the map's edges, so a
+/// within 1.22e-3 texel, and half a texel or more inside the map's edges, so a
 /// bilinear tap reads no neighbouring Probe's map.
 #[test]
 fn a_probes_map_is_sampled_at_the_texel_facing_a_direction_half_a_texel_inside_its_edges() {
@@ -2188,17 +2222,29 @@ fn a_probes_map_is_sampled_at_the_texel_facing_a_direction_half_a_texel_inside_i
             &format!("probe_map_direction(vec2<u32>(input.xy), {side}u)"),
             &texels,
         );
+        // WGSL floor 2.5 × 2⁻¹¹ texel, at the last texels of Probe (31, 15, 31):
+        // their centres, 8,176 + 15.5 and nearby, are sums f32 holds exactly,
+        // the encode's error of about 1e-5 texel being under half their ULP,
+        // and the division by the texture's 8,192 texels, exact where it rounds
+        // correctly, may land 2.5 ULP of a quotient under 1, 2.5 × 2⁻²⁴, off
+        // [ref:wgsl-2026-float-accuracy], which the product by 8,192 brings
+        // back exactly. Under round toward zero [ref:msl-4.1-rounding] the sum
+        // can also fall a whole ULP, 4.9e-4 texel, to 1.71e-3, over this.
+        let tolerance = 2.5 / 2048.0;
         for (texel, centre) in texels.iter().zip(centres) {
             for axis in 0..2 {
                 let expected = origin[axis] + texel[axis] + 0.5;
                 assert!(
-                    (centre[axis] - expected).abs() <= 1e-3,
+                    (centre[axis] - expected).abs() <= tolerance,
                     "texel {texel:?} of Probe {across}, {level}, {deep} is sampled at {centre:?}"
                 );
             }
         }
         let edges = sampled("input.xyz", &[[0.0, 0.0, -1.0, 0.0], [1.0, 0.0, 0.0, 0.0]]);
         let inside = origin.map(|start| start + side as f32 - 0.5);
+        // WGSL floor 0 where that division is exact, as it is when correctly
+        // rounded or taken as a reciprocal: the clamp puts the edges at half a
+        // texel inside exactly.
         assert_eq!(
             edges[0][..2],
             inside,
@@ -2268,6 +2314,10 @@ fn a_hits_normal_is_a_unit_vector_and_finite_where_its_triangle_spans_no_area() 
     let placed_edges = cases.map(|(rotation_scale, edges, _)| (rotation_scale, edges));
     for ((rotation_scale, edges, expected), actual) in cases.into_iter().zip(normals(&placed_edges))
     {
+        // WGSL floor about 2.1e-7: every case's placed edges and cross product
+        // are exact, which leaves `inverseSqrt`'s 2 ULP and a product, on the
+        // slope's 0.9487, and glam's f32 normalize of the expectation adds
+        // about 1e-7.
         assert!(
             (actual - expected).abs().max_element() <= TOLERANCE,
             "{rotation_scale:?} of {edges:?}: {actual:?}, expected {expected:?}"
@@ -2281,6 +2331,9 @@ fn a_hits_normal_is_a_unit_vector_and_finite_where_its_triangle_spans_no_area() 
         (scaled(0.3, 0.0, 0.0), [skew, slope]),
     ];
     for ((rotation_scale, edges), actual) in rounded.into_iter().zip(normals(&rounded)) {
+        // WGSL floor about 9u over 1, 5.4e-7: a normalized vector's length is
+        // off by the dot's γ₃, `inverseSqrt`'s 2 ULP, the products and glam's
+        // f32 length; one the floor on its squared length holds is shorter.
         assert!(
             actual.length() <= 1.0 + TOLERANCE,
             "{rotation_scale:?} of {edges:?}: {actual:?}"
@@ -2312,6 +2365,8 @@ fn the_probes_are_read_along_a_hits_normal_or_against_its_ray_without_one() {
         &[],
     );
     for ((normal, expected), [x, y, z, _]) in cases.into_iter().zip(results) {
+        // WGSL floor 0: a `select` of an input or its negation, on a squared
+        // length of about 1, 0 or 1e-40, far from the 0.5 it is held to.
         assert_eq!(Vec3::new(x, y, z), expected, "normal {normal}");
     }
 }
@@ -2348,6 +2403,9 @@ fn a_probes_visibility_is_chebyshevs_one_tailed_bound_on_its_depth_moments() {
             variance / (variance + gap * gap)
         };
         let case = format_args!("at {distance} m, depth moments {mean}, {mean_square}");
+        // WGSL floor 1.5e-7: the variances, gaps and squares are exact, a
+        // negative variance held at 0, which leaves one 2.5 ULP division of a
+        // result at most 1.
         assert_close(result[0], expected, TOLERANCE.into(), case);
     }
 }
@@ -2495,6 +2553,11 @@ fn a_cages_weights_are_snowdrops_over_their_sum_and_sum_to_one() {
             })
             .collect();
         let reference_sum: f64 = references.iter().sum();
+        // WGSL floors, by a linear worst case: a weight's, about 60u relative
+        // near the crush, where what it has seen carries about 17u and is
+        // cubed, so up to 1.8e-6 on a weight near a half, over this, and 10u
+        // to 20u away from it, 6e-7 on such a weight; the sum's, the eight's γ₇
+        // and a 2.5 ULP division, about 12u, 7.2e-7.
         let mut sum = 0.0;
         for (probe, reference) in references.iter().enumerate() {
             let weight = weights_by_probe[probe][index][0];
@@ -2516,6 +2579,8 @@ fn a_uniform_field_of_probes_returns_its_irradiance_at_any_point_and_normal() {
     let Some(context) = gpu_context() else {
         return;
     };
+    // WGSL floor about 20u, 1.2e-6 (2.1e-6 under round toward zero): γ₈ of the
+    // weighted sum, γ₇ of the weights' and a 2.5 ULP division.
     for value in [[1.0, 0.5, 0.25], [625.0; 3], [4096.0, 1e-3, 65504.0]] {
         let results = blend(&context, &blend_cases(value), SHARES, ["inputs[6].xyz"; 8]);
         for (index, result) in results.iter().enumerate() {
@@ -2543,6 +2608,7 @@ fn a_cage_of_disabled_probes_lights_nothing() {
         case[2..6].fill([-1.0, 0.0, -1.0, 0.0]);
     }
     let results = blend(&context, &cases, [1.0; 8], ["inputs[6].xyz"; 8]);
+    // WGSL floor 0: every weight is a `select` of 0, and 0 over 1e-30 is 0.
     assert_eq!(results, vec![[0.0; 4]; cases.len()]);
 }
 
@@ -2571,6 +2637,7 @@ fn a_probes_state_follows_its_sampled_rays_and_their_share_on_back_faces() {
         let call = format!("probe_state_after({state}, {sampled}u, {back_faces}u)");
         let matches = format!("vec4<f32>(f32({call} == {after}))");
         let results = evaluate(&context, &matches, &[[0.0; 4]]);
+        // WGSL floor 0: integer arithmetic.
         assert_eq!(results[0][0], 1.0, "{call} is not {after}");
     }
 }
@@ -2629,6 +2696,10 @@ fn a_point_belongs_to_the_volume_whose_box_holds_it() {
     let expression = format!("vec4<f32>(f32({forward}), f32({backward}), 0.0, 0.0)");
     let results = evaluate(&context, &expression, &inputs);
     for ((place, _, identity), [forward, backward, ..]) in cases.into_iter().zip(results) {
+        // WGSL floor 0 at the cases on a face: their offsets and the upright
+        // boxes' axes are dyadic but for a third, and 3 × f32(1/3) rounds to 1
+        // to nearest and toward zero; the turned box's cases lie 1.6e-3 or
+        // more from a face.
         assert_eq!([forward, backward], [identity as f32; 2], "{place}");
     }
 }
@@ -2671,6 +2742,11 @@ fn a_point_near_an_opening_takes_a_share_of_the_probes_past_it() {
         let expression = format!("vec4<f32>({own}, {beyond}, {third}, 0.0)");
         let results = evaluate(&context, &expression, &[point.extend(0.0).to_array()]);
         let case = format_args!("{place} of belonging {belonging}");
+        // WGSL floor about 2.3e-6, past the rectangle's side: the point's f32
+        // place near 7 m, 2.4e-7 a component, through the turned product,
+        // times the edge's steepness of 4 and 1 − smoothstep's slope of 0.5625
+        // there; about 6e-7 across the rectangle. The third share is a
+        // `select` of 0.
         assert_close(results[0][0], 1.0 - share, 1e-5, case);
         assert_close(results[0][1], share, 1e-5, case);
         assert_eq!(results[0][2], 0.0, "{case}");
@@ -2712,6 +2788,7 @@ fn a_cage_has_the_shares_of_the_belongings_its_usable_probes_are_of() {
                 .map(|(own_depth, beyond_depth)| share(own_depth, beyond_depth));
         let expression = format!("vec4<f32>({both}, {own_alone}, {beyond_alone}, {neither})");
         let results = evaluate(&context, &expression, &[[0.0; 4]]);
+        // WGSL floor 0: 0.5, 0.25, 0.75 and their sums are exact.
         assert_eq!(
             results[0], expected,
             "corner {corner}, {own} beside {beyond}"
@@ -2739,6 +2816,8 @@ fn a_point_blends_at_the_nearest_opening() {
         evaluate(&context, &expression, &[[0.0; 4]])[0][0]
     };
     let (near, far) = (opening(0.2, 5), opening(-0.4, 6));
+    // WGSL floor 0: the two shares compared, 1 − smoothstep at 0.2 and at 0.4,
+    // 0.352 and 0.216, lie far apart.
     assert_eq!(nearest(near.clone(), far.clone()), 5.0);
     assert_eq!(nearest(far, near), 5.0);
 }
@@ -2777,6 +2856,13 @@ fn a_point_lies_in_the_cell_of_the_light_grid_that_holds_it() {
         let call = format!("light_grid_cell({cascade}u, input.xyz, {spacing:?})");
         let matches = format!("vec4<f32>(f32({call} == {cell}u))");
         let results = evaluate(&context, &matches, &[[x, y, z, 0.0]]);
+        // WGSL floor 0 where the divisions, by the spacing and by 2, round
+        // correctly or are taken as reciprocals, as 4.5 × f32(1/3) and 756 ×
+        // f32(1/24) round to 1.5 and 31.5: the cases at 1.5, −0.5,
+        // 15.5 and 31.5 m of a 1 m spacing, 4.5 m of 3, 60 m of 8 and 756 m of
+        // 24 lie on a cell's face, which a division 1 ULP low, as the spec's
+        // 2.5 ULP allows, moves a cell down. The rest lie 1/48 of a cell or
+        // more from one.
         assert_eq!(results[0][0], 1.0, "Cascade {cascade}: ({x}, {y}, {z})");
     }
 }
@@ -2829,6 +2915,9 @@ fn a_bounce_colour_unpacks_to_what_rust_packed() {
         let emissive_steps = (unpacked[1][case] - emissive) / emissive_step;
         for steps in [diffuse_steps, emissive_steps] {
             let colours = (unpacked[0][case], unpacked[1][case]);
+            // WGSL floor half a step, the store's own quantising, and the 2.5
+            // ULP division by 2,047 or 1,023, 3e-4 of a step; `ldexp` and the
+            // integer products are exact.
             assert!(steps.abs().max_element() < 0.51, "case {case}: {colours:?}");
         }
     }
