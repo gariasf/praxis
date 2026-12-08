@@ -14035,8 +14035,8 @@ checked = 2026-12-03
 ["patry-2021-got-interior-mask-blend"]
 url = "https://advances.realtimerendering.com/s2021/jpatry_advances2021.pdf#page=52"
 section = "Patry (Sucker Punch Productions), Real-Time Samurai Cinema: Lighting, Atmosphere, and Tonemapping in Ghost of Tsushima, SIGGRAPH 2021 Advances, slides on tetrahedral meshes (pp. 18, 22) and the light-leaking solution (p. 52), with speaker notes"
-quote = '''When loaded, the tet meshes override the grid, and they blend at the boundary. [...] a property on the geometry or shader, [...] a vertex color channel, [...] or applied separately as a deferred decal. [...] there is a smooth transition between the regular grid lighting and the tet mesh lighting. [...] To perform the lighting, we calculate the tetrahedral barycentric coordinates as normal, but then we multiply each one by [...] w if the coordinate belongs to an interior probe, [...] or by 1-w if it belongs to an exterior probe. [...] We then renormalize the barycentrics and compute the weighted irradiance blend as usual. (In the event that all the weights are zero, we fall back to the [...] original barycentrics.)'''
-checked = 2026-12-03
+quote = '''When loaded, the tet meshes override the grid, and they blend at the boundary. [...] there is a smooth transition between the regular grid lighting and the tet mesh lighting. [...] a property on the geometry or shader, [...] a vertex color channel, [...] or applied separately as a deferred decal. [...] To perform the lighting, we calculate the tetrahedral barycentric coordinates as normal, but then we multiply each one by [...] w if the coordinate belongs to an interior probe, [...] or by 1-w if it belongs to an exterior probe. [...] We then renormalize the barycentrics and compute the weighted irradiance blend as usual. (In the event that all the weights are zero, we fall back to the original barycentrics.)'''
+checked = 2026-12-08
 
 ["wohllaib-2026-yotei-interior-blend"]
 url = "https://media.gdcvault.com/gdc2026/Slides/Wohllaib_Eric_Ambient_Diffuse_Lighting_in_Ghost_of_Yotei.pdf#page=40"

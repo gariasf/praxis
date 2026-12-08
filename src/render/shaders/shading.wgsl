@@ -9,8 +9,8 @@
 // https://github.com/KhronosGroup/glTF/blob/854a757a61e6bc0dde91631579b9d3d2e1743df9/extensions/2.0/Khronos/KHR_lights_punctual/README.md
 
 // Appendix B's reflectance of a dielectric at normal incidence,
-// ((1 − ior) / (1 + ior))² at its index of refraction of 1.5
-// [ref:gltf-2.0-metal-and-dielectric-brdf].
+// ((1 − ior) / (1 + ior))² [ref:gltf-2.0-fresnel], at its index of
+// refraction of 1.5 [ref:gltf-2.0-metal-and-dielectric-brdf].
 const DIELECTRIC_BASE_REFLECTANCE: f32 = 0.04;
 
 // As roughness, and α = roughness² with it, falls to 0, D collapses to a
