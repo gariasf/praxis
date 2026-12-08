@@ -42,8 +42,9 @@ pub enum CounterRerecord {
 
 /// Judges `current`, a run of `main`, against `baseline`, its scene's
 /// Baseline on the same adapter and backend, as a recording does
-/// (`CompareMode::Recording`, Budgets aside), and re-records the Baseline's
-/// counters, `Aliasing` and GPU memory by kind from it when they moved.
+/// (`CompareMode::Recording`, Budgets aside) and by the counter frames'
+/// counters as well, and re-records the Baseline's counters, counter
+/// frames, `Aliasing` and GPU memory by kind from it when they moved.
 /// Fails when the two ran other scenes, profiles or sizes.
 pub fn rerecord_counters(
     current: &Measurements,
@@ -405,7 +406,7 @@ mod tests {
             (moved.iter())
                 .map(|finding| (finding.metric, finding.verdict))
                 .collect::<Vec<_>>(),
-            [("draw_calls", Verdict::Fail)]
+            [("draw_calls", Verdict::Fail), ("draw_calls", Verdict::Fail)]
         );
         assert_eq!(rerecorded.counters, current.counters);
         assert_eq!(rerecorded.counter_frames, current.counter_frames);
@@ -421,6 +422,27 @@ mod tests {
         // Its import would measure nothing again, so no Series line starts.
         let json = |measurements: &Measurements| serde_json::to_string(measurements).unwrap();
         assert!(!super::super::import::remeasured(&json(&baseline), &json(&rerecorded)).unwrap());
+    }
+
+    #[test]
+    fn counter_frames_that_moved_under_held_measured_counters_are_re_recorded() {
+        let baseline = run("a", 12);
+        let mut current = run("b", 12);
+        current.counter_frames.counters[Counter::InstancesDrawn] += 1;
+        let CounterRerecord::Rerecorded {
+            baseline: rerecorded,
+            moved,
+        } = rerecord_counters(&current, &baseline).unwrap()
+        else {
+            panic!("the Baseline is re-recorded");
+        };
+        assert_eq!(
+            (moved.iter())
+                .map(|finding| (finding.metric, finding.detail.contains("counter frames")))
+                .collect::<Vec<_>>(),
+            [("instances_drawn", true)]
+        );
+        assert_eq!(rerecorded.counter_frames, current.counter_frames);
     }
 
     /// A re-record rewrites the whole file, so a timing read and written
