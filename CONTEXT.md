@@ -124,7 +124,7 @@ What a ray is traced against: the static TLAS and the dynamic TLAS in one frame 
 _Avoid_: Shadow ray scene, TLAS pair
 
 **Bend**:
-The GPU's stand-in for skinning until M8: each frame a compute pass rewrites a Renderable's own Mesh, the bent Mesh, from a rest Mesh of the same vertices, its middle curved into an arc by a curvature the fixed schedule sets each Tick.
+The GPU's stand-in for skinning until M11: each frame a compute pass rewrites a Renderable's own Mesh, the bent Mesh, from a rest Mesh of the same vertices, its middle curved into an arc by a curvature the fixed schedule sets each Tick.
 _Avoid_: Deformation, skinning
 
 **Shadow proxy**:
