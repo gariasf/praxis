@@ -493,6 +493,15 @@ pub enum MaterialUse {
     FarProxy = 1,
 }
 
+/// What a Material pool load has its `make_room` free for.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RoomFor {
+    /// An entry of a full count of the Material table.
+    Entry,
+    /// A slice of a Texture class.
+    Texture,
+}
+
 /// A Material loaded by Asset ID: its Handle, how many loads returned it,
 /// less those `remove_user` took back, when its last user left, and the
 /// Textures it counts as a user of.
@@ -1003,9 +1012,9 @@ impl MaterialPool {
     fn free_for_room(
         &mut self,
         reader: &dyn AssetReader,
-        make_room: &mut dyn FnMut(&mut MaterialPool) -> bool,
+        make_room: &mut dyn FnMut(&mut MaterialPool, RoomFor) -> bool,
     ) -> bool {
-        self.free_least_recently_used(reader) || make_room(self)
+        self.free_least_recently_used(reader) || make_room(self, RoomFor::Texture)
     }
 
     /// Counts a user fewer of each of `textures`, giving back the slices of
@@ -1091,7 +1100,7 @@ impl MaterialPool {
             reader,
             id,
             MaterialUse::Ordinary,
-            &mut |_| false,
+            &mut |_, _| false,
         )
     }
 
@@ -1102,8 +1111,8 @@ impl MaterialPool {
     /// of it, in the count it took. A full count frees its least recently
     /// used unused Material, past `ENTRIES_FREED_PER_FRAME`, as each such
     /// free makes the one entry the load needs, and once none is left has
-    /// `make_room` free what keeps Materials in use. A Channel the Material
-    /// lacks samples Layer 0, as does one already full.
+    /// `make_room` free, for an entry, what keeps Materials in use. A Channel
+    /// the Material lacks samples Layer 0, as does one already full.
     pub fn load_making_room(
         &mut self,
         device: &wgpu::Device,
@@ -1111,7 +1120,7 @@ impl MaterialPool {
         reader: &dyn AssetReader,
         id: AssetId,
         material_use: MaterialUse,
-        make_room: &mut dyn FnMut(&mut MaterialPool) -> bool,
+        make_room: &mut dyn FnMut(&mut MaterialPool, RoomFor) -> bool,
     ) -> anyhow::Result<MaterialHandle> {
         if let Some(loaded) = self.loaded_materials.get_mut(&id) {
             loaded.users += 1;
@@ -1121,8 +1130,9 @@ impl MaterialPool {
             return Ok(loaded.handle);
         }
         while self.full(material_use)
-            && (self.free_unused(reader, Some(material_use)) || make_room(self))
-        {}
+            && (self.free_unused(reader, Some(material_use)) || make_room(self, RoomFor::Entry))
+        {
+        }
         if self.refused_as_full(material_use) {
             anyhow::bail!("the Material pool refused Material {id}");
         }
@@ -1213,7 +1223,7 @@ impl MaterialPool {
         reader: &dyn AssetReader,
         channel: MaterialChannel,
         id: AssetId,
-        make_room: &mut dyn FnMut(&mut MaterialPool) -> bool,
+        make_room: &mut dyn FnMut(&mut MaterialPool, RoomFor) -> bool,
     ) -> anyhow::Result<u32> {
         if let Some(loaded) = self.loaded_textures.get_mut(&id) {
             loaded.users += 1;
@@ -1958,7 +1968,9 @@ mod tests {
         for id in [first, lowest, low, requester, next, last] {
             let channel = MaterialChannel::Albedo;
             let loaded =
-                pool.load_texture(device, &mut staging, &reader, channel, id, &mut |_| false);
+                pool.load_texture(device, &mut staging, &reader, channel, id, &mut |_, _| {
+                    false
+                });
             assert_ne!(loaded.unwrap(), MaterialPool::DEFAULT_LAYER);
         }
         let rank = |finest_mip_needed, last_used_plan| EvictionRank {
@@ -2051,8 +2063,10 @@ mod tests {
         let memory = gpu_memory(&context);
         let mut pool = MaterialPool::new(device, &memory, &mut staging, &capacities, false);
         let (id, channel) = (AssetId(10), MaterialChannel::Albedo);
-        pool.load_texture(device, &mut staging, &reader, channel, id, &mut |_| false)
-            .unwrap();
+        pool.load_texture(device, &mut staging, &reader, channel, id, &mut |_, _| {
+            false
+        })
+        .unwrap();
         let levels: Vec<Vec<u8>> = (0..3).map(level).collect();
         let none = |_, _| None;
         let moved = pool.stream_mips(device, &mut staging, id, 0, &levels, &none);
@@ -2110,18 +2124,26 @@ mod tests {
         let (chained, refused, channel) = (AssetId(10), AssetId(11), MaterialChannel::Albedo);
 
         let reader = reader_from(1);
-        let loaded =
-            pool.load_texture(device, &mut staging, &reader, channel, chained, &mut |_| {
-                false
-            });
+        let loaded = pool.load_texture(
+            device,
+            &mut staging,
+            &reader,
+            channel,
+            chained,
+            &mut |_, _| false,
+        );
         assert_ne!(loaded.unwrap(), MaterialPool::DEFAULT_LAYER);
         assert_eq!(pool.loaded_textures[&chained].resident_level, 3);
         assert_eq!(pool.take_texture_refusals(), 0);
         let reader = reader_from(3);
-        let loaded =
-            pool.load_texture(device, &mut staging, &reader, channel, refused, &mut |_| {
-                false
-            });
+        let loaded = pool.load_texture(
+            device,
+            &mut staging,
+            &reader,
+            channel,
+            refused,
+            &mut |_, _| false,
+        );
         assert_eq!(loaded.unwrap(), MaterialPool::DEFAULT_LAYER);
         assert_eq!(pool.take_texture_refusals(), 1);
         let levels: Vec<Vec<u8>> = (1..3).map(level).collect();
@@ -2166,8 +2188,10 @@ mod tests {
             let shape = TextureShape::of(&reader.texture);
             assert_eq!(shape.resident_tail_level(), tail_level);
             let channel = MaterialChannel::Albedo;
-            pool.load_texture(device, &mut staging, &reader, channel, id, &mut |_| false)
-                .unwrap();
+            pool.load_texture(device, &mut staging, &reader, channel, id, &mut |_, _| {
+                false
+            })
+            .unwrap();
         }
         let none = |_, _| None;
         let resident = |pool: &MaterialPool, id| {
@@ -2321,7 +2345,7 @@ mod tests {
                 &FactorsReader,
                 id,
                 material_use,
-                &mut |_| false,
+                &mut |_, _| false,
             )
         };
         for id in 0..285 {
@@ -2378,7 +2402,7 @@ mod tests {
                 &FactorsReader,
                 id,
                 material_use,
-                &mut |_| false,
+                &mut |_, _| false,
             )
         };
         load(&mut pool, 1, MaterialUse::Ordinary).unwrap();
