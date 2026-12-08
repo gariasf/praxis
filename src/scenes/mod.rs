@@ -1554,9 +1554,22 @@ pub(crate) fn uv_sphere(radius: f32, longitude_segments: u32, latitude_segments:
         let polar_angle = PI * v;
         for longitude in 0..=longitude_segments {
             let u = longitude as f32 / longitude_segments as f32;
-            let azimuth = TAU * u;
+            // The last column lies on the first and the south pole is one
+            // point, where f32 `TAU` and `PI`, a rounding error past the turn
+            // and the half turn, would set them apart: the LOD simplifier
+            // joins only equal positions, and would collapse the two sides of
+            // the UV seam apart, opening a crack between them.
+            let azimuth = if longitude == longitude_segments {
+                0.0
+            } else {
+                TAU * u
+            };
             // In f64: a platform's f32 sine and cosine round by machine, and a Blob's bytes must not.
-            let (polar_sine, polar_cosine) = f64::from(polar_angle).sin_cos();
+            let (polar_sine, polar_cosine) = if latitude == latitude_segments {
+                (0.0, -1.0)
+            } else {
+                f64::from(polar_angle).sin_cos()
+            };
             let (azimuth_sine, azimuth_cosine) = f64::from(azimuth).sin_cos();
             let normal = [
                 polar_sine as f32 * azimuth_sine as f32,
