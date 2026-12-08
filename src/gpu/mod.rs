@@ -18,7 +18,7 @@ mod test_devices;
 /// `docs/performance.md`, Measurements behind the code). wgpu-hal's Vulkan
 /// backend puts
 /// no texture it creates in dedicated memory
-/// [ref:wgpu-hal-30-vulkan-texture-allocation], which NVIDIA says may speed
+/// [ref:wgpu-hal-31-vulkan-texture-allocation], which NVIDIA says may speed
 /// colour and depth attachments, most on pre-Turing GPUs
 /// [ref:nvidia-vulkan-dos-donts-dedicated-memory]; a block of its own is the
 /// nearest the hint comes.
@@ -32,7 +32,7 @@ impl DeviceLoss {
     /// Watches `device` through its device-lost callback: wgpu drops an error
     /// that says the device is lost, so an acquire that meets one gives
     /// `Validation`, and a poll that meets one panics
-    /// [ref:wgpu-30-device-lost-callback].
+    /// [ref:wgpu-core-31-device-lost-dropped] [ref:wgpu-31-device-lost-callback].
     pub(crate) fn watch(device: &wgpu::Device) -> Self {
         let device_loss = Self::default();
         device.set_device_lost_callback({
@@ -505,7 +505,7 @@ async fn request_adapter(
 /// again, which the display reads as sRGB. An sRGB surface's non-sRGB view
 /// would need `DownlevelFlags::SURFACE_VIEW_FORMATS`, which Vulkan reports
 /// only with `VK_KHR_swapchain_mutable_format`
-/// [ref:wgpu-hal-30-vulkan-downlevel-flags].
+/// [ref:wgpu-hal-31-vulkan-downlevel-flags].
 fn choose_surface_format(
     surface_capabilities: &wgpu::SurfaceCapabilities,
 ) -> anyhow::Result<wgpu::TextureFormat> {
@@ -532,7 +532,7 @@ fn choose_surface_format(
 /// DX12's validation turns on the D3D12 and DXGI debug layers for the whole
 /// process, under which NVIDIA's Vulkan driver raised exception 0x87D as it
 /// destroyed its device (measured on drivers 617.42 and 621.01). Vulkan
-/// leads, as in wgpu's own backend order [ref:wgpu-core-30-backend-order];
+/// leads, as in wgpu's own backend order [ref:wgpu-core-31-backend-order];
 /// macOS builds have Metal alone.
 const BACKEND_ORDER: [wgpu::Backend; 3] = [
     wgpu::Backend::Vulkan,
@@ -650,8 +650,10 @@ mod tests {
     }
 
     /// Metal reports anisotropic filtering, vertex-stage storage buffers and
-    /// compute shaders on every adapter, and indirect execution on the M4
-    /// Pro's GPU family (wgpu-hal 30.0.1 [ref:wgpu-hal-30-metal-downlevel-flags]).
+    /// compute shaders on every adapter, as it leaves them at the default
+    /// [ref:wgpu-types-30-downlevel-default-all], and indirect execution on
+    /// the M4 Pro's GPU family (wgpu-hal 31.0.1
+    /// [ref:wgpu-hal-31-metal-downlevel-flags]).
     const M4_PRO_DOWNLEVEL_FLAGS: wgpu::DownlevelFlags =
         wgpu::DownlevelFlags::ANISOTROPIC_FILTERING
             .union(wgpu::DownlevelFlags::VERTEX_STORAGE)

@@ -502,11 +502,41 @@ section = "wgpu-core 30.0.1, command/ray_tracing.rs: each filled TLAS entry conv
 quote = '''instance_buffer_staging_source.extend(state.device.raw().tlas_instance_to_bytes('''
 checked = 2026-11-21
 
+["wgpu-31-tlas-instance-staging"]
+url = "https://github.com/gfx-rs/wgpu/blob/v31.0.1/wgpu-core/src/command/ray_tracing.rs#L293-L303"
+section = "wgpu-core 31.0.1, command/ray_tracing.rs: each filled TLAS entry converted to the backend's record by wgpu-hal, which appends it to the build's staging bytes"
+quote = '''state.device.raw().tlas_instance_to_bytes(
+    hal::TlasInstance {
+        transform: instance.transform,
+        custom_data: instance.custom_data,
+        mask: instance.mask,
+        blas_address: blas.handle,
+        pipeline_intersection_data_offset: instance.intersection_index,
+        flags: instance.flags,
+    },
+    &mut instance_buffer_staging_source,
+);'''
+checked = 2026-12-08
+
 ["wgpu-30-tlas-instance-fields"]
 url = "https://github.com/gfx-rs/wgpu/blob/v30.0.1/wgpu/src/api/blas.rs#L56-L67"
 section = "wgpu 30.0.1, api/blas.rs, struct TlasInstance"
 quote = '''/// Affine transform matrix 3x4 (rows x columns, row major order). pub transform: [f32; 12], [...] /// This must only use the lower 24 bits, if any bits are outside that range (byte 4 does not equal 0) the TlasInstance becomes [...] pub custom_data: u32, /// Mask for the instance used inside the shader to filter instances. /// Reports hit only if `(shader_cull_mask & tlas_instance.mask) != 0u`. pub mask: u8,'''
 checked = 2026-11-21
+
+["wgpu-31-tlas-instance-fields"]
+url = "https://github.com/gfx-rs/wgpu/blob/v31.0.1/wgpu/src/api/blas.rs#L60-L69"
+section = "wgpu 31.0.1, api/blas.rs, struct TlasInstance"
+quote = '''/// Affine transform matrix 3x4 (rows x columns, row major order).
+pub transform: [f32; 12],
+[...]
+/// This must only use the lower 24 bits, if any bits are outside that range (byte 4 does not equal 0) the TlasInstance becomes
+/// invalid and generates a validation error when built
+pub custom_data: u32,
+/// Mask for the instance used inside the shader to filter instances.
+/// Reports hit only if `(shader_cull_mask & tlas_instance.mask) != 0u`.
+pub mask: u8,'''
+checked = 2026-12-08
 
 ["wgpu-30-blas-sizes"]
 url = "https://github.com/gfx-rs/wgpu/blob/v30.0.1/wgpu-types/src/ray_tracing.rs#L11-L24"
@@ -567,6 +597,23 @@ url = "https://github.com/gfx-rs/wgpu/blob/v30.0.1/wgpu-hal/src/metal/command.rs
 section = "wgpu-hal 30.0.1, metal/command.rs, draw_indirect_count and draw_indexed_indirect_count, both empty"
 quote = '''unsafe fn draw_indirect_count( [...] _max_count: u32, ) { //TODO } unsafe fn draw_indexed_indirect_count( [...] _max_count: u32, ) { //TODO }'''
 checked = 2026-11-21
+
+["wgpu-31-metal-count-draws-empty"]
+url = "https://github.com/gfx-rs/wgpu/blob/v31.0.1/wgpu-hal/src/metal/command.rs#L1723-L1742"
+section = "wgpu-hal 31.0.1, metal/command.rs, draw_indirect_count and draw_indexed_indirect_count, both empty"
+quote = '''unsafe fn draw_indirect_count(
+[...]
+    _max_count: u32,
+) {
+    //TODO
+}
+unsafe fn draw_indexed_indirect_count(
+[...]
+    _max_count: u32,
+) {
+    //TODO
+}'''
+checked = 2026-12-08
 
 ["wgpu-30-metal-memoryless"]
 url = "https://github.com/gfx-rs/wgpu/blob/v30.0.1/wgpu-hal/src/metal/device.rs#L561-L564"
@@ -1658,6 +1705,14 @@ quote = '''pub fn create_compute_pipeline_inner(
     self.require_downlevel_flags(wgt::DownlevelFlags::COMPUTE_SHADERS)?;'''
 checked = 2026-10-27
 
+["wgpu-core-31-compute-required"]
+url = "https://github.com/gfx-rs/wgpu/blob/v31.0.1/wgpu-core/src/device/resource.rs#L4584-L4590"
+section = "wgpu-core 31.0.1, Device::create_compute_pipeline_or_error_inner, which create_compute_pipeline calls (L4536)"
+quote = '''fn create_compute_pipeline_or_error_inner(
+[...]
+self.require_downlevel_flags(wgt::DownlevelFlags::COMPUTE_SHADERS)?;'''
+checked = 2026-12-08
+
 ["wgpu-core-30-indirect-required"]
 url = "https://github.com/gfx-rs/wgpu/blob/v30.0.1/wgpu-core/src/device/resource.rs#L1056-L1057"
 section = "wgpu-core 30.0.1, Device::create_buffer"
@@ -1698,6 +1753,26 @@ dl_flags.set(
 dl_flags.set(Df::ANISOTROPIC_FILTERING, self.core.sampler_anisotropy != 0);'''
 checked = 2026-10-27
 
+["wgpu-hal-31-vulkan-downlevel-flags"]
+url = "https://github.com/gfx-rs/wgpu/blob/v31.0.1/wgpu-hal/src/vulkan/adapter.rs#L804-L837"
+section = "wgpu-hal 31.0.1, Vulkan PhysicalDeviceFeatures::to_wgpu, downlevel flags"
+quote = '''let mut dl_flags = Df::empty()
+[...]
+| Df::COMPUTE_SHADERS
+[...]
+| Df::INDIRECT_EXECUTION
+[...]
+| Df::VERTEX_STORAGE
+[...]
+dl_flags.set(
+    Df::SURFACE_VIEW_FORMATS,
+    caps.supports_extension(khr::swapchain_mutable_format::NAME)
+        || !caps.supports_extension(khr::swapchain::NAME),
+);
+[...]
+dl_flags.set(Df::ANISOTROPIC_FILTERING, self.core.sampler_anisotropy != 0);'''
+checked = 2026-12-08
+
 ["wgpu-hal-30-metal-downlevel-flags"]
 url = "https://github.com/gfx-rs/wgpu/blob/v30.0.1/wgpu-hal/src/metal/adapter.rs#L1333-L1359"
 section = "wgpu-hal 30.0.1, Metal PrivateCapabilities::capabilities, downlevel flags"
@@ -1712,6 +1787,17 @@ downlevel
     .flags
     .set(wgt::DownlevelFlags::ANISOTROPIC_FILTERING, true);'''
 checked = 2026-10-27
+
+["wgpu-hal-31-metal-downlevel-flags"]
+url = "https://github.com/gfx-rs/wgpu/blob/v31.0.1/wgpu-hal/src/metal/adapter.rs#L1550-L1567"
+section = "wgpu-hal 31.0.1, Metal CapabilitiesQuery::capabilities, downlevel flags: they start from the default and, of the seven flags set after it (L1551-L1580), none is ANISOTROPIC_FILTERING, VERTEX_STORAGE or COMPUTE_SHADERS"
+quote = '''let mut downlevel = wgt::DownlevelCapabilities::default();
+[...]
+downlevel.flags.set(
+    wgt::DownlevelFlags::INDIRECT_EXECUTION,
+    self.indirect_draw_dispatch,
+);'''
+checked = 2026-12-08
 
 ["wgpu-hal-30-metal-indirect-first-instance"]
 url = "https://github.com/gfx-rs/wgpu/blob/v30.0.1/wgpu-hal/src/metal/adapter.rs#L1202"
@@ -1872,6 +1958,17 @@ this.try_add_hal(hal::api::Metal, &instance_desc, telemetry);
 #[cfg(dx12)]
 this.try_add_hal(hal::api::Dx12, &instance_desc, telemetry);'''
 checked = 2026-10-27
+
+["wgpu-core-31-backend-order"]
+url = "https://github.com/gfx-rs/wgpu/blob/v31.0.1/wgpu-core/src/instance.rs#L125-L130"
+section = "wgpu-core 31.0.1, Instance::new, backend registration"
+quote = '''#[cfg(all(vulkan, not(target_os = "netbsd")))]
+this.try_add_hal(hal::api::Vulkan);
+#[cfg(metal)]
+this.try_add_hal(hal::api::Metal);
+#[cfg(dx12)]
+this.try_add_hal(hal::api::Dx12);'''
+checked = 2026-12-08
 
 ["wgpu-hal-30-allocator-report-default"]
 url = "https://github.com/gfx-rs/wgpu/blob/v30.0.1/wgpu-hal/src/lib.rs#L1210-L1212"
@@ -2165,6 +2262,18 @@ url = "https://github.com/gfx-rs/wgpu/blob/v30.0.1/wgpu-core/src/device/queue.rs
 section = "wgpu-core 30.0.1, device/queue.rs, validate_command_buffer, check resource state; error text at L564-L565"
 quote = '''match *buffer.map_state.lock() { BufferMapState::Idle => (), _ => return Err(QueueSubmitError::BufferStillMapped(buffer.error_ident())), } [...] #[error("{0} is still mapped")] BufferStillMapped(ResourceErrorIdent),'''
 checked = 2026-10-27
+
+["wgpu-core-31-submit-mapped-buffer"]
+url = "https://github.com/gfx-rs/wgpu/blob/v31.0.1/wgpu-core/src/device/queue.rs#L2289-L2292"
+section = "wgpu-core 31.0.1, device/queue.rs, validate_command_buffer, check resource state; error text at L742-L743"
+quote = '''match *buffer.map_state.read() {
+    BufferMapState::Idle => (),
+    _ => return Err(QueueSubmitError::BufferStillMapped(buffer.error_ident())),
+}
+[...]
+#[error("{0} is still mapped")]
+BufferStillMapped(ResourceErrorIdent),'''
+checked = 2026-12-08
 
 ["wgpu-30-write-buffer-before-submit"]
 url = "https://github.com/gfx-rs/wgpu/blob/v30.0.1/wgpu/src/api/queue.rs#L143-L158"
@@ -3561,6 +3670,22 @@ quote = '''pub(super) fn flush_bindings_helper(state: &mut PassState) -> Result<
         state.base.as_actions.extend(used_resource);'''
 checked = 2026-10-28
 
+["wgpu-31-bind-tlas-per-flush"]
+url = "https://github.com/gfx-rs/wgpu/blob/v31.0.1/wgpu-core/src/command/pass.rs#L217-L249"
+section = "wgpu-core 31.0.1, command/pass.rs, flush_bindings_helper: each bind group flushed records a BindTlas action per TLAS it holds"
+quote = '''pub(super) fn flush_bindings_helper(
+    state: &mut PassState,
+) -> Result<(), InvalidOrDestroyedResourceError> {
+[...]
+let used_resource = bind_group
+    .used
+    .acceleration_structures
+    .into_iter()
+    .map(|tlas| crate::ray_tracing::AsAction::BindTlas(tlas.clone()));
+
+state.base.as_actions.extend(used_resource);'''
+checked = 2026-12-08
+
 ["wgpu-30-validate-tlas-dependencies"]
 url = "https://github.com/gfx-rs/wgpu/blob/v30.0.1/wgpu-core/src/command/ray_tracing.rs#L515-L523"
 section = "wgpu-core 30.0.1, command/ray_tracing.rs, validate_acceleration_structure_actions, run at submit: each UseTlas action reads the build index of every dependency"
@@ -3584,6 +3709,14 @@ quote = '''                AsAction::UseTlas(_tlas) => {
                     }
                 }'''
 checked = 2026-10-28
+
+["wgpu-31-submit-tlas-dependencies"]
+url = "https://github.com/gfx-rs/wgpu/blob/v31.0.1/wgpu-core/src/command/ray_tracing.rs#L679-L681"
+section = "wgpu-core 31.0.1, command/ray_tracing.rs, set_acceleration_structure_dependencies, run at submit (device/queue.rs L1735): every dependency of every BindTlas action is passed on"
+quote = '''AsAction::BindTlas(tlas) => {
+    dependencies.extend(tlas.dependencies.read().iter().map(Arc::clone));
+}'''
+checked = 2026-12-08
 
 ["wgpu-hal-30-metal-residency-per-submit"]
 url = "https://github.com/gfx-rs/wgpu/blob/v30.0.1/wgpu-hal/src/metal/command.rs#L1896-L1917"
@@ -4375,17 +4508,19 @@ min_device_memblock_size: device_size.start.clamp(4 * MB, 256 * MB),
 max_device_memblock_size: device_size.end.clamp(4 * MB, 256 * MB),'''
 checked = 2026-10-31
 
-["wgpu-hal-30-vulkan-texture-allocation"]
-url = "https://github.com/gfx-rs/wgpu/blob/v30.0.1/wgpu-hal/src/vulkan/device.rs#L1192-L1205"
-section = "wgpu-hal 30.0.1, vulkan/device.rs L1192-L1205: create_texture's allocation"
+["wgpu-hal-31-vulkan-texture-allocation"]
+url = "https://github.com/gfx-rs/wgpu/blob/v31.0.1/wgpu-hal/src/vulkan/device.rs#L1288-L1303"
+section = "wgpu-hal 31.0.1, vulkan/device.rs L1288-L1303: create_texture's allocation, from the general pool unless the descriptor's memory flags hold TRANSIENT (vulkan/memory.rs L19-L25), which wgpu-core 31.0.1 sets on its staging and scratch buffers alone (searched)"
 quote = '''let allocation = self
-.mem_allocator
-.lock()
-.allocate(&gpu_allocator::vulkan::AllocationCreateDesc {
+    .mem_allocator
+    .allocate(
+        super::MemoryPool::from_memory_flags(desc.memory_flags),
+        &gpu_allocator::vulkan::AllocationCreateDesc {
 [...]
-allocation_scheme: gpu_allocator::vulkan::AllocationScheme::GpuAllocatorManaged,
-})'''
-checked = 2026-10-31
+        allocation_scheme: gpu_allocator::vulkan::AllocationScheme::GpuAllocatorManaged,
+    },
+)'''
+checked = 2026-12-08
 
 ["gpu-allocator-0.28-personal-block"]
 url = "https://github.com/Traverse-Research/gpu-allocator/blob/0.28.0/src/vulkan/mod.rs#L484-L488"
@@ -4450,11 +4585,14 @@ section = "wgpu-core 30.0.1, device/life.rs, LifetimeTracker::handle_mapping: ea
 quote = '''if self.ready_to_map.is_empty() { return Vec::new(); } let mut pending_callbacks: Vec<super::BufferMapPendingClosure> = Vec::with_capacity(self.ready_to_map.len());'''
 checked = 2026-11-01
 
-["wgpu-30-submit-maintains"]
-url = "https://github.com/gfx-rs/wgpu/blob/v30.0.1/wgpu-core/src/device/queue.rs#L1536-L1541"
-section = "wgpu-core 30.0.1, device/queue.rs, Queue::submit: every submission ends by maintaining the device, which retires finished submissions and maps the buffers ready to map"
-quote = '''// This will schedule destruction of all resources that are no longer needed // by the user but used in the command stream, among other things. // `device.maintain` consumes and will release the snatch guard. let (closures, result) = self.device.maintain(wgt::PollType::Poll, snatch_guard);'''
-checked = 2026-11-01
+["wgpu-31-submit-maintains"]
+url = "https://github.com/gfx-rs/wgpu/blob/v31.0.1/wgpu-core/src/device/queue.rs#L1887-L1890"
+section = "wgpu-core 31.0.1, device/queue.rs, Queue::submit_inner, which Queue::submit calls: a submission that started ends by maintaining the device, which retires finished submissions and maps the buffers ready to map"
+quote = '''// This will schedule destruction of all resources that are no longer needed
+// by the user but used in the command stream, among other things.
+// `device.maintain` consumes and will release the snatch guard.
+let (closures, result) = self.device.maintain(wgt::PollType::Poll, snatch_guard);'''
+checked = 2026-12-08
 
 ["wgpu-30-poll-retires"]
 url = "https://github.com/gfx-rs/wgpu/blob/v30.0.1/wgpu-core/src/device/resource.rs#L793-L798"
@@ -4462,11 +4600,22 @@ section = "wgpu-core 30.0.1, device/resource.rs, Device::poll_and_return_closure
 quote = '''let maintain_result = self.maintain(poll_type, snatch_guard); [...] wgt::PollType::Poll => None, [...] let queue_result = queue.maintain(current_finished_submission, &snatch_guard);'''
 checked = 2026-11-08
 
-["wgpu-hal-30-metal-command-state"]
-url = "https://github.com/gfx-rs/wgpu/blob/v30.0.1/wgpu-hal/src/metal/command.rs#L432-L441"
-section = "wgpu-hal 30.0.1, metal/command.rs, CommandState::reset: an encoder's per-pipeline and per-binding state is cleared for reuse, keeping what it allocated"
-quote = '''fn reset(&mut self) { self.storage_buffer_length_map.clear(); self.vertex_buffer_size_map.clear(); self.stage_infos.vs.clear(); [...] self.immediates.clear(); }'''
-checked = 2026-11-01
+["wgpu-hal-31-metal-command-state"]
+url = "https://github.com/gfx-rs/wgpu/blob/v31.0.1/wgpu-hal/src/metal/command.rs#L434-L445"
+section = "wgpu-hal 31.0.1, metal/command.rs, CommandState::reset: an encoder's per-pipeline and per-binding state is cleared for reuse, keeping what its vectors and maps allocated"
+quote = '''fn reset(&mut self) {
+    self.render_pipeline = None;
+    self.render_pipeline_icb = None;
+    self.storage_buffer_length_map.clear();
+    self.vertex_buffer_size_map.clear();
+    self.stage_infos.vs.clear();
+    self.stage_infos.fs.clear();
+    self.stage_infos.cs.clear();
+    self.stage_infos.ts.clear();
+    self.stage_infos.ms.clear();
+    self.immediates.clear();
+}'''
+checked = 2026-12-08
 
 ["apple-metal-residency-set-aggregation"]
 url = "https://developer.apple.com/documentation/metal/mtlresidencyset"
@@ -5108,6 +5257,13 @@ url = "https://github.com/gfx-rs/wgpu/blob/v30.0.1/wgpu-hal/src/metal/device.rs#
 section = "wgpu-hal 30.0.1, metal/device.rs, tlas_instance_to_bytes, which returns the descriptor's bytes (L2158); metal/adapter.rs L1503-L1506 sizes wgpu-core's instance record by the same type"
 quote = '''fn tlas_instance_to_bytes(&self, instance: TlasInstance) -> Vec<u8> { let temp = MTLIndirectAccelerationStructureInstanceDescriptor {'''
 checked = 2026-11-21
+
+["wgpu-hal-31-metal-instance-bytes"]
+url = "https://github.com/gfx-rs/wgpu/blob/v31.0.1/wgpu-hal/src/metal/device.rs#L2332-L2333"
+section = "wgpu-hal 31.0.1, metal/device.rs, tlas_instance_to_bytes, which appends the descriptor's bytes (L2367); metal/adapter.rs L1723-L1726 sizes wgpu-core's instance record by the same type"
+quote = '''fn tlas_instance_to_bytes(&self, instance: TlasInstance, to_extend: &mut Vec<u8>) {
+    let temp = MTLIndirectAccelerationStructureInstanceDescriptor {'''
+checked = 2026-12-08
 
 ["wgpu-hal-30-metal-build-sizes"]
 url = "https://github.com/gfx-rs/wgpu/blob/v30.0.1/wgpu-hal/src/metal/device.rs#L2076-L2091"
@@ -6315,6 +6471,20 @@ quote = '''    // inserts all texture initializations that are going to be neede
     // uninitialized
     pub(crate) fn initialize_texture_memory('''
 checked = 2026-11-22
+
+["wgpu-core-31-submit-initialises-textures"]
+url = "https://github.com/gfx-rs/wgpu/blob/v31.0.1/wgpu-core/src/command/memory_init.rs#L333-L350"
+section = "wgpu-core 31.0.1, command/memory_init.rs L333-L350, BakedCommands::initialize_texture_memory, which Queue::submit_inner calls for each command buffer (device/queue.rs L1793): the mips and layers a command buffer needs initialised and nothing wrote are cleared in that submit"
+quote = '''/// Initialize textures.
+///
+/// Inserts all texture initializations that are going to be needed for
+/// executing the commands, and updates resource init states accordingly. Any
+/// non-3D textures that are left discarded by this command buffer will be marked as
+/// uninitialized, and a list of any 3D depth slices is returned, to be reinitialized
+/// just prior to the end of the command buffer.
+[...]
+pub(crate) fn initialize_texture_memory('''
+checked = 2026-12-08
 
 ["wgpu-core-30-lose-if-oom"]
 url = "https://github.com/gfx-rs/wgpu/blob/v30.0.1/wgpu-core/src/device/resource.rs#L688-L699"
@@ -14080,23 +14250,43 @@ section = "Pearce (Blizzard Entertainment), the rendering of Overwatch 2, Render
 quote = '''During our capture process, we blend the last ring of probes in a child volume out towards the nearest probes in the parent volume. [...] The asterisk here is because the DDGI algorithm is actually 16 texture samples, so a bit heavier than “just a lookup” implies. [...] Now each pixel will only receive full GI evaluation once. [...] The stencil fill draws are very cheap – single digit microsecond range on low end, and [...] There can still be light leaking in some areas. [...] Mainly due to probe spacing and thin geometry.'''
 checked = 2026-12-03
 
-["wgpu-30-device-lost-callback"]
-url = "https://github.com/gfx-rs/wgpu/blob/v30.0.2/wgpu/src/backend/wgpu_core.rs#L304"
-section = "wgpu 30.0.2, backend/wgpu_core.rs, handle_error_inner; handle_error_fatal (L344-L350) panics, which Device::poll (L1916-L1928) calls on a device error; get_current_texture (L4023-L4032) gives Validation for an error it hands to handle_error_nolabel"
-quote = '''ErrorType::DeviceLost => return, // will be surfaced via callback [...] panic!("Error in {operation}: {f}", f = self.format_error(&cause)); [...] (None, crate::SurfaceStatus::Validation, output_detail)'''
-checked = 2026-11-29
+["wgpu-core-31-device-lost-dropped"]
+url = "https://github.com/gfx-rs/wgpu/blob/v31.0.1/wgpu-core/src/error.rs#L100"
+section = "wgpu-core 31.0.1, error.rs, ErrorSink::handle_error_inner, which a device's handle_error and handle_error_nolabel call (L280-L297)"
+quote = '''ErrorType::DeviceLost => return, // will be surfaced via callback'''
+checked = 2026-12-08
 
-["wgpu-core-30-configure-takes-presentation"]
-url = "https://github.com/gfx-rs/wgpu/blob/v30.0.2/wgpu-core/src/device/resource.rs#L5369-L5393"
-section = "wgpu-core 30.0.2, device/resource.rs, Device::configure_surface: the surface's presentation is taken before wgpu-hal configures it; present.rs (L168-L173) gives NotConfigured for an acquire without one"
-quote = '''if let Some(present) = surface.presentation.lock().take() { [...] match unsafe { surface_raw.configure(self.raw(), &hal_config) } { [...] E::Device(self.handle_hal_error(error))'''
-checked = 2026-11-29
+["wgpu-31-device-lost-callback"]
+url = "https://github.com/gfx-rs/wgpu/blob/v31.0.1/wgpu/src/backend/wgpu_core.rs#L48-L50"
+section = "wgpu 31.0.1, backend/wgpu_core.rs, handle_error_fatal, which Device::poll (L1711-L1722) calls on a device error; get_current_texture (L3154-L3162) gives Validation for an error it hands to handle_error_nolabel"
+quote = '''panic!("Error in {operation}: {f}", f = format_error(&cause));
+[...]
+(None, crate::SurfaceStatus::Validation, output_detail)'''
+checked = 2026-12-08
 
-["wgpu-hal-30-swapchain-semaphore-in-use"]
-url = "https://github.com/gfx-rs/wgpu/blob/v30.0.2/wgpu-hal/src/vulkan/swapchain/native.rs#L399-L403"
-section = "wgpu-hal 30.0.2, vulkan/swapchain/native.rs, release_resources; wgpu-core 30.0.2, present.rs (L291), Surface::present fails on an invalid device before it takes the acquired texture (L328)"
-quote = '''let arc_removed = Arc::into_inner(semaphore).expect( "Trying to destroy a SwapchainAcquireSemaphore that is still in use by a SurfaceTexture", );'''
-checked = 2026-11-29
+["wgpu-core-31-configure-takes-presentation"]
+url = "https://github.com/gfx-rs/wgpu/blob/v31.0.1/wgpu-core/src/instance.rs#L1033-L1067"
+section = "wgpu-core 31.0.1, instance.rs, Surface::configure: the surface's presentation is taken (take_presentation, L873-L879) before wgpu-hal configures it; present.rs (L181-L186) gives NotConfigured for an acquire without one, a Validation error (L61-L66), which error.rs's default handler panics on (L190-L194)"
+quote = '''(previous_device, user_callbacks) = self.take_presentation(&mut presentation);
+[...]
+unsafe { surface_raw.configure(device.raw(), &hal_config) }
+[...]
+hal::SurfaceError::Device(error) => E::Device(device.handle_hal_error(error)),'''
+checked = 2026-12-08
+
+["wgpu-hal-31-swapchain-semaphore-skipped"]
+url = "https://github.com/gfx-rs/wgpu/blob/v31.0.1/wgpu-hal/src/vulkan/swapchain/native.rs#L411-L425"
+section = "wgpu-hal 31.0.1, vulkan/swapchain/native.rs, destroy_swapchain_semaphores, which release_resources calls (L456-L460); 30.0.2 panicked there on a semaphore a surface texture still held"
+quote = '''/// Destroy the swapchain semaphores that are no longer referenced by a live
+/// surface texture. A still-referenced semaphore is skipped, as the texture
+/// may still submit work using it.
+[...]
+for semaphore in acquire_semaphores.drain(..) {
+    if let Some(mutex_removed) = Arc::into_inner(semaphore) {
+        let semaphore_removed = mutex_removed.into_inner();
+        unsafe { semaphore_removed.destroy(&device.shared.raw) };
+    }'''
+checked = 2026-12-08
 
 ["dachsbacher-2013-bounded-geometry-term"]
 url = "https://cgg.mff.cuni.cz/~jaroslav/papers/2013-mlstar/eg2013star_manylights.pdf#page=6"

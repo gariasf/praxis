@@ -472,7 +472,7 @@ if !settle || (settled &amp;&amp; mips_settled) {
     <dt><a href="https://github.com/gfx-rs/wgpu/blob/v30.0.1/wgpu-core/src/device/resource.rs#L1436-L1457">wgpu-core 30.0.1, device/resource.rs, Device::create_texture_inner</a></dt>
     <dd>A compressed format's mip 0 width and height must be multiples of its block's: why a Texture class starts only at a whole-block mip. Registry key wgpu-core-30-compressed-texture-whole-blocks.</dd>
     <dt><a href="https://github.com/gfx-rs/wgpu/blob/v30.0.2/wgpu-core/src/device/resource.rs#L3203-L3213">wgpu-core 30.0.2, device/resource.rs, Device::create_texture_binding</a> and <a href="https://github.com/gfx-rs/wgpu/blob/v30.0.2/wgpu-core/src/command/memory_init.rs#L257-L261">command/memory_init.rs, initialize_texture_memory</a></dt>
-    <dd>A bound view asks for initialised memory over the mips and layers it spans, and a submit clears those nothing wrote: why a large class's view spans only the slices placed. Registry keys wgpu-core-30-bound-view-needs-initialised and wgpu-core-30-submit-initialises-textures, as <code>WHOLE_VIEW_ARRAY_BYTES</code> cites them.</dd>
+    <dd>A bound view asks for initialised memory over the mips and layers it spans, and a submit clears those nothing wrote: why a large class's view spans only the slices placed. Registry keys wgpu-core-30-bound-view-needs-initialised and wgpu-core-31-submit-initialises-textures, as <code>WHOLE_VIEW_ARRAY_BYTES</code> cites them.</dd>
     <dt>Unity 6, UV distribution metric</dt>
     <dd>The texel density the cook stores per Primitive is the inverse of this metric, as a length. Registry key unity-6000-uv-distribution-metric, as <code>CookedPrimitive</code>'s <code>texel_density</code> cites it.</dd>
   </dl>

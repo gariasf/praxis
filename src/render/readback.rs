@@ -33,7 +33,7 @@ const COMPLETION_LAG: u64 = FRAMES_IN_FLIGHT as u64 + 1;
 /// requested at the earliest, once that copy completed. The bench has
 /// waited for that frame by then, so each frame requests one map whatever
 /// the GPU's timing, and the frame's first submission maps it
-/// [ref:wgpu-30-submit-maintains]. A map requested with the copy maps in
+/// [ref:wgpu-31-submit-maintains]. A map requested with the copy maps in
 /// whichever submission or poll first sees the copy complete
 /// [ref:wgpu-30-map-after-submission], and wgpu allocates for it there
 /// [ref:wgpu-30-handle-mapping]: inside a frame or between two, as the GPU's
