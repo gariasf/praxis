@@ -25,7 +25,8 @@ the row of `docs/research/wgpu-capability-matrix.md` that names it.
   "Avoid overlapping locks in `set_acceleration_structure_dependencies`"
   (gfx-rs/wgpu#9479, merged into trunk 2026-09-18), replaced them there
   with the BLASes the command buffer builds, and trunk read the same on
-  2026-12-08. Metal makes those dependencies resident for the command
+  2026-12-08, when it was reported as
+  [gfx-rs/wgpu#11311](https://github.com/gfx-rs/wgpu/issues/11311). Metal makes those dependencies resident for the command
   buffer, and its TLAS instances name their BLASes by resource ID, so
   without the lines a TLAS built in a command buffer that neither builds
   nor binds its BLASes can hold Instances no ray hits: on the M4 Pro the
