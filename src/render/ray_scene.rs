@@ -278,7 +278,9 @@ pub(crate) mod tests {
 
     /// What a ray down -Z from 1 m above each of `points`, in the Ray
     /// scene's frame, hits within 2 m, in the static TLAS or else in the
-    /// dynamic TLAS: the tag of the Instance it hits.
+    /// dynamic TLAS: the tag of the Instance it hits. A query a TLAS: naga's
+    /// HLSL never proceeds a tracked query initialized twice (gfx-rs/wgpu#11156
+    /// [ref:naga-30.0.2-hlsl-ray-query-tracker]).
     pub(crate) fn trace_down(
         context: &GpuContext,
         ray_scene: &RayScene,
@@ -293,14 +295,15 @@ pub(crate) mod tests {
                 let origin = points[invocation.x].xyz + vec3(0.0, 0.0, 1.0);
                 let down = vec3(0.0, 0.0, -1.0);
                 let ray = RayDesc(RAY_FLAG_NONE, 0xffu, 0.0, 2.0, origin, down);
-                var query: ray_query;
-                rayQueryInitialize(&query, static_tlas, ray);
-                while rayQueryProceed(&query) {{}}
-                var hit = rayQueryGetCommittedIntersection(&query);
+                var static_query: ray_query;
+                rayQueryInitialize(&static_query, static_tlas, ray);
+                while rayQueryProceed(&static_query) {{}}
+                var hit = rayQueryGetCommittedIntersection(&static_query);
                 if hit.kind == RAY_QUERY_INTERSECTION_NONE {{
-                    rayQueryInitialize(&query, dynamic_tlas, ray);
-                    while rayQueryProceed(&query) {{}}
-                    hit = rayQueryGetCommittedIntersection(&query);
+                    var dynamic_query: ray_query;
+                    rayQueryInitialize(&dynamic_query, dynamic_tlas, ray);
+                    while rayQueryProceed(&dynamic_query) {{}}
+                    hit = rayQueryGetCommittedIntersection(&dynamic_query);
                 }}
                 let missed = hit.kind == RAY_QUERY_INTERSECTION_NONE;
                 tags[invocation.x] = select(hit.instance_custom_data, 0xffffffffu, missed);
