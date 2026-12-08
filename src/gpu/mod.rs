@@ -2,6 +2,9 @@ use std::fmt;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+#[cfg(test)]
+mod test_devices;
+
 /// The size of the device memory blocks gpu-allocator sub-allocates from on
 /// Vulkan and DX12, in place of the `Performance` hint's 128 to 256 MiB
 /// [ref:wgpu-hal-30-manual-memory-hints]. Metal ignores it. A resource larger
@@ -62,10 +65,14 @@ pub struct GpuContext {
 }
 
 impl GpuContext {
-    /// A context with no window or surface.
+    /// A context with no window or surface. In the lib's tests, on a
+    /// discrete adapter, it first waits for its thread's hold on the
+    /// adapter's memory (`test_devices`).
     pub async fn headless() -> anyhow::Result<Self> {
         let adapter =
             first_backend(async |wgpu_instance| request_adapter(wgpu_instance, None).await).await?;
+        #[cfg(test)]
+        test_devices::hold_for_this_thread(&adapter.get_info());
         Self::request_device(adapter).await
     }
 
