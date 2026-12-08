@@ -362,6 +362,9 @@ impl SkyPass {
                         uniform_binding(),
                         sampler_binding(),
                         transmittance_read(),
+                        // Never read with the isotropic phase this table
+                        // takes, but named by the integration it shares.
+                        (3, sampled(D2), view(&transmittance_view)),
                         (6, written(D2), view(&multiple_scattering_view)),
                     ],
                     [mw, mh, 1],
