@@ -482,9 +482,11 @@ impl StaticTlas {
                 &wgpu::CreateTlasDescriptor {
                     label: Some(&format!("Static TLAS {group}.{index}")),
                     max_instances: capacity,
-                    // Rebuilt only when its Instances change or it re-anchors,
-                    // traced every frame.
-                    flags: wgpu::AccelerationStructureFlags::PREFER_FAST_TRACE,
+                    flags: if std::env::var("PRAXIS_PROBE_STATIC_TLAS").as_deref() == Ok("fast_build") {
+                        wgpu::AccelerationStructureFlags::PREFER_FAST_BUILD
+                    } else {
+                        wgpu::AccelerationStructureFlags::PREFER_FAST_TRACE
+                    },
                     update_mode: wgpu::AccelerationStructureUpdateMode::Build,
                 },
             ),
@@ -924,6 +926,18 @@ impl StaticTlas {
     /// frame.
     pub fn holding_box(&self) -> [[f32; 3]; 2] {
         self.bound.holding_box
+    }
+}
+
+impl Drop for StaticTlas {
+    fn drop(&mut self) {
+        eprintln!(
+            "PROBE static_tlas group={} capacity={} most_entries={} left_out={}",
+            self.group,
+            self.capacity,
+            self.end,
+            self.left_out.len()
+        );
     }
 }
 

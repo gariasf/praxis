@@ -790,6 +790,9 @@ pub fn run(
         "a run of {frame_count} frames stops before the counter frames {COUNTER_FRAMES:?} end"
     );
     let (frames, scene_content_hash) = render_run(context, scene, configuration, switches)?;
+    if let Ok(probe_path) = std::env::var("PRAXIS_PROBE_FRAMES") {
+        std::fs::write(format!("{probe_path}-{}.csv", scene.name()), probe_rows(&frames))?;
+    }
     let frozen_probes_frames = (switches.probes)
         .then(|| {
             let frozen = RenderSwitches {
@@ -885,10 +888,25 @@ pub fn traverse(context: &GpuContext, switches: RenderSwitches) -> anyhow::Resul
         "{unread} of {} frames read back no GPU stats",
         frames.len()
     );
+    if let Ok(probe_path) = std::env::var("PRAXIS_PROBE_TRAVERSE") {
+        std::fs::write(probe_path, probe_rows(&frames))?;
+    }
     Ok(Traversal::of(
         &frames,
         configuration.warm_up_frames as usize,
     ))
+}
+
+fn probe_rows(frames: &[FrameStats]) -> String {
+    let mut rows = String::from("frame,cpu_frame_us,gpu_frame_us,gate_us,lit_pass_wait_us,holding,far_field_filling,probes_filling,chunks_loaded,chunks_unloaded,uploaded_bytes,static_tlas_build_us,texture_pool_bytes,probes_updated,probe_rays_traced,instances_drawn,triangles_drawn,passes,stages\n");
+    for (index, stats) in frames.iter().enumerate() {
+        let gpu = stats.gpu.as_ref();
+        let microseconds = |time: std::time::Duration| time.as_secs_f64() * 1e6;
+        let passes: Vec<String> = gpu.map_or(Vec::new(), |gpu| gpu.pass_times.iter().map(|(name, time)| format!("{name}={:.1}", microseconds(*time))).collect());
+        let stages: Vec<String> = stats.cpu_times.iter().map(|(stage, time)| format!("{stage}={:.1}", microseconds(*time))).collect();
+        rows += &format!("{index},{:.1},{:.1},{:.1},{:.1},{},{},{},{},{},{},{:.1},{},{},{},{},{},{},{}\n", microseconds(stats.cpu_frame_time), gpu.map_or(0.0, |gpu| microseconds(gpu.frame_time)), gpu.map_or(0.0, |gpu| microseconds(gpu.gate_time)), gpu.map_or(0.0, |gpu| microseconds(gpu.lit_pass_wait)), stats.holding, stats.far_field_filling, stats.probes_filling, stats.chunks_loaded, stats.chunks_unloaded, stats.uploaded_bytes, microseconds(stats.static_tlas_build_time), stats.gpu_memory_bytes_by_kind[1], stats.probes_updated.iter().sum::<u32>(), stats.probe_rays_traced, gpu.map_or(0, |gpu| gpu.instances_drawn), gpu.map_or(0, |gpu| gpu.triangles_drawn), passes.join(" "), stages.join(" "));
+    }
+    rows
 }
 
 /// How a bench waits for the oldest frame in flight on `context`'s adapter:

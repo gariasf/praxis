@@ -517,6 +517,14 @@ impl GpuStatsReadback {
                             previous_pass_end,
                             self.nanoseconds_per_tick,
                         );
+                        {
+                            let passes_sum: Duration = pass_times.iter().map(|&(_, time)| time).sum();
+                            if frame_time > passes_sum + Duration::from_millis(1) || frame_time > Duration::from_millis(10) {
+                                let origin = ticks.iter().copied().filter(|&tick| tick > 0).min().unwrap_or(0);
+                                let offsets: Vec<String> = TIMED_PASSES.iter().enumerate().map(|(pass, name)| format!("{name}={:.0}..{:.0}", ticks[2 * pass].saturating_sub(origin) as f64 * self.nanoseconds_per_tick / 1e3, ticks[2 * pass + 1].saturating_sub(origin) as f64 * self.nanoseconds_per_tick / 1e3)).collect();
+                                eprintln!("PROBE ticks frame={frame} frame_us={:.0} previous_end_us={:.0} {}", frame_time.as_secs_f64() * 1e6, (previous_pass_end as f64 - origin as f64) * self.nanoseconds_per_tick / 1e3, offsets.join(" "));
+                            }
+                        }
                         self.last_pass_end = Some((frame, last_pass_end));
                         self.read_back.push(GpuFrameStats {
                             frame,
