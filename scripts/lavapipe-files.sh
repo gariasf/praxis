@@ -24,7 +24,7 @@ if [ $# -eq 0 ]; then
   fi
   git fetch --quiet origin main
   if ! git merge-base --is-ancestor origin/main "$head_commit"; then
-    echo "rebase $branch onto origin/main first: a PR's run judges its merge with main" >&2
+    echo "rebase $branch onto origin/main first: the nightly run judges them on main's head" >&2
     exit 1
   fi
   earlier_recording=$(newest_recording "$head_commit")

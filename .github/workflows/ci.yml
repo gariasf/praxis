@@ -6,7 +6,7 @@ on:
   # On main the run tests the merged commit, which PR checks never saw
   # (branches need not be up to date), and saves the caches PR runs restore.
   # Pushes that change only these paths skip it; PRs never do, as the
-  # required checks must report: such a PR skips the engine jobs instead.
+  # required checks must report: such a PR skips the Windows job instead.
   # Each entry is one of `changes`' `skipped_paths`, in the same order.
   push:
     branches: [main]
@@ -26,10 +26,14 @@ on:
       - 'bench/cycles/**'
       - '.github/pull_request_template.md'
       - 'LICENSE'
+  # The software Vulkan jobs run here alone: each night on main's head, and
+  # on a branch by hand (`gh workflow run ci.yml --ref <branch>`).
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
 
-# A newer push to a PR cancels the run it supersedes. Each push to main runs
-# in a group of its own, so none is cancelled and every one publishes its
-# Bench records; publishes that race retry on the branch's new tip.
+# A newer push to a PR cancels the run it supersedes. Every other run is a
+# group of its own, so none is cancelled.
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
@@ -48,13 +52,9 @@ env:
 
 jobs:
   # Whether a pull request changes a path outside `skipped_paths`. A path
-  # may skip only if no engine job reads it, or only tests `check` runs:
-  # `check` has no GPU adapter, so a file a GPU test reads, such as
-  # `scripts/cycles-reference/display-ramp.txt`, stays an engine path. Of
-  # the required checks, `check` always runs and `software-goldens-passed`
-  # passes when the jobs it needs were skipped for it. The
-  # engine jobs run unless this says `false`, so a push or a failed listing
-  # runs them all.
+  # may skip only if the Windows job compiles nothing that reads it. That job
+  # runs unless this says `false`, so every other run, and a failed listing,
+  # runs it.
   changes:
     name: Changed files
     if: github.event_name == 'pull_request'
@@ -129,6 +129,16 @@ jobs:
       - name: Test
         run: cargo test
 
+      - name: Clippy without cook
+        run: cargo clippy --all-targets --no-default-features -- -D warnings
+
+      - name: No source decoder linked
+        run: |
+          tree=$(cargo tree --no-default-features -e normal,build --prefix none)
+          if echo "$tree" | grep -E '^(gltf|image|intel_tex_2|bevy_mikktspace) v'; then
+            echo "linked without cook"; exit 1
+          fi
+
   windows-check:
     name: Check & Clippy (Windows)
     needs: changes
@@ -160,8 +170,7 @@ jobs:
 
   software-goldens:
     name: Tests (software Vulkan), ${{ matrix.shard }}
-    needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.engine_changed != 'false' }}
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     strategy:
       fail-fast: false
       matrix:
@@ -193,9 +202,9 @@ jobs:
           key=$(scripts/ci-cooked-key.sh)
           echo "key=$key" >> "$GITHUB_OUTPUT"
 
-      # main cooks from nothing, so its run meets what only a cook on demand shows.
+      # The nightly run cooks from nothing, so it meets what only a cook on demand shows.
       - name: Restore the cooked cache
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'workflow_dispatch'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: cooked
@@ -216,7 +225,7 @@ jobs:
         run: scripts/ci-test-shard.sh ${{ matrix.shard }}
 
       - name: Save the cooked cache
-        if: github.event_name == 'push'
+        if: github.event_name == 'schedule'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: cooked
@@ -230,29 +239,29 @@ jobs:
           path: target/tmp/golden-differences
           if-no-files-found: ignore
 
-  # The required check's name. It runs when cancelled too: skipped, a required check passes.
+  # A required check's name, so it reports on every run: on a pull request
+  # and a push no shard runs and it passes.
   software-goldens-passed:
     name: Goldens (software Vulkan)
-    needs: [changes, software-goldens]
+    needs: software-goldens
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Every shard passed, or no engine path changed
+      - name: Every shard passed, or none ran
         env:
           SHARDS: ${{ needs.software-goldens.result }}
-          ENGINE_CHANGED: ${{ needs.changes.outputs.engine_changed }}
         run: |
-          echo "shards: $SHARDS, engine changed: ${ENGINE_CHANGED:-not asked}"
-          [ "$SHARDS" = success ] || { [ "$SHARDS" = skipped ] && [ "$ENGINE_CHANGED" = false ]; }
+          echo "shards: $SHARDS"
+          [ "$SHARDS" = success ] || [ "$SHARDS" = skipped ]
 
   shipping-goldens:
     # The runtime opens no source path (ADR 0018): a build without `cook`
     # links no source decoder, and renders every CI Golden from a cooked
-    # `cooked/` with `assets/` absent.
+    # `cooked/` with `assets/` absent. Every run lints this build and checks
+    # that it links no decoder, in `check`.
     name: Goldens from a shipping build (software Vulkan), ${{ matrix.shard }}
-    needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.engine_changed != 'false' }}
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     strategy:
       fail-fast: false
       matrix:
@@ -263,8 +272,6 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
-        with:
-          components: clippy
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
@@ -276,27 +283,15 @@ jobs:
           sudo apt-get install -y -q --no-install-recommends \
             mesa-vulkan-drivers=$LAVAPIPE_VERSION
 
-      - name: Clippy without cook
-        if: matrix.shard == 'goldens-4'
-        run: cargo clippy --all-targets --no-default-features -- -D warnings
-
-      - name: No source decoder linked
-        if: matrix.shard == 'goldens-4'
-        run: |
-          tree=$(cargo tree --no-default-features -e normal,build --prefix none)
-          if echo "$tree" | grep -E '^(gltf|image|intel_tex_2|bevy_mikktspace) v'; then
-            echo "linked without cook"; exit 1
-          fi
-
       - name: The cooked cache's key
         id: cooked
         run: |
           key=$(scripts/ci-cooked-key.sh)
           echo "key=$key" >> "$GITHUB_OUTPUT"
 
-      # main cooks from nothing, so its run meets what only a cook on demand shows.
+      # The nightly run cooks from nothing, so it meets what only a cook on demand shows.
       - name: Restore the cooked cache
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'workflow_dispatch'
         id: restore
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -332,8 +327,7 @@ jobs:
 
   software-bench:
     name: Bench counters (software Vulkan)
-    needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.engine_changed != 'false' }}
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     outputs:
@@ -367,9 +361,9 @@ jobs:
           key=$(scripts/ci-cooked-key.sh)
           echo "key=$key" >> "$GITHUB_OUTPUT"
 
-      # main cooks from nothing, so its run meets what only a cook on demand shows.
+      # The nightly run cooks from nothing, so it meets what only a cook on demand shows.
       - name: Restore the cooked cache
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'workflow_dispatch'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: cooked
@@ -385,7 +379,7 @@ jobs:
         run: target/release/praxis bench target/bench --ci-counters --no-publish
 
       - name: Save the cooked cache
-        if: github.event_name == 'push'
+        if: github.event_name == 'schedule'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: cooked
@@ -406,7 +400,7 @@ jobs:
 
       # What publish-bench publishes: the results, the binary that measured
       # them, whose size it records, and its build's wall time. Uploaded on
-      # every run that benched, so a PR's can be published to a scratch remote
+      # every run that benched, so a branch's can be published to a scratch remote
       # by hand, and a failed compare on main still publishes the commit that
       # regressed.
       - name: Upload what publish-bench publishes
@@ -422,12 +416,12 @@ jobs:
           if-no-files-found: error
 
   # Publishes lavapipe's results and the release build beside them as Bench
-  # records on bench-history (ADR 0024). Only a push to main runs it, and
-  # only this job can write: code from a pull request never does. It runs
+  # records on bench-history (ADR 0024). Only the nightly run on main runs
+  # it, and only this job can write: code from a branch never does. It runs
   # whenever the bench ran, whether or not its compare passed.
   publish-bench:
     name: Publish Bench records
-    if: ${{ !cancelled() && github.event_name == 'push' && needs.software-bench.outputs.benched == 'success' }}
+    if: ${{ !cancelled() && github.event_name == 'schedule' && needs.software-bench.outputs.benched == 'success' }}
     needs: software-bench
     runs-on: ubuntu-24.04
     timeout-minutes: 10
