@@ -24,7 +24,7 @@ pub(crate) const DYNAMIC_TLAS_BUILD: &str = "dynamic_tlas_build";
 /// [ref:pci-vendor-id-nvidia]), which Vulkan [ref:vulkan-vendorid-pci] and
 /// DXGI [ref:dxgi-adapter-desc2-vendorid] both report, the latter through
 /// wgpu-hal's DX12 adapter [ref:wgpu-30-dx12-vendor-id].
-const NVIDIA_VENDOR: u32 = 0x10DE;
+pub(crate) const NVIDIA_VENDOR: u32 = 0x10DE;
 
 /// The fraction of its built bytes a compacted BLAS keeps on `adapter`, as
 /// measured there: an estimate, since wgpu-core keeps the compacted size it
