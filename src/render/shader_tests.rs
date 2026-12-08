@@ -22,7 +22,9 @@ use crate::render::bind_groups::{
     BindGroupDefinition, Binding, Writer, read_only_storage, uniform,
 };
 use crate::render::interior_volumes::{InteriorBox, InteriorOpeningData};
+use crate::render::prague::PragueUniform;
 use crate::render::probe_update_pass::{ProbeCascade, ProbeUpdateUniform};
+use crate::render::sky_pass::SkyUniform;
 use crate::render::shaders::{
     LOOPS_UNBOUNDED, Part, QUERIES_UNTRACKED, SHADOW_MASK, ShaderModule, modules,
 };
@@ -522,6 +524,21 @@ fn structs_shared_with_the_cpu_match_their_rust_twins() {
             cells,
             _pad_cells,
         }),
+        twin!(SkyUniform {
+            inverse_view_projection,
+            sun_direction,
+            sun_illuminance,
+            camera,
+            viewport,
+            flags,
+            sun_at_ground,
+        }),
+        twin!(PragueUniform {
+            factors,
+            counts,
+            offsets,
+            channel_weights,
+        }),
     ];
     let problems = layout_problems(&modules, &twins);
     assert!(problems.is_empty(), "{}", problems.join("\n"));
@@ -723,7 +740,9 @@ fn stage_problems(modules: &[ShaderModule]) -> Vec<String> {
     let mut problems = Vec::new();
     // Each defined binding's stages, and the stages that use it.
     let mut stages = BTreeMap::new();
-    for module in modules {
+    // The sky prototype's table modules declare their own bindings.
+    let own_bindings = ["sky_tables", "sky_bruneton", "sky_prague"];
+    for module in modules.iter().filter(|module| !own_bindings.contains(&module.name)) {
         let (parsed, info) = validate(module).unwrap_or_else(|error| panic!("{error}"));
         for (handle, global) in parsed.global_variables.iter() {
             let Some(resource) = &global.binding else {

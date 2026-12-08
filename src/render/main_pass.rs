@@ -25,6 +25,7 @@ use crate::render::probes::Cascades;
 use crate::render::readback::FrameTimestamps;
 use crate::render::renderer::RenderSwitches;
 use crate::render::shaders;
+use crate::render::sky_pass::SkyPass;
 use crate::render::targets::{self, RenderTargets};
 
 /// The depth pre-pass's label, and its name in frame stats.
@@ -62,6 +63,20 @@ pub struct MainPass {
     keeps_depth: bool,
     /// With the Probes on, what the lit pass reads of them.
     probes: Option<ProbeInputs>,
+    /// The sky prototype's tables, which the lit pass reads.
+    sky: SkyInputs,
+    /// With the sky prototype's draw on, the sky where nothing else is drawn.
+    sky_pipeline: Option<wgpu::RenderPipeline>,
+}
+
+/// The sky prototype's uniform, tables and sampler.
+struct SkyInputs {
+    uniform: wgpu::Buffer,
+    sky_view: wgpu::TextureView,
+    transmittance: wgpu::TextureView,
+    aerial_perspective: wgpu::TextureView,
+    scattering: wgpu::TextureView,
+    sampler: wgpu::Sampler,
 }
 
 /// The Cascades, their Probes' irradiance and depth moments, the sampler that
@@ -91,6 +106,7 @@ impl MainPass {
         bind_group_layouts: &[(&BindGroupDefinition, &wgpu::BindGroupLayout)],
         culling_pass: &CullingPass,
         probe_update: Option<&ProbeUpdatePass>,
+        sky_pass: &SkyPass,
         switches: RenderSwitches,
     ) -> MainPass {
         let inputs_layout = match probe_update {
@@ -202,7 +218,9 @@ impl MainPass {
             "vs_thin",
             depth_fragment("fs_thin_depth", &unwritten_colour_target),
         );
-        let constants = switches.constants();
+        let sky_switches = sky_pass.switches();
+        let mut constants = switches.constants().to_vec();
+        constants.push(("SKY_AERIAL", f64::from(u8::from(sky_switches.aerial))));
         let mut lit_descriptor = wgpu::RenderPipelineDescriptor {
             label: Some("Lit Pass Pipeline"),
             layout: Some(&lit_layout),
@@ -238,6 +256,36 @@ impl MainPass {
             fragment.entry_point = Some("fs_thin_main");
         }
         let thin_lit_pipeline = device.create_render_pipeline(&lit_descriptor);
+        let sky_pipeline = sky_switches.draw.then(|| {
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some("Sky Pipeline"),
+                layout: Some(&lit_layout),
+                vertex: wgpu::VertexState {
+                    module: &shader,
+                    entry_point: Some("vs_sky"),
+                    buffers: &[],
+                    compilation_options: wgpu::PipelineCompilationOptions::default(),
+                },
+                fragment: Some(wgpu::FragmentState {
+                    module: &shader,
+                    entry_point: Some("fs_sky"),
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format: targets::HDR_FORMAT,
+                        blend: Some(wgpu::BlendState::REPLACE),
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })],
+                    compilation_options: wgpu::PipelineCompilationOptions::default(),
+                }),
+                primitive: wgpu::PrimitiveState {
+                    cull_mode: None,
+                    ..primitive
+                },
+                depth_stencil: Some(targets::depth_equal_state()),
+                multisample,
+                multiview_mask: None,
+                cache: None,
+            })
+        });
         MainPass {
             depth_prepass_pipeline,
             lit_pass_depth_pipeline,
@@ -262,6 +310,15 @@ impl MainPass {
                     interior_openings: probe_update.interior_openings().clone(),
                 }
             }),
+            sky: SkyInputs {
+                uniform: sky_pass.uniform().clone(),
+                sky_view: sky_pass.sky_view().clone(),
+                transmittance: sky_pass.transmittance().clone(),
+                aerial_perspective: sky_pass.aerial_perspective().clone(),
+                scattering: sky_pass.scattering().clone(),
+                sampler: sky_pass.sampler().clone(),
+            },
+            sky_pipeline,
         }
     }
 
@@ -305,6 +362,27 @@ impl MainPass {
                 (
                     "shadow_mask_samples",
                     wgpu::BindingResource::TextureView(render_targets.shadow_mask_samples()),
+                ),
+                ("sky", self.sky.uniform.as_entire_binding()),
+                (
+                    "sky_view",
+                    wgpu::BindingResource::TextureView(&self.sky.sky_view),
+                ),
+                (
+                    "sky_transmittance",
+                    wgpu::BindingResource::TextureView(&self.sky.transmittance),
+                ),
+                (
+                    "aerial_perspective",
+                    wgpu::BindingResource::TextureView(&self.sky.aerial_perspective),
+                ),
+                (
+                    "bruneton_scattering",
+                    wgpu::BindingResource::TextureView(&self.sky.scattering),
+                ),
+                (
+                    "sky_sampler",
+                    wgpu::BindingResource::Sampler(&self.sky.sampler),
                 ),
             ]
             .into_iter()
@@ -392,6 +470,12 @@ impl MainPass {
         probe_view: Option<&ProbeViewPass>,
         timestamps: &mut Option<FrameTimestamps<'_>>,
     ) {
+        // The sky prototype's draw covers what the clear would show.
+        let background = if self.sky_pipeline.is_some() {
+            wgpu::Color::BLACK
+        } else {
+            background
+        };
         let mut lit_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some(LIT_PASS),
             color_attachments: &[
@@ -417,6 +501,10 @@ impl MainPass {
         lit_pass.set_pipeline(&self.thin_lit_pipeline);
         lit_pass.draw_indexed_indirect(&self.frame_draw_buffer, PHASE_ONE_THIN_DRAW_OFFSET);
         lit_pass.draw_indexed_indirect(&self.frame_draw_buffer, PHASE_TWO_THIN_DRAW_OFFSET);
+        if let Some(sky_pipeline) = &self.sky_pipeline {
+            lit_pass.set_pipeline(sky_pipeline);
+            lit_pass.draw(0..3, 0..1);
+        }
         if let Some(probe_view) = probe_view {
             probe_view.record(&mut lit_pass);
         }

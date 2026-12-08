@@ -64,6 +64,18 @@ fn fs_hdr_view(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32>
     return vec4<f32>(srgb_encode(resolve_unweighted(weighted)), 1.0);
 }
 
+// The sky prototype's exact read of the exposed luminance: log2 of it, + 40,
+// over 64, as a 24-bit integer split across red, green and blue.
+@fragment
+fn fs_hdr_log_view(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
+    let exposed = resolve_unweighted(textureLoad(hdr_target, vec2<u32>(position.xy), 0).rgb);
+    let luminance = dot(exposed, LUMINANCE_COEFFICIENTS);
+    let unit = clamp((log2(max(luminance, 1e-12)) + 40.0) / 64.0, 0.0, 1.0);
+    let level = u32(round(unit * 16777215.0));
+    let bytes = vec3<u32>(level >> 16u, (level >> 8u) & 255u, level & 255u);
+    return vec4<f32>(vec3<f32>(bytes) / 255.0, 1.0);
+}
+
 @fragment
 fn fs_depth_pyramid_view(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
     let level = min(BUFFER_VIEW_INDEX, textureNumLevels(depth_pyramid) - 1u);

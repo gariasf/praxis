@@ -460,8 +460,11 @@ fn lit(in: VertexOutput, covered_samples: u32) -> vec4<f32> {
         );
     }
 
-    let luminance = ambient_luminance(surface, indirect_illuminance(in.camera_relative_position, normal, view_direction)) + outgoing_luminance
+    var luminance = ambient_luminance(surface, indirect_illuminance(in.camera_relative_position, normal, view_direction)) + outgoing_luminance
         + surface.emissive;
+    if SKY_AERIAL {
+        luminance = sky_aerial_perspective(in.clip_position.xy, in.camera_relative_position, luminance);
+    }
     // Pre-exposed in f32 and clamped to fp16's range before the HDR target
     // stores it (ADR 0023), weighted for the resolve.
     let exposed = min(luminance * camera.exposure, vec3<f32>(LARGEST_HALF));

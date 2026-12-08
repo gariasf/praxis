@@ -529,6 +529,19 @@ impl ReferenceScene {
         };
         camera.position += shift;
         camera.ev100 = self.ev100(frame);
+        // The sky prototype's views: its exposure, the camera turned to the
+        // sun's azimuth, then pitched up by degrees, as its Cycles reference
+        // turns it.
+        if let Some(ev100) = sky_prototype_setting("PRAXIS_EV100") {
+            camera.ev100 = ev100;
+        }
+        if std::env::var("PRAXIS_CAMERA_YAW_TO_SUN").is_ok_and(|value| value == "1") {
+            let toward_sun = -(self.sun().0.rotation * glam::Vec3::NEG_Z);
+            camera.yaw = toward_sun.z.atan2(toward_sun.x);
+        }
+        if let Some(degrees) = sky_prototype_setting("PRAXIS_CAMERA_PITCH") {
+            camera.pitch += degrees.to_radians();
+        }
         camera
     }
 
@@ -682,6 +695,16 @@ impl ReferenceScene {
             | Self::World => glam::vec3(0.5, -1.0, -0.3),
             Self::Town => glam::vec3(0.25, -0.55, -0.8),
             Self::House => house::SUN_DIRECTION,
+        };
+        // The sky prototype's sun: at the elevation it names, in degrees,
+        // keeping the scene's azimuth.
+        let direction = match sky_prototype_setting("PRAXIS_SUN_ELEVATION") {
+            Some(degrees) => {
+                let across = glam::vec3(direction.x, 0.0, direction.z).normalize();
+                let elevation = degrees.to_radians();
+                across * elevation.cos() - glam::Vec3::Y * elevation.sin()
+            }
+            None => direction,
         };
         let transform = Transform {
             rotation: glam::Quat::from_rotation_arc(glam::Vec3::NEG_Z, direction.normalize()),
@@ -1864,4 +1887,9 @@ mod tests {
             }
         }
     }
+}
+
+/// A number the sky prototype reads from the environment variable `name`.
+fn sky_prototype_setting(name: &str) -> Option<f32> {
+    std::env::var(name).ok()?.parse().ok()
 }

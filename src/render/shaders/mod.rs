@@ -130,6 +130,43 @@ const DISPLAY: Part = part!("display.wgsl");
 /// The vertex stage of a pass that writes every pixel of a target.
 const FULL_SCREEN: Part = part!("full_screen.wgsl");
 
+/// The sky prototype's atmosphere, its geometry and its tables' coordinates.
+const SKY_ATMOSPHERE: Part = part!("sky_atmosphere.wgsl");
+
+/// The transmittance table's read.
+const SKY_LOOKUP: Part = part!("sky_lookup.wgsl");
+
+/// The sky view's read.
+const SKY_VIEW_LOOKUP: Part = part!("sky_view_lookup.wgsl");
+
+/// The sky prototype's tables, Hillaire's, and the sky's light at the ground.
+pub const SKY_TABLES: ShaderModule = ShaderModule {
+    name: "sky_tables",
+    enables: &[],
+    bind_groups: &[],
+    parts: &[SKY_ATMOSPHERE, SKY_LOOKUP, part!("sky_tables.wgsl")],
+    instance_capacity: None,
+};
+
+/// S2's tables, Bruneton's, precomputed time-sliced, and its sky view and
+/// aerial-perspective volume read from them.
+pub const SKY_BRUNETON: ShaderModule = ShaderModule {
+    name: "sky_bruneton",
+    enables: &[],
+    bind_groups: &[],
+    parts: &[SKY_ATMOSPHERE, part!("sky_bruneton_tables.wgsl")],
+    instance_capacity: None,
+};
+
+/// S3's sky view, the Prague fitted model's.
+pub const SKY_PRAGUE: ShaderModule = ShaderModule {
+    name: "sky_prague",
+    enables: &[],
+    bind_groups: &[],
+    parts: &[SKY_ATMOSPHERE, part!("sky_prague.wgsl")],
+    instance_capacity: None,
+};
+
 /// A WGSL module: the extensions it enables, the bind groups whose bindings
 /// it declares, then its parts in order.
 #[derive(Clone, Copy)]
@@ -157,6 +194,11 @@ pub const MAIN: ShaderModule = ShaderModule {
         FROXEL_GRID,
         PROBES,
         INTERIOR_VOLUMES,
+        SKY_ATMOSPHERE,
+        SKY_LOOKUP,
+        SKY_VIEW_LOOKUP,
+        part!("sky_bruneton_render.wgsl"),
+        part!("sky_draw.wgsl"),
         part!("ambient_light.wgsl"),
         part!("main.wgsl"),
     ],
@@ -175,6 +217,11 @@ pub const MAIN_WITH_PROBES: ShaderModule = ShaderModule {
         INTERIOR_VOLUMES,
         INTERIOR_BELONGING,
         PROBE_LOOKUP,
+        SKY_ATMOSPHERE,
+        SKY_LOOKUP,
+        SKY_VIEW_LOOKUP,
+        part!("sky_bruneton_render.wgsl"),
+        part!("sky_draw.wgsl"),
         part!("probe_light.wgsl"),
         part!("main.wgsl"),
     ],
@@ -230,6 +277,8 @@ pub const PROBE_TRACE: ShaderModule = ShaderModule {
         SHADING,
         LIGHT_GRID,
         HIT_SHADING,
+        SKY_ATMOSPHERE,
+        SKY_VIEW_LOOKUP,
         part!("probe_trace.wgsl"),
     ],
     instance_capacity: None,
@@ -382,7 +431,7 @@ pub const QUERIES_UNTRACKED: [ShaderModule; 2] = [SHADOW_MASK, PROBE_TRACE];
 /// Every module, the culling pass's with the checked-in Instance capacity,
 /// which `shader_tests` validates.
 #[cfg(test)]
-pub fn modules() -> [ShaderModule; 18] {
+pub fn modules() -> [ShaderModule; 21] {
     [
         SHARED,
         MAIN,
@@ -402,6 +451,9 @@ pub fn modules() -> [ShaderModule; 18] {
         DYNAMIC_TLAS_MARKER,
         BLAS_REFIT_MARKER,
         BEND,
+        SKY_TABLES,
+        SKY_BRUNETON,
+        SKY_PRAGUE,
     ]
 }
 

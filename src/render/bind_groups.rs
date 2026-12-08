@@ -403,6 +403,12 @@ pub const PROBE_TRACE_INPUTS: BindGroupDefinition = BindGroupDefinition {
         filtering_sampler("probe_sampler", wgpu::ShaderStages::COMPUTE),
         interior_boxes(wgpu::ShaderStages::COMPUTE),
         interior_openings(wgpu::ShaderStages::COMPUTE),
+        uniform("sky", "SkyUniform", wgpu::ShaderStages::COMPUTE),
+        Binding {
+            stages: wgpu::ShaderStages::COMPUTE,
+            ..sky_texture("sky_view", "texture_2d<f32>", wgpu::TextureViewDimension::D2)
+        },
+        filtering_sampler("sky_sampler", wgpu::ShaderStages::COMPUTE),
     ],
 };
 
@@ -507,13 +513,61 @@ pub const MAIN_PASS_INPUTS: BindGroupDefinition = BindGroupDefinition {
         filtering_sampler("probe_sampler", wgpu::ShaderStages::FRAGMENT),
         interior_boxes(wgpu::ShaderStages::FRAGMENT),
         interior_openings(wgpu::ShaderStages::FRAGMENT),
+        uniform("sky", "SkyUniform", wgpu::ShaderStages::FRAGMENT),
+        sky_texture("sky_view", "texture_2d<f32>", wgpu::TextureViewDimension::D2),
+        sky_texture(
+            "sky_transmittance",
+            "texture_2d<f32>",
+            wgpu::TextureViewDimension::D2,
+        ),
+        sky_texture(
+            "aerial_perspective",
+            "texture_3d<f32>",
+            wgpu::TextureViewDimension::D3,
+        ),
+        sky_texture(
+            "bruneton_scattering",
+            "texture_3d<f32>",
+            wgpu::TextureViewDimension::D3,
+        ),
+        filtering_sampler("sky_sampler", wgpu::ShaderStages::FRAGMENT),
     ],
 };
 
 /// The bindings of `MAIN_PASS_INPUTS` that a lit pass without the Probes
 /// reads.
-pub const MAIN_PASS_INPUTS_WITHOUT_PROBES: [&str; 3] =
-    ["meshlet_records", "shadow_mask", "shadow_mask_samples"];
+pub const MAIN_PASS_INPUTS_WITHOUT_PROBES: [&str; 9] = [
+    "meshlet_records",
+    "shadow_mask",
+    "shadow_mask_samples",
+    "sky",
+    "sky_view",
+    "sky_transmittance",
+    "aerial_perspective",
+    "bruneton_scattering",
+    "sky_sampler",
+];
+
+/// A sky table the lit pass samples with filtering, which only the GPU
+/// writes: the sky prototype's.
+const fn sky_texture(
+    name: &'static str,
+    wgsl_type: &'static str,
+    view_dimension: wgpu::TextureViewDimension,
+) -> Binding {
+    Binding {
+        name,
+        wgsl_type,
+        binding_type: wgpu::BindingType::Texture {
+            sample_type: wgpu::TextureSampleType::Float { filterable: true },
+            view_dimension,
+            multisampled: false,
+        },
+        stages: wgpu::ShaderStages::FRAGMENT,
+        count: None,
+        writer: Writer::Gpu,
+    }
+}
 
 /// Group 3 of the light count pass, which runs with the
 /// `count_point_lights` Render switch on: the camera and the lights, which

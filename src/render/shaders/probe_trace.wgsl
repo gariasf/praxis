@@ -107,7 +107,12 @@ fn trace_probe_rays(@builtin(global_invocation_id) invocation: vec3<u32>) {
     let hit = first_intersection(0u, 0xffu, origin, direction, 0.0, UNBOUNDED_RAY_DISTANCE);
     let result_index = slot * PROBE_RAYS + ray;
     if hit.kind == RAY_QUERY_INTERSECTION_NONE {
-        probe_rays[result_index] = vec4<f32>(light.ambient_illuminance.rgb / PI, PROBE_DEPTH_LIMIT_SPACINGS);
+        var sky_radiance = light.ambient_illuminance.rgb / PI;
+        // The sky prototype's P1: the sky view toward the ray.
+        if sky.flags.y == 1u {
+            sky_radiance = sky_view_luminance(direction);
+        }
+        probe_rays[result_index] = vec4<f32>(sky_radiance, PROBE_DEPTH_LIMIT_SPACINGS);
         return;
     }
     // A TLAS entry's custom data is its Instance's slot.

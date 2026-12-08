@@ -25,6 +25,7 @@ use crate::render::probe_view_pass::ProbeViewPass;
 use crate::render::ray_scene::{RayScene, create_frame_encoder};
 use crate::render::readback::GpuStatsReadback;
 use crate::render::shadow_mask_pass::{SHADOW_MASK_PASS, ShadowMaskPass, ShadowMaskTargetGroups};
+use crate::render::sky_pass::{SKY_REBUILD_PASS, SKY_TABLES_PASS, SkyModel, SkyPass, SkySwitches};
 use crate::render::targets::RenderTargets;
 use crate::render::tonemapping_pass::{TONEMAPPING_PASS, TonemappingPass, TonemappingTargetGroups};
 use crate::render::{
@@ -46,10 +47,12 @@ use crate::stats::{
 /// shadow mask pass only with shadow rays on, and the Probe update only with
 /// the Probes on. The rebuild form, an oracle, times neither its rebuild nor
 /// its build.
-pub(crate) const TIMED_PASSES: [&str; 15] = [
+pub(crate) const TIMED_PASSES: [&str; 17] = [
     DYNAMIC_TLAS_BUILD,
     BEND_PASS,
     BLAS_REFIT_PASS,
+    SKY_REBUILD_PASS,
+    SKY_TABLES_PASS,
     CullingPhase::One.slots_label(),
     CullingPhase::One.triangles_label(),
     FROXEL_PASS,
@@ -128,6 +131,8 @@ pub struct RenderSwitches {
     /// as an image, from the depth the main pass then keeps. `None`, as it
     /// ships, the target keeps the frame's display colour.
     pub buffer_view: Option<BufferView>,
+    /// The sky prototype's model and readers, from the environment.
+    pub sky: SkySwitches,
 }
 
 /// How the shapes the GPU bends Meshes to each frame reach the TLAS (ADR
@@ -186,6 +191,7 @@ impl Default for RenderSwitches {
             probe_update: true,
             probe_view: false,
             buffer_view: None,
+            sky: SkySwitches::from_environment(),
         }
     }
 }
@@ -204,7 +210,9 @@ impl RenderSwitches {
     /// Whether a Renderer with these switches can run `pass`, of
     /// `TIMED_PASSES`.
     pub(crate) fn can_time(&self, pass: &str) -> bool {
-        pass != PROBE_UPDATE_PASS || self.probes
+        (pass != PROBE_UPDATE_PASS || self.probes)
+            && (pass != SKY_TABLES_PASS || self.sky.model.is_some())
+            && (pass != SKY_REBUILD_PASS || self.sky.model == Some(SkyModel::Bruneton))
     }
 }
 
@@ -417,6 +425,8 @@ pub struct Renderer {
     probe_update: Option<ProbeUpdatePass>,
     /// With the `probes` and `probe_view` Render switches on.
     probe_view: Option<ProbeViewPass>,
+    /// The sky prototype's tables.
+    sky_pass: SkyPass,
     shared_buffers: SharedBuffers,
     /// The camera, the lights and the Froxel lists (`FRAME`).
     frame_bind_group: wgpu::BindGroup,
@@ -455,6 +465,8 @@ pub struct Renderer {
 /// that pass records with.
 struct BoundTargets {
     render_targets: RenderTargets,
+    /// The targets' width and height.
+    size: [u32; 2],
     aspect_ratio: f32,
     /// `lod_error_per_metre` of the targets' height.
     lod_error_per_metre: f32,
@@ -490,6 +502,7 @@ impl BoundTargets {
     ) -> BoundTargets {
         let render_targets = RenderTargets::new(device, memory, width, height);
         BoundTargets {
+            size: [width, height],
             aspect_ratio: width as f32 / height as f32,
             lod_error_per_metre: lod_error_per_metre(height),
             pixel_size_per_metre: pixel_size_per_metre(height),
@@ -606,6 +619,7 @@ impl Renderer {
             switches,
             &capacities,
         );
+        let sky_pass = SkyPass::new(&device, &memory, switches.sky);
         let probe_update = (switches.probes).then(|| {
             ProbeUpdatePass::new(
                 &device,
@@ -614,6 +628,7 @@ impl Renderer {
                 &shared_buffers,
                 &capacities,
                 &mesh_pool,
+                &sky_pass,
                 !switches.probe_update,
             )
         });
@@ -629,6 +644,7 @@ impl Renderer {
             ],
             &culling_pass,
             probe_update.as_ref(),
+            &sky_pass,
             switches,
         );
         // The most a frame uploads: every buffer `upload` writes, in full.
@@ -639,6 +655,7 @@ impl Renderer {
             &shared_buffers.instances,
             culling_pass.instance_slot_count(),
             bend_pass.bends(),
+            sky_pass.uniform(),
         ]
         .into_iter()
         .chain([
@@ -714,6 +731,7 @@ impl Renderer {
             buffer_view_pass,
             probe_update,
             probe_view,
+            sky_pass,
             shared_buffers,
             frame_bind_group,
             scene_geometry_bind_group,
@@ -885,6 +903,16 @@ impl Renderer {
         let probe_uploads = self.probe_update.as_mut().map(|probe_update| {
             probe_update.frame_uploads(frame, &self.mesh_pool, &self.material_pool)
         });
+        let sky_uniform = self.sky_pass.frame_uniform(
+            &self.queue,
+            &camera,
+            &frame.light,
+            &frame.lights,
+            self.bound_targets.size,
+        );
+        let sky_upload = sky_uniform
+            .as_ref()
+            .map(|uniform| (self.sky_pass.uniform(), 0, bytemuck::bytes_of(uniform)));
         let uploads = [
             (&*self.shared_buffers.camera, 0, bytemuck::bytes_of(&camera)),
             (
@@ -899,6 +927,7 @@ impl Renderer {
         .chain(instance_uploads)
         .chain(slot_count_upload)
         .chain(probe_uploads.into_iter().flatten())
+        .chain(sky_upload)
         .chain(self.ray_scene.footprint_uploads());
         let uploaded_bytes = self
             .frame_staging
@@ -957,6 +986,14 @@ impl Renderer {
             recorder,
         );
         let started = Instant::now() - encoding;
+        // The sky's tables, and its light into the frame's, before any pass
+        // reads them.
+        self.sky_pass.record(
+            &mut encoder,
+            &mut timestamps,
+            &self.shared_buffers.light,
+            &self.shared_buffers.lights,
+        );
         let culling_bind_groups = [
             (&FRAME, &self.frame_bind_group),
             (&SCENE_GEOMETRY, &self.scene_geometry_bind_group),

@@ -16,6 +16,7 @@ use crate::render::ray_scene::RayScene;
 use crate::render::readback::FrameTimestamps;
 use crate::render::renderer::SharedBuffers;
 use crate::render::shaders;
+use crate::render::sky_pass::SkyPass;
 use crate::render::{FrameData, PackedBounceColour, RenderCapacities};
 use crate::stats::{Counted, FrameRecorder, GpuMemory, GpuMemoryKind};
 
@@ -161,6 +162,7 @@ impl ProbeUpdatePass {
         shared: &SharedBuffers,
         capacities: &RenderCapacities,
         mesh_pool: &MeshPool,
+        sky_pass: &SkyPass,
         frozen: bool,
     ) -> ProbeUpdatePass {
         let cascades = Cascades::new(device, memory);
@@ -321,6 +323,12 @@ impl ProbeUpdatePass {
                 ),
                 ("interior_boxes", interior_boxes.as_entire_binding()),
                 ("interior_openings", interior_openings.as_entire_binding()),
+                ("sky", sky_pass.uniform().as_entire_binding()),
+                ("sky_view", sampled(sky_pass.sky_view())),
+                (
+                    "sky_sampler",
+                    wgpu::BindingResource::Sampler(sky_pass.sampler()),
+                ),
             ],
         );
 

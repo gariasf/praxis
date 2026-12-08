@@ -24,6 +24,9 @@ pub enum BufferView {
     /// A light's bit of the Shadow mask; one past its bits is never hidden.
     ShadowMask(u32),
     Hdr,
+    /// The sky prototype's: the HDR target's exposed luminance, log2 + 40
+    /// over 64, in red, green and blue's 24 bits, most significant first.
+    HdrLog,
 }
 
 impl BufferView {
@@ -52,6 +55,7 @@ impl BufferView {
                 .filter(|&light| light < SHADOW_MASK_LIGHTS)
                 .map(Self::ShadowMask),
             ("hdr", None) => Some(Self::Hdr),
+            ("hdr-log", None) => Some(Self::HdrLog),
             _ => None,
         }
     }
@@ -66,6 +70,7 @@ impl BufferView {
             Self::PointLights => ("fs_point_lights_view", 0),
             Self::ShadowMask(light) => ("fs_shadow_mask_view", light),
             Self::Hdr => ("fs_hdr_view", 0),
+            Self::HdrLog => ("fs_hdr_log_view", 0),
         }
     }
 }
