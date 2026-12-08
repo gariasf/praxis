@@ -273,8 +273,8 @@ impl WindowShell {
     fn draw(&mut self) -> anyhow::Result<()> {
         self.window.request_redraw();
 
-        // Before the acquire too, as a configure that finds the device lost
-        // leaves the surface unconfigured
+        // Before the acquire too, as a configure that meets the loss in its
+        // wait or in wgpu-hal leaves the surface unconfigured
         // [ref:wgpu-core-31-configure-takes-presentation], and the acquire
         // would panic.
         ensure_device(self.device_loss.is_lost())?;
@@ -500,11 +500,11 @@ pub fn run(scene: ReferenceScene, frame_dumps: Option<PathBuf>) -> anyhow::Resul
         // Its Drop never runs: the shell is forgotten below.
         shell.frame_monitor.finish();
     }
-    // Left to the process's exit to free. wgpu-hal 30 panicked as it dropped
-    // a Vulkan swapchain whose last frame a lost device never presented, and
-    // the panic replaced the error; 31.0.1 skips the semaphore that frame
-    // holds instead [ref:wgpu-hal-31-swapchain-semaphore-skipped], and no
-    // lost Vulkan device has run the drop since.
+    // Left to the process's exit to free: dropping a Vulkan swapchain whose
+    // last frame a lost device never presented is unverified on wgpu-hal
+    // 31.0.1, which skips the semaphore that frame holds where 30 panicked
+    // [ref:wgpu-hal-31-swapchain-semaphore-skipped], and a panic there
+    // would replace the error.
     std::mem::forget(app.shell);
     Err(error)
 }

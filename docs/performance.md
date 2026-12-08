@@ -734,7 +734,7 @@ at 128 slices: 1,344 MiB of arrays. Each array was bound through a view of
 all its slices, and in the first submit that draws with a view bound
 wgpu-core zero-fills every mip and slice the view spans that nothing wrote
 [ref:wgpu-core-30-bound-view-needs-initialised]
-[ref:wgpu-core-31-submit-initialises-textures]. The main thread spent 9.6 of
+[ref:wgpu-core-30-submit-initialises-textures]. The main thread spent 9.6 of
 that `submit`'s 9.7 ms recording the fills, and the depth pre-pass, the first
 pass that samples Materials, waited 28.9 ms for them. An array of more than
 32 MiB (`WHOLE_VIEW_ARRAY_BYTES`) is now bound through a view of the slices
@@ -2929,8 +2929,8 @@ four runs, under its 1.1 ms ceiling on both builds: the M3 exit read
 is `submit` and most of the dynamic TLAS's line is its build inside
 wgpu-core, both work per TLAS Instance that wgpu-core 30.0.1 does
 [ref:wgpu-30-tlas-dependency-per-instance]
-[ref:wgpu-31-submit-tlas-dependencies]
-[ref:wgpu-31-tlas-instance-staging]. Patched with upstream's dedup
+[ref:wgpu-30-submit-tlas-dependencies]
+[ref:wgpu-30-tlas-instance-staging]. Patched with upstream's dedup
 [ref:wgpu-pr-9835], the CPU frame reads 1.8 to 1.9 ms and the dynamic
 TLAS 619 to 665 µs, with the GPU lines unchanged. That patch is an
 option for the owner, on the issue.
@@ -2976,7 +2976,7 @@ change:
   Filling the 10,000 entries in `DynamicTlas::record` is about 110.
 - **`dynamic_tlas_submit`**: its own walk of the 10,000 dependencies,
   for the build and, when the build is timed, for each of the two
-  markers that bind it [ref:wgpu-31-bind-tlas-per-flush].
+  markers that bind it [ref:wgpu-30-use-tlas-per-flush].
 
 None of these is ours to cut short of the TLAS holding fewer Instances.
 
@@ -4210,10 +4210,10 @@ cost; with one frame in flight it reads 909 µs. #381 measures the cause.
 records a TLAS's dependencies as one BLAS per Instance it holds, not one
 per distinct BLAS [ref:wgpu-30-tlas-dependency-per-instance]: about
 244,000 in the static TLAS. Each flush of a bind group holding a TLAS
-adds a use [ref:wgpu-31-bind-tlas-per-flush], and at submit every use
+adds a use [ref:wgpu-30-use-tlas-per-flush], and at submit every use
 walks that whole list twice. Validation reads each BLAS's build index
 [ref:wgpu-30-validate-tlas-dependencies], and every dependency joins a residency set made fresh for the submission
-[ref:wgpu-31-submit-tlas-dependencies], one `addAllocation` each on Metal
+[ref:wgpu-30-submit-tlas-dependencies], one `addAllocation` each on Metal
 [ref:wgpu-hal-30-metal-residency-per-submit]. The scene-geometry group
 holds both TLAS, and the culling phases, the depth passes, the shadow
 mask pass and the lit pass all bind it. #204's hand-off to #207 named

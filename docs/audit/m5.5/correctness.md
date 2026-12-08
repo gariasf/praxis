@@ -1095,7 +1095,7 @@ self.spare = Some(match work.build {
 `frames_until_traced`, and `renderer.rs:712-723` copies those and
 `static_instances_left_out` into the counters; nothing adds bytes. The
 worker's build (`:605-615`) builds the whole TLAS: wgpu-core converts and
-stages every filled entry [ref:wgpu-31-tlas-instance-staging], the quote
+stages every filled entry [ref:wgpu-30-tlas-instance-staging], the quote
 being `instance_buffer_staging_source.extend(state.device.raw().tlas_instance_to_bytes(`,
 over `package.instances.iter().flatten()`
 (`vendor/wgpu-core/src/command/ray_tracing.rs:237-258`), into a staging
