@@ -352,15 +352,18 @@ fn capture_reports_the_pbr_sweep_frame_stats() {
 
 /// Four Cascades of 32 × 16 × 32 Probes, under their own kind, within its
 /// Budget: a Probe's irradiance, 8 × 8 texels of RGBA16F, its depth moments,
-/// 16 × 16 of RG16F, and its u32 of state, 25,231,360 bytes a Cascade; and
-/// their update's 8-byte uniform, the Cascades' of 128 bytes each, its 128
-/// rays' directions, its 2,048 slots and where each Cascade's next start, what
-/// the frame's 262,144 rays found, 16 bytes each, its u32 counts of hits whose
-/// fetched triangle misses their point and of Probes disabled, 8 bytes of
-/// Bounce colour for each of the 488,448 Instance slots, and 64 for each of the
-/// 64 boxes of Interior volumes. Every frame holds house's two volumes and updates
-/// 2,048 Probes of one Cascade with those rays, timed: first each Cascade's
-/// cycle of 8 in turn, the finest's one longer, as its first traces the static
+/// 16 × 16 of RG16F, and its u32 of state, 25,231,360 bytes a Cascade; their
+/// update's 8-byte uniform; the Cascades' of 128 bytes each; its 128 rays'
+/// directions; its 2,048 slots and where each Cascade's next start; what the
+/// frame's 262,144 rays found, 16 bytes each; its four u32 counts: of hits
+/// whose fetched triangle misses their point, of Probes disabled, and of
+/// lights past a Light grid cell's 31 and past a hit's 4; the Light grid's
+/// 16 × 8 × 16 cells a Cascade, each 128 bytes, its 31 lights and their count;
+/// 8 bytes of Bounce colour for each of the 488,448 Instance slots; and 64
+/// bytes for each of the 64 boxes of Interior volumes and 80 for each of their
+/// 64 Openings. Every frame holds house's two volumes and updates 2,048 Probes
+/// of one Cascade with those rays, timed: first each Cascade's cycle of 8 in
+/// turn, the finest's one longer, as its first traces the static
 /// TLAS before its first build, then of every 16 frames the finest's in 12, the
 /// next one's in 2 and each wider one's in 1. The last frame is then held, its
 /// frames counted, one update each, until each Cascade has had 64, and no Tick

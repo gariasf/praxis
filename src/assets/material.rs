@@ -326,7 +326,7 @@ impl MipRoom {
 
     /// Whether a move of the Texture `id` to `first_level` in `pool` finds
     /// room besides that taken since `clear`, which it then takes: an
-    /// eviction takes the Texture of the coarsest need finer than
+    /// eviction takes the Texture of the coarsest need coarser than
     /// `first_level` that `eviction_rank` lets it.
     pub(crate) fn take(
         &mut self,

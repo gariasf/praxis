@@ -33,10 +33,12 @@ mod tests {
         }
     ";
 
-    /// 4,096 random blocks, half with the first endpoint above the second,
-    /// against the GPU's own decoding, within 2 / 255: the M4 Pro weighs the
-    /// endpoints in BC7's 64ths [ref:khronos-dfs-bc7], up to 1.7 / 255 off
-    /// Table 108's sevenths and fifths.
+    /// PENDING the M4 Pro's figure: lavapipe's largest difference, 1.6 / 255.
+    const LARGEST_DIFFERENCE: f32 = 1.6 / 255.0;
+
+    /// 4,096 blocks, half with the first endpoint above the second, the first
+    /// of them `fa 00 04 00 00 00 00 00` and the rest random, against the
+    /// GPU's own decoding, within `LARGEST_DIFFERENCE`.
     #[test]
     fn the_first_texel_of_a_block_is_the_gpus() {
         let Some(context) = gpu_context() else {
@@ -49,7 +51,7 @@ mod tests {
             state ^= state << 17;
             state
         };
-        let blocks: Vec<[u8; 8]> = (0..4096)
+        let mut blocks: Vec<[u8; 8]> = (0..4096)
             .map(|block| {
                 let mut bytes = random().to_le_bytes();
                 let (low, high) = (bytes[0].min(bytes[1]), bytes[0].max(bytes[1]));
@@ -61,6 +63,10 @@ mod tests {
                 bytes
             })
             .collect();
+        // Red₀ 250 and red₁ 0 at code 4, where BC7's weight of 27/64
+        // [ref:khronos-dfs-bc7], rounded to 8 bits, gives 145 / 255, 2.14 / 255
+        // from Table 108's 1000/7.
+        blocks[0] = [0xfa, 0x00, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00];
         let texture = context.device.create_texture_with_data(
             &context.queue,
             &wgpu::TextureDescriptor {
@@ -85,14 +91,19 @@ mod tests {
         let decoded = read_texture(&context, KERNEL, &view, [64, 64], 4);
         let decoded = decoded.as_chunks::<4>().0;
 
-        let largest_difference = blocks
+        let difference =
+            |&(block, gpu_texel): &([u8; 8], f32)| (first_texel(block) - gpu_texel).abs();
+        let (block, gpu_texel) = blocks
             .iter()
             .zip(decoded)
-            .map(|(block, decoded)| (first_texel(*block) - decoded[0]).abs())
-            .fold(0.0, f32::max);
+            .map(|(&block, texel)| (block, texel[0]))
+            .max_by(|first, second| difference(first).total_cmp(&difference(second)))
+            .expect("4,096 blocks");
         assert!(
-            largest_difference <= 2.0 / 255.0,
-            "largest difference {largest_difference}"
+            difference(&(block, gpu_texel)) <= LARGEST_DIFFERENCE,
+            "{block:02x?} decodes to {} / 255, Table 108's {} / 255",
+            gpu_texel * 255.0,
+            first_texel(block) * 255.0
         );
     }
 }
