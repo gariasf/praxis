@@ -3222,6 +3222,7 @@ mod tests {
             .expect("every frame read back its GPU stats")
         };
         let baseline_streamed = measured(&frames(configuration));
+        assert!(baseline_streamed.counters.streamed());
         let mut frames = frames(configuration);
         let gpu = frames[1000].gpu.as_mut().expect("GPU stats");
         gpu.probe_hit_lights_overflowed = 1;
