@@ -464,6 +464,9 @@ fn lit(in: VertexOutput, covered_samples: u32) -> vec4<f32> {
         + surface.emissive;
     // Pre-exposed in f32 and clamped to fp16's range before the HDR target
     // stores it (ADR 0023), weighted for the resolve.
-    let exposed = min(luminance * camera.exposure, vec3<f32>(LARGEST_HALF));
+    let exposed = min(
+        aerial_perspective(luminance * camera.exposure, in.camera_relative_position),
+        vec3<f32>(LARGEST_HALF),
+    );
     return vec4<f32>(resolve_weighted(exposed), surface.opacity);
 }

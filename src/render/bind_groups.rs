@@ -403,8 +403,25 @@ pub const PROBE_TRACE_INPUTS: BindGroupDefinition = BindGroupDefinition {
         filtering_sampler("probe_sampler", wgpu::ShaderStages::COMPUTE),
         interior_boxes(wgpu::ShaderStages::COMPUTE),
         interior_openings(wgpu::ShaderStages::COMPUTE),
+        uniform("sky", "SkyUniform", wgpu::ShaderStages::COMPUTE),
+        Binding {
+            name: "sky_view",
+            wgsl_type: "texture_2d<f32>",
+            binding_type: wgpu::BindingType::Texture {
+                sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                view_dimension: wgpu::TextureViewDimension::D2,
+                multisampled: false,
+            },
+            stages: wgpu::ShaderStages::COMPUTE,
+            count: None,
+            writer: Writer::Gpu,
+        },
+        filtering_sampler("sky_sampler", wgpu::ShaderStages::COMPUTE),
     ],
 };
+
+/// The bindings of `PROBE_TRACE_INPUTS` that read the sky where a ray misses.
+pub const PROBE_TRACE_SKY_INPUTS: [&str; 3] = ["sky", "sky_view", "sky_sampler"];
 
 /// Group 3 of the Probe update's blends: the rays' directions, what each
 /// ray found, which the trace writes, the Probe of each slot, the Probes'
@@ -507,8 +524,24 @@ pub const MAIN_PASS_INPUTS: BindGroupDefinition = BindGroupDefinition {
         filtering_sampler("probe_sampler", wgpu::ShaderStages::FRAGMENT),
         interior_boxes(wgpu::ShaderStages::FRAGMENT),
         interior_openings(wgpu::ShaderStages::FRAGMENT),
+        Binding {
+            name: "sky_aerial",
+            wgsl_type: "texture_3d<f32>",
+            binding_type: wgpu::BindingType::Texture {
+                sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                view_dimension: wgpu::TextureViewDimension::D3,
+                multisampled: false,
+            },
+            stages: wgpu::ShaderStages::FRAGMENT,
+            count: None,
+            writer: Writer::Gpu,
+        },
+        filtering_sampler("sky_sampler", wgpu::ShaderStages::FRAGMENT),
     ],
 };
+
+/// The bindings of `MAIN_PASS_INPUTS` that read the sky's aerial perspective.
+pub const MAIN_PASS_SKY_INPUTS: [&str; 2] = ["sky_aerial", "sky_sampler"];
 
 /// The bindings of `MAIN_PASS_INPUTS` that a lit pass without the Probes
 /// reads.

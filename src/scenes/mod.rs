@@ -538,6 +538,9 @@ impl ReferenceScene {
     /// yard and keys it four stops down in its rooms along its path.
     fn ev100(self, frame: u32) -> f32 {
         let sunlit = ev100_for_exposure(1.0 / SUN_ILLUMINANCE);
+        if let Some(ev100) = crate::render::sky::config().and_then(|sky| sky.ev100) {
+            return ev100;
+        }
         match self {
             Self::Helmet
             | Self::PbrSweep
@@ -668,7 +671,29 @@ impl ReferenceScene {
     /// stands 37° up in the south-southeast at Tick 0, so it shines through
     /// room B's window onto its floor, and turns west from there.
     pub(crate) fn sun(self) -> (Transform, DirectionalLight) {
-        let direction = match self {
+        let direction = self.sun_direction();
+        let (direction, color, intensity) = match crate::render::sky::lighting(direction) {
+            Some(sky) => {
+                let peak = sky.sun_illuminance.max_element();
+                let color = if peak > 0.0 {
+                    sky.sun_illuminance / peak
+                } else {
+                    glam::Vec3::ONE
+                };
+                (sky.sun_travel_direction, color, peak)
+            }
+            None => (direction, glam::Vec3::ONE, SUN_ILLUMINANCE),
+        };
+        let transform = Transform {
+            rotation: glam::Quat::from_rotation_arc(glam::Vec3::NEG_Z, direction.normalize()),
+            ..Transform::IDENTITY
+        };
+        (transform, DirectionalLight { color, intensity })
+    }
+
+    /// The direction the scene's own sun shines along.
+    fn sun_direction(self) -> glam::Vec3 {
+        match self {
             Self::Helmet
             | Self::PbrSweep
             | Self::UvGrid
@@ -682,22 +707,19 @@ impl ReferenceScene {
             | Self::World => glam::vec3(0.5, -1.0, -0.3),
             Self::Town => glam::vec3(0.25, -0.55, -0.8),
             Self::House => house::SUN_DIRECTION,
-        };
-        let transform = Transform {
-            rotation: glam::Quat::from_rotation_arc(glam::Vec3::NEG_Z, direction.normalize()),
-            ..Transform::IDENTITY
-        };
-        let light = DirectionalLight {
-            color: glam::Vec3::ONE,
-            intensity: SUN_ILLUMINANCE,
-        };
-        (transform, light)
+        }
     }
 
     /// The scene's surroundings: from all around, a tenth of the sun's
     /// illuminance, and a blue background whose luminance in cd/m² is a tenth
     /// to three tenths of the sun's illuminance in lux.
     pub(crate) fn environment(self) -> Environment {
+        if let Some(sky) = crate::render::sky::lighting(self.sun_direction()) {
+            return Environment {
+                ambient_illuminance: sky.sky_illuminance,
+                background_luminance: glam::Vec3::ZERO,
+            };
+        }
         match self {
             Self::Helmet
             | Self::PbrSweep

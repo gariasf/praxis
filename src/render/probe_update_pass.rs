@@ -1,7 +1,7 @@
 use crate::assets::{MaterialPool, MeshPool};
 use crate::render::bind_groups::{
-    PROBE_BLEND_INPUTS, PROBE_SCHEDULE_INPUTS, PROBE_TRACE_INPUTS, RAY_SCENE, compute_pipeline,
-    pipeline_layout,
+    PROBE_BLEND_INPUTS, PROBE_SCHEDULE_INPUTS, PROBE_TRACE_INPUTS, PROBE_TRACE_SKY_INPUTS,
+    RAY_SCENE, compute_pipeline, pipeline_layout,
 };
 use crate::render::bounce_colour::packed_bounce_colour;
 use crate::render::instance::anchor_and_offset;
@@ -16,6 +16,7 @@ use crate::render::ray_scene::RayScene;
 use crate::render::readback::FrameTimestamps;
 use crate::render::renderer::SharedBuffers;
 use crate::render::shaders;
+use crate::render::sky::SkyPass;
 use crate::render::{FrameData, PackedBounceColour, RenderCapacities};
 use crate::stats::{Counted, FrameRecorder, GpuMemory, GpuMemoryKind};
 
@@ -161,6 +162,7 @@ impl ProbeUpdatePass {
         shared: &SharedBuffers,
         capacities: &RenderCapacities,
         mesh_pool: &MeshPool,
+        sky: Option<&SkyPass>,
         frozen: bool,
     ) -> ProbeUpdatePass {
         let cascades = Cascades::new(device, memory);
@@ -279,7 +281,12 @@ impl ProbeUpdatePass {
         let irradiance_view = Cascades::layers(cascades.irradiance());
         let depth_moments_view = Cascades::layers(cascades.depth_moments());
         let sampled = wgpu::BindingResource::TextureView;
-        let trace_layout = PROBE_TRACE_INPUTS.layout(device);
+        let sky_inputs = sky.and_then(SkyPass::miss_inputs);
+        let trace_names: Vec<&str> = (PROBE_TRACE_INPUTS.bindings.iter())
+            .map(|binding| binding.name)
+            .filter(|name| sky_inputs.is_some() || !PROBE_TRACE_SKY_INPUTS.contains(name))
+            .collect();
+        let trace_layout = PROBE_TRACE_INPUTS.layout_of(device, &trace_names);
         let trace_shader = shaders::PROBE_TRACE.create_with_untracked_queries(device);
         let trace_pipeline = compute_pipeline(
             device,
@@ -295,34 +302,45 @@ impl ProbeUpdatePass {
             "trace_probe_rays",
             &[],
         );
-        let trace_bind_group = PROBE_TRACE_INPUTS.bind_group(
-            device,
-            &trace_layout,
-            [
-                ("camera", shared.camera.as_entire_binding()),
-                ("light", shared.light.as_entire_binding()),
-                ("lights", shared.lights.as_entire_binding()),
-                ("instances", shared.instances.as_entire_binding()),
-                ("bounce_colours", bounce_colours.as_entire_binding()),
-                ("meshes", mesh_pool.mesh_table().as_entire_binding()),
-                ("vertices", mesh_pool.vertex_arena().as_entire_binding()),
-                ("indices", mesh_pool.index_arena().as_entire_binding()),
-                ("probe_cascades", cascades_buffer.as_entire_binding()),
-                ("probe_ray_directions", ray_directions.as_entire_binding()),
-                ("probe_slots", slots.clone()),
-                ("light_grid", light_grid.cells().as_entire_binding()),
-                ("probe_rays", rays.as_entire_binding()),
-                ("probe_update_counts", counts.as_entire_binding()),
-                ("probe_irradiance", sampled(&irradiance_view)),
-                ("probe_depth_moments", sampled(&depth_moments_view)),
-                (
-                    "probe_sampler",
-                    wgpu::BindingResource::Sampler(cascades.sampler()),
-                ),
-                ("interior_boxes", interior_boxes.as_entire_binding()),
-                ("interior_openings", interior_openings.as_entire_binding()),
-            ],
-        );
+        let trace_bind_group =
+            PROBE_TRACE_INPUTS.bind_group(
+                device,
+                &trace_layout,
+                [
+                    ("camera", shared.camera.as_entire_binding()),
+                    ("light", shared.light.as_entire_binding()),
+                    ("lights", shared.lights.as_entire_binding()),
+                    ("instances", shared.instances.as_entire_binding()),
+                    ("bounce_colours", bounce_colours.as_entire_binding()),
+                    ("meshes", mesh_pool.mesh_table().as_entire_binding()),
+                    ("vertices", mesh_pool.vertex_arena().as_entire_binding()),
+                    ("indices", mesh_pool.index_arena().as_entire_binding()),
+                    ("probe_cascades", cascades_buffer.as_entire_binding()),
+                    ("probe_ray_directions", ray_directions.as_entire_binding()),
+                    ("probe_slots", slots.clone()),
+                    ("light_grid", light_grid.cells().as_entire_binding()),
+                    ("probe_rays", rays.as_entire_binding()),
+                    ("probe_update_counts", counts.as_entire_binding()),
+                    ("probe_irradiance", sampled(&irradiance_view)),
+                    ("probe_depth_moments", sampled(&depth_moments_view)),
+                    (
+                        "probe_sampler",
+                        wgpu::BindingResource::Sampler(cascades.sampler()),
+                    ),
+                    ("interior_boxes", interior_boxes.as_entire_binding()),
+                    ("interior_openings", interior_openings.as_entire_binding()),
+                ]
+                .into_iter()
+                .chain(sky_inputs.into_iter().flat_map(
+                    |(uniform, sky_view, sampler)| {
+                        [
+                            ("sky", uniform.as_entire_binding()),
+                            ("sky_view", wgpu::BindingResource::TextureView(sky_view)),
+                            ("sky_sampler", wgpu::BindingResource::Sampler(sampler)),
+                        ]
+                    },
+                )),
+            );
 
         let blend_layout = PROBE_BLEND_INPUTS.layout(device);
         let blend_shader = device.create_shader_module(shaders::PROBE_BLEND.descriptor());

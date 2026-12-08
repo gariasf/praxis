@@ -490,7 +490,7 @@ impl ShaderModule {
 
     /// The module's WGSL.
     pub fn source(&self) -> String {
-        self.assemble().0
+        self.assemble().0 + &crate::render::sky::appended_wgsl(self.name)
     }
 
     /// The part that byte `offset` of the module's WGSL falls in, and the

@@ -13,7 +13,8 @@
 //! geometry pays for a written sample mask.
 
 use crate::render::bind_groups::{
-    BindGroupDefinition, MAIN_PASS_INPUTS, MAIN_PASS_INPUTS_WITHOUT_PROBES, pipeline_layout,
+    BindGroupDefinition, MAIN_PASS_INPUTS, MAIN_PASS_INPUTS_WITHOUT_PROBES, MAIN_PASS_SKY_INPUTS,
+    pipeline_layout,
 };
 use crate::render::culling_pass::{
     CullingPass, CullingPhase, PHASE_ONE_THIN_DRAW_OFFSET, PHASE_TWO_DRAW_OFFSET,
@@ -25,6 +26,7 @@ use crate::render::probes::Cascades;
 use crate::render::readback::FrameTimestamps;
 use crate::render::renderer::RenderSwitches;
 use crate::render::shaders;
+use crate::render::sky::SkyPass;
 use crate::render::targets::{self, RenderTargets};
 
 /// The depth pre-pass's label, and its name in frame stats.
@@ -62,6 +64,8 @@ pub struct MainPass {
     keeps_depth: bool,
     /// With the Probes on, what the lit pass reads of them.
     probes: Option<ProbeInputs>,
+    /// With the sky's aerial perspective on, its volume and sampler.
+    sky: Option<(wgpu::TextureView, wgpu::Sampler)>,
 }
 
 /// The Cascades, their Probes' irradiance and depth moments, the sampler that
@@ -91,12 +95,21 @@ impl MainPass {
         bind_group_layouts: &[(&BindGroupDefinition, &wgpu::BindGroupLayout)],
         culling_pass: &CullingPass,
         probe_update: Option<&ProbeUpdatePass>,
+        sky: Option<&SkyPass>,
         switches: RenderSwitches,
     ) -> MainPass {
-        let inputs_layout = match probe_update {
-            Some(_) => MAIN_PASS_INPUTS.layout(device),
-            None => MAIN_PASS_INPUTS.layout_of(device, &MAIN_PASS_INPUTS_WITHOUT_PROBES),
-        };
+        let sky_inputs = sky.and_then(SkyPass::aerial_inputs);
+        let input_names: Vec<&str> = (MAIN_PASS_INPUTS.bindings.iter())
+            .map(|binding| binding.name)
+            .filter(|name| {
+                if MAIN_PASS_SKY_INPUTS.contains(name) {
+                    sky_inputs.is_some()
+                } else {
+                    probe_update.is_some() || MAIN_PASS_INPUTS_WITHOUT_PROBES.contains(name)
+                }
+            })
+            .collect();
+        let inputs_layout = MAIN_PASS_INPUTS.layout_of(device, &input_names);
         let shader = match probe_update {
             Some(_) => shaders::MAIN_WITH_PROBES,
             None => shaders::MAIN,
@@ -251,6 +264,7 @@ impl MainPass {
             frame_draw_buffer: culling_pass.frame_draw().clone(),
             shadow_rays: switches.shadow_rays,
             keeps_depth: switches.count_point_lights || switches.buffer_view.is_some(),
+            sky: sky_inputs.map(|(aerial, sampler)| (aerial.clone(), sampler.clone())),
             probes: probe_update.map(|probe_update| {
                 let cascades = probe_update.cascades();
                 ProbeInputs {
@@ -290,6 +304,12 @@ impl MainPass {
                 ),
             ]
         });
+        let sky = self.sky.iter().flat_map(|(aerial, sampler)| {
+            [
+                ("sky_aerial", wgpu::BindingResource::TextureView(aerial)),
+                ("sky_sampler", wgpu::BindingResource::Sampler(sampler)),
+            ]
+        });
         let inputs = MAIN_PASS_INPUTS.bind_group(
             device,
             &self.inputs_layout,
@@ -308,7 +328,8 @@ impl MainPass {
                 ),
             ]
             .into_iter()
-            .chain(probes),
+            .chain(probes)
+            .chain(sky),
         );
         MainTargetGroups { inputs }
     }
@@ -390,6 +411,7 @@ impl MainPass {
         bind_groups: &[(&BindGroupDefinition, &wgpu::BindGroup)],
         background: wgpu::Color,
         probe_view: Option<&ProbeViewPass>,
+        sky: Option<&SkyPass>,
         timestamps: &mut Option<FrameTimestamps<'_>>,
     ) {
         let mut lit_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -419,6 +441,9 @@ impl MainPass {
         lit_pass.draw_indexed_indirect(&self.frame_draw_buffer, PHASE_TWO_THIN_DRAW_OFFSET);
         if let Some(probe_view) = probe_view {
             probe_view.record(&mut lit_pass);
+        }
+        if let Some(sky) = sky {
+            sky.record_draw(&mut lit_pass);
         }
     }
 

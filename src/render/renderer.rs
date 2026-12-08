@@ -25,6 +25,7 @@ use crate::render::probe_view_pass::ProbeViewPass;
 use crate::render::ray_scene::{RayScene, create_frame_encoder};
 use crate::render::readback::GpuStatsReadback;
 use crate::render::shadow_mask_pass::{SHADOW_MASK_PASS, ShadowMaskPass, ShadowMaskTargetGroups};
+use crate::render::sky::SkyPass;
 use crate::render::targets::RenderTargets;
 use crate::render::tonemapping_pass::{TONEMAPPING_PASS, TonemappingPass, TonemappingTargetGroups};
 use crate::render::{
@@ -403,6 +404,7 @@ pub struct Renderer {
     froxel_pass: FroxelPass,
     culling_pass: CullingPass,
     main_pass: MainPass,
+    sky: Option<SkyPass>,
     shadow_mask_pass: ShadowMaskPass,
     /// Whether the frame traces shadow rays, which the shadow mask pass and
     /// phase two's depth pass run for.
@@ -606,6 +608,7 @@ impl Renderer {
             switches,
             &capacities,
         );
+        let sky = SkyPass::new(&device, &queue, &memory);
         let probe_update = (switches.probes).then(|| {
             ProbeUpdatePass::new(
                 &device,
@@ -614,6 +617,7 @@ impl Renderer {
                 &shared_buffers,
                 &capacities,
                 &mesh_pool,
+                sky.as_ref(),
                 !switches.probe_update,
             )
         });
@@ -629,6 +633,7 @@ impl Renderer {
             ],
             &culling_pass,
             probe_update.as_ref(),
+            sky.as_ref(),
             switches,
         );
         // The most a frame uploads: every buffer `upload` writes, in full.
@@ -706,6 +711,7 @@ impl Renderer {
             froxel_pass,
             culling_pass,
             main_pass,
+            sky,
             shadow_mask_pass,
             shadow_rays: switches.shadow_rays,
             depth_pyramid_pass,
@@ -882,6 +888,9 @@ impl Renderer {
                 bytemuck::cast_slice(&frame.bends),
             )
         });
+        if let Some(sky) = &self.sky {
+            sky.upload(&self.queue, frame);
+        }
         let probe_uploads = self.probe_update.as_mut().map(|probe_update| {
             probe_update.frame_uploads(frame, &self.mesh_pool, &self.material_pool)
         });
@@ -973,6 +982,9 @@ impl Renderer {
         // After the first culling dispatch, so ADR 0019's gate, which spans
         // from it to the end of the lit pass, counts the lights' culling.
         self.froxel_pass.record(&mut encoder, &mut timestamps);
+        if let Some(sky) = &self.sky {
+            sky.record_tables(&mut encoder);
+        }
         let bind_groups = [
             (&FRAME, &self.frame_bind_group),
             (&MATERIALS, &self.material_pool.bind_group),
@@ -1022,6 +1034,7 @@ impl Renderer {
             &bind_groups,
             frame.background,
             self.probe_view.as_ref(),
+            self.sky.as_ref(),
             &mut timestamps,
         );
         if self.probe_view.is_some() {
