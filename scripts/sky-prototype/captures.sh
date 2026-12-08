@@ -17,7 +17,7 @@ output=$(cd "$output" && pwd)
 checkout=$(cd "$(dirname "$0")/../.." && pwd)
 size=${SIZE:-2560x1440}
 samples=${SAMPLES:-256}
-read -r -a models <<< "${MODELS:-s1 s2 s3}"
+read -r -a models <<< "${MODELS-s1 s2 s3}"
 read -r -a elevations <<< "${ELEVATIONS:-59.76 0 -3}"
 blender=${PRAXIS_BLENDER:-blender}
 executable=praxis

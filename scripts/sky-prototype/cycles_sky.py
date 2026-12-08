@@ -230,6 +230,13 @@ def sky(scene, ground_z, sun_direction, exposure):
     centre = planet_centre(ground_z)
     planet(scene, centre)
     atmosphere(scene, centre)
+    # The scene's ground is flat, and its far ground hundreds of kilometres
+    # across: once the sun is below the horizon it would shade the high
+    # atmosphere the planet's curve leaves lit, darkening twilight's sky
+    # about 6 EV. The planet under it casts the ground's shadows instead.
+    for instance in scene.objects:
+        if instance.name.startswith("ground "):
+            instance.visible_shadow = False
     if scene.camera is not None:
         # Past the far side of the atmosphere, so no camera ray stops in it.
         scene.camera.data.clip_end = 2.0 * TOP_RADIUS
