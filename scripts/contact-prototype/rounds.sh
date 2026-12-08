@@ -2,7 +2,7 @@
 # Interleaved bench rounds of the contact term's forms against main's
 # binary on house and town (rays-64, the slowest, on house alone), each
 # form's round published as an Experiment's records:
-# [ROUNDS=3] [VARIANTS="main depth-3 ..."] [MAIN_DIRECTORY=<checkout of the merge base, built>]
+# [ROUNDS=3] [VARIANTS="main depth-3 ...", by default every form the M4 Pro ran] [MAIN_DIRECTORY=<checkout of the merge base, built>]
 # [QUIET_WAIT_SECONDS=600] scripts/contact-prototype/rounds.sh <results directory>
 # Runs as it is on the M4 Pro (Metal) and the RTX 2070 SUPER (Vulkan, Git
 # Bash); with no MAIN_DIRECTORY it makes and builds one beside this checkout.
@@ -29,7 +29,7 @@ main_directory=$(cd "$main_directory" && pwd)
 main_binary=$main_directory/target/release/$executable
 (cd "$checkout" && cargo build --release && "$branch_binary" cook house && "$branch_binary" cook town) || exit 1
 
-read -r -a variants <<< "${VARIANTS:-main rays-4 rays-16 rays-64 depth-3 depth-9}"
+read -r -a variants <<< "${VARIANTS:-main depth-3 depth-3-dispatches-0 depth-3-dispatches-1 depth-3-dispatches-2 depth-3-stride-2 depth-9 depth-9-stride-2 depth-3-separable depth-9-separable depth-3-stride-2-separable depth-9-stride-2-separable depth-9-stride-2-separable-dispatches-2 depth-9-stride-2-separable-dispatches-3 rays-4 rays-16 rays-16-stride-2 rays-16-any-hit rays-64 rays-64-stride-2 rays-64-stride-2-separable}"
 
 run_variant() {
     local name=$1 round=$2 output=$3
