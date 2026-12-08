@@ -228,7 +228,7 @@ footer.project { border-top: 1px solid var(--rule); padding-top: 16px; display: 
 
 <section id="build" aria-labelledby="build-heading">
   <h2 id="build-heading">Release build on CI's lavapipe runner</h2>
-  <p class="note">The release binary CI builds from each commit of <code>main</code> on the runner that benches lavapipe, whatever machine or scene is picked. Its build time counts only what CI's cache did not restore, so a jump may be a cache miss rather than slower code.</p>
+  <p class="note">The release binary CI builds each night from <code>main</code>'s head on the runner that benches lavapipe, whatever machine or scene is picked. Its build time counts only what CI's cache did not restore, so a jump may be a cache miss rather than slower code.</p>
   <div class="grid">
     <div class="panel chart" id="binary-chart"></div>
     <div class="panel chart" id="build-time-chart"></div>
