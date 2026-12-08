@@ -592,7 +592,7 @@ impl MeshPool {
     /// deferred, it waits for the GPU to build them, then to compact them;
     /// otherwise it takes each a step further as the device's polls since
     /// found the GPU done, without waiting. Nothing else orders
-    /// a TLAS build after the copies: wgpu-core 30.0.2 records no barrier
+    /// a TLAS build after the copies: wgpu-core 31.0.1 records no barrier
     /// after `compact_blas`'s copy on any backend, and Metal has no
     /// acceleration-structure barrier at all (gfx-rs/wgpu#9215). A Mesh keeps
     /// its compacted BLAS, or the one built where compaction failed, as
@@ -2270,7 +2270,8 @@ pub(crate) mod tests {
             update_mode: wgpu::AccelerationStructureUpdateMode::Build,
         });
         let identity = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0];
-        tlas[0] = Some(wgpu::TlasInstance::new(blas, identity, 7, 0xff));
+        let flags = wgpu::AccelerationStructureInstanceFlags::empty();
+        tlas[0] = Some(wgpu::TlasInstance::new(blas, identity, 7, 0xff, 0, flags));
         let mut encoder = context.device.create_command_encoder(&Default::default());
         encoder.build_acceleration_structures(std::iter::empty(), std::iter::once(&tlas));
         context.queue.submit(std::iter::once(encoder.finish()));

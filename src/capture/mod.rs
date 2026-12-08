@@ -479,6 +479,7 @@ pub(crate) fn render_frames(
         format: TARGET_FORMAT,
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
         view_formats: &[],
+        texture_binding_view_dimension: None,
     });
     let target_view = target.create_view(&wgpu::TextureViewDescriptor::default());
     let mut pixels = Vec::with_capacity(read_back.len());
@@ -508,7 +509,7 @@ pub(crate) fn render_frames(
                 "the Chunk streamer or the Probes held frame {frame} of the camera path for {MAX_HELD_FRAMES} frames"
             );
             if in_flight.len() == FRAMES_IN_FLIGHT {
-                let oldest = in_flight.pop_front();
+                let oldest = in_flight.pop_front().flatten();
                 let timeout = match wait {
                     FrameWait::Block => None,
                     FrameWait::Spin => Some(Duration::ZERO),
@@ -794,6 +795,7 @@ mod tests {
                 format: TARGET_FORMAT,
                 usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
                 view_formats: &[],
+                texture_binding_view_dimension: None,
             });
             let view = target.create_view(&wgpu::TextureViewDescriptor::default());
             let mut allocations_per_frame = Vec::new();

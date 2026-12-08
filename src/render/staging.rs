@@ -628,6 +628,7 @@ mod tests {
             format: wgpu::TextureFormat::Bc5RgUnorm,
             usage: wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         };
         let texture = context.device.create_texture(&texture_descriptor);
         // Blocks across and down per mip, of 16 bytes each, every byte
@@ -762,6 +763,7 @@ mod tests {
             format: wgpu::TextureFormat::Bc5RgUnorm,
             usage: wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         });
         // Mip 0 is 16 blocks by 2; mips 4 and 5 are one block each.
         let mips: [(u32, usize); 3] = [(0, 512), (4, 16), (5, 16)];

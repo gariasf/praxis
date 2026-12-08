@@ -222,8 +222,9 @@ impl State {
     }
 
     /// Draws the frame into `target`, a view in the format and size this
-    /// State renders to. Returns the frame's submission.
-    pub fn render(&mut self, target: &wgpu::TextureView) -> wgpu::SubmissionIndex {
+    /// State renders to. Returns the frame's submission, or None when it
+    /// did not start.
+    pub fn render(&mut self, target: &wgpu::TextureView) -> Option<wgpu::SubmissionIndex> {
         let submission = self
             .renderer
             .render(self.preparer.frame(), target, &mut self.recorder);
@@ -673,6 +674,7 @@ pub(crate) mod tests {
             format: crate::capture::TARGET_FORMAT,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         });
         let target_view = target.create_view(&wgpu::TextureViewDescriptor::default());
         let copy_chunks = 40;
@@ -762,6 +764,7 @@ pub(crate) mod tests {
             format: crate::capture::TARGET_FORMAT,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         });
         let target_view = target.create_view(&wgpu::TextureViewDescriptor::default());
         let watched = [0, -8];
@@ -847,6 +850,7 @@ pub(crate) mod tests {
             format,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         });
         (state, target)
     }
@@ -1416,6 +1420,7 @@ pub(crate) mod tests {
             format: crate::capture::TARGET_FORMAT,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         });
         let target_view = target.create_view(&wgpu::TextureViewDescriptor::default());
         let brightness = |pixels: Vec<u8>| pixels.iter().map(|&byte| u64::from(byte)).sum::<u64>();
@@ -1680,6 +1685,7 @@ pub(crate) mod tests {
             format: crate::capture::TARGET_FORMAT,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         });
         let target_view = target.create_view(&wgpu::TextureViewDescriptor::default());
         let mut draw = |distance: f64, settle: bool| {
