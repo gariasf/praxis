@@ -116,17 +116,17 @@ dl.reading dd { margin: 0 0 4px; color: var(--ink-soft); font-size: 16px; }
   <div class="series-home"><a href="index.html">&larr; Praxis engine reference</a></div>
   <div class="eyebrow">Praxis &middot; after the frame &middot; <code>src/frame_monitor.rs</code></div>
   <h1>The frame monitor</h1>
-  <p class="definition">What the window says of its own frames: a <code>FrameMonitor</code> keeps a record of each frame the window presents, judges it a few frames later by the display's refresh and the frames around it, and logs a <span class="concept" data-term="Late frame" data-tip="A frame the window presented whose interval, since the present before its own, was over two refresh periods of the display and over 1.5 times the median interval of those of the last 128 frames presented since startup or the last interruption. The window judges it once its GPU stats are read back or were skipped, a few frames later, and logs one line of it a second at most: what bound it (the GPU, the CPU, both, the present or unknown) and the systems, stages and passes that most exceeded their own medians. Frames after startup, a resize or reconfigure, a move to a display of another refresh rate, or an occluded or minimised window are not judged, and while Sustained lateness lasts a frame is none unless its interval is also over 1.5 times the median of the last two seconds&#x27; frames, once those are ten or more.">Late frame</span> or the start and end of <span class="concept" data-term="Sustained lateness" data-tip="A stretch of the window&#x27;s frames whose median interval, over the frames presented in the last two seconds, at least ten of them, was over 1.05 refresh periods of the display. The window logs a line as it starts, with that median and, as a Late frame&#x27;s line does, the bound and causes of the frame that started it, its times held to the median, and another with how long it lasted once the median has stayed at or under 1.02 refresh periods for five seconds. The two seconds count from startup or the last interruption, so one long frame alone, or the frames before an interruption, start none.">Sustained lateness</span>, each with what bound it, from a thread of its own.</p>
-  <p class="describes"><b>Describes</b> <code>main</code> at 5a237fc0 (2026-12-06) with the monitor's Sustained lateness and its refresh period read again. A change to the monitor rewrites this page and moves the commit; nothing is appended. <b>Read first:</b> <a href="frame-stats.html">Frame stats</a> for the times and counters a record copies and the GPU stats readback, <a href="waiting-on-the-gpu.html">Waiting on the GPU</a> for the frames in flight and where the main thread waits.</p>
+  <p class="definition">What the window says of its own frames: a <code>FrameMonitor</code> keeps a record of each frame the window presents, judges it a few frames later by the display's refresh and the frames around it, and logs a <span class="concept" data-term="Late frame" data-tip="A frame the window presented whose interval, since the present before its own, was over two refresh periods of the display and over 1.5 times the median interval of those of the last 128 frames presented since startup or the last interruption. The window judges it once its GPU stats are read back or were skipped, a few frames later, and logs one line of it a second at most: what bound it (the GPU, the CPU, both, the present or unknown) and the systems, stages and passes that most exceeded their own medians. Frames after startup, a resize or reconfigure, a move to a display of another refresh rate, or an occluded or minimised window are not judged, and while Sustained lateness lasts a frame is none unless its interval is also over 1.5 times the median of the last two seconds&#x27; frames, once those are ten or more.">Late frame</span> or the start and end of <span class="concept" data-term="Sustained lateness" data-tip="A stretch of the window&#x27;s frames whose median interval, over the frames presented in the last two seconds, at least ten of them, was over 1.05 refresh periods of the display. The window logs a line as it starts, with that median and, as a Late frame&#x27;s line does, the bound and causes of the frame that started it, its times held to the median, and another with how long it lasted once the median has stayed at or under 1.02 refresh periods for five seconds. The two seconds count from startup or the last interruption, so one long frame alone, or the frames before an interruption, start none.">Sustained lateness</span>, each with what bound it, from a thread of its own, which also names a <span class="concept" data-term="Stall" data-tip="A redraw of the window still in progress a second after the frame monitor&#x27;s reporter first saw it, which it names by the phase the redraw is in: acquire, update, render or present. The reporter logs a warning then, an error at five seconds, and as the redraw ends a line with its length and the time each phase took: three lines at most, whatever its length. It looks at least ten times a second, so a redraw that begins and ends between two looks is none, and time between redraws is none. It only logs; nothing is aborted.">Stall</span> by the phase the redraw is in and, given a directory, writes the frames before a Late frame there for Perfetto.</p>
+  <p class="describes"><b>Describes</b> <code>main</code> at 0902fc89 (2026-12-07). A change to the monitor rewrites this page and moves the commit; nothing is appended. <b>Read first:</b> <a href="frame-stats.html">Frame stats</a> for the times and counters a record copies and the GPU stats readback, <a href="waiting-on-the-gpu.html">Waiting on the GPU</a> for the frames in flight and where the main thread waits.</p>
   <aside class="interface" aria-labelledby="interface">
     <h2 id="interface">Interface</h2>
     <dl>
-      <dt>Runs</dt><dd>In the window only: <code>WindowShell::redraw</code> hands it each presented frame after <code>Queue::present</code>. No bench, capture or test of the engine creates one.</dd>
-      <dt>Reads</dt><dd>The redraw's five instants (its start and the ends of the acquire, update, render and present), the frame's counters and CPU times from the <code>FrameRecorder</code>, by reference, and the GPU stats the readback returned that frame; the display's refresh period from <code>Window::current_monitor</code>.</dd>
-      <dt>Writes</dt><dd>Log lines, on the reporter thread: <code>warn</code> for a Late frame and for Sustained lateness as it starts, <code>info</code> as it ends.</dd>
-      <dt>Threads</dt><dd>The main thread records and judges; the reporter, a thread named <code>Frame Reporter</code>, formats and writes (ADR 0016).</dd>
+      <dt>Runs</dt><dd>In the window only: <code>WindowShell::redraw</code> tells it as each redraw begins and ends, and <code>WindowShell::draw</code>, between them, as the redraw enters its update, render and present, then hands it the presented frame after <code>Queue::present</code>. No bench, capture or test of the engine creates one.</dd>
+      <dt>Reads</dt><dd>The redraw's five instants (its start and the ends of the acquire, update, render and present), the frame's counters and CPU times from the <code>FrameRecorder</code>, by reference, and the GPU stats the readback returned that frame; the display's refresh period from <code>Window::current_monitor</code>. The reporter reads the count of redraws begun and ended and the phase of the one in progress.</dd>
+      <dt>Writes</dt><dd>Log lines, on the reporter thread: <code>warn</code> for a Late frame and for Sustained lateness as it starts, <code>info</code> as it ends; <code>warn</code> for a Stall at one second, <code>error</code> at five, <code>info</code> as it ends. With <code>--frame-dumps &lt;directory&gt;</code>, a Late frame's ring as Trace Event Format JSON, <code>praxis-&lt;pid&gt;-late-frame-&lt;frame&gt;.json</code>, twenty a run at most.</dd>
+      <dt>Threads</dt><dd>The main thread records, judges, marks each redraw's progress and copies the ring into a dump; the reporter, a thread named <code>Frame Reporter</code>, formats and writes the lines and dumps and watches the redraw in progress (ADR 0016).</dd>
       <dt>Counted</dt><dd>Nothing in Frame stats: the monitor reads them and adds none.</dd>
-      <dt>Files</dt><dd><code>src/frame_monitor.rs</code>, <code>src/lib.rs</code></dd>
+      <dt>Files</dt><dd><code>src/frame_monitor.rs</code>, <code>src/frame_monitor/dump.rs</code>, <code>src/lib.rs</code></dd>
     </dl>
   </aside>
   <nav class="toc" aria-label="Sections">
@@ -137,10 +137,12 @@ dl.reading dd { margin: 0 0 4px; color: var(--ink-soft); font-size: 16px; }
     <a href="#sustained">5 &middot; Sustained lateness</a>
     <a href="#quiet">6 &middot; Quiet frames and the refresh period</a>
     <a href="#reporter">7 &middot; The reporter</a>
-    <a href="#tests">8 &middot; How it is tested</a>
-    <a href="#cost">9 &middot; What it costs</a>
-    <a href="#why">10 &middot; Why this way</a>
-    <a href="#limits">11 &middot; Limits</a>
+    <a href="#stall">8 &middot; Stalls</a>
+    <a href="#dumps">9 &middot; Frame dumps</a>
+    <a href="#tests">10 &middot; How it is tested</a>
+    <a href="#cost">11 &middot; What it costs</a>
+    <a href="#why">12 &middot; Why this way</a>
+    <a href="#limits">13 &middot; Limits</a>
     <a href="#sources">Sources</a>
   </nav>
 </header>
@@ -248,9 +250,9 @@ INFO Sustained lateness ended frame=1347 lasted_s=12.1</code></pre>
 </section>
 
 <section class="part prose" id="reporter">
-  <div class="part-mark">7 &middot; <code>FrameMonitor::send</code>, <code>Line::log</code></div>
+  <div class="part-mark">7 &middot; <code>FrameMonitor::send</code>, <code>report</code>, <code>Line::log</code></div>
   <h2>The reporter</h2>
-  <p class="key-idea">A frame neither writes nor allocates for a line: it moves a fixed-size <code>Line</code> into a bounded channel, and the reporter thread formats and writes it.</p>
+  <p class="key-idea">A frame neither writes nor allocates for a line: it moves a fixed-size <code>Line</code> into a bounded channel, and the reporter thread formats and writes it, waiting a tenth of a second for one at most, so it can look at the redraw in progress between lines.</p>
 <pre class="code"><code>enum Line {
     LateFrame(Report),
     SustainedLateness(Report),
@@ -259,14 +261,156 @@ INFO Sustained lateness ended frame=1347 lasted_s=12.1</code></pre>
         lasted: Duration,
         dropped: u32,
     },
+    Stall {
+        redraw: u64,
+        phase: Phase,
+        stuck: Duration,
+        is_long: bool,
+    },
+    StallEnded {
+        count: u64,
+        length: Duration,
+        phase_times: [Duration; PHASES.len()],
+    },
 }</code></pre>
   <p>The channel holds eight lines. <code>try_send</code> never blocks: a line the reporter has no room for is dropped and counted, and the next line sent says <code>lines_dropped</code>. The reporter formats each with <code>tracing</code>, so a line goes wherever the log does. Dropping the monitor, or <code>finish</code>, closes the channel and joins the reporter, so every line sent is written before the window's process goes on.</p>
+<pre class="code"><code>fn report(
+    received: &amp;Receiver&lt;Line&gt;,
+    progress: &amp;Progress,
+    write: fn(&amp;Line),
+    writer: Option&lt;&amp;DumpWriter&gt;,
+) {
+    let mut watch = StallWatch::default();
+    loop {
+        match received.recv_timeout(LOOK_PERIOD) {
+            Ok(Line::StallEnded { count, .. }) if !watch.ended(count) =&gt; {}
+            Ok(line) =&gt; {
+                write(&amp;line);
+                line.write_dump(writer);
+            }
+            Err(RecvTimeoutError::Timeout) =&gt; {}
+            Err(RecvTimeoutError::Disconnected) =&gt; return,
+        }
+        let count = progress.count.load(Ordering::Acquire);
+        let phase = PHASES[usize::from(progress.phase.load(Ordering::Relaxed))];
+        if let Some(line) = watch.look(count, phase, Instant::now()) {
+            write(&amp;line);
+        }
+    }
+}</code></pre>
+  <p>After each line, or after 100 ms with none, the reporter looks at the redraw in progress (section 8). A Late frame line that took a dump with it is followed by the dump's file (section 9). The frame thread sends every kind of line but <code>Stall</code>, which is the reporter's own, made at a look and written at once, so a full channel never holds one back.</p>
+</section>
+
+<section class="part prose" id="stall">
+  <div class="part-mark">8 &middot; <code>FrameMonitor::redraw_began</code>, <code>StallWatch::look</code></div>
+  <h2>Stalls</h2>
+  <p class="key-idea">A main thread stuck in a redraw cannot say so, and no frame is presented to judge, so the reporter watches it: the main thread adds one to a count as a redraw begins and one as it ends, so an odd count is a redraw in progress, and stores the phase it enters. A redraw the reporter sees in progress for a second is a Stall, named by that phase.</p>
+<pre class="code"><code>/// Draws a frame, which the frame monitor watches for a Stall.
+fn redraw(&amp;mut self) -&gt; anyhow::Result&lt;()&gt; {
+    self.frame_monitor.redraw_began(Instant::now());
+    let drawn = self.draw();
+    self.frame_monitor.redraw_ended(Instant::now());
+    drawn
+}</code></pre>
+  <p>A redraw begins in its acquire, which holds everything before the surface texture is acquired; <code>draw</code> calls <code>redraw_entered</code> for the update, the render and the present, which holds everything after the render, the monitor's own record and judgment of the frame and the window's title included. The count and the phase are a <code>Progress</code> the two threads share. Only the main thread writes the count, with <code>Release</code>, after the phase it begins in; the reporter loads it with <code>Acquire</code>, so a look reads a phase no older than the count it read.</p>
+<pre class="code"><code>fn look(&amp;mut self, count: u64, phase: Phase, now: Instant) -&gt; Option&lt;Line&gt; {
+    if count.is_multiple_of(2) {
+        self.watched = None;
+        return None;
+    }
+    let watched = match &amp;mut self.watched {
+        Some(watched) if watched.count == count =&gt; watched,
+        watched =&gt; {
+            *watched = Some(Watched {
+                count,
+                first_seen: now,
+                lines_written: 0,
+            });
+            return None;
+        }
+    };
+    let stuck = now - watched.first_seen;
+    let lines_due = u8::from(stuck &gt;= STALL) + u8::from(stuck &gt;= LONG_STALL);
+    if lines_due &lt;= watched.lines_written {
+        return None;
+    }
+    watched.lines_written = lines_due;
+    self.reported = Some(count);
+    Some(Line::Stall {
+        redraw: count / 2,
+        phase,
+        stuck,
+        is_long: lines_due == 2,
+    })
+}</code></pre>
+  <p>An even count is no redraw in progress, so time between redraws is no Stall. An odd count the watch has not seen starts it at that look, and the same count at a later look has been in progress since then: a Stall is timed from the reporter's first look at it, which comes up to 100 ms after the redraw began, and a redraw that begins and ends between two looks is none. One second after that first look a <code>warn</code> names the redraw and its phase, at five seconds an <code>error</code>, then nothing more however long it lasts. Its <code>redraw</code> is the count halved: the redraws begun before it, those that presented nothing included, so it is not the Late frame line's <code>frame</code>.</p>
+  <p>As a redraw ends, <code>redraw_ended</code> makes the count even, and if the redraw took a second or more by its own instants, sends a <code>StallEnded</code> line with its length and each phase's time, from the instant it entered that phase to the next; a phase it never entered, as in a redraw that acquired no surface texture, took none. The reporter writes that line only for the redraw its last Stall line named, so one stuck redraw is three lines at most. Sending it clears no count of dropped lines, as the reporter may discard it: the next line it writes carries the count.</p>
+<pre class="code"><code>WARN Stall redraw=121 phase=render stuck_s=1.0
+ERROR Stall redraw=121 phase=render stuck_s=5.1
+INFO Stall ended redraw=121 length_s=7.0 acquire_ms=8.3 update_ms=0.1 render_ms=7001.9 present_ms=0.0
+WARN Late frame frame=120 interval_ms=7010.3 refresh_periods=841.24 bound=cpu …</code></pre>
+  <p class="note">The lines of the window on <code>helmet</code> on the Apple M4 Pro, from a build made to sleep seven seconds in one redraw's render, which was not kept; shortened. The error came at the first look past five seconds, and the redraw's frame, judged seven frames after it, was a Late frame, numbered by the frames presented.</p>
+</section>
+
+<section class="part prose" id="dumps">
+  <div class="part-mark">9 &middot; <code>FrameDumps::fill</code>, <code>DumpWriter::write</code></div>
+  <h2>Frame dumps</h2>
+  <p class="key-idea">Given a directory, a Late frame's line takes the ring with it: the frame thread copies the 128 records into a dump made before the first frame, and the reporter writes them as Trace Event Format JSON that Perfetto opens, each frame a slice holding its four phases and every other time a counter track.</p>
+  <p><code>praxis [&lt;scene&gt;] --frame-dumps &lt;directory&gt;</code> hands the directory to <code>FrameMonitor::start</code>, which creates it, or fails the window's start with an error that names it, and makes the <code>FrameDumps</code>: a <code>Dump</code> with room for 128 records and 96 span names behind a mutex, locked once there as some platforms allocate a mutex at its first lock, and a ring of the last 128 frames' <code>GpuFrameStats</code> by frame number, which each frame's readback fills. Only the window takes the flag; without it no dump is made.</p>
+<pre class="code"><code>pub(super) fn fill(
+    &amp;mut self,
+    trigger: &amp;Record,
+    records: &amp;[Option&lt;Record&gt;],
+    spans: &amp;[Span],
+) -&gt; bool {
+    let is_early = self
+        .last_made
+        .is_some_and(|last| trigger.presented - last &lt; DUMP_GAP);
+    if self.made == MAX_DUMPS || is_early {
+        return false;
+    }
+    let Ok(mut dump) = self.dump.try_lock() else {
+        return false;
+    };
+    dump.trigger = trigger.number;
+    dump.ordinal = self.made + 1;
+    dump.records.copy_from_slice(records);
+    …
+    true
+}</code></pre>
+  <p>A Late frame whose line is due, not held back, fills the dump unless one was made in the ten seconds before its present, twenty were made this run, or the reporter holds the dump: the frame thread only tries the lock, so it waits for nothing. The fill copies the ring, the span names and the Late frame's own GPU stats, if they came in, into memory the dump already holds, so judging a frame still allocates nothing. The dump counts only once its line is sent; one whose line the channel had no room for is never written.</p>
+  <p>The reporter writes the line, then locks the dump, checks it still holds that Late frame, and writes it to <code>praxis-&lt;pid&gt;-late-frame-&lt;frame&gt;.json</code> in the directory, the process id keeping two runs into one directory apart. It logs <code>Frame dump written</code>, or <code>Frame dump not written</code> with the error, and with the twentieth <code>Frame dumps stopped: no more this run</code>.</p>
+<pre class="code"><code>for record in records {
+    let start = began(record);
+    let mut args = json!({"frame": record.number});
+    if record.number == dump.trigger {
+        args["trigger"] = json!("Late frame");
+        args["gpu"] = dump.gpu_stats.as_ref().map_or(Value::Null, gpu_args);
+    }
+    let name = format!("frame {}", record.number);
+    events.push(slice(name, start, record.presented - start, args));
+    let mut phase_start = start;
+    for (phase, time) in PHASES.into_iter().zip(phase_times(record)) {
+        events.push(slice(phase.name().to_owned(), phase_start, time, json!({})));
+        phase_start += time;
+    }
+    for (span, &amp;time) in dump.spans.iter().zip(&amp;record.times) {
+        if span.is_pass &amp;&amp; record.gpu_frame.is_none() {
+            continue;
+        }
+        …
+        events.push(counter(name, start, "us", u64::from(time)));
+    }
+    …
+}</code></pre>
+  <p>The file holds the ring's frames in order of number under <code>traceEvents</code>, timed in microseconds from the first one's start. Each frame is a complete event, <code>X</code>, on a thread named <code>Frames</code>, from its redraw's start to its present, and its acquire, update, render and present are four more inside it, which Perfetto nests by time. Each system, stage and Timed pass is a counter event, <code>C</code>, a value a frame at the frame's start, as its time has no start of its own; a pass's is left out of a frame whose GPU stats never came in. Counters of <code>uploaded_bytes</code> and <code>chunks_loaded</code> follow. The Late frame's slice carries <code>trigger</code> and, under <code>gpu</code>, its own GPU stats if they came in: its frame, gate and lit pass wait times, the Instances and triangles drawn, the overflows, and its passes' times in the order they ran. A frame is judged seven frames after its present, so the ring ends seven frames after the Late frame, the eighth from the end.</p>
+  <p class="note">A 40-second run of the window on <code>world</code> on the Apple M4 Pro wrote dumps for Late frames 122, 1194 and 2235, and made none for 203 and 1286, each within ten seconds of the dump before.</p>
 </section>
 
 <section class="part prose" id="tests">
-  <div class="part-mark">8 &middot; <code>cargo test --lib frame_monitor</code></div>
+  <div class="part-mark">10 &middot; <code>cargo test --lib frame_monitor</code></div>
   <h2>How it is tested</h2>
-  <p class="key-idea">The monitor is tested from synthetic frames to the lines it sends, with no window, device or wall clock: a test window presents frames at given intervals, returns each one's GPU stats seven frames later, and reads the lines as the reporter would write them.</p>
+  <p class="key-idea">The monitor is tested from synthetic frames to the lines it sends, with no window, device or wall clock: a test window presents frames at given intervals, returns each one's GPU stats seven frames later, and reads the lines as the reporter would write them. The Stall watch is tested by its looks, at instants a test sets, and the dumps by the files a test window writes to a temporary directory and reads back as JSON.</p>
   <div class="table-wrap">
   <table class="facts compact">
     <thead><tr><th>Test</th><th>What it pins</th></tr></thead>
@@ -286,33 +430,45 @@ INFO Sustained lateness ended frame=1347 lasted_s=12.1</code></pre>
       <tr><td><code>a_new_refresh_period_judges_the_frames_after_it</code></td><td>the same period interrupts nothing; a new one quiets the next 60 frames and judges the rest by it, and the frames before it by theirs</td></tr>
       <tr><td><code>the_reporter_has_written_every_line_when_its_monitor_is_dropped</code></td><td>the reporter thread writes every line sent before the drop returns</td></tr>
       <tr><td><code>the_frames_still_due_are_judged_as_the_monitor_finishes</code></td><td>the last frames, their stats never in</td></tr>
-      <tr><td><code>lines_past_the_channels_room_are_dropped_and_counted</code></td><td>the next line carries the count, and the one after it none</td></tr>
-      <tr><td><code>judging_a_frame_allocates_nothing_with_lines_sent_and_one_held_back</code></td><td>no heap allocation on the frame's thread, by the counting allocator, through a Late frame sent, one held back and a Sustained lateness line</td></tr>
+      <tr><td><code>lines_past_the_channels_room_are_dropped_and_counted</code></td><td>the next line carries the count, and the one after it none; a Stall's end line sent between leaves the count to it</td></tr>
+      <tr><td><code>judging_a_frame_allocates_nothing_with_lines_sent_and_one_held_back</code></td><td>no heap allocation on the frame's thread, by the counting allocator, with dumps on, through a Late frame sent and dumped, one held back and a Sustained lateness line</td></tr>
+      <tr><td><code>the_time_between_frames_is_no_stall</code></td><td>an even count for ten seconds is no line</td></tr>
+      <tr><td><code>a_stuck_frame_is_a_warning_at_one_second_and_an_error_at_five_and_no_more</code></td><td>a <code>warn</code> at 1.0 s and an <code>error</code> at 5.0 s, each with the redraw and its phase, then nothing for a minute; its end is written once</td></tr>
+      <tr><td><code>a_frame_that_starts_and_ends_between_two_looks_is_never_a_stall</code></td><td>a new count at each look, four seconds apart, is never a line, nor is its end</td></tr>
+      <tr><td><code>a_stall_ends_with_its_length_and_each_phase_time</code></td><td>a redraw under a second sends no end line; one of 7 s sends its length and each phase's time</td></tr>
+      <tr><td><code>a_late_frame_dumps_the_ring_as_slices_and_counter_tracks</code></td><td>the file holds the ring's 128 frames as slices in order, the last seven after the Late frame, each phase inside its frame with its time; a counter per span and frame, a pass's only for the 121 frames whose GPU stats came in; the Late frame's GPU stats under it: its GPU frame and its first pass</td></tr>
+      <tr><td><code>dumps_are_ten_seconds_apart_and_stop_at_twenty_with_a_line</code></td><td>Late frames 6.05 s apart are dumped every other one; 34 Late frame lines make 20 dumps and one stop line</td></tr>
+      <tr><td><code>a_monitor_given_no_directory_dumps_nothing</code></td><td>a Late frame's line takes no dump</td></tr>
+      <tr><td><code>the_window_alone_takes_a_frame_dumps_directory</code></td><td>in the binary's tests: the window, on the helmet or a named scene, takes <code>--frame-dumps</code>, <code>bench</code> refuses it, and the usage names it</td></tr>
     </tbody>
   </table>
   </div>
-  <p class="note">A mutation run of 46 changes to the module's thresholds, epochs, counts and rules fails a test for each.</p>
+  <p class="note">A mutation run of 46 changes to the module's thresholds, epochs, counts and rules fails a test for each, as do seven changes to the Stall watch and four to the dumps.</p>
 </section>
 
 <section class="part prose" id="cost">
-  <div class="part-mark">9</div>
+  <div class="part-mark">11</div>
   <h2>What it costs</h2>
-  <p class="key-idea">No Baseline measures it, as no bench creates it; its memory is fixed at creation and a frame's work is a copy, a join and two counts over two seconds of intervals.</p>
+  <p class="key-idea">No Baseline measures it, as no bench creates it; its memory is fixed at creation and a frame's work is a copy, a join, a count over two seconds of intervals and a few atomic stores.</p>
   <div class="table-wrap">
   <table class="facts compact">
     <thead><tr><th>Held</th><th class="n">Bytes</th></tr></thead>
     <tbody>
       <tr><td>the ring: 128 records of 584 bytes</td><td class="n">74,752</td></tr>
+      <tr><td>the span names: room for 96 of 24 bytes</td><td class="n">2,304</td></tr>
       <tr><td>the recent intervals: room for 2,048 intervals and their presents</td><td class="n">65,536</td></tr>
-      <tr><td>the channel: room for eight lines of 760 bytes, before its slots' own counters</td><td class="n">6,080</td></tr>
+      <tr><td>the channel: room for eight lines of 768 bytes, before its slots' own counters</td><td class="n">6,144</td></tr>
+      <tr><td>with dumps on, the dump's ring: 128 records of 584 bytes</td><td class="n">74,752</td></tr>
+      <tr><td>with dumps on, the dump's span names: room for 96 of 24 bytes</td><td class="n">2,304</td></tr>
     </tbody>
   </table>
   </div>
-  <p>A frame writes its record, joins the GPU stats returned, and judges one frame: one count of the recent intervals, 120 at 60 Hz. Only a frame past two refresh periods goes on to the medians, which copy the epoch's values into a stack array and select, once per span for the causes.</p>
+  <p>With dumps on, the monitor also keeps the last 128 frames' <code>GpuFrameStats</code> and, in the dump, the Late frame's.</p>
+  <p>A frame writes its record, joins the GPU stats returned, and judges one frame: one count of the recent intervals, 120 at 60 Hz. Only a frame past two refresh periods goes on to the medians, which copy the epoch's values into a stack array and select, once per span for the causes. A redraw stores the count twice and the phase once for each phase it enters, and the reporter loads both at least ten times a second. With dumps on, a frame copies the GPU stats it read back, and a dumped Late frame copies the ring, at most once in ten seconds and twenty times a run; the reporter serializes and writes the file, off the frame.</p>
 </section>
 
 <section class="part prose" id="why">
-  <div class="part-mark">10 &middot; ADR 0016</div>
+  <div class="part-mark">12 &middot; ADR 0016</div>
   <h2>Why this way</h2>
   <p><b>The interval, not a frame's own times.</b> The CPU frame starts after the acquire and ends before the present, and wgpu has no present timing, so the waits that make a frame late are in no figure. The interval between presents holds them, as the display saw them.</p>
   <p><b>Two periods and 1.5 medians.</b> A limit of one period would fire on nearly every frame of a scene whose GPU frame is over 16.7 ms; JankStats takes twice the refresh for the same reason, and the median keeps a scene slow throughout from being late every frame. Slow throughout is what Sustained lateness names instead.</p>
@@ -320,16 +476,23 @@ INFO Sustained lateness ended frame=1347 lasted_s=12.1</code></pre>
   <p><b>A thread and a bounded channel.</b> A frame that formats and writes a line pays for it in the frame it is judging; a channel that blocks when full would make the frame wait for the log. A dependency for rate-limited logging does what a timestamp and a counter do.</p>
   <p><b>A count, not a sorted median, each frame.</b> Whether the median is over a limit is whether over half the intervals are; counting answers it with no copy and no sort.</p>
   <p><b>The period each frame was presented at.</b> A frame is judged seven frames after its present; a monitor change in between would judge it by a display it never reached.</p>
+  <p><b>A count and a phase, watched from the reporter.</b> A stuck main thread cannot report itself, and the reporter is already a thread of its own. An odd count marks a redraw in progress, as Chromium's GPU watchdog is armed while its counter is odd, and the reporter reads nothing else of the main thread, timing a Stall by its own looks. One second is where Apple samples a main thread unresponsive for 1 s or longer.</p>
+  <p><b>It only logs.</b> The watch aborts nothing, as a process paused in a debugger looks the same, and puts no limit on the main thread's waits, which would change what they guarantee (ADR 0016).</p>
+  <p><b>Copied on the frame, written on the reporter.</b> A dump copies the records the medians already keep into memory made before the first frame, behind a mutex the frame thread only tries, so a frame that finds it held makes no dump and waits for nothing; serializing 128 frames and writing a file is the reporter's (ADR 0016). Perfetto opens Trace Event Format JSON as it is, so a dump needs no tool of the engine's to read.</p>
+  <p><b>Slices for the phases, counters for the rest.</b> Perfetto needs duration events to nest, and lays out overlapping ones on an overflow track. The phases' instants are measured, so they nest inside their frame; a system's, stage's or pass's time has no measured start, and as a slice it would need one made up, so each is a counter track, a value a frame.</p>
 </section>
 
 <section class="part prose" id="limits">
-  <div class="part-mark">11</div>
+  <div class="part-mark">13</div>
   <h2>Limits</h2>
   <p><b>The CPU's side of the present.</b> Without present timing the interval is between <code>Queue::present</code> calls, not between frames shown: a frame the compositor showed late is late only if the next acquire waited.</p>
   <p><b>A refresh rate changed in place.</b> The period is read again when the window moves, resizes or changes scale; a display set to another rate while the window stays put, or a variable refresh rate, is judged by the period read last. Where winit reports no move, as on Wayland, a display of the same scale is not noticed.</p>
   <p><b>Its length spans interruptions.</b> A Sustained lateness that outlives a minimised window counts the time it was minimised.</p>
   <p><b>Causes against the epoch's medians.</b> Once a slow stretch fills most of the ring, its spans' medians are its own, so a long Sustained lateness names few causes; the bound still names the side.</p>
-  <p><b>The window only.</b> The bench judges its own frames by Hitches, against its run's median, and keeps them in its records; the monitor's lines are kept only as long as the log is.</p>
+  <p><b>The window only.</b> The bench judges its own frames by Hitches, against its run's median, and keeps them in its records; the monitor's lines are kept only as long as the log is, and its dumps are the window's alone.</p>
+  <p><b>A Stall is seen by looks.</b> It is timed from the reporter's first look at the redraw, so its warning comes up to 100 ms after the redraw's first second, and a redraw a little over a second long can end before a look finds it stuck for one, its end line then discarded. The reporter looks between lines, so while it writes a dump no look comes.</p>
+  <p><b>The phase, not the call.</b> A Stall names one of four phases. The acquire holds everything before the surface texture, and the present everything after the render, so a stuck call there is named by the phase alone; the redraw's frame, if it presents, is judged as any other, and if it is a Late frame, its line names the causes.</p>
+  <p><b>Ten seconds between dumps, twenty a run.</b> A Late frame within ten seconds of the last dump's, after the twentieth, or met while the reporter holds the dump is logged without one. A dump filled again before the reporter wrote it, which needs the reporter ten seconds behind, is lost without a line.</p>
 </section>
 
 <section class="part prose" id="sources">
@@ -339,10 +502,14 @@ INFO Sustained lateness ended frame=1347 lasted_s=12.1</code></pre>
   <dl class="reading">
     <dt><a href="https://developer.android.com/topic/performance/jankstats">Android Developers, JankStats library, Jank heuristics</a></dt><dd>jank as a frame taking twice the refresh period, the Late frame's first test; <code>androidx-jankstats-jank</code></dd>
     <dt><a href="https://github.com/torvalds/linux/blob/ff713698bad2e7d052960cf182fa1ab465564dfd/lib/ratelimit.c">Linux, <code>lib/ratelimit.c</code></a></dt><dd>the next message saying how many the last interval suppressed, the idea behind <code>held_back</code>; GPL-2.0-only, no code taken; <code>linux-ratelimit-suppressed</code></dd>
+    <dt><a href="https://github.com/chromium/chromium/blob/7062011408542bce4fa04b7120575cf83884e3bc/gpu/ipc/service/gpu_watchdog_thread.cc#L433-L462">Chromium, gpu/ipc/service/gpu_watchdog_thread.cc, GpuWatchdogThread::Arm, Disarm and IsArmed</a></dt><dd>a watchdog armed while a counter added to at each arm and disarm is odd, the idea behind the redraw count; BSD-3-Clause, no code taken; <code>chromium-gpu-watchdog-odd-counter</code></dd>
+    <dt><a href="https://developer.apple.com/documentation/xcode/analyzing-responsiveness-issues-in-your-shipping-app">Apple Developer, Analyzing responsiveness issues in your shipping app, Analyze hang reports to determine a course of action</a></dt><dd>a main thread unresponsive for 1 s or longer sampled for a backtrace, the Stall's second; <code>apple-hang-backtrace-at-one-second</code></dd>
+    <dt><a href="https://github.com/google/perfetto/blob/c08bce1177386ac10290c1715df522d2528f3000/docs/getting-started/other-formats.md#chrome-json-format">Perfetto documentation, Other trace formats, Chrome JSON format</a></dt><dd>complete events drawn as slices and counter events as counter tracks, and duration events that must nest, the dump's layout; <code>perfetto-chrome-json-nesting</code></dd>
+    <dt><a href="https://docs.google.com/document/d/1CvAClvFfyA5R-PhYUmn5OOQtYMH4h6I0nSsKchNAySU/preview">Trace Event Format, JSON Object Format, Complete Events and Counter Events</a></dt><dd><code>traceEvents</code>, times and durations in microseconds, and counter events, the dump's file; <code>trace-event-format-complete-and-counter</code></dd>
   </dl>
   <h3>History</h3>
-  <p class="note">The monitor came beside the sixth milestone, on the observability track, to replace the per-frame dumps of Frame stats, written by hand and never kept, that had explained slow frames. Late frames came first; Sustained lateness and the refresh period read again completed it.</p>
-  <footer class="sources">Written from <code>src/frame_monitor.rs</code>, <code>src/lib.rs</code>, <code>src/render/readback.rs</code>, <code>src/stats/mod.rs</code>, the tests named above, ADR 0016 and the sources above, all at <code>main</code> 5a237fc0 with the monitor's own change.</footer>
+  <p class="note">The monitor came beside the sixth milestone, on the observability track, to replace the per-frame dumps of Frame stats, written by hand and never kept, that had explained slow frames. Late frames came first, then Sustained lateness and the refresh period read again. The track closed with the reporter watching the redraw in progress for a Stall and the frames before a Late frame dumped for Perfetto.</p>
+  <footer class="sources">Written from <code>src/frame_monitor.rs</code>, <code>src/frame_monitor/dump.rs</code>, <code>src/lib.rs</code>, <code>src/bin/praxis.rs</code>, <code>src/render/readback.rs</code>, <code>src/stats/mod.rs</code>, the tests named above, ADR 0016, <code>CONTEXT.md</code> and the sources above, all at <code>main</code> 0902fc89.</footer>
 </section>
 
 <nav class="series" aria-label="Praxis field guides"><a href="frame-stats.html">Previous: Frame stats</a><a href="index.html">All field guides</a><a href="bench.html">Next: The bench</a></nav>
