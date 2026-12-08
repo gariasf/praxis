@@ -1279,7 +1279,8 @@ pub(crate) mod tests {
 
     /// The triangle edges of `indices`, between positions, that no edge
     /// running the other way matches: none on a closed surface. A negative
-    /// zero is zero, as the simplifier matches positions.
+    /// zero is zero, as the simplifier matches positions
+    /// [ref:meshoptimizer-1.3-position-remap].
     fn open_edges(mesh: &CookedMesh, indices: &[u32]) -> usize {
         let position = |vertex: u32| {
             (mesh.vertices[vertex as usize].position).map(|coordinate| (coordinate + 0.0).to_bits())
@@ -1337,10 +1338,11 @@ pub(crate) mod tests {
         );
     }
 
-    /// The Reference scenes' spheres, house's ball, crowd's figures and
+    /// pbr-sweep's and orrery's spheres, house's ball, crowd's figures and
     /// their shadow proxies are closed, and so is each of their LODs: where
     /// the simplifier collapses the two sides of a UV seam apart, the floor
-    /// behind shows through a sliver.
+    /// behind shows through a sliver. shadows' sphere shares its Mesh with
+    /// an open ground plane.
     #[test]
     fn the_reference_scenes_spheres_stay_closed_at_every_lod() {
         let spheres: Vec<_> = reference_scene_meshes()

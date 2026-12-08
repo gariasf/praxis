@@ -1557,8 +1557,10 @@ pub(crate) fn uv_sphere(radius: f32, longitude_segments: u32, latitude_segments:
             // The last column lies on the first and the south pole is one
             // point, where f32 `TAU` and `PI`, a rounding error past the turn
             // and the half turn, would set them apart: the LOD simplifier
-            // joins only equal positions, and would collapse the two sides of
-            // the UV seam apart, opening a crack between them.
+            // joins only equal positions [ref:meshoptimizer-1.3-position-remap],
+            // and would take the two sides of the UV seam for two borders and
+            // collapse each apart [ref:meshoptimizer-1.3-vertex-kinds], opening
+            // a crack between them.
             let azimuth = if longitude == longitude_segments {
                 0.0
             } else {
