@@ -257,10 +257,7 @@ impl PoolLoader<'_> {
 /// free: frees `mesh_pool`'s least recently used unused Mesh, loaded for
 /// `mesh_use` when one is given, counting a user fewer of each Material it
 /// named, and says whether it freed one. A Far proxy's Mesh freed for an
-/// entry of the Far proxies' count is freed past `ENTRIES_FREED_PER_FRAME`,
-/// as the unused Material it leaves is: its Mesh keeps each such Material
-/// in use, so a frame that loads Far proxies into a full count frees one
-/// for each.
+/// entry of the Far proxies' count is freed past `ENTRIES_FREED_PER_FRAME`.
 fn free_unused_mesh(
     mesh_pool: &mut MeshPool,
     mesh_use: Option<MeshUse>,
@@ -396,7 +393,8 @@ mod tests {
 
     /// With the Far proxies' count full, a frame that loads more Far
     /// proxies than `ENTRIES_FREED_PER_FRAME` frees an unused Far proxy's
-    /// Mesh, and the Material baked for it, for each, and refuses none.
+    /// Mesh, and the Material baked for it, for each load after the one
+    /// that fills the count, and refuses none.
     #[test]
     fn a_full_far_proxy_count_frees_a_far_proxy_for_each_load_past_the_frames_frees() {
         let Some(context) = gpu_context() else {

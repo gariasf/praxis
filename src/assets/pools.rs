@@ -50,7 +50,8 @@ const FAR_PROXY_MATERIALS: u32 = 285;
 /// it. The frees of a full count of the Material table do not count toward
 /// it: one unused Material for each Material it loads, which makes exactly
 /// the room the load needs, and, for the Far proxies' count, each unused
-/// Far proxy's Mesh freed to leave such a Material unused.
+/// Far proxy's Mesh freed until one leaves such a Material unused, so a load
+/// that count still refuses frees every unused Far proxy's Mesh.
 pub(crate) const ENTRIES_FREED_PER_FRAME: usize = 64;
 
 /// What each pool holds, derived from the GPU memory Budgets at device
@@ -342,8 +343,8 @@ impl MeshPool {
 
     /// Frees the least recently used unused Mesh, loaded for `mesh_use` when
     /// one is given, pushing its Material Asset IDs onto `released_materials`;
-    /// false when none is unused or the frame freed `ENTRIES_FREED_PER_FRAME`
-    /// already.
+    /// false when none is unused or its frees since `take_frame_frees`
+    /// reached `ENTRIES_FREED_PER_FRAME`.
     pub fn free_least_recently_used(
         &mut self,
         mesh_use: Option<MeshUse>,
@@ -1170,8 +1171,8 @@ impl SharedMeshes {
 
     /// Forgets the least recently used unused Mesh, kept for `mesh_use` when
     /// one is given, pushing its Material Asset IDs onto `released_materials`,
-    /// and returns its Handle; None when none is unused or the frame freed
-    /// `ENTRIES_FREED_PER_FRAME` already.
+    /// and returns its Handle; None when none is unused or its frees since
+    /// `take_frame_frees` reached `ENTRIES_FREED_PER_FRAME`.
     fn free_least_recently_used(
         &mut self,
         mesh_use: Option<MeshUse>,
@@ -2105,25 +2106,27 @@ pub(crate) mod tests {
     fn a_frame_frees_unused_meshes_up_to_its_cap_and_its_counts_renew_when_taken() {
         let mut shared = SharedMeshes::default();
         let cap = ENTRIES_FREED_PER_FRAME as u32;
-        for index in 0..=cap {
+        for index in 0..=cap + 2 {
             shared.insert(AssetId(index.into()), MeshUse::Traced, handle(index), []);
             shared.remove_user(AssetId(index.into()), MeshUse::Traced);
         }
+        assert_eq!(
+            shared.free_past_the_frames_cap(None, &mut Vec::new()),
+            Some(handle(0))
+        );
         let mut free = || shared.free_least_recently_used(None, &mut Vec::new());
-        for index in 0..cap {
+        for index in 1..=cap {
             assert_eq!(free(), Some(handle(index)));
         }
         assert_eq!(free(), None);
         assert_eq!(
             shared.free_past_the_frames_cap(None, &mut Vec::new()),
-            Some(handle(cap))
+            Some(handle(cap + 1))
         );
-        assert_eq!(shared.take_frame_frees(), ENTRIES_FREED_PER_FRAME + 1);
-        shared.insert(AssetId(0), MeshUse::Traced, handle(0), []);
-        shared.remove_user(AssetId(0), MeshUse::Traced);
+        assert_eq!(shared.take_frame_frees(), ENTRIES_FREED_PER_FRAME + 2);
         assert_eq!(
             shared.free_least_recently_used(None, &mut Vec::new()),
-            Some(handle(0))
+            Some(handle(cap + 2))
         );
         assert_eq!(shared.take_frame_frees(), 1);
         assert_eq!(shared.take_frame_frees(), 0);
