@@ -665,6 +665,10 @@ The Budget column bounds CPU frame at its median, p95 and p99 (its maximum answe
 | `late_mips` | 0 | 0 | +0 | — | — |
 | `tlas_build_allocations` | 0 | 0 | +0 | — | — |
 | `instance_slots_in_use` | 11 | 11 | +0 | 1.000 | — |
+| `meshes_refused` | 0 | 0 | +0 | — | — |
+| `materials_refused` | 0 | 0 | +0 | — | — |
+| `textures_refused` | 0 | 0 | +0 | — | — |
+| `chunks_not_loaded` | 0 | 0 | +0 | — | — |
 "
         );
     }
