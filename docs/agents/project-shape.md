@@ -6,7 +6,9 @@ What each directory and file of the tree holds. Read when looking for where some
 src/
   lib.rs, state.rs             # library root (window shell) + orchestrator
   bin/praxis.rs                # thin binary: command dispatch
-  gpu/                         # GPU context, windowed or headless
+  gpu/                         # GPU context, windowed or headless;
+                                 test_devices.rs, how many lib tests at
+                                 once hold a device on a discrete adapter
   capture/                     # offscreen render, or one of its Buffer
                                  views, read back as an image,
                                  or as the light the Probes hold, where
