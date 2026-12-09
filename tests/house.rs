@@ -148,12 +148,14 @@ fn no_surface_inside_a_cascade_reads_a_constant_ambient() {
 
 const HOUSE_CENTRE: DVec3 = DVec3::new(32.0, 0.0, 32.0);
 
-/// A Probe 1.5 m above the open yard holds the sky light's 10,000 lx in its
-/// blue, within 2% in each channel, in the texels that face up, and in those
-/// that face down what the sunlit yard sends back: in each channel its
-/// grass's base colour times the sky's light and the warm sun's 100,000 lx
-/// times the cosine of its angle from the zenith, 0.6/√1.01, within 2%, and
-/// within 5% in blue, where the sky is five times as bright as the grass, so
+/// A Probe 1.5 m above the open yard holds the sky light, the sky pass's
+/// illuminance on level ground under the sun 36.7° up, within 2% in each
+/// channel, in the texels that face up, and in those that face down what the
+/// sunlit yard sends back: in each channel its grass's base colour times the
+/// sky's light and the sun's at the ground, the luminous solar constant
+/// through the atmosphere, times the cosine of its angle from the zenith,
+/// 0.6/√1.01, within 2%, and within 5% in blue, where the sky is over four
+/// times as bright as the grass, so
 /// the little of it these texels take shows: on the M4 Pro they hold 4.2%
 /// over. One 0.65 m above the roof, a Placement that
 /// draws the box Mesh, which names no Material, with plaster, holds from
@@ -194,8 +196,8 @@ fn a_probe_holds_the_sky_from_above_in_the_open_and_less_under_the_roof() {
     let mean_of = |texels, probe| colour_of(texels, probe)[1];
     let (up, down) = ([8 * 7 + 3, 8 * 7 + 4], [3, 4]);
     let (east, west) = ([8 * 3 + 7, 8 * 4 + 7], [8 * 3, 8 * 4]);
-    let sky_lux = [5_750.0, 10_300.0, 19_540.0];
-    let sun_lux = [116_600.0, 97_400.0, 76_500.0];
+    let sky_lux = [4_597.0, 8_805.0, 18_051.0];
+    let sun_lux = [120_799.0, 105_642.0, 85_128.0];
     let sunlit_ground_lux =
         [0, 1, 2].map(|channel| sky_lux[channel] + sun_lux[channel] * 0.6 / 1.01f32.sqrt());
     let (grass, plaster) = ([0.10, 0.26, 0.06], [0.65, 0.62, 0.56]);
