@@ -86,7 +86,7 @@ const FLOCK_RADIUS_METRES: std::ops::Range<f64> = 6.0..14.0;
 const FACADES_PER_SETTLEMENT: u32 = 24;
 const FACADE_TEXTURE_SIDE: u32 = 2048;
 /// The wall each facade Texture covers before it repeats, in metres.
-const FACADE_METRES: f32 = 4.0;
+pub(super) const FACADE_METRES: f32 = 4.0;
 const BRICK_TEXELS: [u32; 2] = [64, 24];
 const MORTAR_TEXELS: u32 = 3;
 
@@ -279,6 +279,8 @@ pub(super) fn spawn_world(world: &mut World, loader: &mut dyn AssetLoader) -> an
     Ok(())
 }
 
+#[cfg(feature = "cook")]
+pub(super) use generators::quad;
 #[cfg(feature = "cook")]
 pub(crate) use generators::{
     materials, meshes, static_content, static_content_reaching, static_content_standing, textures,
@@ -482,7 +484,13 @@ mod generators {
 
     /// Appends the quad from `corner` along `first` then `second`, facing
     /// their cross product, its UVs from 0 to `uv_extent` along each.
-    fn quad(geometry: &mut Geometry, corner: Vec3, first: Vec3, second: Vec3, uv_extent: [f32; 2]) {
+    pub(in crate::scenes) fn quad(
+        geometry: &mut Geometry,
+        corner: Vec3,
+        first: Vec3,
+        second: Vec3,
+        uv_extent: [f32; 2],
+    ) {
         let base = geometry.positions.len() as u32;
         let normal = first.cross(second).normalize();
         let [u_extent, v_extent] = uv_extent;

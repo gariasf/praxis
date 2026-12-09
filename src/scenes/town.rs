@@ -29,8 +29,14 @@ use crate::transform::PreviousWorldTransform;
 enum TownMesh {
     Ground,
     /// A unit cube on its base, scaled per Instance and drawn with its
-    /// Instance's Material: slabs, buildings and windows.
+    /// Instance's Material: the blocks' slabs.
     Box,
+    /// A building of `storeys` in `PLASTERS[plaster]`, its windows on its
+    /// street fronts, +X and +Z.
+    Building {
+        storeys: u32,
+        plaster: usize,
+    },
     AirConditioner,
     Vent,
     WaterTank,
@@ -59,6 +65,9 @@ impl TownMesh {
         match self {
             TownMesh::Ground => "ground",
             TownMesh::Box => "box",
+            TownMesh::Building { storeys, plaster } => {
+                BUILDING_MESHES[(storeys - MIN_STOREYS) as usize][plaster]
+            }
             TownMesh::AirConditioner => "air-conditioner",
             TownMesh::Vent => "vent",
             TownMesh::WaterTank => "water-tank",
@@ -92,7 +101,6 @@ enum BoxMaterial {
     Cream,
     Rose,
     Slate,
-    Glass,
 }
 
 impl BoxMaterial {
@@ -105,7 +113,6 @@ impl BoxMaterial {
             BoxMaterial::Cream => "cream",
             BoxMaterial::Rose => "rose",
             BoxMaterial::Slate => "slate",
-            BoxMaterial::Glass => "glass",
         }
     }
 }
@@ -116,6 +123,34 @@ const PLASTERS: [BoxMaterial; 4] = [
     BoxMaterial::Cream,
     BoxMaterial::Rose,
     BoxMaterial::Slate,
+];
+
+/// The building Meshes' names, by storeys over `MIN_STOREYS` and plaster.
+const BUILDING_MESHES: [[&str; PLASTERS.len()]; STOREY_RANGE as usize] = [
+    [
+        "building-3-ochre",
+        "building-3-cream",
+        "building-3-rose",
+        "building-3-slate",
+    ],
+    [
+        "building-4-ochre",
+        "building-4-cream",
+        "building-4-rose",
+        "building-4-slate",
+    ],
+    [
+        "building-5-ochre",
+        "building-5-cream",
+        "building-5-rose",
+        "building-5-slate",
+    ],
+    [
+        "building-6-ochre",
+        "building-6-cream",
+        "building-6-rose",
+        "building-6-slate",
+    ],
 ];
 
 /// The ground is `GROUND_TILES_PER_SIDE` square tiles a side, each
@@ -442,8 +477,9 @@ impl Block {
         }
     }
 
-    /// Building `index`, in the block's quadrant `index`: its walls, the
-    /// windows of its two street fronts, and its roof's railing and plant.
+    /// Building `index`, in the block's quadrant `index`: its shape's
+    /// Mesh, turned so its street fronts face the quadrant's streets, and
+    /// its roof's railing and plant.
     fn place_building(&self, index: u64, placed: &mut Vec<TownRenderable>) {
         let quadrant = glam::dvec3(
             if index.is_multiple_of(2) { -1.0 } else { 1.0 },
@@ -453,37 +489,16 @@ impl Block {
         let centre = self.centre + quadrant * (BUILDING_GAP + BUILDING_HALF_SIDE);
         let storeys =
             MIN_STOREYS + (self.random(Choice::Storeys, index) * f64::from(STOREY_RANGE)) as u32;
-        let height = f64::from(storeys) * STOREY_HEIGHT;
-        let plaster =
-            PLASTERS[(self.random(Choice::Plaster, index) * PLASTERS.len() as f64) as usize];
-        let side = 2.0 * BUILDING_HALF_SIDE as f32;
-        placed.push(TownRenderable::cube(
-            plaster,
+        let plaster = (self.random(Choice::Plaster, index) * PLASTERS.len() as f64) as usize;
+        let street_fronts = glam::Quat::from_rotation_y(
+            (quadrant.x.atan2(quadrant.z) - std::f64::consts::FRAC_PI_4) as f32,
+        );
+        placed.push(TownRenderable::new(
+            TownMesh::Building { storeys, plaster },
             centre,
-            glam::Quat::IDENTITY,
-            glam::vec3(side, height as f32, side),
+            street_fronts,
         ));
-        for front in [glam::DVec3::X * quadrant.x, glam::DVec3::Z * quadrant.z] {
-            let across = across(front);
-            for storey in 0..storeys {
-                // Centred on the storey.
-                let sill =
-                    (f64::from(storey) + 0.5) * STOREY_HEIGHT - f64::from(WINDOW_SIZE.y) / 2.0;
-                for column in 0..WINDOW_COLUMNS {
-                    let along = (f64::from(column) + 0.5) / f64::from(WINDOW_COLUMNS) * 2.0 - 1.0;
-                    let position = centre
-                        + front * BUILDING_HALF_SIDE
-                        + across * (along * BUILDING_HALF_SIDE)
-                        + glam::DVec3::Y * sill;
-                    placed.push(TownRenderable::cube(
-                        BoxMaterial::Glass,
-                        position,
-                        facing(front),
-                        WINDOW_SIZE,
-                    ));
-                }
-            }
-        }
+        let height = f64::from(storeys) * STOREY_HEIGHT;
         self.place_roof(index, centre + glam::DVec3::Y * height, placed);
     }
 
@@ -871,8 +886,9 @@ mod generators {
 
     use glam::{Quat, Vec3, vec3};
 
-    use super::TownMesh;
+    use super::{PLASTERS, TownMesh};
     use crate::cooked::CookedMaterial;
+    use crate::scenes::world;
     use crate::scenes::{Geometry, ScenePrimitive, ground_plane};
 
     /// Every Material town's Meshes name or its boxes draw with: a base
@@ -1172,10 +1188,78 @@ mod generators {
                 )],
             ),
         ];
+        let buildings =
+            (super::MIN_STOREYS..super::MIN_STOREYS + super::STOREY_RANGE).flat_map(|storeys| {
+                (0..PLASTERS.len()).map(move |plaster| {
+                    (
+                        TownMesh::Building { storeys, plaster },
+                        building(storeys, PLASTERS[plaster].name()),
+                    )
+                })
+            });
         meshes
             .into_iter()
+            .chain(buildings)
             .map(|(mesh, primitives): (TownMesh, _)| (mesh.name(), primitives))
             .collect()
+    }
+
+    /// A building of `storeys` about its base's centre: its walls, roof and
+    /// base in `plaster`, their UVs in `world::FACADE_METRES` as `world`'s
+    /// walls take them, and the windows of its street fronts, +X and +Z,
+    /// in glass.
+    fn building(storeys: u32, plaster: &'static str) -> Vec<ScenePrimitive> {
+        let half_side = super::BUILDING_HALF_SIDE as f32;
+        let side = 2.0 * half_side;
+        let height = (f64::from(storeys) * super::STOREY_HEIGHT) as f32;
+        let [side_uv, height_uv] = [side, height].map(|metres| metres / world::FACADE_METRES);
+        let mut walls = Geometry::default();
+        for (corner, along) in [
+            (vec3(-half_side, 0.0, half_side), Vec3::X * side),
+            (vec3(half_side, 0.0, half_side), Vec3::NEG_Z * side),
+            (vec3(half_side, 0.0, -half_side), Vec3::NEG_X * side),
+            (vec3(-half_side, 0.0, -half_side), Vec3::Z * side),
+        ] {
+            world::quad(
+                &mut walls,
+                corner,
+                along,
+                Vec3::Y * height,
+                [side_uv, -height_uv],
+            );
+        }
+        for (corner, second) in [
+            (vec3(-half_side, height, half_side), Vec3::NEG_Z * side),
+            (vec3(-half_side, 0.0, -half_side), Vec3::Z * side),
+        ] {
+            world::quad(
+                &mut walls,
+                corner,
+                Vec3::X * side,
+                second,
+                [side_uv, side_uv],
+            );
+        }
+        let window = super::WINDOW_SIZE;
+        let [half_width, half_depth] = [window.x / 2.0, window.z / 2.0];
+        let mut windows = Vec::new();
+        for storey in 0..storeys {
+            let sill = ((f64::from(storey) + 0.5) * super::STOREY_HEIGHT
+                - f64::from(window.y) / 2.0) as f32;
+            for column in 0..super::WINDOW_COLUMNS {
+                let columns = super::WINDOW_COLUMNS as f32;
+                let along = ((column as f32 + 0.5) / columns * 2.0 - 1.0) * half_side;
+                windows.push(cuboid(
+                    vec3(half_side - half_depth, sill, along - half_width),
+                    vec3(half_side + half_depth, sill + window.y, along + half_width),
+                ));
+                windows.push(cuboid(
+                    vec3(along - half_width, sill, half_side - half_depth),
+                    vec3(along + half_width, sill + window.y, half_side + half_depth),
+                ));
+            }
+        }
+        vec![(walls, Some(plaster)), (merged(windows), Some("glass"))]
     }
 
     /// `geometry` raised by `height` along +Y.
