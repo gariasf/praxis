@@ -563,7 +563,7 @@ fn readme_disagreements(readme: &str, root: &Path) -> Vec<String> {
             .filter(|golden| scene_shown_by(golden) == Some(scene))
             .count()
         {
-            0 => disagreements.push(format!("README.md does not show the Golden of {scene}")),
+            0 => disagreements.push(format!("README.md does not show a Golden of {scene}")),
             1 => {}
             _ => disagreements.push(format!("README.md shows {scene} more than once")),
         }
@@ -571,7 +571,7 @@ fn readme_disagreements(readme: &str, root: &Path) -> Vec<String> {
     for golden in &linked {
         if scene_shown_by(golden).is_none() {
             disagreements.push(format!(
-                "README.md shows {golden}, which has no Golden frame"
+                "README.md shows {golden}, which is no scene's Golden"
             ));
         }
         let path = root.join(format!("{README_GOLDEN_PREFIX}{golden}.png"));
@@ -609,7 +609,7 @@ fn readme_disagreements_name_missing_repeated_unchecked_and_absent_goldens() {
 
     assert_eq!(
         readme_disagreements(&without_town, root),
-        ["README.md does not show the Golden of town"]
+        ["README.md does not show a Golden of town"]
     );
     assert_eq!(
         readme_disagreements(&with_town_twice, root),
@@ -622,7 +622,7 @@ fn readme_disagreements_name_missing_repeated_unchecked_and_absent_goldens() {
     assert_eq!(
         readme_disagreements(&with_helmet, root),
         [
-            "README.md shows helmet, which has no Golden frame".to_owned(),
+            "README.md shows helmet, which is no scene's Golden".to_owned(),
             format!(
                 "README.md links {}, which is absent",
                 root.join(format!("{README_GOLDEN_PREFIX}helmet.png"))
