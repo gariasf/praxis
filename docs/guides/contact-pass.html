@@ -239,12 +239,8 @@ fn pack_term(visibility: f32, normal: vec3&lt;f32&gt;) -&gt; u32 {
 <pre class="code"><code><span class="comment">// XeGTAO's weighted average depth filter (`XeGTAO_DepthMIPFilter`).</span>
 fn depth_mip_filter(depths: vec4&lt;f32&gt;) -&gt; f32 {
     let farthest = max(max(depths.x, depths.y), max(depths.z, depths.w));
-    let effect_radius = 0.75 * CONTACT_REACH_METRES * CONTACT_RADIUS_MULTIPLIER;
-    let falloff_range = FALLOFF_RANGE * effect_radius;
-    let falloff_from = effect_radius * (1.0 - FALLOFF_RANGE);
-    let falloff_multiplier = -1.0 / falloff_range;
-    let falloff_addend = falloff_from / falloff_range + 1.0;
-    let weights = saturate((farthest - depths) * falloff_multiplier + falloff_addend);
+    let depth_falloff = falloff(0.75 * CONTACT_REACH_METRES * CONTACT_RADIUS_MULTIPLIER);
+    let weights = saturate((farthest - depths) * depth_falloff.x + depth_falloff.y);
     return dot(weights, depths) / dot(weights, vec4&lt;f32&gt;(1.0));
 }</code></pre>
   <p class="code-source"><code>contact.wgsl</code>.</p>
@@ -272,10 +268,7 @@ let view_depth = textureLoad(contact_depths, pixel, 0).r * 0.99999;
 let centre = view_position(axes, centre_point, view_depth, target_size);
 let view_direction = normalize(-centre);
 let effect_radius = CONTACT_REACH_METRES * CONTACT_RADIUS_MULTIPLIER;
-let falloff_range = FALLOFF_RANGE * effect_radius;
-let falloff_from = effect_radius * (1.0 - FALLOFF_RANGE);
-let falloff_multiplier = -1.0 / falloff_range;
-let falloff_addend = falloff_from / falloff_range + 1.0;
+let sample_falloff = falloff(effect_radius);
 let screen_radius = effect_radius / (view_depth * camera.pixel_size_per_metre);
 var sum = saturate((10.0 - screen_radius) / 100.0) * 0.5;
 let minimum_step = PIXEL_TOO_CLOSE_THRESHOLD / screen_radius;
@@ -292,12 +285,12 @@ let delta_0 = view_position(axes, point_0, chain_depth(point_0, level, size), ta
 let delta_1 = view_position(axes, point_1, chain_depth(point_1, level, size), target_size) - centre;
 let distance_0 = length(delta_0);
 let distance_1 = length(delta_1);
-let weight_0 = saturate(distance_0 * falloff_multiplier + falloff_addend);
-let weight_1 = saturate(distance_1 * falloff_multiplier + falloff_addend);
-let sample_cos_0 = mix(low_horizon_cos_0, dot(delta_0 / distance_0, view_direction), weight_0);
-let sample_cos_1 = mix(low_horizon_cos_1, dot(delta_1 / distance_1, view_direction), weight_1);
-horizon_cos_0 = max(horizon_cos_0, sample_cos_0);
-horizon_cos_1 = max(horizon_cos_1, sample_cos_1);</code></pre>
+let weight_0 = saturate(distance_0 * sample_falloff.x + sample_falloff.y);
+let weight_1 = saturate(distance_1 * sample_falloff.x + sample_falloff.y);
+let sample_cosine_0 = mix(low_horizon_cosine_0, dot(delta_0 / distance_0, view_direction), weight_0);
+let sample_cosine_1 = mix(low_horizon_cosine_1, dot(delta_1 / distance_1, view_direction), weight_1);
+horizon_cosine_0 = max(horizon_cosine_0, sample_cosine_0);
+horizon_cosine_1 = max(horizon_cosine_1, sample_cosine_1);</code></pre>
   <p class="code-source">The step loop of <code>horizon_contact</code>, <code>contact.wgsl</code>.</p>
   <p>A sample's horizon is the cosine of its direction from the centre against the direction to the camera, blended by its falloff weight toward the lowest horizon the normal allows, so a sample past the reach raises nothing. Each slice then integrates the visible arc between its two horizons about the normal projected into the slice, with XeGTAO's <code>fast_acos</code>, and adds it weighted by the projected normal's length. The mean over the slices is raised to <code>FINAL_VALUE_POWER</code>, 2.2, and held at 0.03 or more:</p>
 <pre class="code"><code>visibility = max(0.03, pow(sum / f32(CONTACT_SLICES), FINAL_VALUE_POWER));</code></pre>
@@ -309,8 +302,8 @@ horizon_cos_1 = max(horizon_cos_1, sample_cos_1);</code></pre>
 <section class="part prose" id="filter">
   <div class="part-mark">5 &middot; <code>filter_across</code> &middot; <code>filter_down</code> &middot; <code>contact_tap_weight</code></div>
   <h2>Across, then down</h2>
-  <p class="key-idea">Nine slices a pixel leave grain, so the term is filtered over the lattice: five lattice texels along the row, then five down the column, each weighted by how near it lies to the centre's tangent plane and how well its normal agrees. The two passes bring the term from the lattice to every pixel at once, and a neighbour on another surface counts for nothing.</p>
-  <p><code>filter_across</code> runs at every pixel of the lattice's rows, <code>filter_down</code> at every pixel. A pixel the lattice holds takes its centre's depth and normal from the target it reads; any other takes them from its own nearest sample, so a pixel between two lattice texels is weighed as the surface it shows. The taps are the <code>CONTACT_FILTER_RADIUS</code>, 2, lattice texels either side of the one at or before the pixel, at their own pixels' positions.</p>
+  <p class="key-idea">Nine slices a pixel leave grain, so the term is filtered over the lattice: five lattice texels along the row, six for a pixel between two, then as many down the column, each weighted by how near it lies to the centre's tangent plane and how well its normal agrees. The two passes bring the term from the lattice to every pixel at once, and a neighbour on another surface counts for nothing.</p>
+  <p><code>filter_across</code> runs at every pixel of the lattice's rows, <code>filter_down</code> at every pixel. A pixel the lattice holds takes its centre's depth and normal from the target it reads; any other takes them from its own nearest sample, so a pixel between two lattice texels is weighed as the surface it shows. At a pixel the lattice holds, the taps are its texel and the <code>CONTACT_FILTER_RADIUS</code>, 2, lattice texels either side; at a pixel between two, the two texels about it and 2 more beyond each, so the taps sit evenly about the pixel. Each is weighed at its own pixel's position.</p>
 <pre class="code"><code><span class="comment">// One tap's weighted visibility and weight, from the term `raw` found at
 // `neighbour`, a pixel.</span>
 fn filter_tap(centre: FilterCentre, axes: ViewAxes, target_size: vec2&lt;f32&gt;, neighbour: vec2&lt;i32&gt;, raw: vec2&lt;u32&gt;) -&gt; vec2&lt;f32&gt; {
@@ -442,7 +435,7 @@ fn multi_bounce(visibility: f32, albedo: vec3&lt;f32&gt;) -&gt; vec3&lt;f32&gt; 
   <dl class="reading">
     <dt><a href="https://github.com/GameTechDev/XeGTAO/blob/a5b1686c7ea37788eeb3576b5be47f7c03db532c/README.md">Intel, XeGTAO at commit a5b1686 (MIT), README</a></dt><dd>GTAO with a depth chain of its own and a depth-aware spatial filter, usable without TAA, at 3 slices of 3 steps a side by default, whose depth chain, horizons, depth filter and noise <code>contact.wgsl</code> ports under its MIT licence; <code>xegtao-a5b1686-spatial-only</code></dd>
     <dt><a href="https://github.com/GameTechDev/XeGTAO/blob/a5b1686c7ea37788eeb3576b5be47f7c03db532c/Source/Rendering/Shaders/XeGTAO.h#L107">Intel, XeGTAO at commit a5b1686, XeGTAO.h, line 107</a></dt><dd>the default radius multiplier, 1.457, by which the effect radius is scaled to counter screen-space biases; <code>xegtao-a5b1686-radius-multiplier</code></dd>
-    <dt><a href="https://github.com/GameTechDev/XeGTAO/blob/a5b1686c7ea37788eeb3576b5be47f7c03db532c/README.md">Intel, XeGTAO at commit a5b1686, README, Sampling noise</a></dt><dd>the Hilbert-curve R2 noise worked well for spatial-only noise, and only temporal offsets broke it; <code>xegtao-a5b1686-noise</code></dd>
+    <dt><a href="https://github.com/GameTechDev/XeGTAO/blob/a5b1686c7ea37788eeb3576b5be47f7c03db532c/README.md">Intel, XeGTAO at commit a5b1686, README, Sampling noise</a></dt><dd>screen coordinates mapped to a Hilbert curve index drive an R2 sequence, over a 64&times;64 repeating tile; <code>xegtao-a5b1686-hilbert-r2</code></dd>
     <dt><a href="https://www.activision.com/cdn/research/Practical_Real_Time_Strategies_for_Accurate_Indirect_Occlusion_NEW%20VERSION_COLOR.pdf#page=14">Jimenez, Wu, Pesce and Jarabo, Practical Real-Time Strategies for Accurate Indirect Occlusion, Activision technical memo ATVI-TR-16-01, Appendix B, eq. (33)</a></dt><dd>the cubic in visibility and albedo that puts back the energy of missing interreflections; <code>jimenez-2016-gtao-multibounce</code></dd>
     <dt><a href="https://advances.realtimerendering.com/s2025/content/Advances%202025%20-%20Raytracing%20the%20world%20of%20Assassin's%20Creed%20Shadows.pdf#page=110">Leblanc and Conte, Ray Tracing the World of Assassin's Creed Shadows, SIGGRAPH 2025 Advances, p. 110</a></dt><dd>probe occlusion that counts only rays shorter than the probe spacing, with a screen-space term for the detail finer than that; <code>leblanc-conte-2025-acs-occlusion-layers</code></dd>
     <dt><a href="https://research.nvidia.com/sites/default/files/pubs/2010-06_Ambient-Occlusion-Volumes/McGuire10AOV.pdf">McGuire, Ambient Occlusion Volumes, High Performance Graphics 2010</a></dt><dd>an occlusion distance of about 1 m at human scale, so local and global light combine without double-counting; the registry's mcguire-2010-ao-volumes</dd>
