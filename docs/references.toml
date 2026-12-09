@@ -6954,6 +6954,14 @@ quote = '''Kind_Border,   // not on an attribute seam, has exactly two open edge
 				result[i] = Kind_Locked;'''
 checked = 2026-11-22
 
+["meshoptimizer-1.3-position-remap"]
+url = "https://github.com/zeux/meshoptimizer/blob/v1.3/src/simplifier.cpp#L111-L210"
+section = "meshoptimizer 1.3 (vendored by `meshopt` 0.7.0), src/simplifier.cpp, PositionHasher (L124-L125, L146) and buildPositionRemap (L209-L210)"
+quote = '''// replace negative zero with zero
+		x = (x == 0x80000000) ? 0 : x; [...] return lv[0] == rv[0] && lv[1] == rv[1] && lv[2] == rv[2]; [...] // build forward remap: for each vertex, which other (canonical) vertex does it map to?
+	// we use position equivalence for this, and remap vertices to other existing vertices'''
+checked = 2026-12-08
+
 ["meshoptimizer-1.3-vertex-lock"]
 url = "https://github.com/zeux/meshoptimizer/blob/v1.3/src/meshoptimizer.h#L488-L536"
 section = "meshoptimizer 1.3 (vendored by `meshopt` 0.7.0), src/meshoptimizer.h, the vertex lock flags (L488-L498) and the documentation of meshopt_simplifyWithAttributes (L536)"

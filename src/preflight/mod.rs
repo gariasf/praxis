@@ -28,6 +28,10 @@ pub(crate) const BUSY_PROCESS_PERCENT: f64 = 50.0;
 /// Names listed per line before the rest are counted.
 const LISTED_NAMES: usize = 4;
 
+/// What ends the name of a scene's LOD 0 Golden, `<golden>-lod-0.png`, which
+/// the Goldens test writes beside a Golden that LOD selection changes.
+const LOD_0_GOLDEN_SUFFIX: &str = "-lod-0";
+
 /// The machines whose results the repository records or compares against.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Machine {
@@ -172,7 +176,9 @@ fn stems_by_directory(root: &Path, extension: &str) -> BTreeMap<String, BTreeSet
 
 /// What `key`'s directory lacks of `expected` and of what any directory
 /// holds: a scene with a Golden or Baseline on one adapter is checked on
-/// every adapter.
+/// every adapter. A LOD 0 Golden is not looked for elsewhere: an adapter
+/// holds one only where LOD selection changes its own image, and its
+/// absence there means LOD 0 matches the Golden.
 fn missing(
     stems_by_directory: &BTreeMap<String, BTreeSet<String>>,
     key: &str,
@@ -182,6 +188,7 @@ fn missing(
     let present = stems_by_directory.get(key).unwrap_or(&empty);
     let expected: BTreeSet<&str> = (stems_by_directory.values().flatten())
         .map(String::as_str)
+        .filter(|stem| !stem.ends_with(LOD_0_GOLDEN_SUFFIX))
         .chain(expected.iter().copied())
         .collect();
     expected
@@ -865,6 +872,16 @@ mod tests {
         let stems = directories(&[("metal", &["town"]), ("vulkan-cpu", &["town"])]);
         assert_eq!(missing(&stems, "metal", &["town", "world"]), ["world"]);
         assert_eq!(missing(&BTreeMap::new(), "metal", &["town"]), ["town"]);
+    }
+
+    #[test]
+    fn missing_looks_for_no_lod_0_golden_another_directory_holds() {
+        let stems = directories(&[
+            ("metal", &["shadows"]),
+            ("vulkan-cpu", &["shadows", "shadows-lod-0"]),
+        ]);
+        assert!(missing(&stems, "metal", &[]).is_empty());
+        assert_eq!(missing(&stems, "vulkan", &[]), ["shadows"]);
     }
 
     #[test]
