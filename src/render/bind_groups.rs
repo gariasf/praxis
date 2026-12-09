@@ -11,7 +11,8 @@ use std::num::NonZeroU32;
 
 use crate::assets::material::CLASSES_PER_CHANNEL;
 use crate::render::targets::{
-    DEPTH_PYRAMID_FORMAT, SHADOW_MASK_FORMAT, SHADOW_MASK_SAMPLES_FORMAT,
+    CONTACT_DEPTH_FORMAT, CONTACT_RAW_FORMAT, DEPTH_PYRAMID_FORMAT, SHADOW_MASK_FORMAT,
+    SHADOW_MASK_SAMPLES_FORMAT,
 };
 
 /// Group 0, written every frame: the camera, the light buffer with its
@@ -290,6 +291,63 @@ pub const SHADOW_MASK_BUILD: BindGroupDefinition = BindGroupDefinition {
         storage("shadow_edge_dispatch", "array<atomic<u32>, 3>"),
     ],
 };
+
+/// Group 3 of the contact pass: the camera, the depth target and surface
+/// normals, the depth chain read whole and written a level at a time, and
+/// the term. Each dispatch's layout holds the bindings it uses alone.
+pub const CONTACT_BUILD: BindGroupDefinition = BindGroupDefinition {
+    index: 3,
+    label: "Contact Build Bind Group",
+    bindings: &[
+        uniform("camera", "CameraUniform", wgpu::ShaderStages::COMPUTE),
+        loaded_texture(
+            "depth_target",
+            "texture_depth_multisampled_2d",
+            wgpu::TextureSampleType::Depth,
+            true,
+            wgpu::ShaderStages::COMPUTE,
+        ),
+        loaded_texture(
+            "surface_normals",
+            "texture_multisampled_2d<f32>",
+            wgpu::TextureSampleType::Float { filterable: false },
+            true,
+            wgpu::ShaderStages::COMPUTE,
+        ),
+        loaded_texture(
+            "contact_depths",
+            "texture_2d<f32>",
+            wgpu::TextureSampleType::Float { filterable: false },
+            false,
+            wgpu::ShaderStages::COMPUTE,
+        ),
+        written_texture("contact_depth_level_0", CONTACT_DEPTH_FORMAT),
+        written_texture("contact_depth_level_1", CONTACT_DEPTH_FORMAT),
+        written_texture("contact_depth_level_2", CONTACT_DEPTH_FORMAT),
+        written_texture("contact_depth_level_3", CONTACT_DEPTH_FORMAT),
+        written_texture("contact_raw_written", CONTACT_RAW_FORMAT),
+    ],
+};
+
+/// The bindings of `CONTACT_BUILD` each of the contact pass's dispatches
+/// uses, in the order it records them.
+pub const CONTACT_DISPATCH_BINDINGS: [&[&str]; 2] = [
+    &[
+        "camera",
+        "depth_target",
+        "contact_depth_level_0",
+        "contact_depth_level_1",
+        "contact_depth_level_2",
+        "contact_depth_level_3",
+    ],
+    &[
+        "camera",
+        "depth_target",
+        "surface_normals",
+        "contact_depths",
+        "contact_raw_written",
+    ],
+];
 
 /// Group 3 of the Probe update's schedule, which gives its slots to Probes,
 /// and of the classification of those Probes after their trace: the Cascade
@@ -1033,6 +1091,25 @@ const fn loaded_texture(
             multisampled,
         },
         stages,
+        count: None,
+        writer: Writer::Gpu,
+    }
+}
+
+/// A texture the compute stage writes as storage, which only the GPU writes.
+const fn written_texture(name: &'static str, format: wgpu::TextureFormat) -> Binding {
+    Binding {
+        name,
+        wgsl_type: match format {
+            wgpu::TextureFormat::Rg32Uint => "texture_storage_2d<rg32uint, write>",
+            _ => "texture_storage_2d<r32float, write>",
+        },
+        binding_type: wgpu::BindingType::StorageTexture {
+            access: wgpu::StorageTextureAccess::WriteOnly,
+            format,
+            view_dimension: wgpu::TextureViewDimension::D2,
+        },
+        stages: wgpu::ShaderStages::COMPUTE,
         count: None,
         writer: Writer::Gpu,
     }

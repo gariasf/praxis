@@ -6,6 +6,7 @@
 //! colour weighted by 1/(1 + luminance), so the resolve averages it in
 //! display space (`resolve_weighted`, hdr.wgsl).
 
+use crate::render::contact_pass::CONTACT_STRIDE;
 use crate::stats::{Counted, GpuMemory, GpuMemoryKind};
 
 /// The depth target's format.
@@ -43,6 +44,16 @@ pub const SHADOW_MASK_SAMPLES_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat:
 /// normal interpolated over the triangle, as octahedral coordinates
 /// (`octahedral_encode`, common.wgsl) of 8 bits each, mapped from [-1, 1].
 pub const SURFACE_NORMALS_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
+
+/// The contact term's depth chain: a view depth per texel.
+pub const CONTACT_DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::R32Float;
+
+/// Levels of the contact term's depth chain, each half the one below.
+pub const CONTACT_DEPTH_LEVELS: u32 = 4;
+
+/// The contact term's format: the depth of the pixel it was found at, then
+/// its visibility and normal packed (`pack_term`, contact_term.wgsl).
+pub const CONTACT_RAW_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rg32Uint;
 
 /// The formats of the multisampled targets the main pass draws into: depth,
 /// the HDR colour and the surface normals. The Capability floor checks 4x
@@ -96,8 +107,16 @@ pub struct RenderTargets {
     /// `second_surfaces`.
     shadow_edges: Counted<wgpu::Buffer>,
     /// Each sample's surface normals, which the depth passes write with
-    /// shadow rays on and the shadow mask pass reads.
+    /// shadow rays on and the shadow mask and contact passes read.
     surface_normals: Counted<wgpu::TextureView>,
+    /// The contact term's depth chain, every level, at least 8 × 8 so its
+    /// last level holds a texel.
+    contact_depths: Counted<wgpu::TextureView>,
+    /// A view of each level of the contact term's depth chain, from level 0.
+    contact_depth_levels: Vec<wgpu::TextureView>,
+    /// The contact term found at one pixel in each `CONTACT_STRIDE` ×
+    /// `CONTACT_STRIDE`, a texel per such pixel.
+    contact_raw: Counted<wgpu::TextureView>,
 }
 
 impl RenderTargets {
@@ -191,7 +210,58 @@ impl RenderTargets {
                 texture_binding_view_dimension: None,
             },
         );
+        let contact_depths = memory.create_texture(
+            device,
+            GpuMemoryKind::RenderTargets,
+            &wgpu::TextureDescriptor {
+                label: Some("Contact Depths"),
+                size: wgpu::Extent3d {
+                    width: width.max(8),
+                    height: height.max(8),
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: CONTACT_DEPTH_LEVELS,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: CONTACT_DEPTH_FORMAT,
+                usage: wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
+                texture_binding_view_dimension: None,
+            },
+        );
+        let contact_raw = memory.create_texture(
+            device,
+            GpuMemoryKind::RenderTargets,
+            &wgpu::TextureDescriptor {
+                label: Some("Contact Raw"),
+                size: wgpu::Extent3d {
+                    width: width.div_ceil(CONTACT_STRIDE),
+                    height: height.div_ceil(CONTACT_STRIDE),
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: CONTACT_RAW_FORMAT,
+                usage: wgpu::TextureUsages::STORAGE_BINDING,
+                view_formats: &[],
+                texture_binding_view_dimension: None,
+            },
+        );
         RenderTargets {
+            contact_depth_levels: (0..CONTACT_DEPTH_LEVELS)
+                .map(|level| {
+                    contact_depths.create_view(&wgpu::TextureViewDescriptor {
+                        base_mip_level: level,
+                        mip_level_count: Some(1),
+                        ..wgpu::TextureViewDescriptor::default()
+                    })
+                })
+                .collect(),
+            contact_depths: contact_depths
+                .map(|texture| texture.create_view(&wgpu::TextureViewDescriptor::default())),
+            contact_raw: contact_raw
+                .map(|texture| texture.create_view(&wgpu::TextureViewDescriptor::default())),
             // Bound by the depth pyramid, shadow mask, light count and buffer
             // view passes.
             depth: target(
@@ -259,6 +329,22 @@ impl RenderTargets {
     /// The surface normals.
     pub fn surface_normals(&self) -> &wgpu::TextureView {
         &self.surface_normals
+    }
+
+    /// The contact term's depth chain, every level.
+    pub fn contact_depths(&self) -> &wgpu::TextureView {
+        &self.contact_depths
+    }
+
+    /// A view of each level of the contact term's depth chain, from level 0.
+    pub fn contact_depth_levels(&self) -> &[wgpu::TextureView] {
+        &self.contact_depth_levels
+    }
+
+    /// The contact term found at one pixel in each `CONTACT_STRIDE` ×
+    /// `CONTACT_STRIDE`.
+    pub fn contact_raw(&self) -> &wgpu::TextureView {
+        &self.contact_raw
     }
 
     /// The surface normals as a depth pass writes them: cleared where
