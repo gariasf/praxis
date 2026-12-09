@@ -448,10 +448,10 @@ mod tests {
     #[test]
     fn one_golden_frame_shows_room_a_with_its_lamp_on_and_its_door_shut() {
         let house = ReferenceScene::House;
-        let lamp_on = house.frame_running_tick(LAMP_SWITCHES_ON_AT_TICK);
-        let door_open = house.frame_running_tick(DOOR_OPENS_AT_TICK);
+        let lamp_on_frame = house.frame_running_tick(LAMP_SWITCHES_ON_AT_TICK);
+        let door_open_frame = house.frame_running_tick(DOOR_OPENS_AT_TICK);
         let lamp_lit_frames: Vec<u32> = (house.golden_frames().iter().copied())
-            .filter(|frame| (lamp_on..door_open).contains(frame))
+            .filter(|frame| (lamp_on_frame..door_open_frame).contains(frame))
             .collect();
         assert_eq!(lamp_lit_frames, [180]);
         assert_eq!(
