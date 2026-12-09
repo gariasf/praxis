@@ -534,9 +534,9 @@ fn scenes_with_goldens() -> impl Iterator<Item = ReferenceScene> {
 }
 
 /// What disagrees between `readme` and the scenes with a Golden: a scene
-/// the README does not show, or shows more than once, a Golden it shows of a
-/// scene with none, and a linked Golden absent from `root`. A link counts
-/// only as the prefix, a scene name and `.png`.
+/// the README does not show by one of its Goldens, or shows more than once,
+/// a file it shows that is no scene's Golden, and a linked Golden absent
+/// from `root`. A link counts only as the prefix, a Golden's name and `.png`.
 fn readme_disagreements(readme: &str, root: &Path) -> Vec<String> {
     let linked: Vec<&str> = readme
         .split(README_GOLDEN_PREFIX)
@@ -545,30 +545,36 @@ fn readme_disagreements(readme: &str, root: &Path) -> Vec<String> {
             let name_length = after_prefix
                 .find(|character: char| !(character.is_ascii_alphanumeric() || character == '-'))
                 .unwrap_or(after_prefix.len());
-            let (scene, rest) = after_prefix.split_at(name_length);
-            (!scene.is_empty() && rest.starts_with(".png")).then_some(scene)
+            let (golden, rest) = after_prefix.split_at(name_length);
+            (!golden.is_empty() && rest.starts_with(".png")).then_some(golden)
         })
         .collect();
-    let with_goldens: Vec<&str> = scenes_with_goldens().map(ReferenceScene::name).collect();
+    let scene_shown_by = |golden: &str| {
+        scenes_with_goldens()
+            .find(|&scene| {
+                (scene.golden_frames().iter()).any(|&frame| golden_label(scene, frame) == golden)
+            })
+            .map(ReferenceScene::name)
+    };
     let mut disagreements = Vec::new();
-    for scene in &with_goldens {
+    for scene in scenes_with_goldens().map(ReferenceScene::name) {
         match linked
             .iter()
-            .filter(|linked_scene| *linked_scene == scene)
+            .filter(|golden| scene_shown_by(golden) == Some(scene))
             .count()
         {
-            0 => disagreements.push(format!("README.md does not show the Golden of {scene}")),
+            0 => disagreements.push(format!("README.md does not show a Golden of {scene}")),
             1 => {}
             _ => disagreements.push(format!("README.md shows {scene} more than once")),
         }
     }
-    for scene in &linked {
-        if !with_goldens.contains(scene) {
+    for golden in &linked {
+        if scene_shown_by(golden).is_none() {
             disagreements.push(format!(
-                "README.md shows {scene}, which has no Golden frame"
+                "README.md shows {golden}, which is no scene's Golden"
             ));
         }
-        let path = root.join(format!("{README_GOLDEN_PREFIX}{scene}.png"));
+        let path = root.join(format!("{README_GOLDEN_PREFIX}{golden}.png"));
         if !path.exists() {
             disagreements.push(format!(
                 "README.md links {}, which is absent",
@@ -599,19 +605,24 @@ fn readme_disagreements_name_missing_repeated_unchecked_and_absent_goldens() {
         .collect();
     let with_helmet = format!("{readme}\n![helmet]({README_GOLDEN_PREFIX}helmet.png)\n");
     let with_town_twice = format!("{readme}\n![town]({README_GOLDEN_PREFIX}town.png)\n");
+    let with_two_frames_of_house = format!("{readme}\n![house]({README_GOLDEN_PREFIX}house.png)\n");
 
     assert_eq!(
         readme_disagreements(&without_town, root),
-        ["README.md does not show the Golden of town"]
+        ["README.md does not show a Golden of town"]
     );
     assert_eq!(
         readme_disagreements(&with_town_twice, root),
         ["README.md shows town more than once"]
     );
     assert_eq!(
+        readme_disagreements(&with_two_frames_of_house, root),
+        ["README.md shows house more than once"]
+    );
+    assert_eq!(
         readme_disagreements(&with_helmet, root),
         [
-            "README.md shows helmet, which has no Golden frame".to_owned(),
+            "README.md shows helmet, which is no scene's Golden".to_owned(),
             format!(
                 "README.md links {}, which is absent",
                 root.join(format!("{README_GOLDEN_PREFIX}helmet.png"))
