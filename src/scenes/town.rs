@@ -1240,22 +1240,30 @@ mod generators {
                 [side_uv, side_uv],
             );
         }
-        let window = super::WINDOW_SIZE;
-        let [half_width, half_depth] = [window.x / 2.0, window.z / 2.0];
+        let window_size = super::WINDOW_SIZE;
+        let [half_width, half_depth] = [window_size.x / 2.0, window_size.z / 2.0];
+        let columns = super::WINDOW_COLUMNS as f32;
         let mut windows = Vec::new();
         for storey in 0..storeys {
             let sill = ((f64::from(storey) + 0.5) * super::STOREY_HEIGHT
-                - f64::from(window.y) / 2.0) as f32;
+                - f64::from(window_size.y) / 2.0) as f32;
             for column in 0..super::WINDOW_COLUMNS {
-                let columns = super::WINDOW_COLUMNS as f32;
                 let along = ((column as f32 + 0.5) / columns * 2.0 - 1.0) * half_side;
                 windows.push(cuboid(
                     vec3(half_side - half_depth, sill, along - half_width),
-                    vec3(half_side + half_depth, sill + window.y, along + half_width),
+                    vec3(
+                        half_side + half_depth,
+                        sill + window_size.y,
+                        along + half_width,
+                    ),
                 ));
                 windows.push(cuboid(
                     vec3(along - half_width, sill, half_side - half_depth),
-                    vec3(along + half_width, sill + window.y, half_side + half_depth),
+                    vec3(
+                        along + half_width,
+                        sill + window_size.y,
+                        half_side + half_depth,
+                    ),
                 ));
             }
         }
