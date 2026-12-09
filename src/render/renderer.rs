@@ -4191,8 +4191,8 @@ pub(crate) mod tests {
 
     /// Over frames that update the Probes above an emissive plane, each texel
     /// of a map's gutter holds the bits of the texel the octahedron's fold
-    /// mirrors past its edge, and one past a corner the opposite corner's, as
-    /// DDGI's duplicated gutters do, in the irradiance and depth moments alike.
+    /// mirrors past its edge, and one past a corner the opposite corner's, in
+    /// the irradiance and depth moments alike.
     #[test]
     fn each_gutter_texel_holds_the_bits_of_the_texel_its_edge_mirrors() {
         let Some(context) = gpu_context() else {
@@ -4257,7 +4257,10 @@ pub(crate) mod tests {
                     }
                 }
             }
-            assert!(lit_gutters > 0, "no gutter of the maps {side} wide holds anything");
+            assert!(
+                lit_gutters > 0,
+                "no gutter of the maps {side} wide holds anything"
+            );
         }
     }
 

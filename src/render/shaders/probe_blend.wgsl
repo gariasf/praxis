@@ -34,10 +34,10 @@ fn vs_probe_map(@builtin(vertex_index) vertex: u32, @builtin(instance_index) slo
 
 // A gutter texel blends as the texel it duplicates, so it holds the same bits.
 fn probe_texel(in: ProbeMapVertex, side_texels: u32) -> ProbeTexel {
-    let padded = vec2<i32>(vec2<u32>(in.position.xy) % (side_texels + 2u)) - 1;
+    let map_texel = vec2<i32>(vec2<u32>(in.position.xy) % (side_texels + 2u)) - 1;
     return ProbeTexel(
         in.first_ray,
-        probe_map_direction(vec2<u32>(probe_map_folded(padded, i32(side_texels))), side_texels),
+        probe_map_direction(vec2<u32>(probe_map_folded(map_texel, i32(side_texels))), side_texels),
         select(1.0, 1.0 - PROBE_HYSTERESIS_PER_UPDATE, in.state == PROBE_FILLED)
     );
 }

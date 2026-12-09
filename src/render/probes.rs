@@ -56,9 +56,9 @@ const IRRADIANCE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 const DEPTH_MOMENTS_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rg16Float;
 
 /// Levels of a Cascade whose maps lie side by side across its texture; the
-/// rest lie in rows below them, so neither side passes the Capability floor's
-/// 8,192 texels.
+/// rest lie in rows below them.
 pub(crate) const MAP_LEVELS_ACROSS: u32 = 8;
+const _: () = assert!(PROBE_COUNTS[1].is_multiple_of(MAP_LEVELS_ACROSS));
 
 /// Maps across and down a Cascade's texture.
 pub(crate) const MAP_GRID: [u32; 2] = [
@@ -66,10 +66,10 @@ pub(crate) const MAP_GRID: [u32; 2] = [
     PROBE_COUNTS[2] * PROBE_COUNTS[1] / MAP_LEVELS_ACROSS,
 ];
 
-/// Texels along a side of a Probe's map with the gutter about it, a texel
-/// wide, that holds what the octahedron's fold mirrors past each edge
-/// [ref:majercik-2019-ddgi-probe-encoding].
-const fn padded_side_texels(side_texels: u32) -> u32 {
+/// Texels along a side of a Probe's map with the duplicated gutter about it
+/// [ref:majercik-2019-ddgi-probe-encoding], a texel wide, holding what the
+/// octahedron's fold mirrors past each edge.
+pub(crate) const fn padded_side_texels(side_texels: u32) -> u32 {
     side_texels + 2
 }
 
@@ -78,7 +78,8 @@ pub(crate) const IRRADIANCE_BYTES: usize = (PROBE_COUNTS[0]
     * PROBE_COUNTS[1]
     * PROBE_COUNTS[2]
     * padded_side_texels(IRRADIANCE_SIDE_TEXELS)
-    * padded_side_texels(IRRADIANCE_SIDE_TEXELS)) as usize
+    * padded_side_texels(IRRADIANCE_SIDE_TEXELS))
+    as usize
     * 8;
 
 /// Where a Cascade stands: its centre, in its spacings from the Game world's
@@ -177,9 +178,9 @@ fn anchored_position(anchor: [i32; 3], offset: [f32; 3]) -> glam::DVec3 {
 }
 
 /// The Cascades' Probes (ADR 0020). Each texture has a layer per Cascade,
-/// finest first: a Probe's map lies at its stored Z down the layer and its
-/// stored X across it, the stored levels along Y side by side,
-/// `MAP_LEVELS_ACROSS` to a row of them. A Probe's word
+/// finest first: a Probe's map, inside its gutter, lies at its stored Z down
+/// the layer and its stored X across it, the stored levels along Y side by
+/// side, `MAP_LEVELS_ACROSS` to a row of them. A Probe's word
 /// of state, at its stored index by X within Z within Y, a Cascade's after
 /// the finer ones', is one of `probes.wgsl`'s `PROBE_EMPTY` to
 /// `PROBE_DISABLED`. The irradiance's alpha is the belonging of its place.

@@ -864,6 +864,22 @@ mod tests {
         assert!(crate::cooked::MAX_TEXTURE_SIDE <= floor_limits().max_texture_dimension_2d);
     }
 
+    /// The floor's devices can create both of a Cascade's Probe textures.
+    #[test]
+    fn the_probe_textures_fit_the_floor() {
+        use crate::render::probes::{
+            DEPTH_MOMENTS_SIDE_TEXELS, IRRADIANCE_SIDE_TEXELS, MAP_GRID, padded_side_texels,
+        };
+        let limit = floor_limits().max_texture_dimension_2d;
+        for side_texels in [IRRADIANCE_SIDE_TEXELS, DEPTH_MOMENTS_SIDE_TEXELS] {
+            let side = padded_side_texels(side_texels);
+            assert!(
+                MAP_GRID.iter().all(|&maps| maps * side <= limit),
+                "{side_texels}"
+            );
+        }
+    }
+
     /// The vertex shader reads the whole vertex Arena through one storage
     /// binding (ADR 0019), which the floor holds to the default 128 MiB:
     /// Vulkan's minimum [ref:vulkan-max-storage-buffer-range] and lavapipe's

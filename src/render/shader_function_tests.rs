@@ -2047,7 +2047,11 @@ fn a_probes_texel_facing_a_texels_direction_is_that_texel_in_the_probes_map() {
     let cases = [
         ([0, 0, 0], 8u32, [1u32, 1u32]),
         ([3, 1, 1], 8, [(32 + 3) * 10 + 1, 11]),
-        ([31, 15, 31], 16, [(7 * 32 + 31) * 18 + 1, (32 + 31) * 18 + 1]),
+        (
+            [31, 15, 31],
+            16,
+            [(7 * 32 + 31) * 18 + 1, (32 + 31) * 18 + 1],
+        ),
     ];
     for ([across, level, deep], side, [first_column, first_row]) in cases {
         let texels: Vec<[u32; 2]> = (0..side)
@@ -2214,7 +2218,10 @@ fn sampled_in_padded_map(
     let padded = side + 2;
     let probe = format!("vec3<u32>({across}u, {level}u, {deep}u)");
     let size = format!("vec2<f32>({}.0, {}.0)", 32 * 8 * padded, 64 * padded);
-    let corner = [(level % 8 * 32 + across) * padded, (level / 8 * 32 + deep) * padded];
+    let corner = [
+        (level % 8 * 32 + across) * padded,
+        (level / 8 * 32 + deep) * padded,
+    ];
     let corner = format!("vec2<f32>({}.0, {}.0)", corner[0], corner[1]);
     let expression = format!(
         "vec4<f32>(probe_map_coordinates({probe}, {direction}, {side}u) * {size} - {corner}, 0.0, 0.0)"
@@ -2240,12 +2247,12 @@ fn a_probes_map_is_sampled_at_the_texel_facing_a_direction_inside_its_gutter() {
         let centre = format!("probe_map_direction(vec2<u32>(input.xy), {side}u)");
         let centres = sampled_in_padded_map(&context, (probe, side), &centre, &texels);
         // WGSL floor about 1.2e-3 texel, at the last texels of Probe (31, 15,
-        // 31), near 4,607.5 of a texture 4,608 wide: the sum's half ULP,
+        // 31), near 4,607 of a texture 4,608 wide: the sum's half ULP,
         // 2.4e-4, the division's 2.5 ULP of a quotient under 1, 6.9e-4
         // [ref:wgsl-2026-float-accuracy], and the product's half ULP; the
         // encode's error of about 1e-5 texel sits under the sum's half ULP.
-        // Under round toward zero [ref:msl-4.1-rounding] the sum can also
-        // fall a whole ULP, to 1.7e-3.
+        // Under round toward zero [ref:msl-4.1-rounding] the sum and the
+        // product can each fall a whole ULP, to 1.7e-3.
         let tolerance = 2e-3;
         for (texel, centre) in texels.iter().zip(centres) {
             for axis in 0..2 {
@@ -2263,7 +2270,10 @@ fn a_probes_map_is_sampled_at_the_texel_facing_a_direction_inside_its_gutter() {
             &[[0.0, 0.0, -1.0, 0.0], [1.0, 0.0, 0.0, 0.0]],
         );
         let far_edge = side as f32 + 1.0;
-        for (place, expected) in edges.iter().zip([[far_edge; 2], [far_edge, far_edge / 2.0 + 0.5]]) {
+        for (place, expected) in edges
+            .iter()
+            .zip([[far_edge; 2], [far_edge, far_edge / 2.0 + 0.5]])
+        {
             for axis in 0..2 {
                 assert!(
                     (place[axis] - expected[axis]).abs() <= tolerance,
@@ -2275,19 +2285,18 @@ fn a_probes_map_is_sampled_at_the_texel_facing_a_direction_inside_its_gutter() {
 }
 
 /// A gutter texel, one past an edge of a Probe's map, duplicates the texel
-/// that edge mirrors, and one past a corner the opposite corner, the texels
-/// DDGI's duplicated gutters hold [ref:majercik-2019-ddgi-probe-encoding];
-/// a texel inside the map is its own.
+/// the octahedron's fold mirrors there, and one past a corner the opposite
+/// corner; a texel inside the map is its own.
 #[test]
 fn a_gutter_texel_duplicates_the_texel_the_octahedrons_fold_mirrors() {
     let Some(context) = gpu_context() else {
         return;
     };
     for side in [8_i32, 16] {
-        let padded: Vec<[i32; 2]> = (-1..=side)
+        let places: Vec<[i32; 2]> = (-1..=side)
             .flat_map(|y| (-1..=side).map(move |x| [x, y]))
             .collect();
-        let inputs: Vec<[f32; 4]> = padded
+        let inputs: Vec<[f32; 4]> = places
             .iter()
             .map(|&[x, y]| [x as f32, y as f32, 0.0, 0.0])
             .collect();
@@ -2295,7 +2304,7 @@ fn a_gutter_texel_duplicates_the_texel_the_octahedrons_fold_mirrors() {
             "vec4<f32>(vec2<f32>(probe_map_folded(vec2<i32>(input.xy), {side})), 0.0, 0.0)"
         );
         let last = side - 1;
-        for ([x, y], folded) in padded.iter().zip(evaluate(&context, &expression, &inputs)) {
+        for ([x, y], folded) in places.iter().zip(evaluate(&context, &expression, &inputs)) {
             let [past_x, past_y] = [x, y].map(|index| !(0..side).contains(index));
             let expected = match (past_x, past_y) {
                 (false, false) => [*x, *y],
@@ -2343,7 +2352,14 @@ fn a_probes_map_is_read_without_a_step_across_its_folded_edges() {
     for (probe, side) in MAP_PROBES {
         let padded = side as usize + 2;
         let places: Vec<[f32; 4]> = (0..padded * padded)
-            .map(|texel| [(texel % padded) as f32 - 1.0, (texel / padded) as f32 - 1.0, 0.0, 0.0])
+            .map(|texel| {
+                [
+                    (texel % padded) as f32 - 1.0,
+                    (texel / padded) as f32 - 1.0,
+                    0.0,
+                    0.0,
+                ]
+            })
             .collect();
         let expression = format!(
             "vec4<f32>(probe_map_direction(vec2<u32>(probe_map_folded(vec2<i32>(input.xy), {side})), {side}u), 0.0)"
@@ -2352,14 +2368,14 @@ fn a_probes_map_is_read_without_a_step_across_its_folded_edges() {
         let filtered = |[x, y]: [f32; 2]| {
             let [x, y] = [x, y].map(|place| f64::from(place) - 0.5);
             let [column, row] = [x.floor(), y.floor()];
-            let [right, down] = [x - column, y - row];
-            let texel = |dx: usize, dy: usize| {
-                let index = (row as usize + dy) * padded + column as usize + dx;
+            let [column_weight, row_weight] = [x - column, y - row];
+            let texel = |column_offset: usize, row_offset: usize| {
+                let index = (row as usize + row_offset) * padded + column as usize + column_offset;
                 glam::Vec4::from(field[index]).truncate().as_dvec3()
             };
-            let upper = texel(0, 0).lerp(texel(1, 0), right);
-            let lower = texel(0, 1).lerp(texel(1, 1), right);
-            upper.lerp(lower, down)
+            let upper = texel(0, 0).lerp(texel(1, 0), column_weight);
+            let lower = texel(0, 1).lerp(texel(1, 1), column_weight);
+            upper.lerp(lower, row_weight)
         };
         let places = sampled_in_padded_map(&context, (probe, side), "input.xyz", &directions);
         // WGSL floor about 1e-5: the encode's 1e-5 texel times the field's
