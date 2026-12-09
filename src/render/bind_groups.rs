@@ -1102,7 +1102,8 @@ const fn written_texture(name: &'static str, format: wgpu::TextureFormat) -> Bin
         name,
         wgsl_type: match format {
             wgpu::TextureFormat::Rg32Uint => "texture_storage_2d<rg32uint, write>",
-            _ => "texture_storage_2d<r32float, write>",
+            wgpu::TextureFormat::R32Float => "texture_storage_2d<r32float, write>",
+            _ => panic!("a written texture is Rg32Uint or R32Float"),
         },
         binding_type: wgpu::BindingType::StorageTexture {
             access: wgpu::StorageTextureAccess::WriteOnly,

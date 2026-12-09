@@ -83,8 +83,8 @@ fn view_axes() -> ViewAxes {
 }
 
 fn view_position(axes: ViewAxes, point: vec2<f32>, view_depth: f32, size: vec2<f32>) -> vec3<f32> {
-    let device = vec2<f32>(point.x / size.x * 2.0 - 1.0, 1.0 - point.y / size.y * 2.0);
-    return view_depth * (axes.forward + device.x * axes.right + device.y * axes.up);
+    let normalized_device = vec2<f32>(point.x / size.x * 2.0 - 1.0, 1.0 - point.y / size.y * 2.0);
+    return view_depth * (axes.forward + normalized_device.x * axes.right + normalized_device.y * axes.up);
 }
 
 fn view_depth_of(depth: f32) -> f32 {
@@ -93,7 +93,7 @@ fn view_depth_of(depth: f32) -> f32 {
 
 // XeGTAO's noise with no frame index: an R2 sequence along a Hilbert curve
 // over 64 x 64 pixels (`HilbertIndex`, `SpatioTemporalNoise`)
-// [ref:xegtao-a5b1686-noise].
+// [ref:xegtao-a5b1686-hilbert-r2].
 fn pixel_noise(pixel: vec2<i32>) -> vec2<f32> {
     var x = u32(pixel.x) % 64u;
     var y = u32(pixel.y) % 64u;
@@ -115,15 +115,23 @@ fn pixel_noise(pixel: vec2<i32>) -> vec2<f32> {
     return fract(0.5 + f32(index) * R2_STEP);
 }
 
+// XeGTAO's falloff over `effect_radius`, as a multiplier and an addend of
+// distance.
+fn falloff(effect_radius: f32) -> vec2<f32> {
+    let falloff_range = FALLOFF_RANGE * effect_radius;
+    let falloff_from = effect_radius * (1.0 - FALLOFF_RANGE);
+    return vec2<f32>(-1.0 / falloff_range, falloff_from / falloff_range + 1.0);
+}
+
+fn level_size(size: vec2<i32>, level: u32) -> vec2<i32> {
+    return max(size >> vec2<u32>(level), vec2<i32>(1));
+}
+
 // XeGTAO's weighted average depth filter (`XeGTAO_DepthMIPFilter`).
 fn depth_mip_filter(depths: vec4<f32>) -> f32 {
     let farthest = max(max(depths.x, depths.y), max(depths.z, depths.w));
-    let effect_radius = 0.75 * CONTACT_REACH_METRES * CONTACT_RADIUS_MULTIPLIER;
-    let falloff_range = FALLOFF_RANGE * effect_radius;
-    let falloff_from = effect_radius * (1.0 - FALLOFF_RANGE);
-    let falloff_multiplier = -1.0 / falloff_range;
-    let falloff_addend = falloff_from / falloff_range + 1.0;
-    let weights = saturate((farthest - depths) * falloff_multiplier + falloff_addend);
+    let depth_falloff = falloff(0.75 * CONTACT_REACH_METRES * CONTACT_RADIUS_MULTIPLIER);
+    let weights = saturate((farthest - depths) * depth_falloff.x + depth_falloff.y);
     return dot(weights, depths) / dot(weights, vec4<f32>(1.0));
 }
 
@@ -133,8 +141,7 @@ fn nearest_view_depth(pixel: vec2<i32>, size: vec2<i32>) -> f32 {
 }
 
 fn store_depth_level(level: u32, texel: vec2<i32>, size: vec2<i32>, depth: f32) {
-    let level_size = max(size >> vec2<u32>(level), vec2<i32>(1));
-    if any(texel >= level_size) {
+    if any(texel >= level_size(size, level)) {
         return;
     }
     let value = vec4<f32>(depth, 0.0, 0.0, 0.0);
@@ -155,11 +162,12 @@ var<workgroup> scratch_depths: array<array<f32, 8>, 8>;
 @compute @workgroup_size(8, 8)
 fn prefilter_depths(
     @builtin(global_invocation_id) invocation: vec3<u32>,
-    @builtin(local_invocation_id) local: vec3<u32>
+    @builtin(local_invocation_id) local_invocation: vec3<u32>
 ) {
     let size = vec2<i32>(textureDimensions(depth_target));
-    let base = vec2<i32>(invocation.xy);
-    let pixel = base * 2;
+    let local = local_invocation.xy;
+    let level_one_texel = vec2<i32>(invocation.xy);
+    let pixel = level_one_texel * 2;
     let depths = vec4<f32>(
         nearest_view_depth(pixel, size),
         nearest_view_depth(pixel + vec2<i32>(1, 0), size),
@@ -170,35 +178,36 @@ fn prefilter_depths(
     store_depth_level(0u, pixel + vec2<i32>(1, 0), size, depths.y);
     store_depth_level(0u, pixel + vec2<i32>(0, 1), size, depths.z);
     store_depth_level(0u, pixel + vec2<i32>(1, 1), size, depths.w);
-    let first = depth_mip_filter(depths);
-    store_depth_level(1u, base, size, first);
-    scratch_depths[local.x][local.y] = first;
+    let level_one_depth = depth_mip_filter(depths);
+    store_depth_level(1u, level_one_texel, size, level_one_depth);
+    scratch_depths[local.x][local.y] = level_one_depth;
     workgroupBarrier();
-    if all(local.xy % 2u == vec2<u32>(0u)) {
-        let second = depth_mip_filter(vec4<f32>(
+    if all(local % 2u == vec2<u32>(0u)) {
+        let level_two_depth = depth_mip_filter(vec4<f32>(
             scratch_depths[local.x][local.y],
             scratch_depths[local.x + 1u][local.y],
             scratch_depths[local.x][local.y + 1u],
             scratch_depths[local.x + 1u][local.y + 1u]
         ));
-        store_depth_level(2u, base / 2, size, second);
-        scratch_depths[local.x][local.y] = second;
+        store_depth_level(2u, level_one_texel / 2, size, level_two_depth);
+        scratch_depths[local.x][local.y] = level_two_depth;
     }
     workgroupBarrier();
-    if all(local.xy % 4u == vec2<u32>(0u)) {
-        let third = depth_mip_filter(vec4<f32>(
+    if all(local % 4u == vec2<u32>(0u)) {
+        let level_three_depth = depth_mip_filter(vec4<f32>(
             scratch_depths[local.x][local.y],
             scratch_depths[local.x + 2u][local.y],
             scratch_depths[local.x][local.y + 2u],
             scratch_depths[local.x + 2u][local.y + 2u]
         ));
-        store_depth_level(3u, base / 4, size, third);
+        store_depth_level(3u, level_one_texel / 4, size, level_three_depth);
     }
 }
 
-// XeGTAO's acos approximation (`XeGTAO_FastACos`), input in [-1, 1].
+// XeGTAO's acos approximation (`XeGTAO_FastACos`) with an exact square root,
+// its input clamped to [-1, 1], which rounding can pass.
 fn fast_acos(input: f32) -> f32 {
-    let magnitude = abs(input);
+    let magnitude = saturate(abs(input));
     let result = (-0.156583 * magnitude + 0.5 * PI) * sqrt(1.0 - magnitude);
     return select(PI - result, result, input >= 0.0);
 }
@@ -206,8 +215,7 @@ fn fast_acos(input: f32) -> f32 {
 // The depth chain's view depth at `point`, in pixels, at `level`, its
 // nearest texel, clamped to the target's edge.
 fn chain_depth(point: vec2<f32>, level: u32, size: vec2<i32>) -> f32 {
-    let level_size = max(size >> vec2<u32>(level), vec2<i32>(1));
-    let texel = clamp(vec2<i32>(floor(point / f32(1u << level))), vec2<i32>(0), level_size - 1);
+    let texel = clamp(vec2<i32>(floor(point / f32(1u << level))), vec2<i32>(0), level_size(size, level) - 1);
     return textureLoad(contact_depths, texel, i32(level)).r;
 }
 
@@ -234,10 +242,7 @@ fn horizon_contact(@builtin(global_invocation_id) invocation: vec3<u32>) {
         let centre = view_position(axes, centre_point, view_depth, target_size);
         let view_direction = normalize(-centre);
         let effect_radius = CONTACT_REACH_METRES * CONTACT_RADIUS_MULTIPLIER;
-        let falloff_range = FALLOFF_RANGE * effect_radius;
-        let falloff_from = effect_radius * (1.0 - FALLOFF_RANGE);
-        let falloff_multiplier = -1.0 / falloff_range;
-        let falloff_addend = falloff_from / falloff_range + 1.0;
+        let sample_falloff = falloff(effect_radius);
         let screen_radius = effect_radius / (view_depth * camera.pixel_size_per_metre);
         var sum = saturate((10.0 - screen_radius) / 100.0) * 0.5;
         let minimum_step = PIXEL_TOO_CLOSE_THRESHOLD / screen_radius;
@@ -253,14 +258,14 @@ fn horizon_contact(@builtin(global_invocation_id) invocation: vec3<u32>) {
             let direction_across_view = direction - dot(direction, view_direction) * view_direction;
             let axis = normalize(cross(direction_across_view, view_direction));
             let projected_normal = normal - axis * dot(normal, axis);
-            let sign_normal = sign(dot(direction_across_view, projected_normal));
+            let normal_side = sign(dot(direction_across_view, projected_normal));
             var projected_length = max(length(projected_normal), 1e-6);
-            let cos_normal = saturate(dot(projected_normal, view_direction) / projected_length);
-            let normal_angle = sign_normal * fast_acos(cos_normal);
-            let low_horizon_cos_0 = cos(normal_angle + 0.5 * PI);
-            let low_horizon_cos_1 = cos(normal_angle - 0.5 * PI);
-            var horizon_cos_0 = low_horizon_cos_0;
-            var horizon_cos_1 = low_horizon_cos_1;
+            let normal_cosine = saturate(dot(projected_normal, view_direction) / projected_length);
+            let normal_angle = normal_side * fast_acos(normal_cosine);
+            let low_horizon_cosine_0 = cos(normal_angle + 0.5 * PI);
+            let low_horizon_cosine_1 = cos(normal_angle - 0.5 * PI);
+            var horizon_cosine_0 = low_horizon_cosine_0;
+            var horizon_cosine_1 = low_horizon_cosine_1;
             for (var step = 0u; step < CONTACT_STEPS; step++) {
                 let step_noise = fract(noise.y + f32(slice + step * CONTACT_STEPS) * 0.6180339887498948482);
                 var share = (f32(step) + step_noise) / f32(CONTACT_STEPS);
@@ -274,18 +279,18 @@ fn horizon_contact(@builtin(global_invocation_id) invocation: vec3<u32>) {
                 let delta_1 = view_position(axes, point_1, chain_depth(point_1, level, size), target_size) - centre;
                 let distance_0 = length(delta_0);
                 let distance_1 = length(delta_1);
-                let weight_0 = saturate(distance_0 * falloff_multiplier + falloff_addend);
-                let weight_1 = saturate(distance_1 * falloff_multiplier + falloff_addend);
-                let sample_cos_0 = mix(low_horizon_cos_0, dot(delta_0 / distance_0, view_direction), weight_0);
-                let sample_cos_1 = mix(low_horizon_cos_1, dot(delta_1 / distance_1, view_direction), weight_1);
-                horizon_cos_0 = max(horizon_cos_0, sample_cos_0);
-                horizon_cos_1 = max(horizon_cos_1, sample_cos_1);
+                let weight_0 = saturate(distance_0 * sample_falloff.x + sample_falloff.y);
+                let weight_1 = saturate(distance_1 * sample_falloff.x + sample_falloff.y);
+                let sample_cosine_0 = mix(low_horizon_cosine_0, dot(delta_0 / distance_0, view_direction), weight_0);
+                let sample_cosine_1 = mix(low_horizon_cosine_1, dot(delta_1 / distance_1, view_direction), weight_1);
+                horizon_cosine_0 = max(horizon_cosine_0, sample_cosine_0);
+                horizon_cosine_1 = max(horizon_cosine_1, sample_cosine_1);
             }
             projected_length = mix(projected_length, 1.0, 0.05);
-            let horizon_0 = -fast_acos(horizon_cos_1);
-            let horizon_1 = fast_acos(horizon_cos_0);
-            let arc_0 = (cos_normal + 2.0 * horizon_0 * sin(normal_angle) - cos(2.0 * horizon_0 - normal_angle)) / 4.0;
-            let arc_1 = (cos_normal + 2.0 * horizon_1 * sin(normal_angle) - cos(2.0 * horizon_1 - normal_angle)) / 4.0;
+            let horizon_0 = -fast_acos(horizon_cosine_1);
+            let horizon_1 = fast_acos(horizon_cosine_0);
+            let arc_0 = (normal_cosine + 2.0 * horizon_0 * sin(normal_angle) - cos(2.0 * horizon_0 - normal_angle)) / 4.0;
+            let arc_1 = (normal_cosine + 2.0 * horizon_1 * sin(normal_angle) - cos(2.0 * horizon_1 - normal_angle)) / 4.0;
             sum += projected_length * (arc_0 + arc_1);
         }
         visibility = max(0.03, pow(sum / f32(CONTACT_SLICES), FINAL_VALUE_POWER));

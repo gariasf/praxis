@@ -48,7 +48,8 @@ pub const SURFACE_NORMALS_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgb
 /// The contact term's depth chain: a view depth per texel.
 pub const CONTACT_DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::R32Float;
 
-/// Levels of the contact term's depth chain, each half the one below.
+/// Levels of the contact term's depth chain, each half the one below: as many
+/// as one stage writes, the Capability floor's 4 storage textures.
 pub const CONTACT_DEPTH_LEVELS: u32 = 4;
 
 /// The contact term's format: the depth of the pixel it was found at, then
@@ -262,8 +263,8 @@ impl RenderTargets {
                 .map(|texture| texture.create_view(&wgpu::TextureViewDescriptor::default())),
             contact_raw: contact_raw
                 .map(|texture| texture.create_view(&wgpu::TextureViewDescriptor::default())),
-            // Bound by the depth pyramid, shadow mask, light count and buffer
-            // view passes.
+            // Bound by the depth pyramid, shadow mask, contact, light count
+            // and buffer view passes.
             depth: target(
                 "Depth Texture",
                 DEPTH_FORMAT,
@@ -348,7 +349,8 @@ impl RenderTargets {
     }
 
     /// The surface normals as a depth pass writes them: cleared where
-    /// `clear`, loaded otherwise, and stored for the shadow mask pass.
+    /// `clear`, loaded otherwise, and stored for the shadow mask and contact
+    /// passes.
     pub fn surface_normals_attachment(&self, clear: bool) -> wgpu::RenderPassColorAttachment<'_> {
         wgpu::RenderPassColorAttachment {
             view: &self.surface_normals,

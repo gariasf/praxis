@@ -144,7 +144,7 @@ A bit per light at each pixel, set where that light is hidden from the surface t
 _Avoid_: Shadow map, shadow buffer, visibility buffer
 
 **Surface normals**:
-Two normals per sample of the depth target, its triangle's own and the one interpolated over the triangle, which the depth passes write with shadow rays on and the shadow mask pass reads. Where they disagree near a light's terminator, the triangle can turn from a light the interpolated normal faces.
+Two normals per sample of the depth target, its triangle's own and the one interpolated over the triangle, which the depth passes write with shadow rays on and the shadow mask and contact passes read. Where they disagree near a light's terminator, the triangle can turn from a light the interpolated normal faces.
 _Avoid_: G-buffer, normal buffer
 
 **Meshlet**:

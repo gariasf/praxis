@@ -14414,6 +14414,12 @@ section = "Intel, XeGTAO README at commit a5b1686 (MIT), Sampling noise"
 quote = '''to drive slice rotations and individual sample noise offsets. This worked well for spatial-only noise but adding temporal offsets/rotations caused overlaps which would often show as temporal artifacts.'''
 checked = 2026-12-03
 
+["xegtao-a5b1686-hilbert-r2"]
+url = "https://github.com/GameTechDev/XeGTAO/blob/a5b1686c7ea37788eeb3576b5be47f7c03db532c/README.md"
+section = "Intel, XeGTAO README at commit a5b1686 (MIT), Sampling noise"
+quote = '''For stratified sampling we map screen coordinates to a Hilbert curve index, using it to drive Martin Robert's [R2 quasi-random sequence] [...] We use a 6 level Hilbert curve, providing a 64x64 repeating tile, and for the temporal component we add an offset of ```288*(frameIndex%64)```, found empirically.'''
+checked = 2026-12-09
+
 ["xegtao-a5b1686-probe-attenuation"]
 url = "https://github.com/GameTechDev/XeGTAO/blob/a5b1686c7ea37788eeb3576b5be47f7c03db532c/README.md"
 section = "Intel, XeGTAO README at commit a5b1686 (MIT), Thin occluder conundrum and Usage"
