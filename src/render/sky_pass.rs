@@ -132,18 +132,18 @@ impl SkyPass {
             (pipeline, bind_group, workgroups)
         };
         let sampler_binding = || ("sky_sampler", wgpu::BindingResource::Sampler(&sampler));
-        let [transmittance_width, transmittance_height] = TRANSMITTANCE_SIZE;
-        let [scattering_width, scattering_height] = MULTIPLE_SCATTERING_SIZE;
-        let [view_width, view_height] = SKY_VIEW_SIZE;
+        let tiles = |[width, height]: [u32; 2]| {
+            [
+                width.div_ceil(SKY_TABLE_TILE_SIZE),
+                height.div_ceil(SKY_TABLE_TILE_SIZE),
+                1,
+            ]
+        };
         let stages = [
             stage(
                 "build_transmittance",
                 vec![("transmittance_out", view(&transmittance_view))],
-                [
-                    transmittance_width.div_ceil(SKY_TABLE_TILE_SIZE),
-                    transmittance_height.div_ceil(SKY_TABLE_TILE_SIZE),
-                    1,
-                ],
+                tiles(TRANSMITTANCE_SIZE),
             ),
             stage(
                 "build_multiple_scattering",
@@ -154,7 +154,7 @@ impl SkyPass {
                     ("multiple_scattering", view(&transmittance_view)),
                     ("multiple_scattering_out", view(&multiple_scattering_view)),
                 ],
-                [scattering_width, scattering_height, 1],
+                [MULTIPLE_SCATTERING_SIZE[0], MULTIPLE_SCATTERING_SIZE[1], 1],
             ),
             stage(
                 "build_sky_view",
@@ -165,11 +165,7 @@ impl SkyPass {
                     ("multiple_scattering", view(&multiple_scattering_view)),
                     ("sky_view_out", view(&sky_view_texture_view)),
                 ],
-                [
-                    view_width.div_ceil(SKY_TABLE_TILE_SIZE),
-                    view_height.div_ceil(SKY_TABLE_TILE_SIZE),
-                    1,
-                ],
+                tiles(SKY_VIEW_SIZE),
             ),
         ];
         SkyPass {

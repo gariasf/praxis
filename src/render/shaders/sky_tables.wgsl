@@ -139,15 +139,8 @@ fn build_multiple_scattering(@builtin(global_invocation_id) invocation: vec3<u32
     let variable_samples = false;
     let isotropic = true;
     let ground = true;
-    let integrated = integrate_scattered_luminance(
-        vec3<f32>(0.0, radius, 0.0),
-        direction,
-        sun,
-        MULTIPLE_SCATTERING_SAMPLES,
-        variable_samples,
-        isotropic,
-        ground
-    );
+    let position = vec3<f32>(0.0, radius, 0.0);
+    let integrated = integrate_scattered_luminance(position, direction, sun, MULTIPLE_SCATTERING_SAMPLES, variable_samples, isotropic, ground);
     shared_luminance[index] = integrated.luminance;
     shared_as_one[index] = integrated.multiple_scattering_as_one;
     workgroupBarrier();
@@ -185,14 +178,7 @@ fn build_sky_view(@builtin(global_invocation_id) texel: vec3<u32>) {
     let variable_samples = true;
     let isotropic = false;
     let ground = true;
-    let integrated = integrate_scattered_luminance(
-        vec3<f32>(0.0, radius, 0.0),
-        direction,
-        sun,
-        SKY_VIEW_SAMPLES_MAX,
-        variable_samples,
-        isotropic,
-        ground
-    );
+    let position = vec3<f32>(0.0, radius, 0.0);
+    let integrated = integrate_scattered_luminance(position, direction, sun, SKY_VIEW_SAMPLES_MAX, variable_samples, isotropic, ground);
     textureStore(sky_view_out, texel.xy, vec4<f32>(integrated.luminance, 1.0));
 }

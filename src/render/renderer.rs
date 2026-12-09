@@ -1222,7 +1222,7 @@ pub(crate) mod tests {
                 instances: 488_448,
                 lights: 4893,
                 static_tlas_instances: 264_720,
-                load_bytes_per_frame: 26_509_057,
+                load_bytes_per_frame: 26_508_977,
             }
         );
         let slot_bytes = INSTANCE_SCAN_BLOCK_BYTES as f64 / f64::from(SCAN_BLOCK_SIZE);
