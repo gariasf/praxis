@@ -856,7 +856,7 @@ mod tests {
     /// in a Cascade that stood there from the start: within 200 lx, of the sky's
     /// 10,000 lx, and in all but 2 in 100 of the texels' channels within 10 lx,
     /// as a hit past the finest Cascade takes a wider one's light until a step
-    /// brings the finest's Probes to it. On the M4 Pro the most is 128 lx.
+    /// brings the finest's Probes to it. On the M4 Pro the most is 112 lx.
     #[test]
     fn a_probe_keeps_its_light_as_the_cascade_steps_and_one_that_enters_takes_its_own_in_11_frames()
     {
@@ -902,11 +902,11 @@ mod tests {
     /// the next frame on. Each Probe the Cascade still holds keeps the light
     /// it held before, over the frames that update each twice, but for the
     /// few rays that leave a hit by 320 m's rounding offset on one side and
-    /// by metres' on the other: none changes a texel by over a twentieth of
-    /// the 38,800 lx sunlit plaster sends back, and fewer than 1 in 100 of
-    /// the texels' channels change by over 10 lx, those of a Probe one
-    /// disables among them. On the M4 Pro the most is 648 lx, and 34 in 10,000
-    /// change so.
+    /// by metres' on the other: none changes a texel by over 1,940 lx, under
+    /// a twentieth of the 45,250 lx sunlit plaster sends back in red, and
+    /// fewer than 1 in 100 of the texels' channels change by over 10 lx,
+    /// those of a Probe one disables among them. On the M4 Pro the most is
+    /// 760 lx, and 33 in 10,000 change so.
     #[test]
     fn the_probes_hold_their_light_across_the_frame_that_binds_a_re_anchored_static_tlas() {
         let Some(context) = gpu_context() else {

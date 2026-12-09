@@ -148,11 +148,14 @@ fn no_surface_inside_a_cascade_reads_a_constant_ambient() {
 
 const HOUSE_CENTRE: DVec3 = DVec3::new(32.0, 0.0, 32.0);
 
-/// A Probe 1.5 m above the open yard holds the sky's 10,000 lx, within 2%,
-/// in the texels that face up, and in those that face down what the sunlit
-/// yard sends back: in each channel its grass's base colour times the sky's
-/// light and the sun's 100,000 lx times the cosine of its angle from the
-/// zenith, 0.6/√1.01, within 2%. One 0.65 m above the roof, a Placement that
+/// A Probe 1.5 m above the open yard holds the sky light's 10,000 lx in its
+/// blue, within 2% in each channel, in the texels that face up, and in those
+/// that face down what the sunlit yard sends back: in each channel its
+/// grass's base colour times the sky's light and the warm sun's 100,000 lx
+/// times the cosine of its angle from the zenith, 0.6/√1.01, within 2%, and
+/// within 5% in blue, where the sky is five times as bright as the grass, so
+/// the little of it these texels take shows: on the M4 Pro they hold 4.2%
+/// over. One 0.65 m above the roof, a Placement that
 /// draws the box Mesh, which names no Material, with plaster, holds from
 /// below the plaster's, within 6%, as the roof covers all but a twentieth.
 /// One as high as the open one in room B, under the roof, holds under a
@@ -191,8 +194,10 @@ fn a_probe_holds_the_sky_from_above_in_the_open_and_less_under_the_roof() {
     let mean_of = |texels, probe| colour_of(texels, probe)[1];
     let (up, down) = ([8 * 7 + 3, 8 * 7 + 4], [3, 4]);
     let (east, west) = ([8 * 3 + 7, 8 * 4 + 7], [8 * 3, 8 * 4]);
-    let sky_lux = 10_000.0;
-    let sunlit_ground_lux = sky_lux + 100_000.0 * 0.6 / 1.01f32.sqrt();
+    let sky_lux = [5_750.0, 10_300.0, 19_540.0];
+    let sun_lux = [116_600.0, 97_400.0, 76_500.0];
+    let sunlit_ground_lux =
+        [0, 1, 2].map(|channel| sky_lux[channel] + sun_lux[channel] * 0.6 / 1.01f32.sqrt());
     let (grass, plaster) = ([0.10, 0.26, 0.06], [0.65, 0.62, 0.56]);
     let probe_at = |point| (probes.probe_at(HOUSE_CENTRE + point)).expect("a Probe stands there");
     let open = probe_at(dvec3(-15.5, 1.5, 13.5));
@@ -202,13 +207,21 @@ fn a_probe_holds_the_sky_from_above_in_the_open_and_less_under_the_roof() {
     let [by_end_wall_of_a, by_end_wall] = [-3.5, 3.5].map(|x| probe_at(dvec3(x, 1.5, -0.5)));
 
     let open_up = mean_of(up, open);
-    assert!(
-        (open_up / sky_lux - 1.0).abs() < 0.02,
-        "the open Probe holds {open_up} lx from above"
-    );
-    for (probe, base_color, tolerance) in [(open, grass, 0.02), (over_roof, plaster, 0.06)] {
+    let open_up_colour = colour_of(up, open);
+    for (held, sky_lux) in open_up_colour.iter().zip(sky_lux) {
+        assert!(
+            (held / sky_lux - 1.0).abs() < 0.02,
+            "the open Probe holds {open_up_colour:?} lx from above"
+        );
+    }
+    for (probe, base_color, tolerances) in [
+        (open, grass, [0.02, 0.02, 0.05]),
+        (over_roof, plaster, [0.06; 3]),
+    ] {
         let from_below = colour_of(down, probe);
-        for (held, base_color) in from_below.iter().zip(base_color) {
+        for (((held, base_color), sunlit_ground_lux), tolerance) in
+            (from_below.iter().zip(base_color).zip(sunlit_ground_lux)).zip(tolerances)
+        {
             assert!(
                 (held / (base_color * sunlit_ground_lux) - 1.0).abs() < tolerance,
                 "Probe {probe} holds {from_below:?} lx from below, over {base_color} of {sunlit_ground_lux}"

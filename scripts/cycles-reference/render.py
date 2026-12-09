@@ -2,7 +2,7 @@
 """A Reference scene that `praxis export-scene` wrote, rendered in Cycles as
 the reference praxis's capture is judged against: direct light only, or with
 `--diffuse-bounces` light bouncing off diffuse lobes and not glossy ones, as
-the Probes' does, every light at its exposed value, the ambient as a white
+the Probes' does, every light at its exposed value, the ambient as a uniform
 world all around, and glTF's metallic-roughness Materials as Principled BSDFs
 of single-scatter GGX. Writes the exposed linear colour, Rec. 709, to an
 OpenEXR file.
@@ -143,7 +143,7 @@ def sun(scene, direction, color, illuminance):
 
 
 def world(scene, ambient_illuminance, background_luminance):
-    """Camera rays see `background_luminance`; every other ray a white world
+    """Camera rays see `background_luminance`; every other ray a uniform world
     of radiance E/π, which gives a surface facing it the illuminance E."""
     environment = bpy.data.worlds.new("world")
     scene.world = environment
