@@ -1222,13 +1222,20 @@ mod tests {
 
     /// house at each Golden frame: the sun turned west half a degree a second
     /// from (-0.4, -0.6, -0.7), as drawn a Tick behind the frame's time; room
-    /// A's door shut and its lamp dark at frame 59, and from frame 300 the
-    /// door a quarter turn open and the lamp lit.
+    /// A's door shut and its lamp dark at frame 59, the lamp lit behind the
+    /// shut door at frame 180, and from frame 300 the door a quarter turn open
+    /// and the lamp lit.
     #[test]
     fn house_exports_its_sun_door_and_lamp_as_each_golden_frame_shows_them() {
         let door_translation = [30.45, 0.05, 34.0];
         let quarter_turn_component = std::f64::consts::FRAC_1_SQRT_2;
-        for (frame, lit_and_open) in [(59, false), (300, true), (750, true), (1320, true)] {
+        for (frame, lamp_lit, door_open) in [
+            (59, false, false),
+            (180, true, false),
+            (300, true, true),
+            (750, true, true),
+            (1320, true, true),
+        ] {
             let directory = scratch(&format!("house-{frame}"));
             export_scene(ReferenceScene::House, Some(frame), &assets(), &directory).unwrap();
             let scene = read_scene(&directory);
@@ -1258,7 +1265,7 @@ mod tests {
                 1e-9,
                 &what("door hinge"),
             );
-            let expected_rotation = if lit_and_open {
+            let expected_rotation = if door_open {
                 [0.0, -quarter_turn_component, 0.0, quarter_turn_component]
             } else {
                 [0.0, 0.0, 0.0, 1.0]
@@ -1271,7 +1278,7 @@ mod tests {
             );
 
             let lamps = scene["point_lights"].as_array().unwrap();
-            assert_eq!(lamps.len(), usize::from(lit_and_open), "{}", what("lamps"));
+            assert_eq!(lamps.len(), usize::from(lamp_lit), "{}", what("lamps"));
             if let Some(lamp) = lamps.first() {
                 assert_near(
                     &floats(&lamp["position"]),

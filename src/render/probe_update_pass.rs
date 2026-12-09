@@ -1142,8 +1142,10 @@ mod tests {
         let Some(context) = gpu_context() else {
             return;
         };
+        const YARD_FRAME: u32 = 750;
+        const ROOM_B_FRAME: u32 = 1320;
         let house = ReferenceScene::House;
-        for &golden_frame in &house.golden_frames()[2..] {
+        for golden_frame in [YARD_FRAME, ROOM_B_FRAME] {
             let frames: Vec<u32> = (0..64).collect();
             let (pixels, _, _) = render_frames(
                 &context,

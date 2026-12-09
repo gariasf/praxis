@@ -589,13 +589,14 @@ impl ReferenceScene {
     /// has none. `world`'s are over farmland with its settlement across the
     /// Load radius, at the settlement's edge, over its roofs, and over the
     /// farmland past it with the next settlement whole in the Far field.
-    /// `house`'s are in room A before its lamp comes on and its door opens,
-    /// in room A after, in its yard, and in room B before the sun's step.
+    /// `house`'s are in room A before its lamp comes on, in room A lit by
+    /// the lamp with its door still shut, in room A with the door open, in
+    /// its yard, and in room B before the sun's step.
     pub fn golden_frames(self) -> &'static [u32] {
         match self {
             Self::Helmet => &[],
             Self::World => &[GOLDEN_FRAME, 300, 599, 1500],
-            Self::House => &[GOLDEN_FRAME, 300, 750, 1320],
+            Self::House => &[GOLDEN_FRAME, 180, 300, 750, 1320],
             Self::PbrSweep
             | Self::UvGrid
             | Self::NormalTangent
