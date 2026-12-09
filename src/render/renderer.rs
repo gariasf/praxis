@@ -2260,6 +2260,7 @@ pub(crate) mod tests {
             OwnBack,
             OwnFront,
             AnotherMeshBack,
+            ShadowProxyBack,
         }
         let Some(context) = gpu_context() else {
             return;
@@ -2331,10 +2332,9 @@ pub(crate) mod tests {
             };
             let mut renderer = Renderer::new(&context, TARGET_FORMAT, SIZE, SIZE, switches);
             let lift = lift_in_lod_errors * lod_error;
-            let floor_lift = if traced_face == TracedFace::AnotherMeshBack {
-                0.0
-            } else {
-                lift
+            let floor_lift = match traced_face {
+                TracedFace::OwnBack | TracedFace::OwnFront => lift,
+                TracedFace::AnotherMeshBack | TracedFace::ShadowProxyBack => 0.0,
             };
             let floor_facing = if traced_face == TracedFace::OwnFront {
                 away_from_camera
@@ -2347,19 +2347,28 @@ pub(crate) mod tests {
                 floor_facing,
                 lod_error / INSTANCE_SCALE,
             )];
-            if traced_face == TracedFace::AnotherMeshBack {
-                meshes.push(two_squares(-0.5, lift, towards_camera, 0.0));
+            match traced_face {
+                TracedFace::AnotherMeshBack => {
+                    meshes.push(two_squares(-0.5, lift, towards_camera, 0.0));
+                }
+                TracedFace::ShadowProxyBack => {
+                    meshes.push(two_squares(lift, lift, towards_camera, 0.0));
+                }
+                TracedFace::OwnBack | TracedFace::OwnFront => {}
             }
             let instances = meshes
                 .iter()
-                .map(|mesh| {
-                    let handle = load(
-                        &mut renderer.mesh_pool,
-                        &mut renderer.load_staging,
-                        mesh,
-                        &[None],
-                    )
-                    .expect("the Mesh fits");
+                .enumerate()
+                .map(|(index, mesh)| {
+                    let mesh_use = if index == 1 && traced_face == TracedFace::ShadowProxyBack {
+                        MeshUse::Traced
+                    } else {
+                        MeshUse::DrawnAndTraced
+                    };
+                    let handle = renderer
+                        .mesh_pool
+                        .load_for(&mut renderer.load_staging, mesh, &[None], mesh_use, false)
+                        .expect("the Mesh fits");
                     InstanceData {
                         rotation_scale: padded_columns(glam::Mat3::from_diagonal(glam::vec3(
                             INSTANCE_SCALE,
@@ -2409,6 +2418,12 @@ pub(crate) mod tests {
         assert_eq!(pixels_hidden(0.0, 0.9, TracedFace::OwnFront), SIZE * SIZE);
         assert_eq!(
             pixels_hidden(0.0, 0.9, TracedFace::AnotherMeshBack),
+            SIZE * SIZE
+        );
+        assert_eq!(pixels_hidden(0.0, 0.9, TracedFace::ShadowProxyBack), 0);
+        assert_eq!(pixels_hidden(0.0, 2.0, TracedFace::ShadowProxyBack), 0);
+        assert_eq!(
+            pixels_hidden(0.0, 4.0, TracedFace::ShadowProxyBack),
             SIZE * SIZE
         );
     }

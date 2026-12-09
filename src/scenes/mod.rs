@@ -1840,6 +1840,57 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "cook")]
+    #[test]
+    fn each_bones_shadow_proxy_leaves_each_lod_of_its_figure_within_a_shadow_rays_tolerance() {
+        // LOD_ERROR_MARGIN of shadow_mask.wgsl, which a shadow ray's tolerance multiplies a LOD error by.
+        const LOD_ERROR_MARGIN: f64 = 3.0;
+        let figure = crate::cook::mesh::cook(&[(crowd_figure(), Some(AssetId(1)))]).unwrap();
+        let [longitudes, latitudes] = CROWD_PROXY_SEGMENTS;
+        let proxy = uv_sphere(1.0, longitudes, latitudes);
+        let centre = glam::dvec3(0.0, 0.9, 0.0);
+        assert!(figure.coarser_lods.len() >= 3);
+        for (lod, (error_metres, indices, _)) in figure.lods().enumerate() {
+            let corner = |vertex: u32| {
+                glam::Vec3::from(figure.vertices[vertex as usize].position).as_dvec3() - centre
+            };
+            let surface_distance = |direction: glam::DVec3| {
+                (indices.as_chunks::<3>().0.iter())
+                    .filter_map(|&[first, second, third]| {
+                        let (edge_one, edge_two) = (
+                            corner(second) - corner(first),
+                            corner(third) - corner(first),
+                        );
+                        let across = direction.cross(edge_two);
+                        let determinant = edge_one.dot(across);
+                        let from_first = -corner(first);
+                        let along_one = from_first.dot(across) / determinant;
+                        let around = from_first.cross(edge_one);
+                        let along_two = direction.dot(around) / determinant;
+                        let distance = edge_two.dot(around) / determinant;
+                        let inside = along_one >= -1e-9
+                            && along_two >= -1e-9
+                            && along_one + along_two <= 1.0 + 1e-9;
+                        (inside && distance > 0.0).then_some(distance)
+                    })
+                    .fold(f64::INFINITY, f64::min)
+            };
+            for bone in 0..CROWD_BONES {
+                let transform = bone_transform(bone, &bend(0.0)).to_affine();
+                for position in &proxy.positions {
+                    let point = glam::Vec3::from(*position).as_dvec3();
+                    let from_centre = transform.transform_point3(point) - centre;
+                    let reach = from_centre.length();
+                    let outside = reach - surface_distance(from_centre / reach);
+                    assert!(
+                        outside <= LOD_ERROR_MARGIN * f64::from(error_metres),
+                        "bone {bone}'s proxy leaves LOD {lod} by {outside} m"
+                    );
+                }
+            }
+        }
+    }
+
     /// A flock centre stays put while the camera is within half a span of
     /// it on X and Z, and jumps whole spans once the camera passes that,
     /// to within half a span again: its bird is drawn at its new place
