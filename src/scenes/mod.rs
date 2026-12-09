@@ -536,7 +536,19 @@ impl ReferenceScene {
     /// and house. The others keep a white sun whose illuminance exposes to
     /// 1, which their tests' oracles assume.
     fn is_sunny_day(self) -> bool {
-        matches!(self, Self::Town | Self::World | Self::House)
+        match self {
+            Self::Town | Self::World | Self::House => true,
+            Self::Helmet
+            | Self::PbrSweep
+            | Self::UvGrid
+            | Self::NormalTangent
+            | Self::FarCoplanar
+            | Self::Orrery
+            | Self::Minification
+            | Self::TextureWall
+            | Self::Shadows
+            | Self::Crowd => false,
+        }
     }
 
     /// The scene's exposure at `frame`, an EV100 set by hand (ADR 0023):
@@ -750,9 +762,12 @@ const SUN_ILLUMINANCE: f32 = 100_000.0;
 /// A sunny day's exposure in town, world and house's yard.
 const SUNNY_DAY_EV100: f32 = 15.0;
 
-/// A sunny day's sun, warm, and its sky light, blue, chosen by hand. Each
-/// has a luminance of 1, so the light it colours keeps its illuminance.
+/// A sunny day's sun, warm, chosen by hand. Its luminance is 1, so the sun
+/// keeps its illuminance.
 const SUN_COLOUR: glam::Vec3 = glam::Vec3::new(1.166, 0.974, 0.765);
+
+/// A sunny day's sky light, blue, chosen by hand. Its luminance is 1, so the
+/// sky light keeps its illuminance.
 const SKY_LIGHT_COLOUR: glam::Vec3 = glam::Vec3::new(0.575, 1.03, 1.954);
 
 /// Red, green, blue and yellow, 2 m up and 2 m from the origin along X and Z,
@@ -1760,7 +1775,7 @@ mod tests {
                 (ambient.dot(luminance) / 10_000.0 - 1.0).abs() < 1e-3,
                 "{scene:?}: {ambient}"
             );
-            // house's yard, where its exposure is the sunlit scenes'.
+            // Frame 750 stands in house's yard; its rooms have an EV100 of their own.
             let camera = scene.camera_at(750, glam::DVec3::ZERO);
             assert!(
                 (camera.ev100 - ev100).abs() < 1e-3,

@@ -71,8 +71,8 @@ const LAMP_LIGHT: PointLight = PointLight {
     bounces: true,
 };
 
-/// The rooms' EV100 is 12.35 whatever the yard's is.
-const ROOMS_STOPS_UNDER_THE_YARD: f32 = super::SUNNY_DAY_EV100 - 12.35;
+/// The rooms' EV100 is 12.346605 whatever the yard's is.
+const ROOMS_STOPS_UNDER_THE_YARD: f32 = super::SUNNY_DAY_EV100 - 12.346_605;
 
 struct PathKey {
     frame: u32,
@@ -443,9 +443,9 @@ mod tests {
     fn the_cameras_ev100_is_a_sunny_days_in_the_yard_and_12_35_in_each_room() {
         let ev100 = |frame| ReferenceScene::House.camera_at(frame, DVec3::ZERO).ev100;
         let within = |actual: f32, expected: f32| (actual - expected).abs() < 1e-3;
-        assert!(within(ev100(59), 12.35), "room A: {}", ev100(59));
+        assert!(within(ev100(59), 12.3466), "room A: {}", ev100(59));
         assert!(within(ev100(750), 15.0), "yard: {}", ev100(750));
-        assert!(within(ev100(1320), 12.35), "room B: {}", ev100(1320));
+        assert!(within(ev100(1320), 12.3466), "room B: {}", ev100(1320));
     }
 
     #[test]

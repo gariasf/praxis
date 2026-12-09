@@ -153,8 +153,9 @@ const HOUSE_CENTRE: DVec3 = DVec3::new(32.0, 0.0, 32.0);
 /// that face down what the sunlit yard sends back: in each channel its
 /// grass's base colour times the sky's light and the warm sun's 100,000 lx
 /// times the cosine of its angle from the zenith, 0.6/√1.01, within 2%, and
-/// within 5% in blue, where the sky is five times as bright as the grass and
-/// these texels, which face a little off straight down, take a hundredth of it. One 0.65 m above the roof, a Placement that
+/// within 5% in blue, where the sky is five times as bright as the grass, so
+/// the little of it these texels take shows: on the M4 Pro they hold 4.2%
+/// over. One 0.65 m above the roof, a Placement that
 /// draws the box Mesh, which names no Material, with plaster, holds from
 /// below the plaster's, within 6%, as the roof covers all but a twentieth.
 /// One as high as the open one in room B, under the roof, holds under a
