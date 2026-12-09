@@ -657,9 +657,9 @@ impl MeshPool {
             return PackedBounceColour::default();
         };
         *mesh.bounce_colour.get_or_init(|| {
-            let weighted = mesh.materials.iter().zip(&mesh.primitive_areas);
+            let materials_and_areas = mesh.materials.iter().zip(&mesh.primitive_areas);
             BounceColour::weighted_mean(
-                weighted.filter_map(|(&material, &area)| {
+                materials_and_areas.filter_map(|(&material, &area)| {
                     Some((materials.bounce_colour(material?)?, area))
                 }),
             )
