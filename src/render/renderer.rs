@@ -44,8 +44,8 @@ use crate::stats::{
 /// The bend pass runs in frames that bend Meshes, and the BLAS refit, timed
 /// from the end of the bend pass to the start of the marker after it, in
 /// those frames with the crowd's refit form; phase two's depth pass and the
-/// shadow mask pass only with shadow rays on, and the Probe update only with
-/// the Probes on. The rebuild form, an oracle, times neither its rebuild nor
+/// shadow mask pass only with shadow rays on, the Probe update only with
+/// the Probes on, and the sky pass only in frames with a sky. The rebuild form, an oracle, times neither its rebuild nor
 /// its build.
 pub(crate) const TIMED_PASSES: [&str; 16] = [
     DYNAMIC_TLAS_BUILD,

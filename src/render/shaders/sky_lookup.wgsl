@@ -11,9 +11,3 @@ struct SkyUniform {
 fn sky_sample_transmittance(radius: f32, zenith_cosine: f32) -> vec3<f32> {
     return textureSampleLevel(sky_transmittance, sky_sampler, sky_transmittance_uv(radius, zenith_cosine), 0.0).rgb;
 }
-
-// The camera's distance from the planet's centre, held a metre above the
-// ground.
-fn sky_camera_radius(altitude_km: f32) -> f32 {
-    return SKY_PLANET_RADIUS_KM + max(altitude_km, 0.001);
-}

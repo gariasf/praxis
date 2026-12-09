@@ -42,6 +42,9 @@ pub const MULTIPLE_SCATTERING_SIZE: [u32; 2] = [32, 32];
 pub const SKY_VIEW_SIZE: [u32; 2] = [192, 108];
 /// Steps along a ray of the transmittance table.
 pub const TRANSMITTANCE_SAMPLES: u32 = 64;
+/// The side of a workgroup's square of texels in the transmittance and
+/// sky-view stages.
+pub const SKY_TABLE_TILE_SIZE: u32 = 8;
 
 const TABLE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 
@@ -63,7 +66,7 @@ pub struct SkyPass {
     transmittance_view: wgpu::TextureView,
     _multiple_scattering: Counted<wgpu::Texture>,
     _sky_view: Counted<wgpu::Texture>,
-    sky_view_view: wgpu::TextureView,
+    sky_view_texture_view: wgpu::TextureView,
     sampler: wgpu::Sampler,
     /// Each stage's pipeline, group and workgroups, in the order they run.
     stages: [(wgpu::ComputePipeline, wgpu::BindGroup, [u32; 3]); 3],
@@ -98,7 +101,7 @@ impl SkyPass {
         let (transmittance, transmittance_view) = table("Sky Transmittance", TRANSMITTANCE_SIZE);
         let (multiple_scattering, multiple_scattering_view) =
             table("Sky Multiple Scattering", MULTIPLE_SCATTERING_SIZE);
-        let (sky_view, sky_view_view) = table("Sky View", SKY_VIEW_SIZE);
+        let (sky_view, sky_view_texture_view) = table("Sky View", SKY_VIEW_SIZE);
         let uniform = memory.create_buffer(
             device,
             GpuMemoryKind::SceneAndPassBuffers,
@@ -137,8 +140,8 @@ impl SkyPass {
                 "build_transmittance",
                 vec![("transmittance_out", view(&transmittance_view))],
                 [
-                    transmittance_width.div_ceil(8),
-                    transmittance_height.div_ceil(8),
+                    transmittance_width.div_ceil(SKY_TABLE_TILE_SIZE),
+                    transmittance_height.div_ceil(SKY_TABLE_TILE_SIZE),
                     1,
                 ],
             ),
@@ -147,8 +150,7 @@ impl SkyPass {
                 vec![
                     sampler_binding(),
                     ("sky_transmittance", view(&transmittance_view)),
-                    // Named by the integration it shares, never read with its
-                    // isotropic phase: the table it writes cannot be bound too.
+                    // Unread with `isotropic`; a group cannot bind the table it writes.
                     ("multiple_scattering", view(&transmittance_view)),
                     ("multiple_scattering_out", view(&multiple_scattering_view)),
                 ],
@@ -161,9 +163,13 @@ impl SkyPass {
                     sampler_binding(),
                     ("sky_transmittance", view(&transmittance_view)),
                     ("multiple_scattering", view(&multiple_scattering_view)),
-                    ("sky_view_out", view(&sky_view_view)),
+                    ("sky_view_out", view(&sky_view_texture_view)),
                 ],
-                [view_width.div_ceil(8), view_height.div_ceil(8), 1],
+                [
+                    view_width.div_ceil(SKY_TABLE_TILE_SIZE),
+                    view_height.div_ceil(SKY_TABLE_TILE_SIZE),
+                    1,
+                ],
             ),
         ];
         SkyPass {
@@ -172,7 +178,7 @@ impl SkyPass {
             transmittance_view,
             _multiple_scattering: multiple_scattering,
             _sky_view: sky_view,
-            sky_view_view,
+            sky_view_texture_view,
             sampler,
             stages,
         }
@@ -191,10 +197,10 @@ impl SkyPass {
                 .as_mut()
                 .map(|timestamps| timestamps.pass(SKY_PASS).compute()),
         });
-        for (pipeline, bind_group, [x, y, z]) in &self.stages {
+        for (pipeline, bind_group, [columns, rows, layers]) in &self.stages {
             pass.set_pipeline(pipeline);
             pass.set_bind_group(SKY_TABLES.index, bind_group, &[]);
-            pass.dispatch_workgroups(*x, *y, *z);
+            pass.dispatch_workgroups(*columns, *rows, *layers);
         }
     }
 
@@ -208,7 +214,7 @@ impl SkyPass {
     }
 
     pub fn sky_view(&self) -> &wgpu::TextureView {
-        &self.sky_view_view
+        &self.sky_view_texture_view
     }
 
     pub fn sampler(&self) -> &wgpu::Sampler {

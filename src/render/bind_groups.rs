@@ -1028,20 +1028,13 @@ const fn channel(name: &'static str) -> Binding {
 
 /// A table of the sky pass, which `stages` sample with filtering.
 const fn sky_table(name: &'static str, stages: wgpu::ShaderStages) -> Binding {
-    Binding {
-        binding_type: wgpu::BindingType::Texture {
-            sample_type: wgpu::TextureSampleType::Float { filterable: true },
-            view_dimension: wgpu::TextureViewDimension::D2,
-            multisampled: false,
-        },
-        ..loaded_texture(
-            name,
-            "texture_2d<f32>",
-            wgpu::TextureSampleType::Float { filterable: true },
-            false,
-            stages,
-        )
-    }
+    loaded_texture(
+        name,
+        "texture_2d<f32>",
+        wgpu::TextureSampleType::Float { filterable: true },
+        false,
+        stages,
+    )
 }
 
 /// A table the sky pass writes.

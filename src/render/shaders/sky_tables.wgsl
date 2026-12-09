@@ -5,7 +5,9 @@
 // Every table is relative to the sun's illuminance at the top of the
 // atmosphere.
 
-const MULTIPLE_SCATTERING_DIRECTIONS: u32 = 64u;
+// The multiple-scattering table's directions, an 8 × 8 grid over the sphere.
+const MULTIPLE_SCATTERING_DIRECTIONS_SIDE: u32 = 8u;
+const MULTIPLE_SCATTERING_DIRECTIONS: u32 = MULTIPLE_SCATTERING_DIRECTIONS_SIDE * MULTIPLE_SCATTERING_DIRECTIONS_SIDE;
 const MULTIPLE_SCATTERING_SAMPLES: f32 = 20.0;
 // Hillaire's sample counts for the sky view, by the ray's length.
 const SKY_VIEW_SAMPLES_MIN: f32 = 4.0;
@@ -22,7 +24,7 @@ fn sky_sample_multiple_scattering(radius: f32, zenith_cosine: f32) -> vec3<f32> 
     return textureSampleLevel(multiple_scattering, sky_sampler, uv, 0.0).rgb;
 }
 
-@compute @workgroup_size(8, 8)
+@compute @workgroup_size(SKY_TABLE_TILE_SIZE, SKY_TABLE_TILE_SIZE)
 fn build_transmittance(@builtin(global_invocation_id) texel: vec3<u32>) {
     if any(texel.xy >= SKY_TRANSMITTANCE_SIZE) {
         return;
@@ -63,21 +65,22 @@ fn integrate_scattered_luminance(
         return result;
     }
     var samples = sample_count;
+    var floored_samples = sample_count;
     var floored_length = ray_length;
     if variable_samples {
-        let count = mix(SKY_VIEW_SAMPLES_MIN, SKY_VIEW_SAMPLES_MAX, clamp(ray_length * 0.01, 0.0, 1.0));
-        samples = floor(count);
-        floored_length = ray_length * samples / count;
+        samples = mix(SKY_VIEW_SAMPLES_MIN, SKY_VIEW_SAMPLES_MAX, clamp(ray_length * 0.01, 0.0, 1.0));
+        floored_samples = floor(samples);
+        floored_length = ray_length * floored_samples / samples;
     }
     let view_sun_cosine = dot(direction, sun);
     let rayleigh_phase = select(sky_rayleigh_phase(view_sun_cosine), 1.0 / (4.0 * PI), isotropic);
     let mie_phase = select(sky_mie_phase(view_sun_cosine), 1.0 / (4.0 * PI), isotropic);
     for (var step_index = 0.0; step_index < samples; step_index += 1.0) {
-        var start = step_index / samples;
-        var end = (step_index + 1.0) / samples;
+        var start = step_index / floored_samples;
+        var end = (step_index + 1.0) / floored_samples;
         if variable_samples {
             start = floored_length * start * start;
-            end = select(floored_length * end * end, ray_length, step_index + 1.0 >= samples);
+            end = select(floored_length * end * end, ray_length, end > 1.0);
         } else {
             start *= ray_length;
             end *= ray_length;
@@ -86,16 +89,16 @@ fn integrate_scattered_luminance(
         let point = position + direction * (start + 0.3 * step_length);
         let point_radius = length(point);
         let medium = sky_medium(point_radius);
-        let sun_mu = dot(sun, point) / point_radius;
+        let sun_zenith_cosine = dot(sun, point) / point_radius;
         let sun_transmittance = select(
-            sky_sample_transmittance(point_radius, sun_mu),
+            sky_sample_transmittance(point_radius, sun_zenith_cosine),
             vec3<f32>(0.0),
-            sky_ray_meets_ground(point_radius, sun_mu)
+            sky_ray_meets_ground(point_radius, sun_zenith_cosine)
         );
         let scattering = medium.rayleigh_scattering + vec3<f32>(medium.mie_scattering);
         var multiple = vec3<f32>(0.0);
         if !isotropic {
-            multiple = sky_sample_multiple_scattering(point_radius, sun_mu);
+            multiple = sky_sample_multiple_scattering(point_radius, sun_zenith_cosine);
         }
         let in_scattered = sun_transmittance
             * (medium.rayleigh_scattering * rayleigh_phase + vec3<f32>(medium.mie_scattering * mie_phase))
@@ -108,9 +111,9 @@ fn integrate_scattered_luminance(
     }
     if ground && sky_ray_meets_ground(radius, zenith_cosine) {
         let up = normalize(position + direction * ray_length);
-        let sun_mu = dot(sun, up);
-        result.luminance += result.transmittance * sky_sample_transmittance(SKY_PLANET_RADIUS_KM, sun_mu)
-            * max(sun_mu, 0.0) * SKY_GROUND_ALBEDO / PI;
+        let sun_zenith_cosine = dot(sun, up);
+        result.luminance += result.transmittance * sky_sample_transmittance(SKY_PLANET_RADIUS_KM, sun_zenith_cosine)
+            * max(sun_zenith_cosine, 0.0) * SKY_GROUND_ALBEDO / PI;
     }
     return result;
 }
@@ -124,23 +127,26 @@ var<workgroup> shared_as_one: array<vec3<f32>, MULTIPLE_SCATTERING_DIRECTIONS>;
 @compute @workgroup_size(1, 1, MULTIPLE_SCATTERING_DIRECTIONS)
 fn build_multiple_scattering(@builtin(global_invocation_id) invocation: vec3<u32>) {
     let uv = (vec2<f32>(invocation.xy) + 0.5) / vec2<f32>(SKY_MULTIPLE_SCATTERING_SIZE);
-    let sun_mu = 2.0 * sky_unit_coordinate(uv.x, f32(SKY_MULTIPLE_SCATTERING_SIZE.x)) - 1.0;
+    let sun_zenith_cosine = 2.0 * sky_unit_coordinate(uv.x, f32(SKY_MULTIPLE_SCATTERING_SIZE.x)) - 1.0;
     let unit_altitude = clamp(sky_unit_coordinate(uv.y, f32(SKY_MULTIPLE_SCATTERING_SIZE.y)), 0.0, 1.0);
     let radius = SKY_PLANET_RADIUS_KM + 0.01 + unit_altitude * (SKY_TOP_RADIUS_KM - SKY_PLANET_RADIUS_KM - 0.01);
-    let sun = vec3<f32>(sqrt(max(1.0 - sun_mu * sun_mu, 0.0)), sun_mu, 0.0);
+    let sun = vec3<f32>(sqrt(max(1.0 - sun_zenith_cosine * sun_zenith_cosine, 0.0)), sun_zenith_cosine, 0.0);
     let index = invocation.z;
-    let side = 8u;
+    let side = MULTIPLE_SCATTERING_DIRECTIONS_SIDE;
     let azimuth = 2.0 * PI * (f32(index % side) + 0.5) / f32(side);
     let polar = acos(1.0 - 2.0 * (f32(index / side) + 0.5) / f32(side));
     let direction = vec3<f32>(cos(azimuth) * sin(polar), cos(polar), sin(azimuth) * sin(polar));
+    let variable_samples = false;
+    let isotropic = true;
+    let ground = true;
     let integrated = integrate_scattered_luminance(
         vec3<f32>(0.0, radius, 0.0),
         direction,
         sun,
         MULTIPLE_SCATTERING_SAMPLES,
-        false,
-        true,
-        true
+        variable_samples,
+        isotropic,
+        ground
     );
     shared_luminance[index] = integrated.luminance;
     shared_as_one[index] = integrated.multiple_scattering_as_one;
@@ -161,29 +167,32 @@ fn build_multiple_scattering(@builtin(global_invocation_id) invocation: vec3<u32
 
 // The sky around the camera, the sun's azimuth at u = 0, and the ground
 // under the horizon.
-@compute @workgroup_size(8, 8)
+@compute @workgroup_size(SKY_TABLE_TILE_SIZE, SKY_TABLE_TILE_SIZE)
 fn build_sky_view(@builtin(global_invocation_id) texel: vec3<u32>) {
     if any(texel.xy >= SKY_VIEW_SIZE) {
         return;
     }
     let radius = sky_camera_radius(sky.camera_altitude_km);
     let zenith_and_azimuth_cosines = sky_view_zenith_and_azimuth_cosines(radius, (vec2<f32>(texel.xy) + 0.5) / vec2<f32>(SKY_VIEW_SIZE));
-    let sin_zenith = sqrt(max(1.0 - zenith_and_azimuth_cosines.x * zenith_and_azimuth_cosines.x, 0.0));
+    let zenith_sine = sqrt(max(1.0 - zenith_and_azimuth_cosines.x * zenith_and_azimuth_cosines.x, 0.0));
     let direction = vec3<f32>(
-        sin_zenith * zenith_and_azimuth_cosines.y,
+        zenith_sine * zenith_and_azimuth_cosines.y,
         zenith_and_azimuth_cosines.x,
-        sin_zenith * sqrt(max(1.0 - zenith_and_azimuth_cosines.y * zenith_and_azimuth_cosines.y, 0.0))
+        zenith_sine * sqrt(max(1.0 - zenith_and_azimuth_cosines.y * zenith_and_azimuth_cosines.y, 0.0))
     );
-    let sun_mu = sky.toward_sun.y;
-    let sun = vec3<f32>(sqrt(max(1.0 - sun_mu * sun_mu, 0.0)), sun_mu, 0.0);
+    let sun_zenith_cosine = sky.toward_sun.y;
+    let sun = vec3<f32>(sqrt(max(1.0 - sun_zenith_cosine * sun_zenith_cosine, 0.0)), sun_zenith_cosine, 0.0);
+    let variable_samples = true;
+    let isotropic = false;
+    let ground = true;
     let integrated = integrate_scattered_luminance(
         vec3<f32>(0.0, radius, 0.0),
         direction,
         sun,
         SKY_VIEW_SAMPLES_MAX,
-        true,
-        false,
-        true
+        variable_samples,
+        isotropic,
+        ground
     );
     textureStore(sky_view_out, texel.xy, vec4<f32>(integrated.luminance, 1.0));
 }

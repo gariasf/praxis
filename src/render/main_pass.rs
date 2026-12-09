@@ -11,7 +11,8 @@
 //! Primitives' and small Instances' through a pipeline of their own, whose
 //! depth passes write which samples a fragment keeps (ADR 0027), so no other
 //! geometry pays for a written sample mask. On a frame with a sky, the lit
-//! pass draws it last, where depth is still cleared (ADR 0028).
+//! pass draws it after the surfaces, where depth is still cleared
+//! (ADR 0028).
 
 use crate::render::bind_groups::{
     BindGroupDefinition, MAIN_PASS_INPUTS, MAIN_PASS_INPUTS_WITHOUT_PROBES, pipeline_layout,

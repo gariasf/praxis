@@ -16,9 +16,8 @@ fn vs_sky(@builtin(vertex_index) vertex_index: u32) -> SkyVertexOutput {
 
 // The sun disc toward `direction` through the atmosphere, cd/m².
 fn sky_sun_disc(direction: vec3<f32>, radius: f32) -> vec3<f32> {
-    let above_ground = select(1.0, 0.0, sky_ray_meets_ground(radius, direction.y));
     return sky_sample_transmittance(radius, direction.y)
-        * (sky_sun_disc_luminance(dot(direction, sky.toward_sun)) * above_ground);
+        * sky_sun_disc_luminance(dot(direction, sky.toward_sun), radius, direction.y);
 }
 
 @fragment
