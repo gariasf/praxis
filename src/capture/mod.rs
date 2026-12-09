@@ -1028,14 +1028,15 @@ mod tests {
         };
         const WIDTH: u32 = 160;
         const HEIGHT: u32 = 90;
+        const ROOM_B_FRAME: u32 = 1320;
         let house = ReferenceScene::House;
-        let golden_frame = house.golden_frames()[3];
+        assert!(house.golden_frames().contains(&ROOM_B_FRAME));
         let switches = RenderSwitches {
             probes: true,
             wait_for_static_tlas: true,
             ..RenderSwitches::default()
         };
-        let (shift, frames) = (glam::DVec3::ZERO, [golden_frame]);
+        let (shift, frames) = (glam::DVec3::ZERO, [ROOM_B_FRAME]);
         let alone = capture_frames(&context, house, shift, WIDTH, HEIGHT, &frames, switches)
             .expect("capture failed");
         let (after_frames, _, _) = render_frames(
@@ -1045,7 +1046,7 @@ mod tests {
             &|frame| house.camera_at(frame, shift),
             WIDTH,
             HEIGHT,
-            golden_frame - 160..=golden_frame,
+            ROOM_B_FRAME - 160..=ROOM_B_FRAME,
             &frames,
             ReadBack::Target,
             house.frame_delta(),
