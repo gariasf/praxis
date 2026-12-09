@@ -63,6 +63,7 @@ fn link_problems(pages: &BTreeMap<String, String>, files: &BTreeSet<String>) -> 
         }
         let candidates = attribute_values(html, "srcset")
             .into_iter()
+            .filter(|srcset| !srcset.starts_with("data:"))
             .flat_map(|srcset| srcset.split(','))
             .filter_map(|candidate| candidate.split_whitespace().next());
         for src in attribute_values(html, "src").into_iter().chain(candidates) {
@@ -284,44 +285,53 @@ fn candidate_citations<'a>(
 
 /// What is wrong with each diagram page `name` shows, as
 /// `diagrams/<stem>-light.svg`, given the text of every file under
-/// `diagrams/`: a candidate, `diagrams/<stem>.<type>.json`, that is absent,
-/// drawn at a revision other than the page's commit, citing a path outside
-/// the page's Files row or setting a `brand`; and a light or dark SVG whose
-/// `<desc>` names the tool.
+/// `diagrams/`: a dark SVG that is absent; a light or dark SVG whose
+/// `<desc>` names the tool; and a candidate, `diagrams/<stem>.<type>.json`,
+/// that is absent, is not JSON, is drawn at a revision other than the page's
+/// commit, cites a path outside the page's Files row or sets a `brand`.
 fn diagram_problems(name: &str, html: &str, diagrams: &BTreeMap<String, String>) -> Vec<String> {
     let mut problems = Vec::new();
     let files = mechanism_files(html);
-    for light in attribute_values(html, "src") {
-        let Some(stem) = light
+    for light_svg_path in attribute_values(html, "src") {
+        let Some(stem) = light_svg_path
             .strip_prefix("diagrams/")
             .and_then(|rest| rest.strip_suffix("-light.svg"))
         else {
             continue;
         };
-        for svg in [light.to_owned(), format!("diagrams/{stem}-dark.svg")] {
+        let dark_svg_path = format!("diagrams/{stem}-dark.svg");
+        if !diagrams.contains_key(&dark_svg_path) {
+            problems.push(format!(
+                "{name} shows {light_svg_path}, whose {dark_svg_path} is absent"
+            ));
+        }
+        for svg_path in [light_svg_path.to_owned(), dark_svg_path] {
             let description = diagrams
-                .get(&svg)
-                .and_then(|text| text.split_once("id=\"archify-diagram-description\">"))
+                .get(&svg_path)
+                .and_then(|text| text.split_once("id=\"archify-diagram-description\""))
+                .and_then(|(_, rest)| rest.split_once('>'))
                 .and_then(|(_, rest)| rest.split_once("</desc>"))
                 .map_or("", |(description, _)| description);
             if description
                 .to_lowercase()
                 .contains(&DIAGRAM_TOOL.to_lowercase())
             {
-                problems.push(format!("{svg}'s description names {DIAGRAM_TOOL}"));
+                problems.push(format!("{svg_path}'s description names {DIAGRAM_TOOL}"));
             }
         }
         let prefix = format!("diagrams/{stem}.");
         let candidates: Vec<_> = diagrams
             .iter()
             .filter(|(path, _)| {
-                path.starts_with(&prefix)
-                    && path.ends_with(".json")
-                    && !path.ends_with(".finalize-summary.json")
+                path.strip_prefix(&prefix)
+                    .and_then(|rest| rest.strip_suffix(".json"))
+                    .is_some_and(|kind| !kind.contains('.') && kind != "finalize-summary")
             })
             .collect();
         if candidates.is_empty() {
-            problems.push(format!("{name} shows {light}, whose candidate is absent"));
+            problems.push(format!(
+                "{name} shows {light_svg_path}, whose candidate is absent"
+            ));
         }
         for (path, text) in candidates {
             let Ok(candidate) = serde_json::from_str::<serde_json::Value>(text) else {
@@ -582,7 +592,8 @@ fn link_check_names_absent_files_missing_ids_outside_links_unlisted_guides_and_b
                 r#"<a href="https://claude.ai/artifact/abc">old</a> <p data-id="two"></p> "#,
                 r#"<img src="img/here.png"> <img src="img/gone.png"> <img src="data:image/png;base64,AA"> "#,
                 r#"<picture><source srcset="img/here-dark.png" media="(prefers-color-scheme: dark)"> "#,
-                r#"<source srcset="img/gone-dark.png 1x, img/here.png 2x"></picture> "#,
+                r#"<source srcset="img/gone-dark.png 1x, img/here.png 2x"> "#,
+                r#"<source srcset="data:image/png;base64,AA 1x"></picture> "#,
                 r#"<nav class="series"><a href="index.html">All</a></nav>"#,
             )
             .to_owned(),
@@ -765,6 +776,8 @@ fn page_check_holds_a_diagram_to_its_page_commit_and_files() {
         ("good", "good"),
         ("later", "later"),
         ("outside", "outside"),
+        ("unpaired", "unpaired"),
+        ("unread", "unread"),
     ]
     .map(|(name, stem)| (format!("{name}.html"), page(stem)))
     .into();
@@ -780,7 +793,7 @@ fn page_check_holds_a_diagram_to_its_page_commit_and_files() {
     let svg = |description: &str| {
         format!(
             "<svg><title id=\"archify-diagram-title\">Archify</title>\
-             <desc id=\"archify-diagram-description\">{description}</desc>\
+             <desc id=\"archify-diagram-description\" lang=\"en\">{description}</desc>\
              <style>/* Archify */</style></svg>"
         )
     };
@@ -791,13 +804,17 @@ fn page_check_holds_a_diagram_to_its_page_commit_and_files() {
         ("outside", candidate("1a2b3c4d5e6f", "src/c.rs")),
         ("branded", branded),
         ("credited", candidate("1a2b3c4d5e6f", "src/b.rs")),
+        ("unpaired", candidate("1a2b3c4d5e6f", "src/b.rs")),
+        ("unread.dotted", candidate("9f8e7d6c", "src/c.rs")),
     ] {
         diagrams.insert(
             format!("diagrams/{stem}.lifecycle.json"),
             candidate.to_string(),
         );
     }
-    for stem in ["missing", "good", "later", "outside", "branded", "credited"] {
+    for stem in [
+        "missing", "good", "later", "outside", "branded", "credited", "unpaired", "unread",
+    ] {
         diagrams.insert(
             format!("diagrams/{stem}.finalize-summary.json"),
             "{}".to_owned(),
@@ -813,6 +830,8 @@ fn page_check_holds_a_diagram_to_its_page_commit_and_files() {
         "diagrams/credited-dark.svg".to_owned(),
         svg("A lifecycle diagram generated by Archify."),
     );
+    diagrams.remove("diagrams/unpaired-dark.svg");
+    diagrams.insert("diagrams/unread.lifecycle.json".to_owned(), "{".to_owned());
     let identifiers = ["main", "src", "a", "b", "rs"].map(str::to_owned).into();
 
     assert_eq!(
@@ -823,6 +842,8 @@ fn page_check_holds_a_diagram_to_its_page_commit_and_files() {
             "diagrams/credited-dark.svg's description names Archify",
             "diagrams/later.lifecycle.json is drawn at 9f8e7d6c, not at later.html's 1a2b3c4d",
             "diagrams/outside.lifecycle.json cites src/c.rs, outside outside.html's Files row",
+            "unpaired.html shows diagrams/unpaired-light.svg, whose diagrams/unpaired-dark.svg is absent",
+            "diagrams/unread.lifecycle.json is not JSON",
         ]
     );
 }
