@@ -27,13 +27,13 @@ Tag: `deliberate until ADR 0020's glossy reflections land`.
 praxis's indirect light, the Probes' and past the last Cascade the sky's,
 reflects E/π times the base colour from every surface, an
 ideal Lambertian surface's response, standing for the whole BRDF's. Cycles
-integrates the BSDF itself over its white world, and single-scatter GGX
+integrates the BSDF itself over its uniform world, and single-scatter GGX
 loses light to masking that grows with roughness and towards grazing, while
 Fresnel moves light between the diffuse and specular lobes. Shows as praxis
 a few 8-bit steps brighter wherever only indirect light lights a surface, most
 on rough metals and towards rims (`pbr-sweep`, `orrery`, `shadows`).
 
-The response has no specular lobe either: Cycles reflects its white world
+The response has no specular lobe either: Cycles reflects its uniform world
 off every surface, most at grazing angles, where praxis's indirect light adds
 nothing. Shows as Cycles the brighter one, the opposite sign to the rough
 metals above: in a band inside the silhouette of a smooth metal
@@ -133,7 +133,7 @@ Tag: `deliberate until ADR 0020's far field is superseded`.
 Past the last Cascade, 336 m from the camera along X and Z and 144 m along
 Y, a surface takes the sky light alone: the scene's ambient illuminance at
 full strength, darkened only by a Material's occlusion texture, whatever hides
-the sky from it. Cycles' white world is blocked by what lies between. Shows
+the sky from it. Cycles' uniform world is blocked by what lies between. Shows
 on `town` from its orbit, 260 m over the town and 480 m from its middle,
 where every surface lies past the last Cascade and the frames read within an
 8-bit step of their captures under the constant ambient: a street's shaded

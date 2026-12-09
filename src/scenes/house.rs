@@ -71,6 +71,9 @@ const LAMP_LIGHT: PointLight = PointLight {
     bounces: true,
 };
 
+/// The rooms' EV100 is 12.35 whatever the yard's is.
+const ROOMS_STOPS_UNDER_THE_YARD: f32 = super::SUNNY_DAY_EV100 - 12.35;
+
 struct PathKey {
     frame: u32,
     position: DVec3,
@@ -84,14 +87,14 @@ const ROOM_A_VIEW: PathKey = PathKey {
     position: DVec3::new(-1.6, 1.65, -1.3),
     yaw_degrees: -255.0,
     pitch_degrees: -17.0,
-    stops_under_the_yard: 4.0,
+    stops_under_the_yard: ROOMS_STOPS_UNDER_THE_YARD,
 };
 const ROOM_B_VIEW: PathKey = PathKey {
     frame: 1320,
     position: DVec3::new(0.7, 1.65, -1.6),
     yaw_degrees: -296.0,
     pitch_degrees: -19.0,
-    stops_under_the_yard: 4.0,
+    stops_under_the_yard: ROOMS_STOPS_UNDER_THE_YARD,
 };
 
 // Still in room A over the lamp's and the door's Ticks, and in room B over the sun's step.
@@ -106,7 +109,7 @@ const PATH: [PathKey; 10] = [
         position: DVec3::new(-2.05, 1.65, 1.0),
         yaw_degrees: -270.0,
         pitch_degrees: -5.0,
-        stops_under_the_yard: 4.0,
+        stops_under_the_yard: ROOMS_STOPS_UNDER_THE_YARD,
     },
     PathKey {
         frame: 510,
@@ -141,7 +144,7 @@ const PATH: [PathKey; 10] = [
         position: DVec3::new(2.6, 1.65, 1.0),
         yaw_degrees: -450.0,
         pitch_degrees: -10.0,
-        stops_under_the_yard: 4.0,
+        stops_under_the_yard: ROOMS_STOPS_UNDER_THE_YARD,
     },
     ROOM_B_VIEW,
     PathKey {
@@ -437,12 +440,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_cameras_ev100_is_the_sunlit_scenes_in_the_yard_and_four_stops_under_it_in_each_room() {
+    fn the_cameras_ev100_is_a_sunny_days_in_the_yard_and_12_35_in_each_room() {
         let ev100 = |frame| ReferenceScene::House.camera_at(frame, DVec3::ZERO).ev100;
         let within = |actual: f32, expected: f32| (actual - expected).abs() < 1e-3;
-        assert!(within(ev100(59), 12.3466), "room A: {}", ev100(59));
-        assert!(within(ev100(750), 16.3466), "yard: {}", ev100(750));
-        assert!(within(ev100(1320), 12.3466), "room B: {}", ev100(1320));
+        assert!(within(ev100(59), 12.35), "room A: {}", ev100(59));
+        assert!(within(ev100(750), 15.0), "yard: {}", ev100(750));
+        assert!(within(ev100(1320), 12.35), "room B: {}", ev100(1320));
     }
 
     #[test]

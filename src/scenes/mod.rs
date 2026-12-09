@@ -532,26 +532,23 @@ impl ReferenceScene {
         camera
     }
 
-    /// The scene's exposure at `frame`, an EV100 set by hand (ADR 0023).
-    /// Each scene exposes the sun's illuminance to 1, as it was lit before
-    /// its lights took photometric units: EV100 16.35; house does in its
-    /// yard and keys it four stops down in its rooms along its path.
+    /// Whether the scene is lit and exposed as a sunny day is: town, world
+    /// and house. The others keep a white sun whose illuminance exposes to
+    /// 1, which their tests' oracles assume.
+    fn is_sunny_day(self) -> bool {
+        matches!(self, Self::Town | Self::World | Self::House)
+    }
+
+    /// The scene's exposure at `frame`, an EV100 set by hand (ADR 0023):
+    /// `SUNNY_DAY_EV100` in town, world and house's yard, which house keys
+    /// down to 12.35 in its rooms along its path. Each other scene
+    /// exposes the sun's illuminance to 1, as it was lit before its lights
+    /// took photometric units: EV100 16.35.
     fn ev100(self, frame: u32) -> f32 {
-        let sunlit = ev100_for_exposure(1.0 / SUN_ILLUMINANCE);
         match self {
-            Self::Helmet
-            | Self::PbrSweep
-            | Self::UvGrid
-            | Self::NormalTangent
-            | Self::FarCoplanar
-            | Self::Orrery
-            | Self::Minification
-            | Self::TextureWall
-            | Self::Shadows
-            | Self::Crowd
-            | Self::Town
-            | Self::World => sunlit,
-            Self::House => sunlit - house::stops_under_the_yard(frame),
+            Self::House => SUNNY_DAY_EV100 - house::stops_under_the_yard(frame),
+            _ if self.is_sunny_day() => SUNNY_DAY_EV100,
+            _ => ev100_for_exposure(1.0 / SUN_ILLUMINANCE),
         }
     }
 
@@ -662,8 +659,9 @@ impl ReferenceScene {
         }
     }
 
-    /// The scene's sun, white, of `SUN_ILLUMINANCE`: a directional light
-    /// whose forward axis is turned to shine along the scene's direction.
+    /// The scene's sun, of `SUN_ILLUMINANCE`, `SUN_COLOUR` on a sunny day
+    /// and white elsewhere: a directional light whose forward axis is
+    /// turned to shine along the scene's direction.
     /// town's stands 33° up in the south-southwest, behind the camera's
     /// street, so the street takes the sun between long shadows. house's
     /// stands 37° up in the south-southeast at Tick 0, so it shines through
@@ -688,34 +686,31 @@ impl ReferenceScene {
             rotation: glam::Quat::from_rotation_arc(glam::Vec3::NEG_Z, direction.normalize()),
             ..Transform::IDENTITY
         };
+        let color = if self.is_sunny_day() {
+            SUN_COLOUR
+        } else {
+            glam::Vec3::ONE
+        };
         let light = DirectionalLight {
-            color: glam::Vec3::ONE,
+            color,
             intensity: SUN_ILLUMINANCE,
         };
         (transform, light)
     }
 
     /// The scene's surroundings: from all around, a tenth of the sun's
-    /// illuminance, and a blue background whose luminance in cd/m² is a tenth
-    /// to three tenths of the sun's illuminance in lux.
+    /// illuminance, `SKY_LIGHT_COLOUR` on a sunny day and white elsewhere,
+    /// and a blue background whose luminance in cd/m² is a tenth to three
+    /// tenths of the sun's illuminance in lux.
     pub(crate) fn environment(self) -> Environment {
-        match self {
-            Self::Helmet
-            | Self::PbrSweep
-            | Self::UvGrid
-            | Self::NormalTangent
-            | Self::FarCoplanar
-            | Self::Orrery
-            | Self::Minification
-            | Self::TextureWall
-            | Self::Shadows
-            | Self::Crowd
-            | Self::Town
-            | Self::World
-            | Self::House => Environment {
-                ambient_illuminance: glam::Vec3::splat(0.1 * SUN_ILLUMINANCE),
-                background_luminance: glam::vec3(0.1, 0.2, 0.3) * SUN_ILLUMINANCE,
-            },
+        let sky_light_colour = if self.is_sunny_day() {
+            SKY_LIGHT_COLOUR
+        } else {
+            glam::Vec3::ONE
+        };
+        Environment {
+            ambient_illuminance: sky_light_colour * (0.1 * SUN_ILLUMINANCE),
+            background_luminance: glam::vec3(0.1, 0.2, 0.3) * SUN_ILLUMINANCE,
         }
     }
 
@@ -751,6 +746,14 @@ impl ReferenceScene {
 /// `lux::DIRECT_SUNLIGHT` gives it [ref:bevy-lux-constants] (ADR 0023).
 /// The scenes' other lights are given against it.
 const SUN_ILLUMINANCE: f32 = 100_000.0;
+
+/// A sunny day's exposure in town, world and house's yard.
+const SUNNY_DAY_EV100: f32 = 15.0;
+
+/// A sunny day's sun, warm, and its sky light, blue, chosen by hand. Each
+/// has a luminance of 1, so the light it colours keeps its illuminance.
+const SUN_COLOUR: glam::Vec3 = glam::Vec3::new(1.166, 0.974, 0.765);
+const SKY_LIGHT_COLOUR: glam::Vec3 = glam::Vec3::new(0.575, 1.03, 1.954);
 
 /// Red, green, blue and yellow, 2 m up and 2 m from the origin along X and Z,
 /// each giving the sun's illuminance 3 m away and reaching 20 m.
@@ -1711,6 +1714,58 @@ mod tests {
             assert!(
                 golden.iter().all(|frame| checked.contains(frame)),
                 "{scene:?}"
+            );
+        }
+    }
+
+    /// town, world and house stand under a warm sun and a blue sky light,
+    /// each colour of luminance 1 so that the sun gives 100,000 lx and the
+    /// sky light 10,000, at a sunny day's EV100; the other scenes stand
+    /// under a white sun and sky light, with the sun's illuminance exposed
+    /// to 1 at EV100 16.35.
+    #[test]
+    fn town_world_and_house_take_a_sunny_days_light_and_the_rest_a_white_sun_exposed_to_one() {
+        let near = |actual: glam::Vec3, expected: [f32; 3], tolerance: f32| {
+            (actual - glam::Vec3::from_array(expected))
+                .abs()
+                .max_element()
+                <= tolerance
+        };
+        let luminance = glam::Vec3::from_array(crate::render::targets::LUMINANCE_COEFFICIENTS);
+        for scene in ReferenceScene::ALL {
+            let sunny = matches!(
+                scene,
+                ReferenceScene::Town | ReferenceScene::World | ReferenceScene::House
+            );
+            let (sun_colour, sky_light, ev100) = if sunny {
+                ([1.166, 0.974, 0.765], [5_750.0, 10_300.0, 19_540.0], 15.0)
+            } else {
+                ([1.0; 3], [10_000.0; 3], 16.3466)
+            };
+            let (_, sun) = scene.sun();
+            assert!(
+                near(sun.color, sun_colour, 1e-6),
+                "{scene:?}: {}",
+                sun.color
+            );
+            assert_eq!(sun.intensity, 100_000.0, "{scene:?}");
+            assert!(
+                (sun.color.dot(luminance) - 1.0).abs() < 1e-3,
+                "{scene:?}: {}",
+                sun.color
+            );
+            let ambient = scene.environment().ambient_illuminance;
+            assert!(near(ambient, sky_light, 0.01), "{scene:?}: {ambient}");
+            assert!(
+                (ambient.dot(luminance) / 10_000.0 - 1.0).abs() < 1e-3,
+                "{scene:?}: {ambient}"
+            );
+            // house's yard, where its exposure is the sunlit scenes'.
+            let camera = scene.camera_at(750, glam::DVec3::ZERO);
+            assert!(
+                (camera.ev100 - ev100).abs() < 1e-3,
+                "{scene:?}: {}",
+                camera.ev100
             );
         }
     }

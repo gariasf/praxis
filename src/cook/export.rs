@@ -1220,8 +1220,9 @@ mod tests {
         assert_eq!(birds, 10_000);
     }
 
-    /// house at each Golden frame: the sun turned west half a degree a second
-    /// from (-0.4, -0.6, -0.7), as drawn a Tick behind the frame's time; room
+    /// house at each Golden frame: the sun, in its warm colour under the sky
+    /// light's blue, turned west half a degree a second from
+    /// (-0.4, -0.6, -0.7), as drawn a Tick behind the frame's time; room
     /// A's door shut and its lamp dark at frame 59, the lamp lit behind the
     /// shut door at frame 180, and from frame 300 the door a quarter turn open
     /// and the lamp lit.
@@ -1253,6 +1254,18 @@ mod tests {
                 &direction.to_array(),
                 1e-5,
                 &what("sun direction"),
+            );
+            assert_near(
+                &floats(&suns[0]["color"]),
+                &[1.166, 0.974, 0.765],
+                1e-6,
+                &what("sun colour"),
+            );
+            assert_near(
+                &floats(&scene["environment"]["ambient_illuminance"]),
+                &[5_750.0, 10_300.0, 19_540.0],
+                0.01,
+                &what("sky light"),
             );
 
             let doors: Vec<_> = (scene["renderables"].as_array().unwrap().iter())
