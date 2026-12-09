@@ -299,6 +299,16 @@ fn instance_lod(instance: InstanceData, mesh: MeshData) -> u32 {
     );
 }
 
+// The most LOD error the LOD threshold allows a Mesh drawn at the centre of
+// the Instance's Mesh bounds. For a Shadow proxy it is no less than the LOD
+// error of the LOD its Renderable draws while that centre lies within the
+// Renderable's Mesh bounds and no LOD is forced.
+fn allowed_lod_error(instance: InstanceData, mesh: MeshData) -> f32 {
+    let bounds_min = vec3<f32>(mesh.bounds_min[0], mesh.bounds_min[1], mesh.bounds_min[2]);
+    let bounds_max = vec3<f32>(mesh.bounds_max[0], mesh.bounds_max[1], mesh.bounds_max[2]);
+    return camera.lod_error_per_metre * length(bounds_centre(instance, bounds_min, bounds_max));
+}
+
 // The Meshlet records, the packed indices and the Thin Primitives' packed
 // indices that LOD `lod` of the Mesh at `mesh_index` in the Mesh table takes
 // in the frame's draw: every triangle of a `small` Instance counts as a Thin
@@ -373,9 +383,11 @@ fn visible_before(slot: u32) -> bool {
 // block's earlier slots into its offsets, under that LOD, NOT_DRAWN in
 // their place where it is not drawn, and the block's sum after every slot's.
 // A slot's fourth word is the LOD error, in metres at the Instance's scale,
-// of the LOD its Instance draws where a phase draws it, which the shadow
-// mask pass reads: phase one writes it whether or not it draws the
-// Instance, so the mask does not depend on what is culled.
+// of the LOD its Instance draws where a phase draws it, or, for a Shadow
+// proxy, which no phase draws, the most the LOD threshold allows where it
+// stands (`allowed_lod_error`), which the shadow mask pass reads: phase one
+// writes it whether or not it draws the Instance, so the mask does not
+// depend on what is culled.
 // Phase one draws an Instance in view that was visible the frame before.
 // Phase two finds each Instance in view visible unless it lies behind what
 // phase one drew, records which are, and draws those phase one did not.
@@ -422,14 +434,19 @@ fn offset_slots(
         }
         // A shadow proxy's Mesh has no Meshlets: rays trace it, no pass
         // draws it.
-        drawn = drawn && mesh.meshlet_counts[0] != 0u;
+        let shadow_proxy = mesh.meshlet_counts[0] == 0u;
+        drawn = drawn && !shadow_proxy;
         drawn = drawn && (!CULLING || thin_kept_samples(coverage) != 0u);
         if drawn && CULLING && mesh.thin_triangle_counts[0] == mesh.triangle_counts[0] {
             drawn = thin_kept_samples(widest_tube_coverage(instance, mesh, bounds)) != 0u;
         }
         if drawn || !PHASE_TWO {
             lod = instance_lod(instance, mesh);
-            lod_error_metres = mesh.lod_errors_metres[lod] * instance_scale(instance);
+            lod_error_metres = select(
+                mesh.lod_errors_metres[lod] * instance_scale(instance),
+                allowed_lod_error(instance, mesh),
+                shadow_proxy
+            );
         }
         if drawn {
             counts = lod_counts(instance.mesh, lod, small);
