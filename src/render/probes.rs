@@ -168,7 +168,6 @@ pub(crate) struct Cascades {
     irradiance: Counted<wgpu::Texture>,
     depth_moments: Counted<wgpu::Texture>,
     states: Counted<wgpu::Buffer>,
-    sampler: wgpu::Sampler,
 }
 
 impl Cascades {
@@ -221,12 +220,6 @@ impl Cascades {
                     mapped_at_creation: false,
                 },
             ),
-            sampler: device.create_sampler(&wgpu::SamplerDescriptor {
-                label: Some("Probe Sampler"),
-                mag_filter: wgpu::FilterMode::Linear,
-                min_filter: wgpu::FilterMode::Linear,
-                ..Default::default()
-            }),
         }
     }
 
@@ -244,10 +237,6 @@ impl Cascades {
             dimension: Some(wgpu::TextureViewDimension::D2Array),
             ..Default::default()
         })
-    }
-
-    pub(crate) fn sampler(&self) -> &wgpu::Sampler {
-        &self.sampler
     }
 
     pub(crate) fn states(&self) -> &wgpu::Buffer {

@@ -2198,63 +2198,138 @@ fn a_lambertian_hit_sends_back_its_albedo_times_the_illuminance_times_the_cosine
     }
 }
 
-/// A Probe's map is sampled at the centre of the texel facing a direction,
-/// within 1.22e-3 texel, and half a texel or more inside the map's edges, so a
-/// bilinear tap reads no neighbouring Probe's map.
+/// The first and last Probes, on maps of 8 and 16 texels.
+const MAP_PROBES: [([u32; 3], u32); 2] = [([0, 0, 0], 8), ([31, 15, 31], 16)];
+
+/// WGSL that reads, through `probe_map_taps` about `direction`, the map of
+/// `probe`, `side` texels wide, holding at each texel what `field` gives of
+/// its place in the map, a `vec2<u32>`.
+fn probe_map_read(
+    probe: [u32; 3],
+    side: u32,
+    direction: &str,
+    field: impl Fn(&str) -> String,
+) -> String {
+    let [across, level, deep] = probe;
+    let taps =
+        format!("probe_map_taps(vec3<u32>({across}u, {level}u, {deep}u), {direction}, {side}u)");
+    let origin = format!("vec2<u32>({}u, {}u)", (level * 32 + across) * side, deep * side);
+    let tap = |index: usize| field(&format!("({taps}.texels[{index}] - {origin})"));
+    format!(
+        "mix(mix({}, {}, {taps}.fraction.x), mix({}, {}, {taps}.fraction.x), {taps}.fraction.y)",
+        tap(0),
+        tap(1),
+        tap(2),
+        tap(3)
+    )
+}
+
+/// A Probe's map read toward a texel's direction returns that texel's value,
+/// and every tap about any direction, the map's edges and corners included,
+/// lies in the Probe's own map, so a read takes no neighbouring Probe's light.
 #[test]
-fn a_probes_map_is_sampled_at_the_texel_facing_a_direction_half_a_texel_inside_its_edges() {
+fn a_probes_map_is_read_at_the_texel_facing_a_direction_and_in_its_own_map() {
     let Some(context) = gpu_context() else {
         return;
     };
-    for ([across, level, deep], side) in [([0u32, 0, 0], 8u32), ([31, 15, 31], 16)] {
-        let origin = [(level * 32 + across) * side, deep * side].map(|texel| texel as f32);
-        let sampled = |direction: &str, inputs: &[[f32; 4]]| {
-            let probe = format!("vec3<u32>({across}u, {level}u, {deep}u)");
-            let size = format!("vec2<f32>({}.0, {}.0)", 32 * 16 * side, 32 * side);
-            let expression = format!(
-                "vec4<f32>(probe_map_coordinates({probe}, {direction}, {side}u) * {size}, 0.0, 0.0)"
-            );
-            evaluate(&context, &expression, inputs)
-        };
+    for ([across, level, deep], side) in MAP_PROBES {
+        let place = |texel: &str| format!("vec2<f32>({texel})");
+        let centre = format!("probe_map_direction(vec2<u32>(input.xy), {side}u)");
+        let expression = format!(
+            "vec4<f32>({}, 0.0, 0.0)",
+            probe_map_read([across, level, deep], side, &centre, place)
+        );
         let texels: Vec<[f32; 4]> = (0..side * side)
             .map(|texel| [(texel % side) as f32, (texel / side) as f32, 0.0, 0.0])
             .collect();
-        let centres = sampled(
-            &format!("probe_map_direction(vec2<u32>(input.xy), {side}u)"),
-            &texels,
-        );
-        // WGSL floor 2.5 × 2⁻¹¹ texel, at the last texels of Probe (31, 15, 31):
-        // their centres, 8,176 + 15.5 and nearby, are sums f32 holds exactly,
-        // the encode's error of about 1e-5 texel being under half their ULP,
-        // and the division by the texture's 8,192 texels, exact where it rounds
-        // correctly, may land 2.5 ULP of a quotient under 1, 2.5 × 2⁻²⁴, off
-        // [ref:wgsl-2026-float-accuracy], which the product by 8,192 brings
-        // back exactly. Under round toward zero [ref:msl-4.1-rounding] the sum
-        // can also fall a whole ULP, 4.9e-4 texel, to 1.71e-3, over this.
-        let tolerance = 2.5 / 2048.0;
-        for (texel, centre) in texels.iter().zip(centres) {
+        // WGSL floor about 1e-5 texel times the map's side: the encode's
+        // error, about 1e-5 texel, can take a texel's centre a hair below it,
+        // where at an edge the fold weighs the texel it mirrors, up to 15
+        // texels away, by that hair.
+        let tolerance = 1e-3;
+        for (texel, read) in texels.iter().zip(evaluate(&context, &expression, &texels)) {
             for axis in 0..2 {
-                let expected = origin[axis] + texel[axis] + 0.5;
                 assert!(
-                    (centre[axis] - expected).abs() <= tolerance,
-                    "texel {texel:?} of Probe {across}, {level}, {deep} is sampled at {centre:?}"
+                    (read[axis] - texel[axis]).abs() <= tolerance,
+                    "texel {texel:?} of Probe {across}, {level}, {deep} reads {read:?}"
                 );
             }
         }
-        let edges = sampled("input.xyz", &[[0.0, 0.0, -1.0, 0.0], [1.0, 0.0, 0.0, 0.0]]);
-        let inside = origin.map(|start| start + side as f32 - 0.5);
-        // WGSL floor 0 where that division is exact, as it is when correctly
-        // rounded or taken as a reciprocal: the clamp puts the edges at half a
-        // texel inside exactly.
-        assert_eq!(
-            edges[0][..2],
-            inside,
-            "-Z of Probe {across}, {level}, {deep}"
+
+        let taps = format!(
+            "probe_map_taps(vec3<u32>({across}u, {level}u, {deep}u), octahedral_decode(input.xy), {side}u).texels"
         );
-        assert_eq!(
-            edges[1][0], inside[0],
-            "+X of Probe {across}, {level}, {deep}"
+        let expression = format!(
+            "vec4<f32>(vec2<f32>(min(min({taps}[0], {taps}[1]), min({taps}[2], {taps}[3]))), \
+             vec2<f32>(max(max({taps}[0], {taps}[1]), max({taps}[2], {taps}[3]))))"
         );
+        let steps = 8 * side;
+        let coordinates: Vec<[f32; 4]> = (0..=steps * steps + 2 * steps)
+            .map(|step| {
+                let at = |index: u32| index as f32 / steps as f32 * 2.0 - 1.0;
+                [at(step % (steps + 1)), at(step / (steps + 1)), 0.0, 0.0]
+            })
+            .collect();
+        let first = [(level * 32 + across) * side, deep * side].map(|texel| texel as f32);
+        let last = first.map(|start| start + (side - 1) as f32);
+        for (coordinate, taps) in coordinates.iter().zip(evaluate(&context, &expression, &coordinates)) {
+            // WGSL floor 0: integer texels.
+            assert!(
+                taps[0] >= first[0] && taps[1] >= first[1] && taps[2] <= last[0] && taps[3] <= last[1],
+                "at {coordinate:?}, Probe {across}, {level}, {deep} taps {taps:?}, outside {first:?} to {last:?}"
+            );
+        }
+    }
+}
+
+/// A Probe's map holding each texel's own direction reads, toward two
+/// directions 2e-4 apart, values no farther apart than 1e-3 wherever they
+/// lie: across the seams where the octahedron folds its lower half, X or Y
+/// 0 below the equator, and its corner at −Z, which a read taps across as
+/// DDGI's gutters let it [ref:majercik-2019-ddgi-probe-encoding], and across
+/// the equator.
+#[test]
+fn a_probes_map_is_read_without_a_step_across_its_folded_edges() {
+    let Some(context) = gpu_context() else {
+        return;
+    };
+    let offset = 1e-4;
+    let mut pairs: Vec<[glam::DVec3; 2]> = Vec::new();
+    for along in [-0.7_f64, -0.3, 0.2, 0.6] {
+        let below = -(1.0 - along * along).sqrt();
+        pairs.push([offset, -offset].map(|x| glam::dvec3(x, along, below)));
+        pairs.push([offset, -offset].map(|y| glam::dvec3(along, y, below)));
+        pairs.push([offset, -offset].map(|z| glam::dvec3(along, below, z)));
+    }
+    let corner = |x: f64, y: f64| glam::dvec3(x, y, -1.0);
+    for [x, y] in [[-offset, offset], [offset, -offset], [-offset, -offset]] {
+        pairs.push([corner(offset, offset), corner(x, y)]);
+    }
+    let directions: Vec<[f32; 4]> = pairs
+        .iter()
+        .flatten()
+        .map(|direction| direction.normalize().as_vec3().extend(0.0).to_array())
+        .collect();
+    for (probe, side) in MAP_PROBES {
+        let field = |texel: &str| format!("probe_map_direction({texel}, {side}u)");
+        let expression = format!(
+            "vec4<f32>({}, 0.0)",
+            probe_map_read(probe, side, "input.xyz", field)
+        );
+        let reads = evaluate(&context, &expression, &directions);
+        // WGSL floor about 1e-5: the encode's 1e-5 texel times the field's
+        // change across a texel, at most a quarter; the pair's own 2e-4 apart
+        // moves the interpolant by up to about 6e-4 at the map's corners,
+        // where the octahedron stretches it most.
+        for (pair, read) in pairs.iter().zip(reads.chunks(2)) {
+            let step = (glam::Vec4::from(read[0]) - glam::Vec4::from(read[1])).length();
+            assert!(
+                step <= 1e-3,
+                "map of Probe {probe:?}, {side} texels, steps by {step} from {} to {}",
+                pair[0],
+                pair[1]
+            );
+        }
     }
 }
 

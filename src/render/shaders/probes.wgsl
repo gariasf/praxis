@@ -101,17 +101,39 @@ fn probe_texel_facing(stored: vec3<u32>, direction: vec3<f32>, side: u32) -> vec
     return vec2<u32>((stored.y * PROBE_COUNTS.x + stored.x) * side, stored.z * side) + map_texel;
 }
 
-// Half a texel or more inside the map: the maps lie edge to edge, so a tap past one reads its neighbour.
-fn probe_map_coordinates(stored: vec3<u32>, direction: vec3<f32>, side: u32) -> vec2<f32> {
-    let side_texels = f32(side);
-    let in_map = clamp(
-        (octahedral_encode(direction) + 1.0) * 0.5 * side_texels,
-        vec2<f32>(0.5),
-        vec2<f32>(side_texels - 0.5)
+// The texel of a Probe's map that `texel`, at most one past an edge, stands for: past a side, the one the
+// octahedron's fold mirrors along it, as DDGI's gutters copy it [ref:majercik-2019-ddgi-probe-encoding]; past a
+// corner, the opposite corner.
+fn probe_map_folded(texel: vec2<i32>, side: i32) -> vec2<i32> {
+    let last = side - 1;
+    let across_column = vec2<i32>(clamp(texel.x, 0, last), last - texel.y);
+    let column_folded = select(texel, across_column, texel.x < 0 || texel.x > last);
+    let across_row = vec2<i32>(last - column_folded.x, clamp(column_folded.y, 0, last));
+    return select(column_folded, across_row, column_folded.y < 0 || column_folded.y > last);
+}
+
+// The four texels of a Cascade's texture a bilinear read of a Probe's map takes about `direction`, in rows
+// of two, and the weights of each row's second texel and of the second row.
+struct ProbeMapTaps {
+    texels: array<vec2<u32>, 4>,
+    fraction: vec2<f32>,
+}
+
+fn probe_map_taps(stored: vec3<u32>, direction: vec3<f32>, side: u32) -> ProbeMapTaps {
+    let continuous = (octahedral_encode(direction) + 1.0) * 0.5 * f32(side) - 0.5;
+    let lower = floor(continuous);
+    let first = vec2<i32>(lower);
+    let side_signed = i32(side);
+    let map_origin = vec2<u32>((stored.y * PROBE_COUNTS.x + stored.x) * side, stored.z * side);
+    return ProbeMapTaps(
+        array<vec2<u32>, 4>(
+            map_origin + vec2<u32>(probe_map_folded(first, side_signed)),
+            map_origin + vec2<u32>(probe_map_folded(first + vec2<i32>(1, 0), side_signed)),
+            map_origin + vec2<u32>(probe_map_folded(first + vec2<i32>(0, 1), side_signed)),
+            map_origin + vec2<u32>(probe_map_folded(first + vec2<i32>(1, 1), side_signed))
+        ),
+        continuous - lower
     );
-    let map_origin = vec2<f32>(vec2<u32>((stored.y * PROBE_COUNTS.x + stored.x) * side, stored.z * side));
-    let texture_size = vec2<f32>(vec2<u32>(PROBE_COUNTS.x * PROBE_COUNTS.y, PROBE_COUNTS.z) * side);
-    return (map_origin + in_map) / texture_size;
 }
 
 // DDGI 2021's self-shadow bias, eq. (2) [ref:majercik-2021-ddgi-self-shadow-bias], in spacings.

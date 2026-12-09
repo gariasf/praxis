@@ -315,10 +315,6 @@ impl ProbeUpdatePass {
                 ("probe_update_counts", counts.as_entire_binding()),
                 ("probe_irradiance", sampled(&irradiance_view)),
                 ("probe_depth_moments", sampled(&depth_moments_view)),
-                (
-                    "probe_sampler",
-                    wgpu::BindingResource::Sampler(cascades.sampler()),
-                ),
                 ("interior_boxes", interior_boxes.as_entire_binding()),
                 ("interior_openings", interior_openings.as_entire_binding()),
             ],
