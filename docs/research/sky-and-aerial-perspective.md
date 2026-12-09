@@ -113,6 +113,8 @@ Praxis sets an EV100 per Reference scene by hand, and ADR 0023 has histogram ada
 
 ## Options
 
+Decided 2026-12-09 ([decision](https://github.com/gariasf/praxis/issues/17#issuecomment-7543411069), ADR 0028): S1, with A1 and P1, on a prototype's figures from one engine source on both adapters. On `world` at 2560×1440 the three add 265.6 µs to the GPU frame on the M4 Pro and 153.7 µs on the RTX 2070 SUPER, and 567,264 bytes; S2 adds 157.8 µs and 138.1 µs with a rebuild of 88.7 ms and 53.6 ms on a change of the atmosphere, and S3 404.7 µs and 237.0 µs. A1's lookup costs 66.2 µs and 24.9 µs against a full-screen pass of 371.8 µs and 192.7 µs, so A2 was not priced, and P1's read 3.3 µs and 3.6 µs; P2 and P3 were not built. A1's volume spans 32 km, not the View distance. The options stand below as they were put.
+
 Sky and sun:
 
 - **S1. Tables rebuilt each frame, row 7**, with the sun's colour and illuminance from its transmittance table (11) and its disc composited on the sky. Class (a); 0.31 ms at 1280×720 on an NVIDIA 1080, the M4 Pro's and RTX 2070 SUPER's cost unpublished; about 0.56 MB of tables. Open: its RGB rather than spectral light, and its accuracy at twilight against a reference.

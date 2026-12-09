@@ -329,6 +329,11 @@ When reviewing changes, check for:
       is a `sample_mask` the depth passes write, through pipelines of
       their own, the same samples in every fragment of a pixel, from a
       stage that reads a flat input (ADR 0027)
+- [ ] The sky, the sun's light at the ground, the sky light, haze and
+      a Probe ray's miss read one atmosphere's tables, rebuilt without
+      screen-space history; haze is a lookup at the fragment's own
+      distance in the lit pass, never a pass over the resolved colour
+      (ADR 0028)
 - [ ] A newly used wgpu feature or limit joins the Capability floor,
       or, outside the capability matrix's Tiers 1-2, has a path for
       adapters without it (ADR 0021)
