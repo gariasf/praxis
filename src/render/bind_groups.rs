@@ -507,13 +507,42 @@ pub const MAIN_PASS_INPUTS: BindGroupDefinition = BindGroupDefinition {
         filtering_sampler("probe_sampler", wgpu::ShaderStages::FRAGMENT),
         interior_boxes(wgpu::ShaderStages::FRAGMENT),
         interior_openings(wgpu::ShaderStages::FRAGMENT),
+        uniform("sky", "SkyUniform", wgpu::ShaderStages::FRAGMENT),
+        sky_table("sky_transmittance", wgpu::ShaderStages::FRAGMENT),
+        sky_table("sky_view", wgpu::ShaderStages::FRAGMENT),
+        filtering_sampler("sky_sampler", wgpu::ShaderStages::FRAGMENT),
     ],
 };
 
 /// The bindings of `MAIN_PASS_INPUTS` that a lit pass without the Probes
 /// reads.
-pub const MAIN_PASS_INPUTS_WITHOUT_PROBES: [&str; 3] =
-    ["meshlet_records", "shadow_mask", "shadow_mask_samples"];
+pub const MAIN_PASS_INPUTS_WITHOUT_PROBES: [&str; 7] = [
+    "meshlet_records",
+    "shadow_mask",
+    "shadow_mask_samples",
+    "sky",
+    "sky_transmittance",
+    "sky_view",
+    "sky_sampler",
+];
+
+/// Group 3 of the sky pass, each stage's group holding only the bindings it
+/// reads or writes: the sky's uniform, which the CPU writes, the tables each
+/// stage writes and those it reads, which the stages before it wrote, and
+/// the sky's and the sun's illuminance at the ground.
+pub const SKY_TABLES: BindGroupDefinition = BindGroupDefinition {
+    index: 3,
+    label: "Sky Tables Bind Group",
+    bindings: &[
+        uniform("sky", "SkyUniform", wgpu::ShaderStages::COMPUTE),
+        filtering_sampler("sky_sampler", wgpu::ShaderStages::COMPUTE),
+        sky_table("sky_transmittance", wgpu::ShaderStages::COMPUTE),
+        sky_table("multiple_scattering", wgpu::ShaderStages::COMPUTE),
+        written_sky_table("transmittance_out"),
+        written_sky_table("multiple_scattering_out"),
+        written_sky_table("sky_view_out"),
+    ],
+};
 
 /// Group 3 of the light count pass, which runs with the
 /// `count_point_lights` Render switch on: the camera and the lights, which
@@ -994,6 +1023,40 @@ const fn channel(name: &'static str) -> Binding {
         stages: wgpu::ShaderStages::FRAGMENT,
         count: NonZeroU32::new(CLASSES_PER_CHANNEL),
         writer: Writer::Cpu,
+    }
+}
+
+/// A table of the sky pass, which `stages` sample with filtering.
+const fn sky_table(name: &'static str, stages: wgpu::ShaderStages) -> Binding {
+    Binding {
+        binding_type: wgpu::BindingType::Texture {
+            sample_type: wgpu::TextureSampleType::Float { filterable: true },
+            view_dimension: wgpu::TextureViewDimension::D2,
+            multisampled: false,
+        },
+        ..loaded_texture(
+            name,
+            "texture_2d<f32>",
+            wgpu::TextureSampleType::Float { filterable: true },
+            false,
+            stages,
+        )
+    }
+}
+
+/// A table the sky pass writes.
+const fn written_sky_table(name: &'static str) -> Binding {
+    Binding {
+        name,
+        wgsl_type: "texture_storage_2d<rgba16float, write>",
+        binding_type: wgpu::BindingType::StorageTexture {
+            access: wgpu::StorageTextureAccess::WriteOnly,
+            format: wgpu::TextureFormat::Rgba16Float,
+            view_dimension: wgpu::TextureViewDimension::D2,
+        },
+        stages: wgpu::ShaderStages::COMPUTE,
+        count: None,
+        writer: Writer::Gpu,
     }
 }
 

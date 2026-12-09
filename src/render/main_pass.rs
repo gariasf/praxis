@@ -10,7 +10,8 @@
 //! lit pass draws it first. Each draw is followed by its phase's Thin
 //! Primitives' and small Instances' through a pipeline of their own, whose
 //! depth passes write which samples a fragment keeps (ADR 0027), so no other
-//! geometry pays for a written sample mask.
+//! geometry pays for a written sample mask. On a frame with a sky, the lit
+//! pass draws it last, where depth is still cleared (ADR 0028).
 
 use crate::render::bind_groups::{
     BindGroupDefinition, MAIN_PASS_INPUTS, MAIN_PASS_INPUTS_WITHOUT_PROBES, pipeline_layout,
@@ -25,6 +26,7 @@ use crate::render::probes::Cascades;
 use crate::render::readback::FrameTimestamps;
 use crate::render::renderer::RenderSwitches;
 use crate::render::shaders;
+use crate::render::sky_pass::SkyPass;
 use crate::render::targets::{self, RenderTargets};
 
 /// The depth pre-pass's label, and its name in frame stats.
@@ -62,6 +64,18 @@ pub struct MainPass {
     keeps_depth: bool,
     /// With the Probes on, what the lit pass reads of them.
     probes: Option<ProbeInputs>,
+    /// The sky where no surface was drawn.
+    sky_pipeline: wgpu::RenderPipeline,
+    sky: SkyInputs,
+}
+
+/// What the sky's draw reads of the sky pass: its uniform, its
+/// transmittance and sky-view tables, and their sampler.
+struct SkyInputs {
+    uniform: wgpu::Buffer,
+    transmittance: wgpu::TextureView,
+    sky_view: wgpu::TextureView,
+    sampler: wgpu::Sampler,
 }
 
 /// The Cascades, their Probes' irradiance and depth moments, the sampler that
@@ -85,12 +99,14 @@ impl MainPass {
     /// The pass, given the layouts of the shared bind groups its shader
     /// module declares, which draws `culling_pass`'s frame's draw from its
     /// Meshlet records, packed indices and indirect arguments, its lit
-    /// pipeline as `switches` set, lit by `probe_update`'s Probes if given.
+    /// pipeline as `switches` set, lit by `probe_update`'s Probes if given,
+    /// and its sky drawn from `sky_pass`'s tables.
     pub fn new(
         device: &wgpu::Device,
         bind_group_layouts: &[(&BindGroupDefinition, &wgpu::BindGroupLayout)],
         culling_pass: &CullingPass,
         probe_update: Option<&ProbeUpdatePass>,
+        sky_pass: &SkyPass,
         switches: RenderSwitches,
     ) -> MainPass {
         let inputs_layout = match probe_update {
@@ -238,6 +254,13 @@ impl MainPass {
             fragment.entry_point = Some("fs_thin_main");
         }
         let thin_lit_pipeline = device.create_render_pipeline(&lit_descriptor);
+        lit_descriptor.label = Some("Sky Pipeline");
+        lit_descriptor.vertex.entry_point = Some("vs_sky");
+        if let Some(fragment) = &mut lit_descriptor.fragment {
+            fragment.entry_point = Some("fs_sky");
+        }
+        lit_descriptor.primitive.cull_mode = None;
+        let sky_pipeline = device.create_render_pipeline(&lit_descriptor);
         MainPass {
             depth_prepass_pipeline,
             lit_pass_depth_pipeline,
@@ -262,6 +285,13 @@ impl MainPass {
                     interior_openings: probe_update.interior_openings().clone(),
                 }
             }),
+            sky_pipeline,
+            sky: SkyInputs {
+                uniform: sky_pass.uniform().clone(),
+                transmittance: sky_pass.transmittance().clone(),
+                sky_view: sky_pass.sky_view().clone(),
+                sampler: sky_pass.sampler().clone(),
+            },
         }
     }
 
@@ -305,6 +335,19 @@ impl MainPass {
                 (
                     "shadow_mask_samples",
                     wgpu::BindingResource::TextureView(render_targets.shadow_mask_samples()),
+                ),
+                ("sky", self.sky.uniform.as_entire_binding()),
+                (
+                    "sky_transmittance",
+                    wgpu::BindingResource::TextureView(&self.sky.transmittance),
+                ),
+                (
+                    "sky_view",
+                    wgpu::BindingResource::TextureView(&self.sky.sky_view),
+                ),
+                (
+                    "sky_sampler",
+                    wgpu::BindingResource::Sampler(&self.sky.sampler),
                 ),
             ]
             .into_iter()
@@ -379,8 +422,8 @@ impl MainPass {
     /// at depth equal, with `target_groups` and `bind_groups` set, and
     /// resolves the colour into
     /// the HDR target, timed into `timestamps`. Each draw is followed
-    /// by the Thin Primitives' and small Instances' of its phases, and the
-    /// last by `probe_view`'s spheres, if given.
+    /// by the Thin Primitives' and small Instances' of its phases, then,
+    /// with `sky`, the sky, and last `probe_view`'s spheres, if given.
     #[expect(clippy::too_many_arguments)]
     pub fn record_lit_pass(
         &self,
@@ -389,6 +432,7 @@ impl MainPass {
         target_groups: &MainTargetGroups,
         bind_groups: &[(&BindGroupDefinition, &wgpu::BindGroup)],
         background: wgpu::Color,
+        sky: bool,
         probe_view: Option<&ProbeViewPass>,
         timestamps: &mut Option<FrameTimestamps<'_>>,
     ) {
@@ -417,6 +461,10 @@ impl MainPass {
         lit_pass.set_pipeline(&self.thin_lit_pipeline);
         lit_pass.draw_indexed_indirect(&self.frame_draw_buffer, PHASE_ONE_THIN_DRAW_OFFSET);
         lit_pass.draw_indexed_indirect(&self.frame_draw_buffer, PHASE_TWO_THIN_DRAW_OFFSET);
+        if sky {
+            lit_pass.set_pipeline(&self.sky_pipeline);
+            lit_pass.draw(0..3, 0..1);
+        }
         if let Some(probe_view) = probe_view {
             probe_view.record(&mut lit_pass);
         }

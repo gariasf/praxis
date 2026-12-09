@@ -4359,6 +4359,41 @@ fn sky_azimuth_cosine_measures_about_up_and_takes_one_when_vertical() {
     }
 }
 
+/// The sun disc above the atmosphere gives the luminous solar constant over
+/// its solid angle inside it, about 1.97e9 cd/m², and nothing outside: f64's
+/// figure to 1e-5, where WGSL's sine of the half angle and the division
+/// floor it.
+#[test]
+fn sky_sun_disc_luminance_spreads_the_solar_constant_over_the_disc() {
+    let Some(context) = gpu_context() else {
+        return;
+    };
+    let radius = f64::from(sky_pass::SUN_ANGULAR_RADIUS);
+    let inside = f64::from(sky_pass::TOP_OF_ATMOSPHERE_ILLUMINANCE)
+        / (2.0 * std::f64::consts::PI * (1.0 - radius.cos()));
+    let cases = [
+        (0.0, inside),
+        (0.9 * radius, inside),
+        (1.1 * radius, 0.0),
+        (1.5, 0.0),
+    ];
+    let inputs: Vec<[f32; 4]> = (cases.iter())
+        .map(|&(angle, _)| [angle.cos() as f32, 0.0, 0.0, 0.0])
+        .collect();
+    let results = evaluate(
+        &context,
+        "vec4<f32>(sky_sun_disc_luminance(input.x))",
+        &inputs,
+    );
+    for ((angle, expected), result) in cases.into_iter().zip(results) {
+        let actual = f64::from(result[0]);
+        assert!(
+            (actual - expected).abs() <= 1e-5 * expected,
+            "{angle} rad from the centre: {actual}, expected {expected}"
+        );
+    }
+}
+
 /// A headless context, or `None` after saying so on a machine without a GPU
 /// adapter, where GPU tests skip.
 pub(super) fn gpu_context() -> Option<GpuContext> {

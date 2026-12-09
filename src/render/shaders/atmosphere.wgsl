@@ -169,3 +169,13 @@ fn sky_azimuth_cosine(direction: vec3<f32>, sun: vec3<f32>) -> f32 {
     let lengths = length(direction.xz) * length(sun.xz);
     return select(1.0, dot(direction.xz, sun.xz) / lengths, lengths > 1e-8);
 }
+
+// The sun disc's luminance above the atmosphere at cosine `cosine_to_sun` from
+// its centre, cd/m²: the illuminance at the top of the atmosphere over the
+// disc's solid angle inside it, none outside.
+fn sky_sun_disc_luminance(cosine_to_sun: f32) -> f32 {
+    // 2π(1 − cos θ) as 4π sin²(θ/2): 1 − cos θ in f32 keeps two digits.
+    let half_sine = sin(0.5 * SKY_SUN_ANGULAR_RADIUS);
+    let solid_angle = 4.0 * PI * half_sine * half_sine;
+    return select(0.0, SKY_TOP_OF_ATMOSPHERE_ILLUMINANCE / solid_angle, cosine_to_sun >= cos(SKY_SUN_ANGULAR_RADIUS));
+}
