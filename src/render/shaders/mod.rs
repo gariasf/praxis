@@ -42,7 +42,7 @@ use crate::render::probe_view_pass::{
 };
 use crate::render::probes::{
     CASCADE_COUNT, CASCADE_FADE_SPACINGS, DEPTH_MOMENTS_SIDE_TEXELS, IRRADIANCE_SIDE_TEXELS,
-    LOOKUP_REACH_SPACINGS, PROBE_COUNT, PROBE_COUNTS, PROBE_LIGHT_SCALE,
+    LOOKUP_REACH_SPACINGS, MAP_GRID, MAP_LEVELS_ACROSS, PROBE_COUNT, PROBE_COUNTS, PROBE_LIGHT_SCALE,
 };
 #[cfg(test)]
 use crate::render::renderer::RenderCapacities;
@@ -575,6 +575,8 @@ impl ShaderModule {
              const LOOKUP_REACH_SPACINGS: vec3<f32> = vec3<f32>({:?}, {:?}, {:?});\n\
              const PROBE_IRRADIANCE_SIDE_TEXELS: u32 = {IRRADIANCE_SIDE_TEXELS}u;\n\
              const PROBE_DEPTH_MOMENTS_SIDE_TEXELS: u32 = {DEPTH_MOMENTS_SIDE_TEXELS}u;\n\
+             const PROBE_MAP_LEVELS_ACROSS: u32 = {MAP_LEVELS_ACROSS}u;\n\
+             const PROBE_MAP_GRID: vec2<u32> = vec2<u32>({}u, {}u);\n\
              const PROBE_LIGHT_SCALE: f32 = {PROBE_LIGHT_SCALE:?};\n\
              const PROBE_RAYS: u32 = {PROBE_RAYS}u;\n\
              const PROBES_PER_FRAME: u32 = {PROBES_PER_FRAME}u;\n\
@@ -614,6 +616,8 @@ impl ShaderModule {
             LOOKUP_REACH_SPACINGS[0],
             LOOKUP_REACH_SPACINGS[1],
             LOOKUP_REACH_SPACINGS[2],
+            MAP_GRID[0],
+            MAP_GRID[1],
             RAYLEIGH_SCATTERING_PER_KM[0],
             RAYLEIGH_SCATTERING_PER_KM[1],
             RAYLEIGH_SCATTERING_PER_KM[2],

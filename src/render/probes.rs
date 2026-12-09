@@ -55,12 +55,30 @@ pub(crate) const PROBE_LIGHT_SCALE: f32 = 0.0625;
 const IRRADIANCE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 const DEPTH_MOMENTS_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rg16Float;
 
+/// Levels of a Cascade whose maps lie side by side across its texture; the
+/// rest lie in rows below them, so neither side passes the Capability floor's
+/// 8,192 texels.
+pub(crate) const MAP_LEVELS_ACROSS: u32 = 8;
+
+/// Maps across and down a Cascade's texture.
+pub(crate) const MAP_GRID: [u32; 2] = [
+    PROBE_COUNTS[0] * MAP_LEVELS_ACROSS,
+    PROBE_COUNTS[2] * PROBE_COUNTS[1] / MAP_LEVELS_ACROSS,
+];
+
+/// Texels along a side of a Probe's map with the gutter about it, a texel
+/// wide, that holds what the octahedron's fold mirrors past each edge
+/// [ref:majercik-2019-ddgi-probe-encoding].
+const fn padded_side_texels(side_texels: u32) -> u32 {
+    side_texels + 2
+}
+
 /// Bytes of a Cascade's irradiance, rows unpadded.
 pub(crate) const IRRADIANCE_BYTES: usize = (PROBE_COUNTS[0]
     * PROBE_COUNTS[1]
     * PROBE_COUNTS[2]
-    * IRRADIANCE_SIDE_TEXELS
-    * IRRADIANCE_SIDE_TEXELS) as usize
+    * padded_side_texels(IRRADIANCE_SIDE_TEXELS)
+    * padded_side_texels(IRRADIANCE_SIDE_TEXELS)) as usize
     * 8;
 
 /// Where a Cascade stands: its centre, in its spacings from the Game world's
@@ -160,7 +178,8 @@ fn anchored_position(anchor: [i32; 3], offset: [f32; 3]) -> glam::DVec3 {
 
 /// The Cascades' Probes (ADR 0020). Each texture has a layer per Cascade,
 /// finest first: a Probe's map lies at its stored Z down the layer and its
-/// stored X across it, the stored levels along Y side by side. A Probe's word
+/// stored X across it, the stored levels along Y side by side,
+/// `MAP_LEVELS_ACROSS` to a row of them. A Probe's word
 /// of state, at its stored index by X within Z within Y, a Cascade's after
 /// the finer ones', is one of `probes.wgsl`'s `PROBE_EMPTY` to
 /// `PROBE_DISABLED`. The irradiance's alpha is the belonging of its place.
@@ -168,11 +187,12 @@ pub(crate) struct Cascades {
     irradiance: Counted<wgpu::Texture>,
     depth_moments: Counted<wgpu::Texture>,
     states: Counted<wgpu::Buffer>,
+    sampler: wgpu::Sampler,
 }
 
 impl Cascades {
     pub(crate) fn new(device: &wgpu::Device, memory: &GpuMemory) -> Cascades {
-        let [across, levels, deep] = PROBE_COUNTS;
+        let [maps_across, maps_down] = MAP_GRID;
         let texture = |label, side_texels, format, usage| {
             memory.create_texture(
                 device,
@@ -180,8 +200,8 @@ impl Cascades {
                 &wgpu::TextureDescriptor {
                     label: Some(label),
                     size: wgpu::Extent3d {
-                        width: across * levels * side_texels,
-                        height: deep * side_texels,
+                        width: maps_across * padded_side_texels(side_texels),
+                        height: maps_down * padded_side_texels(side_texels),
                         depth_or_array_layers: CASCADE_COUNT as u32,
                     },
                     mip_level_count: 1,
@@ -220,6 +240,12 @@ impl Cascades {
                     mapped_at_creation: false,
                 },
             ),
+            sampler: device.create_sampler(&wgpu::SamplerDescriptor {
+                label: Some("Probe Sampler"),
+                mag_filter: wgpu::FilterMode::Linear,
+                min_filter: wgpu::FilterMode::Linear,
+                ..Default::default()
+            }),
         }
     }
 
@@ -237,6 +263,10 @@ impl Cascades {
             dimension: Some(wgpu::TextureViewDimension::D2Array),
             ..Default::default()
         })
+    }
+
+    pub(crate) fn sampler(&self) -> &wgpu::Sampler {
+        &self.sampler
     }
 
     pub(crate) fn states(&self) -> &wgpu::Buffer {
@@ -273,8 +303,9 @@ fn texels_by_probe<const BYTES: usize, const CHANNELS: usize>(
     let [across, levels, deep] = PROBE_COUNTS.map(|count| count as usize);
     let [scroll_across, scroll_levels, scroll_deep] = place.scroll().map(|scroll| scroll as usize);
     let side = side_texels as usize;
+    let padded = padded_side_texels(side_texels) as usize;
     let (texels, _) = texels.as_chunks::<BYTES>();
-    assert_eq!(texels.len(), across * levels * deep * side * side);
+    assert_eq!(texels.len(), across * levels * deep * padded * padded);
     let probe = |probe_index: usize| {
         let (level, row, column) = (
             (probe_index / (across * deep) + scroll_levels) % levels,
@@ -283,9 +314,12 @@ fn texels_by_probe<const BYTES: usize, const CHANNELS: usize>(
         );
         let texel = |texel_index: usize| {
             let (texel_row, texel_column) = (texel_index / side, texel_index % side);
-            let texture_row = row * side + texel_row;
-            let texture_column = (level * across + column) * side + texel_column;
-            let channels = texels[texture_row * across * levels * side + texture_column];
+            let levels_across = MAP_LEVELS_ACROSS as usize;
+            let map_row = level / levels_across * deep + row;
+            let map_column = level % levels_across * across + column;
+            let texture_row = map_row * padded + 1 + texel_row;
+            let texture_column = map_column * padded + 1 + texel_column;
+            let channels = texels[texture_row * MAP_GRID[0] as usize * padded + texture_column];
             std::array::from_fn(|channel| {
                 fp16_value(u16::from_le_bytes([
                     channels[2 * channel],
@@ -405,15 +439,15 @@ mod tests {
     }
 
     /// One texel lit: in the second stored level's Probe stored 3 along X and
-    /// 1 along Z, at the third row and sixth column of its map, of a Cascade
-    /// whose lowest Probe's cell is -31, -1 and -1 spacings from the Game
-    /// world's origin, so stored at 1, 15 and 31.
+    /// 1 along Z, at the third row and sixth column of its map, past the
+    /// gutter, of a Cascade whose lowest Probe's cell is -31, -1 and -1
+    /// spacings from the Game world's origin, so stored at 1, 15 and 31.
     #[test]
     fn a_texel_of_the_irradiance_reads_back_in_its_probe() {
         let place = place([-15, 7, 15]);
-        let (width, height) = (32 * 16 * 8, 32 * 8);
+        let (width, height) = (32 * 8 * 10, 64 * 10);
         let mut texels = vec![0; width * height * 8];
-        let lit_texel = (8 + 2) * width + (32 + 3) * 8 + 5;
+        let lit_texel = (10 + 1 + 2) * width + (32 + 3) * 10 + 1 + 5;
         texels[lit_texel * 8..][..6].copy_from_slice(&[0x00, 0x3c, 0x00, 0x40, 0x00, 0x42]);
 
         let irradiance = irradiance_by_probe(&texels, place);

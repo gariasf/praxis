@@ -109,26 +109,12 @@ fn probe_moments_toward(cascade: u32, cage: ProbeCage, corner: u32) -> vec2<f32>
     let length_squared = dot(from_probe, from_probe);
     let direction = select(vec3<f32>(0.0, 0.0, 1.0), from_probe * inverseSqrt(length_squared), length_squared > 0.0);
     let stored = stored_probe(cage.first + probe_cage_corner(corner), probe_cascades[cascade].scroll);
-    let taps = probe_map_taps(stored, direction, PROBE_DEPTH_MOMENTS_SIDE_TEXELS);
-    return probe_map_read(probe_depth_moments, taps, cascade).rg;
+    let coordinates = probe_map_coordinates(stored, direction, PROBE_DEPTH_MOMENTS_SIDE_TEXELS);
+    return textureSampleLevel(probe_depth_moments, probe_sampler, coordinates, cascade, 0.0).rg;
 }
 
 fn probe_irradiance_along(cascade: u32, cage: ProbeCage, corner: u32, normal: vec3<f32>) -> vec4<f32> {
     let stored = stored_probe(cage.first + probe_cage_corner(corner), probe_cascades[cascade].scroll);
-    let taps = probe_map_taps(stored, normal, PROBE_IRRADIANCE_SIDE_TEXELS);
-    return probe_map_read(probe_irradiance, taps, cascade);
-}
-
-fn probe_map_read(map: texture_2d_array<f32>, taps: ProbeMapTaps, cascade: u32) -> vec4<f32> {
-    let lower_row = mix(
-        textureLoad(map, taps.texels[0], cascade, 0),
-        textureLoad(map, taps.texels[1], cascade, 0),
-        taps.fraction.x
-    );
-    let upper_row = mix(
-        textureLoad(map, taps.texels[2], cascade, 0),
-        textureLoad(map, taps.texels[3], cascade, 0),
-        taps.fraction.x
-    );
-    return mix(lower_row, upper_row, taps.fraction.y);
+    let coordinates = probe_map_coordinates(stored, normal, PROBE_IRRADIANCE_SIDE_TEXELS);
+    return textureSampleLevel(probe_irradiance, probe_sampler, coordinates, cascade, 0.0);
 }

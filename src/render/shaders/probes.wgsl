@@ -94,46 +94,40 @@ fn probe_filled(probe: vec3<u32>, filled_first: vec3<u32>, filled_end: vec3<u32>
     return all(probe >= filled_first) && all(probe < filled_end);
 }
 
-// The texel of a Cascade's texture, of maps `side` texels wide, where the map of the Probe stored at
-// `stored` holds the light from `direction`, a unit vector.
-fn probe_texel_facing(stored: vec3<u32>, direction: vec3<f32>, side: u32) -> vec2<u32> {
-    let map_texel = min(vec2<u32>((octahedral_encode(direction) + 1.0) * 0.5 * f32(side)), vec2<u32>(side - 1u));
-    return vec2<u32>((stored.y * PROBE_COUNTS.x + stored.x) * side, stored.z * side) + map_texel;
+// In maps: X then levels across, Z then levels down.
+fn probe_map_place(stored: vec3<u32>) -> vec2<u32> {
+    return vec2<u32>(
+        stored.y % PROBE_MAP_LEVELS_ACROSS * PROBE_COUNTS.x + stored.x,
+        stored.y / PROBE_MAP_LEVELS_ACROSS * PROBE_COUNTS.z + stored.z
+    );
 }
 
-// The texel of a Probe's map that `texel`, at most one past an edge, stands for: past a side, the one the
-// octahedron's fold mirrors along it, as DDGI's gutters copy it [ref:majercik-2019-ddgi-probe-encoding]; past a
-// corner, the opposite corner.
+// The first texel of the map of the Probe stored at `stored`, `side` texels wide inside a gutter one wide.
+fn probe_map_origin(stored: vec3<u32>, side: u32) -> vec2<u32> {
+    return probe_map_place(stored) * (side + 2u) + 1u;
+}
+
+// The texel of a Cascade's texture where the map of the Probe stored at `stored` holds the light from
+// `direction`, a unit vector.
+fn probe_texel_facing(stored: vec3<u32>, direction: vec3<f32>, side: u32) -> vec2<u32> {
+    let map_texel = min(vec2<u32>((octahedral_encode(direction) + 1.0) * 0.5 * f32(side)), vec2<u32>(side - 1u));
+    return probe_map_origin(stored, side) + map_texel;
+}
+
+// A tap past the map's edge reads its gutter [ref:majercik-2019-ddgi-probe-encoding].
+fn probe_map_coordinates(stored: vec3<u32>, direction: vec3<f32>, side: u32) -> vec2<f32> {
+    let in_map = (octahedral_encode(direction) + 1.0) * 0.5 * f32(side);
+    let texture_size = vec2<f32>(PROBE_MAP_GRID * (side + 2u));
+    return (vec2<f32>(probe_map_origin(stored, side)) + in_map) / texture_size;
+}
+
+// The texel of a map `side` wide that `texel`, one past an edge at most, duplicates: the one the fold mirrors.
 fn probe_map_folded(texel: vec2<i32>, side: i32) -> vec2<i32> {
     let last = side - 1;
     let across_column = vec2<i32>(clamp(texel.x, 0, last), last - texel.y);
     let column_folded = select(texel, across_column, texel.x < 0 || texel.x > last);
     let across_row = vec2<i32>(last - column_folded.x, clamp(column_folded.y, 0, last));
     return select(column_folded, across_row, column_folded.y < 0 || column_folded.y > last);
-}
-
-// The four texels of a Cascade's texture a bilinear read of a Probe's map takes about `direction`, in rows
-// of two, and the weights of each row's second texel and of the second row.
-struct ProbeMapTaps {
-    texels: array<vec2<u32>, 4>,
-    fraction: vec2<f32>,
-}
-
-fn probe_map_taps(stored: vec3<u32>, direction: vec3<f32>, side: u32) -> ProbeMapTaps {
-    let continuous = (octahedral_encode(direction) + 1.0) * 0.5 * f32(side) - 0.5;
-    let lower = floor(continuous);
-    let first = vec2<i32>(lower);
-    let side_signed = i32(side);
-    let map_origin = vec2<u32>((stored.y * PROBE_COUNTS.x + stored.x) * side, stored.z * side);
-    return ProbeMapTaps(
-        array<vec2<u32>, 4>(
-            map_origin + vec2<u32>(probe_map_folded(first, side_signed)),
-            map_origin + vec2<u32>(probe_map_folded(first + vec2<i32>(1, 0), side_signed)),
-            map_origin + vec2<u32>(probe_map_folded(first + vec2<i32>(0, 1), side_signed)),
-            map_origin + vec2<u32>(probe_map_folded(first + vec2<i32>(1, 1), side_signed))
-        ),
-        continuous - lower
-    );
 }
 
 // DDGI 2021's self-shadow bias, eq. (2) [ref:majercik-2021-ddgi-self-shadow-bias], in spacings.

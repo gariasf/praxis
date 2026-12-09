@@ -18,8 +18,8 @@ fn vs_probe_map(@builtin(vertex_index) vertex: u32, @builtin(instance_index) slo
     let probe = probe_at(index);
     // Corners (0,0) (1,0) (1,1) then (0,0) (1,1) (0,1), a bit each in 0x16 and 0x34.
     let corner = vec2<u32>((0x16u >> vertex) & 1u, (0x34u >> vertex) & 1u);
-    let map = vec2<f32>(vec2<u32>(probe.y * PROBE_COUNTS.x + probe.x, probe.z) + corner);
-    let maps = vec2<f32>(vec2<u32>(PROBE_COUNTS.x * PROBE_COUNTS.y, PROBE_COUNTS.z));
+    let map = vec2<f32>(probe_map_place(probe) + corner);
+    let maps = vec2<f32>(PROBE_MAP_GRID);
     let cascade = index / PROBE_COUNT;
     let position = camera_relative_position(
         probe_cascades[cascade].anchor,
@@ -32,10 +32,12 @@ fn vs_probe_map(@builtin(vertex_index) vertex: u32, @builtin(instance_index) slo
     return ProbeMapVertex(vec4<f32>(clip, 0.0, 1.0), slot * PROBE_RAYS, probe_states[index], interior_belonging(position));
 }
 
+// A gutter texel blends as the texel it duplicates, so it holds the same bits.
 fn probe_texel(in: ProbeMapVertex, side_texels: u32) -> ProbeTexel {
+    let padded = vec2<i32>(vec2<u32>(in.position.xy) % (side_texels + 2u)) - 1;
     return ProbeTexel(
         in.first_ray,
-        probe_map_direction(vec2<u32>(in.position.xy) % side_texels, side_texels),
+        probe_map_direction(vec2<u32>(probe_map_folded(padded, i32(side_texels))), side_texels),
         select(1.0, 1.0 - PROBE_HYSTERESIS_PER_UPDATE, in.state == PROBE_FILLED)
     );
 }

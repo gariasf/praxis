@@ -64,12 +64,13 @@ pub struct MainPass {
     probes: Option<ProbeInputs>,
 }
 
-/// The Cascades, their Probes' irradiance and depth moments, and the boxes
-/// and Openings of the frame's Interior volumes.
+/// The Cascades, their Probes' irradiance and depth moments, the sampler that
+/// filters them, and the boxes and Openings of the frame's Interior volumes.
 struct ProbeInputs {
     cascades_buffer: wgpu::Buffer,
     irradiance: wgpu::TextureView,
     depth_moments: wgpu::TextureView,
+    sampler: wgpu::Sampler,
     interior_boxes: wgpu::Buffer,
     interior_openings: wgpu::Buffer,
 }
@@ -256,6 +257,7 @@ impl MainPass {
                     cascades_buffer: probe_update.cascades_buffer().clone(),
                     irradiance: Cascades::layers(cascades.irradiance()),
                     depth_moments: Cascades::layers(cascades.depth_moments()),
+                    sampler: cascades.sampler().clone(),
                     interior_boxes: probe_update.interior_boxes().clone(),
                     interior_openings: probe_update.interior_openings().clone(),
                 }
@@ -277,6 +279,10 @@ impl MainPass {
                 ("probe_cascades", probes.cascades_buffer.as_entire_binding()),
                 ("probe_irradiance", view(&probes.irradiance)),
                 ("probe_depth_moments", view(&probes.depth_moments)),
+                (
+                    "probe_sampler",
+                    wgpu::BindingResource::Sampler(&probes.sampler),
+                ),
                 ("interior_boxes", probes.interior_boxes.as_entire_binding()),
                 (
                     "interior_openings",
