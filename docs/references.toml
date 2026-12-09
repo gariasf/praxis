@@ -7081,9 +7081,9 @@ checked = 2026-12-03
 
 ["leblanc-conte-2025-acs-probe-cascades"]
 url = "https://advances.realtimerendering.com/s2025/content/Advances%202025%20-%20Raytracing%20the%20world%20of%20Assassin's%20Creed%20Shadows.pdf#page=36"
-section = "Leblanc and Conte (Ubisoft), Ray Tracing the World of Assassin's Creed Shadows, SIGGRAPH 2025 Advances, slides Probe volume (p. 36), Probe G-buffer update (p. 42), Sky approximation (p. 47) and Memory (p. 127), with speaker notes"
+section = "Leblanc and Conte (Ubisoft), Ray Tracing the World of Assassin's Creed Shadows, SIGGRAPH 2025 Advances, slides Probe volume (p. 36), Probe G-buffer update (p. 42), Lighting update (p. 47, the sky approximation in its notes) and Memory (p. 127), with speaker notes"
 quote = '''5 cascades 16x16x8 (10k probes) [...] 2 meters – 32 meters spacing [...] The largest grid covers 512 meters (32*16) [...] we will generate their gbuffer by tracing rays at the center of their texel. There is no jittering nor temporal accumulation [...] Maximum distance based on cascade [...] If the position fall outside the probe volume, a sky approximation will be used. [...] The sky approximation is a small 8x8 texture update every frame. [...] 73MB in total [...] The largest buffer is the probe G-buffer which is 55MB.'''
-checked = 2026-11-27
+checked = 2026-12-09
 
 ["leblanc-conte-2025-acs-probe-update-rate"]
 url = "https://advances.realtimerendering.com/s2025/content/Advances%202025%20-%20Raytracing%20the%20world%20of%20Assassin's%20Creed%20Shadows.pdf#page=39"
@@ -14499,14 +14499,14 @@ cost = '''Table 2: Performance for each step of our method, as measured on a PC 
 ["hillaire-2020-multiple-scattering-lut"]
 url = "https://sebh.github.io/publications/egsr2020.pdf#page=5"
 section = "Hillaire 2020 (doi 10.1111/cgf.14050), section 5.5 Multiple scattering LUT (pp. 5-6), 5.5.2 LUT parameterization and the end of 5.5.3"
-quote = '''The computation can be time sliced [Hil16] but this will result in update delays, which can impact the reactivity of other systems such as global illumination or reflection cube maps captured in real time. [...] we represent this LUT as a small 2D texture. [...] For an atmosphere material setup, this LUT is valid for any point of view and light direction around the planet. [...] For our real-time use case, the integration of fms and L2nd order over the unit sphere is achieved using 64 uniformly distributed directions.'''
-checked = 2026-12-07
+quote = '''The computation can be time sliced [Hil16] but this will result in update delays, which can impact the reactivity of other systems such as global illumination or reflection cube maps captured in real time. [...] we represent this LUT as a small 2D texture. [...] For an atmosphere material setup, this LUT is valid for any point of view and light direction around the planet. [...] This simplification avoids a reliance on an iterative method to evaluate the multiple scattering contribution within the atmosphere. For our real-time use case, the integration of fms and L2nd order over the unit sphere is achieved using 64 uniformly distributed directions.'''
+checked = 2026-12-09
 
 ["hillaire-2020-limits"]
 url = "https://sebh.github.io/publications/egsr2020.pdf#page=8"
 section = "Hillaire 2020 (doi 10.1111/cgf.14050), section 5.5.1 (p. 6), section 6 Results and the limitations listed with Figure 12 (p. 8) and section 9 Future work (p. 9)"
-quote = '''Visibility Vis is ignored when evaluating multiple scattering. [...] When using very high scattering coefficients, the hue can be lost or even start to drift as compared to the ground truth. [...] even though we are using a 32 bit float representation for the model (B) scattering LUT, instead of a 16 bit float representation that is enough for model (O). [...] Future work could involve investigating ways to improve the accuracy of the lookup table for anisotropic phase functions and also to support spatially varying atmospheric conditions. We believe it is important at some point to switch to spectral rendering in order to improve the accuracy of the method'''
-checked = 2026-12-07
+quote = '''Visibility Vis is ignored when evaluating multiple scattering. [...] both models are able to reproduce the pale scattering color visible in the shadow cast by the Earth within the atmosphere [...] When using very high scattering coefficients, the hue can be lost or even start to drift as compared to the ground truth. [...] We assume that the light scattering direction is isotropic right after the second bounce. This is in fact an approximation [...] even though we are using a 32 bit float representation for the model (B) scattering LUT, instead of a 16 bit float representation that is enough for model (O). [...] Future work could involve investigating ways to improve the accuracy of the lookup table for anisotropic phase functions and also to support spatially varying atmospheric conditions. We believe it is important at some point to switch to spectral rendering in order to improve the accuracy of the method'''
+checked = 2026-12-09
 
 ["hillaire-2020-photometric-units"]
 url = "https://sebh.github.io/publications/egsr2020.pdf#page=2"
@@ -14535,9 +14535,9 @@ cost = '''The planet and atmosphere render time then becomes more expensive (0.3
 
 ["hillaire-2016-frostbite-sky-lut-time-sliced"]
 url = "https://media.contentapi.ea.com/content/dam/eacom/frostbite/files/s2016-pbs-frostbite-sky-clouds-new.pdf#page=21"
-section = "Hillaire (EA Frostbite), Physically Based Sky, Atmosphere and Cloud Rendering in Frostbite, SIGGRAPH 2016 course Physically Based Shading in Theory and Practice, course notes, section 3.5 Our approach and 3.5.1 Performance, Table 3 (pp. 21-22)"
+section = "Hillaire (EA Frostbite), Physically Based Sky, Atmosphere and Cloud Rendering in Frostbite, SIGGRAPH 2016 course Physically Based Shading in Theory and Practice, course notes, section 3.5 Our approach, 3.5.1 Performance with Table 3, and 3.5.2 Results (pp. 21-22)"
 quote = '''We use a 3D look up table as in [Ele09] instead of the 4D original one [BN08]. This only means that we ignore the view/sun azimuth angle: for instance we cannot represent the shadow of the earth in the scattering look-up table. [...] (default resolution: 32x32 with 16 depth slices). [...] On Frostbite, we sample this volume texture on transparent per vertex. [...] This could take as much as 3.5ms, due to the fact that multi-scattering is also integrated. To avoid this cost, we are distributing the evaluation of the LUT on multiple frames while lerping between the last two valid results [...] It does add a little bit of latency but that has been deemed acceptable for all of our use cases [...] The first games to ship with that technology were Need for Speed 2016'''
-checked = 2026-12-07
+checked = 2026-12-09
 cost = '''Table 3: Physically based sky rendering performance on XBox One. 720p Main view 0.42 ms; AP volume 32x32x16 (Section 3.5) 0.05 ms; LUT update on one frame 3.50 ms; LUT update 19 frames 0.22 ms per frame'''
 
 ["hillaire-2016-frostbite-sun-luminance"]
@@ -14560,9 +14560,9 @@ checked = 2026-12-07
 
 ["frostbite-2014-sun-and-sky-luminance"]
 url = "https://seblagarde.files.wordpress.com/2015/07/course_notes_moving_frostbite_to_pbr_v32.pdf#page=37"
-section = "Lagarde and de Rousiers, Moving Frostbite to Physically Based Rendering 3.0, SIGGRAPH 2014 course notes, §4.7.3 Sun footnote 29 (p. 37) and §4.9.1 Distant light probe acquisition (pp. 60-61)"
+section = "Lagarde and de Rousiers, Moving Frostbite to Physically Based Rendering 3.0, SIGGRAPH 2014 course notes, §4.6 Sun footnote 29 (p. 37) and §4.9.1.1 Distant light probe (pp. 60-61)"
 quote = '''Theorical luminance of the sun is around 1.6 ∗ 109 cd/m2. So lux due to the Sun at Earth surface in direction perpendicular to the ground without considering participating media should be in the range 105 000 and 114 000 lux. [...] The distant light probe can be refreshed on demand when dealing with changing condition (time of day cycles, weather changes, etc.). [...] we store the resulting luminance in a HDR texture format RGBA16F. [...] a clear sky should have a luminance around 8000 cd.m'''
-checked = 2026-12-07
+checked = 2026-12-09
 
 ["preetham-1999-daylight-model"]
 url = "https://courses.cs.duke.edu/fall01/cps124/resources/p91-preetham.pdf#page=2"
@@ -14608,22 +14608,22 @@ checked = 2026-12-07
 
 ["elek-2009-3d-scattering-table"]
 url = "https://old.cescg.org/CESCG-2009/papers/PragueCUNI-Elek-Oskar09.pdf"
-section = "Elek, Rendering Parametrizable Planetary Atmospheres with Multiple Scattering in Real-Time, CESCG 2009, section 2 Previous work (p. 2) and section 6 Results (p. 8)"
+section = "Elek, Rendering Parametrizable Planetary Atmospheres with Multiple Scattering in Real-Time, CESCG 2009, section 2 Related Work (p. 2) and section 5 Results and Conclusions (pp. 7-8)"
 quote = '''Here they presented a first real-time method that accounted for multiple scattering and also their precomputed lookup table was 4-dimensional, truly accounting for all viewing directions and observer positions at any daytime, while we use a smaller but simplified [...] Their size together is 5MB. [...] The precomputation time for the entire dataset was about 3 hours for 6 scattering orders'''
-checked = 2026-12-07
+checked = 2026-12-09
 cost = '''The hardware configuration used for testing was a desktop PC with Intel Core 2 Duo 1.86 Ghz CPU, NVidia GeForce 8800GT graphics adapter and 2GB DDR2 RAM. [...] For the screen resolution of 2560 × 2048 the average measured framerate was 62 FPS and never dropped below 33 FPS.'''
 
 ["bruneton-2017-luminance-and-ozone"]
 url = "https://ebruneton.github.io/precomputed_atmospheric_scattering/"
 section = "Bruneton, Precomputed Atmospheric Scattering: a New Implementation, 2017, Introduction; and atmosphere/model.h documentation (https://ebruneton.github.io/precomputed_atmospheric_scattering/atmosphere/model.h.html), read 2026-12-07"
-quote = '''or precomputes luminance values instead of spectral radiance values, as described in Real-time Spectral Scattering in Large-scale Natural Participating Media (section 4.4). The precomputation phase is then slower than with the above option, but uses the same amount of GPU memory. This gives almost the same results as with a full spectral rendering method, at a fraction of the cost [...] In addition, the new implementation adds support for the ozone layer, and for custom density profiles for air molecules and aerosols. [...] Returns the sun and sky illuminance received on a surface patch located at [...] for the Earth case, 102 degrees is a good choice for most cases (120 [...] degrees is necessary for very high exposure values).'''
-checked = 2026-12-07
+quote = '''or precomputes luminance values instead of spectral radiance values, as described in Real-time Spectral Scattering in Large-scale Natural Participating Media (section 4.4). The precomputation phase is then slower than with the above option, but uses the same amount of GPU memory. This gives almost the same results as with a full spectral rendering method, at a fraction of the cost [...] In addition, the new implementation adds support for the ozone layer, and for custom density profiles for air molecules and aerosols. [...] Returns the sun and sky illuminance received on a surface patch located at [...] for the Earth case, 102 degrees is a good choice for most cases (120 [...] degrees is necessary for very high exposure values). [...] Whether to use half precision floats (16 bits) or single precision floats [...] (32 bits) for the precomputed textures. Half precision is sufficient for [...] most cases, except for very high exposure values.'''
+checked = 2026-12-09
 
 ["bruneton-2017-34f14e7-texture-sizes"]
 url = "https://github.com/ebruneton/precomputed_atmospheric_scattering/blob/34f14e745cff948f4ca3157d1b62a445ffa7286f/atmosphere/constants.h#L47-L61"
 section = "ebruneton/precomputed_atmospheric_scattering at commit 34f14e7 (BSD-3-Clause), atmosphere/constants.h L47-L61 and atmosphere/demo/demo.cc L70 and L219-L222"
-quote = '''constexpr int TRANSMITTANCE_TEXTURE_WIDTH = 256; constexpr int TRANSMITTANCE_TEXTURE_HEIGHT = 64; [...] constexpr int SCATTERING_TEXTURE_R_SIZE = 32; constexpr int SCATTERING_TEXTURE_MU_SIZE = 128; constexpr int SCATTERING_TEXTURE_MU_S_SIZE = 32; constexpr int SCATTERING_TEXTURE_NU_SIZE = 8; [...] constexpr int IRRADIANCE_TEXTURE_WIDTH = 64; constexpr int IRRADIANCE_TEXTURE_HEIGHT = 16; [...] constexpr double kSunAngularRadius = 0.00935 / 2.0; [...] // 300 Dobson units of ozone'''
-checked = 2026-12-07
+quote = '''constexpr int TRANSMITTANCE_TEXTURE_WIDTH = 256; constexpr int TRANSMITTANCE_TEXTURE_HEIGHT = 64; [...] constexpr int SCATTERING_TEXTURE_R_SIZE = 32; constexpr int SCATTERING_TEXTURE_MU_SIZE = 128; constexpr int SCATTERING_TEXTURE_MU_S_SIZE = 32; constexpr int SCATTERING_TEXTURE_NU_SIZE = 8; constexpr int SCATTERING_TEXTURE_WIDTH = SCATTERING_TEXTURE_NU_SIZE * SCATTERING_TEXTURE_MU_S_SIZE; constexpr int SCATTERING_TEXTURE_HEIGHT = SCATTERING_TEXTURE_MU_SIZE; constexpr int SCATTERING_TEXTURE_DEPTH = SCATTERING_TEXTURE_R_SIZE; constexpr int IRRADIANCE_TEXTURE_WIDTH = 64; constexpr int IRRADIANCE_TEXTURE_HEIGHT = 16; [...] constexpr double kSunAngularRadius = 0.00935 / 2.0; [...] // 300 Dobson units of ozone'''
+checked = 2026-12-09
 
 ["bauer-2019-rdr2-sky-scattering"]
 url = "https://advances.realtimerendering.com/s2019/slides_public_release.pptx"
@@ -14633,9 +14633,9 @@ checked = 2026-12-07
 
 ["patry-2021-got-sky-model-lms"]
 url = "https://advances.realtimerendering.com/s2021/jpatry_advances2021.pdf#page=10"
-section = "Patry (Sucker Punch Productions), Real-Time Samurai Cinema: Lighting, Atmosphere, and Tonemapping in Ghost of Tsushima, SIGGRAPH 2021 Advances, slides PDF with speaker notes, pages 10 (Introduction | Lighting) and 88 (Rayleigh transmittance)"
-quote = '''Speaking of skies, we use a physically based multi-scattering atmospheric scattering model for all of our atmospheric lighting, including clouds, haze, and [...] Since atmospheric scattering drives most of our world lighting, it was important for us to try to get Rayleigh scattering to be as accurate as possible. [...] As in the blog post, we used spectral primaries for the color space. We minimized the error in Rayleigh transmittance over a range of sun angles, weighting shallow angles corresponding to sunrise and sunset more heavily.'''
-checked = 2026-12-07
+section = "Patry (Sucker Punch Productions), Real-Time Samurai Cinema: Lighting, Atmosphere, and Tonemapping in Ghost of Tsushima, SIGGRAPH 2021 Advances, slides PDF with speaker notes, pages 10 (Introduction | Lighting), 82 (Atmospheric Lighting) and 88 (Rayleigh transmittance)"
+quote = '''Speaking of skies, we use a physically based multi-scattering atmospheric scattering model for all of our atmospheric lighting, including clouds, haze, and [...] All of our atmospheric lighting used pre-calculated 3D LUTs [...] Since atmospheric scattering drives most of our world lighting, it was important for us to try to get Rayleigh scattering to be as accurate as possible. [...] As in the blog post, we used spectral primaries for the color space. We minimized the error in Rayleigh transmittance over a range of sun angles, weighting shallow angles corresponding to sunrise and sunset more heavily.'''
+checked = 2026-12-09
 
 ["patry-2021-got-illuminance-exposure"]
 url = "https://advances.realtimerendering.com/s2021/jpatry_advances2021.pdf#page=129"
@@ -14705,9 +14705,9 @@ checked = 2026-12-07
 
 ["bevy-0.20.1-atmosphere-environment-light"]
 url = "https://github.com/bevyengine/bevy/blob/a0577b5c6a7b208719dd761c5c6a7a539e472a97/crates/bevy_light/src/probe.rs#L296-L327"
-section = "Bevy v0.20.1 (commit a0577b5, MIT OR Apache-2.0), crates/bevy_light/src/probe.rs, AtmosphereEnvironmentMapLight and its Default"
+section = "Bevy v0.20.1 (commit a0577b5, MIT OR Apache-2.0), crates/bevy_light/src/probe.rs, AtmosphereEnvironmentMapLight and its Default; generated each frame: crates/bevy_pbr/src/atmosphere/mod.rs L190-L196 and atmosphere_environment in crates/bevy_pbr/src/atmosphere/environment.rs from L283"
 quote = '''Lets the atmosphere contribute environment lighting (reflections and ambient diffuse) to your scene. [...] Behind the scenes, this generates an environment map from the atmosphere for image-based lighting [...] Cubemap resolution in pixels (must be a power-of-two). [...] size: UVec2::new(128, 128),'''
-checked = 2026-12-07
+checked = 2026-12-09
 
 ["bevy-0.20.1-sun-disk"]
 url = "https://github.com/bevyengine/bevy/blob/a0577b5c6a7b208719dd761c5c6a7a539e472a97/crates/bevy_light/src/directional_light.rs#L255-L287"
