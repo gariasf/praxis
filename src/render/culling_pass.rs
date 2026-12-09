@@ -190,7 +190,8 @@ struct FrameDrawBuffers {
     /// Each slot's first Meshlet record, packed index and Thin Primitives'
     /// packed index within its block of `SCAN_BLOCK_SIZE` slots, then each
     /// block's, then the phase's two entries (`culling.wgsl`). A slot's
-    /// fourth word is the LOD error of the LOD it draws.
+    /// fourth word is the LOD error of the LOD it draws, or the most the
+    /// LOD threshold allows a Shadow proxy.
     instance_offsets: Counted<wgpu::Buffer>,
     meshlet_records: Counted<wgpu::Buffer>,
     packed_indices: Counted<wgpu::Buffer>,

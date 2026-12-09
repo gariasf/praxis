@@ -1320,7 +1320,8 @@ const CROWD_BONES: u32 = 16;
 /// `CROWD_PROXY_WIDTH` of the figure there, so it stays inside the figure's
 /// surface; along, to `CROWD_PROXY_LENGTH` bones, so neighbours overlap,
 /// but short of the figure's poles, so a figure's shadow rays leave it
-/// clear of its own proxies.
+/// clear of its own proxies at LOD 0; a coarser LOD lies inside them in
+/// places, where the shadow mask pass's tolerance passes them.
 #[cfg(feature = "cook")]
 const CROWD_PROXY_SEGMENTS: [u32; 2] = [12, 8];
 const CROWD_PROXY_WIDTH: f64 = 0.85;
@@ -1815,7 +1816,8 @@ mod tests {
 
     /// Unbent, every point of every bone's shadow proxy lies inside its
     /// figure, the spheroid 0.25 m in radius and 1.8 m tall standing on its
-    /// lowest point, so the figure's own shadow rays leave it clear of them.
+    /// lowest point, so the figure's own shadow rays leave it clear of them
+    /// at LOD 0.
     #[test]
     fn each_bones_shadow_proxy_lies_inside_its_figure() {
         for bone in 0..CROWD_BONES {
@@ -1835,6 +1837,68 @@ mod tests {
                     let from_middle = (point.x * point.x + point.z * point.z) / (0.25 * 0.25)
                         + (point.y - 0.9) * (point.y - 0.9) / (0.9 * 0.9);
                     assert!(from_middle < 1.0, "bone {bone}'s proxy reaches {point}");
+                }
+            }
+        }
+    }
+
+    #[cfg(feature = "cook")]
+    #[test]
+    fn each_bones_shadow_proxy_leaves_each_lod_of_its_figure_within_a_shadow_rays_tolerance() {
+        const LOD_ERROR_MARGIN: f64 = 3.0;
+        assert!(
+            include_str!("../render/shaders/shadow_mask.wgsl")
+                .contains("const LOD_ERROR_MARGIN: f32 = 3.0;")
+        );
+        let figure = crate::cook::mesh::cook(&[(crowd_figure(), Some(AssetId(1)))]).unwrap();
+        let [longitudes, latitudes] = CROWD_PROXY_SEGMENTS;
+        let proxy = uv_sphere(1.0, longitudes, latitudes);
+        assert!(figure.coarser_lods.len() >= 3);
+        let most = CROWD_SWAY_CURVATURE as f32;
+        for bend in [bend(-most), bend(0.0), bend(most)] {
+            let bent_point =
+                |point: glam::DVec3| bent(point, bend.azimuth.into(), bend.curvature.into()).0;
+            let centre = bent_point(glam::dvec3(0.0, 0.9, 0.0));
+            let from_centre: Vec<glam::DVec3> = (figure.vertices.iter())
+                .map(|vertex| bent_point(glam::Vec3::from(vertex.position).as_dvec3()) - centre)
+                .collect();
+            for (lod, (error_metres, indices, _)) in figure.lods().enumerate() {
+                let corner = |vertex: u32| from_centre[vertex as usize];
+                let surface_distance = |direction: glam::DVec3| {
+                    (indices.as_chunks::<3>().0.iter())
+                        .filter_map(|&[first, second, third]| {
+                            let (edge_one, edge_two) = (
+                                corner(second) - corner(first),
+                                corner(third) - corner(first),
+                            );
+                            let across = direction.cross(edge_two);
+                            let determinant = edge_one.dot(across);
+                            let from_first = -corner(first);
+                            let along_one = from_first.dot(across) / determinant;
+                            let around = from_first.cross(edge_one);
+                            let along_two = direction.dot(around) / determinant;
+                            let distance = edge_two.dot(around) / determinant;
+                            let inside = along_one >= -1e-9
+                                && along_two >= -1e-9
+                                && along_one + along_two <= 1.0 + 1e-9;
+                            (inside && distance > 0.0).then_some(distance)
+                        })
+                        .fold(f64::INFINITY, f64::min)
+                };
+                for bone in 0..CROWD_BONES {
+                    let transform = bone_transform(bone, &bend).to_affine();
+                    for position in &proxy.positions {
+                        let point = glam::Vec3::from(*position).as_dvec3();
+                        let from_centre = transform.transform_point3(point) - centre;
+                        let reach = from_centre.length();
+                        let surface = surface_distance(from_centre / reach);
+                        assert!(
+                            surface.is_finite()
+                                && reach - surface <= LOD_ERROR_MARGIN * f64::from(error_metres),
+                            "bone {bone}'s proxy reaches {reach} m, LOD {lod} {surface} m, at curvature {}",
+                            bend.curvature
+                        );
+                    }
                 }
             }
         }
