@@ -25,6 +25,7 @@ const ROOM_B: View = View {
     yaw_degrees: -296.0,
     pitch_degrees: -19.0,
 };
+const ROOM_A_DARK_FRAME: u32 = 59;
 const ROOM_A_LIT_FRAME: u32 = 300;
 const ROOM_B_FRAME: u32 = 1320;
 
@@ -123,8 +124,8 @@ fn the_sun_patch_and_the_wall_by_the_lamp_are_lit_and_the_floor_and_wall_beyond_
 /// lights every pixel.
 #[test]
 fn no_surface_inside_a_cascade_reads_a_constant_ambient() {
-    let frame = ReferenceScene::House.golden_frames()[0];
-    let (Some(lit), Some(ambient)) = (house_frames(&[frame], true), house_frames(&[frame], false))
+    let frames = [ROOM_A_DARK_FRAME];
+    let (Some(lit), Some(ambient)) = (house_frames(&frames, true), house_frames(&frames, false))
     else {
         return;
     };

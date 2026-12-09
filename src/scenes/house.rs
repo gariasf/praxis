@@ -444,4 +444,19 @@ mod tests {
         assert!(within(ev100(750), 16.3466), "yard: {}", ev100(750));
         assert!(within(ev100(1320), 12.3466), "room B: {}", ev100(1320));
     }
+
+    #[test]
+    fn one_golden_frame_shows_room_a_with_its_lamp_on_and_its_door_shut() {
+        let house = ReferenceScene::House;
+        let lamp_on = house.frame_running_tick(LAMP_SWITCHES_ON_AT_TICK);
+        let door_open = house.frame_running_tick(DOOR_OPENS_AT_TICK);
+        let lamp_lit_frames: Vec<u32> = (house.golden_frames().iter().copied())
+            .filter(|frame| (lamp_on..door_open).contains(frame))
+            .collect();
+        assert_eq!(lamp_lit_frames, [180]);
+        assert_eq!(
+            house.camera_at(180, DVec3::ZERO).position,
+            house.camera_at(0, DVec3::ZERO).position
+        );
+    }
 }
