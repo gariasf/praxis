@@ -6,7 +6,9 @@
 //! must be on `main`, names in code font only identifiers `main` holds, and
 //! names no ticket or PR. A page with an Interface box lists its mechanism's
 //! files there, and one whose files changed on `main` after the commit it
-//! describes is stale, which is reported and fails nothing.
+//! describes is stale, which is reported and fails nothing. A diagram a page
+//! shows is held to the page: drawn at its commit, from its listed files,
+//! with no brand and a description that does not name the tool.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write as _;
@@ -31,8 +33,8 @@ fn attribute_values<'a>(html: &'a str, attribute: &str) -> Vec<&'a str> {
 }
 
 /// What is wrong with the links between `pages`, keyed by path under
-/// `docs/guides/`, given every file there: a link or image to a file that is
-/// absent, a link to an id its page lacks, or one out to claude.ai, where the
+/// `docs/guides/`, given every file there: a link, image or `srcset` image to
+/// a file that is absent, a link to an id its page lacks, or one out to claude.ai, where the
 /// guides lived before; a guide the hub does not link; and a guide whose
 /// series links miss its neighbour in the hub's order.
 fn link_problems(pages: &BTreeMap<String, String>, files: &BTreeSet<String>) -> Vec<String> {
@@ -59,7 +61,12 @@ fn link_problems(pages: &BTreeMap<String, String>, files: &BTreeSet<String>) -> 
                 None => problems.push(format!("{name} links {href}, which is absent")),
             }
         }
-        for src in attribute_values(html, "src") {
+        let candidates = attribute_values(html, "srcset")
+            .into_iter()
+            .filter(|srcset| !srcset.starts_with("data:"))
+            .flat_map(|srcset| srcset.split(','))
+            .filter_map(|candidate| candidate.split_whitespace().next());
+        for src in attribute_values(html, "src").into_iter().chain(candidates) {
             if !src.contains("://") && !src.starts_with("data:") && !files.contains(src) {
                 problems.push(format!("{name} shows {src}, which is absent"));
             }
@@ -242,15 +249,132 @@ fn identifiers_in(text: &str) -> impl Iterator<Item = &str> {
         .filter(|word| word.starts_with(|first: char| !first.is_ascii_digit()))
 }
 
+/// The tool that draws the guides' diagrams, which an SVG's description must
+/// not name.
+const DIAGRAM_TOOL: &str = "Archify";
+
+/// The paths a diagram's candidate cites, in each `sources` list at any
+/// depth, and whether any object in it sets a `brand`.
+fn candidate_citations<'a>(
+    value: &'a serde_json::Value,
+    cited: &mut BTreeSet<&'a str>,
+    brand: &mut bool,
+) {
+    match value {
+        serde_json::Value::Object(object) => {
+            *brand |= object.contains_key("brand");
+            let sources = object.get("sources").and_then(serde_json::Value::as_array);
+            cited.extend(
+                sources
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|source| source.get("path")?.as_str()),
+            );
+            for child in object.values() {
+                candidate_citations(child, cited, brand);
+            }
+        }
+        serde_json::Value::Array(items) => {
+            for child in items {
+                candidate_citations(child, cited, brand);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// What is wrong with each diagram page `name` shows, as
+/// `diagrams/<stem>-light.svg`, given the text of every file under
+/// `diagrams/`: a dark SVG that is absent; a light or dark SVG whose
+/// `<desc>` names the tool; and a candidate, `diagrams/<stem>.<type>.json`,
+/// that is absent, is not JSON, is drawn at a revision other than the page's
+/// commit, cites a path outside the page's Files row or sets a `brand`.
+fn diagram_problems(name: &str, html: &str, diagrams: &BTreeMap<String, String>) -> Vec<String> {
+    let mut problems = Vec::new();
+    let files = mechanism_files(html);
+    for light_svg_path in attribute_values(html, "src") {
+        let Some(stem) = light_svg_path
+            .strip_prefix("diagrams/")
+            .and_then(|rest| rest.strip_suffix("-light.svg"))
+        else {
+            continue;
+        };
+        let dark_svg_path = format!("diagrams/{stem}-dark.svg");
+        if !diagrams.contains_key(&dark_svg_path) {
+            problems.push(format!(
+                "{name} shows {light_svg_path}, whose {dark_svg_path} is absent"
+            ));
+        }
+        for svg_path in [light_svg_path.to_owned(), dark_svg_path] {
+            let description = diagrams
+                .get(&svg_path)
+                .and_then(|text| text.split_once("id=\"archify-diagram-description\""))
+                .and_then(|(_, rest)| rest.split_once('>'))
+                .and_then(|(_, rest)| rest.split_once("</desc>"))
+                .map_or("", |(description, _)| description);
+            if description
+                .to_lowercase()
+                .contains(&DIAGRAM_TOOL.to_lowercase())
+            {
+                problems.push(format!("{svg_path}'s description names {DIAGRAM_TOOL}"));
+            }
+        }
+        let prefix = format!("diagrams/{stem}.");
+        let candidates: Vec<_> = diagrams
+            .iter()
+            .filter(|(path, _)| {
+                path.strip_prefix(&prefix)
+                    .and_then(|rest| rest.strip_suffix(".json"))
+                    .is_some_and(|kind| !kind.contains('.') && kind != "finalize-summary")
+            })
+            .collect();
+        if candidates.is_empty() {
+            problems.push(format!(
+                "{name} shows {light_svg_path}, whose candidate is absent"
+            ));
+        }
+        for (path, text) in candidates {
+            let Ok(candidate) = serde_json::from_str::<serde_json::Value>(text) else {
+                problems.push(format!("{path} is not JSON"));
+                continue;
+            };
+            let revision = candidate["meta"]["repository"]["revision"]
+                .as_str()
+                .unwrap_or("no revision");
+            if let Some(commit) = described_commit(html)
+                && !revision.starts_with(commit)
+            {
+                problems.push(format!(
+                    "{path} is drawn at {revision}, not at {name}'s {commit}"
+                ));
+            }
+            let (mut cited, mut brand) = (BTreeSet::new(), false);
+            candidate_citations(&candidate, &mut cited, &mut brand);
+            if brand {
+                problems.push(format!("{path} sets a brand"));
+            }
+            for file in cited
+                .into_iter()
+                .filter(|file| !files.iter().any(|listed| listed == file))
+            {
+                problems.push(format!("{path} cites {file}, outside {name}'s Files row"));
+            }
+        }
+    }
+    problems
+}
+
 /// What is wrong with the pages among `pages`, every guide but the
 /// `volumes`: a page whose Describes line names no commit, or one `on_main`
 /// rejects; an Interface box without a Files row; an identifier in code
-/// font that `identifiers`, every one on `main`, lacks; and a volume listed
-/// that is gone.
+/// font that `identifiers`, every one on `main`, lacks; a diagram that
+/// `diagram_problems`, given the text of every file under `diagrams/`, finds
+/// wrong; and a volume listed that is gone.
 fn page_problems(
     pages: &BTreeMap<String, String>,
     volumes: &[&str],
     identifiers: &BTreeSet<String>,
+    diagrams: &BTreeMap<String, String>,
     on_main: impl Fn(&str) -> bool,
 ) -> Vec<String> {
     let mut problems = Vec::new();
@@ -298,6 +422,7 @@ fn page_problems(
         {
             problems.push(format!("{name} names a ticket or PR: {citation}"));
         }
+        problems.extend(diagram_problems(name, html, diagrams));
     }
     for volume in volumes
         .iter()
@@ -383,9 +508,26 @@ fn every_link_between_the_field_guides_lands() {
 
 #[test]
 fn every_page_describes_main_names_what_it_holds_and_no_ticket() {
-    let (_, pages) = guides();
+    let (files, pages) = guides();
+    let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/guides");
+    let diagrams = files
+        .iter()
+        .filter(|name| {
+            name.starts_with("diagrams/") && (name.ends_with(".json") || name.ends_with(".svg"))
+        })
+        .map(|name| {
+            let text = std::fs::read_to_string(directory.join(name)).expect("read a diagram file");
+            (name.clone(), text)
+        })
+        .collect();
     let on_main = |commit: &str| git(&["merge-base", "--is-ancestor", commit, "origin/main"]).0;
-    let problems = page_problems(&pages, VOLUMES, &identifiers_in_the_tree(), on_main);
+    let problems = page_problems(
+        &pages,
+        VOLUMES,
+        &identifiers_in_the_tree(),
+        &diagrams,
+        on_main,
+    );
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
 
@@ -449,6 +591,9 @@ fn link_check_names_absent_files_missing_ids_outside_links_unlisted_guides_and_b
                 r##"<a href="#two">there</a> <a href="gone.html">gone</a> "##,
                 r#"<a href="https://claude.ai/artifact/abc">old</a> <p data-id="two"></p> "#,
                 r#"<img src="img/here.png"> <img src="img/gone.png"> <img src="data:image/png;base64,AA"> "#,
+                r#"<picture><source srcset="img/here-dark.png" media="(prefers-color-scheme: dark)"> "#,
+                r#"<source srcset="img/gone-dark.png 1x, img/here.png 2x"> "#,
+                r#"<source srcset="data:image/png;base64,AA 1x"></picture> "#,
                 r#"<nav class="series"><a href="index.html">All</a></nav>"#,
             )
             .to_owned(),
@@ -460,9 +605,16 @@ fn link_check_names_absent_files_missing_ids_outside_links_unlisted_guides_and_b
                 .to_owned(),
         ),
     ]);
-    let files = ["index.html", "a.html", "b.html", "c.html", "img/here.png"]
-        .map(str::to_owned)
-        .into();
+    let files = [
+        "index.html",
+        "a.html",
+        "b.html",
+        "c.html",
+        "img/here.png",
+        "img/here-dark.png",
+    ]
+    .map(str::to_owned)
+    .into();
 
     assert_eq!(
         link_problems(&pages, &files),
@@ -471,6 +623,7 @@ fn link_check_names_absent_files_missing_ids_outside_links_unlisted_guides_and_b
             "a.html links gone.html, which is absent",
             "a.html links https://claude.ai/artifact/abc, outside the site",
             "a.html shows img/gone.png, which is absent",
+            "a.html shows img/gone-dark.png, which is absent",
             "index.html does not link b.html",
             "a.html's series links miss c.html",
         ]
@@ -506,6 +659,7 @@ fn page_check_names_a_page_that_describes_no_commit_or_one_off_main() {
             &pages,
             &["volume.html", "dropped.html"],
             &BTreeSet::from(["main".to_owned()]),
+            &BTreeMap::new(),
             |commit| { commit == "1a2b3c4d" }
         ),
         [
@@ -549,7 +703,13 @@ fn page_check_names_an_identifier_in_code_font_that_main_lacks() {
     .into();
 
     assert_eq!(
-        page_problems(&pages, &["volume.html"], &identifiers, |_| true),
+        page_problems(
+            &pages,
+            &["volume.html"],
+            &identifiers,
+            &BTreeMap::new(),
+            |_| true
+        ),
         ["page.html names trace_edges in code font, which main lacks"]
     );
 }
@@ -584,11 +744,106 @@ fn page_check_names_a_ticket_or_pr_in_prose_or_a_link() {
     let identifiers = BTreeSet::from(["main".to_owned()]);
 
     assert_eq!(
-        page_problems(&pages, &["volume.html"], &identifiers, |_| true),
+        page_problems(
+            &pages,
+            &["volume.html"],
+            &identifiers,
+            &BTreeMap::new(),
+            |_| true
+        ),
         [
             "hash.html names a ticket or PR: #123",
             "link.html names a ticket or PR: https://github.com/gariasf/praxis/issues/17",
             "pull.html names a ticket or PR: PR 487",
+        ]
+    );
+}
+
+#[test]
+fn page_check_holds_a_diagram_to_its_page_commit_and_files() {
+    let page = |stem: &str| {
+        format!(
+            "<p class=\"describes\"><code>main</code> at 1a2b3c4d.</p> \
+             <aside class=\"interface\"><dl><dt>Files</dt><dd><code>src/a.rs</code>, \
+             <code>src/b.rs</code></dd></dl></aside> <picture><source \
+             srcset=\"diagrams/{stem}-dark.svg\"><img src=\"diagrams/{stem}-light.svg\"></picture>"
+        )
+    };
+    let pages = [
+        ("absent", "missing"),
+        ("branded", "branded"),
+        ("credited", "credited"),
+        ("good", "good"),
+        ("later", "later"),
+        ("outside", "outside"),
+        ("unpaired", "unpaired"),
+        ("unread", "unread"),
+    ]
+    .map(|(name, stem)| (format!("{name}.html"), page(stem)))
+    .into();
+    let candidate = |revision: &str, cited: &str| {
+        serde_json::json!({
+            "meta": { "repository": { "revision": revision } },
+            "states": [{ "id": "one", "sources": [{ "path": "src/a.rs", "line": 1 }] }],
+            "transitions": [{ "from": "one", "to": "one", "sources": [{ "path": cited }] }],
+        })
+    };
+    let mut branded = candidate("1a2b3c4d5e6f", "src/b.rs");
+    branded["states"][0]["icon"] = serde_json::json!({ "brand": "github" });
+    let svg = |description: &str| {
+        format!(
+            "<svg><title id=\"archify-diagram-title\">Archify</title>\
+             <desc id=\"archify-diagram-description\" lang=\"en\">{description}</desc>\
+             <style>/* Archify */</style></svg>"
+        )
+    };
+    let mut diagrams = BTreeMap::new();
+    for (stem, candidate) in [
+        ("good", candidate("1a2b3c4d5e6f", "src/b.rs")),
+        ("later", candidate("9f8e7d6c", "src/b.rs")),
+        ("outside", candidate("1a2b3c4d5e6f", "src/c.rs")),
+        ("branded", branded),
+        ("credited", candidate("1a2b3c4d5e6f", "src/b.rs")),
+        ("unpaired", candidate("1a2b3c4d5e6f", "src/b.rs")),
+        ("unread.dotted", candidate("9f8e7d6c", "src/c.rs")),
+    ] {
+        diagrams.insert(
+            format!("diagrams/{stem}.lifecycle.json"),
+            candidate.to_string(),
+        );
+    }
+    for stem in [
+        "missing", "good", "later", "outside", "branded", "credited", "unpaired", "unread",
+    ] {
+        diagrams.insert(
+            format!("diagrams/{stem}.finalize-summary.json"),
+            "{}".to_owned(),
+        );
+        for theme in ["light", "dark"] {
+            diagrams.insert(
+                format!("diagrams/{stem}-{theme}.svg"),
+                svg("The states of one thing."),
+            );
+        }
+    }
+    diagrams.insert(
+        "diagrams/credited-dark.svg".to_owned(),
+        svg("A lifecycle diagram generated by Archify."),
+    );
+    diagrams.remove("diagrams/unpaired-dark.svg");
+    diagrams.insert("diagrams/unread.lifecycle.json".to_owned(), "{".to_owned());
+    let identifiers = ["main", "src", "a", "b", "rs"].map(str::to_owned).into();
+
+    assert_eq!(
+        page_problems(&pages, &[], &identifiers, &diagrams, |_| true),
+        [
+            "absent.html shows diagrams/missing-light.svg, whose candidate is absent",
+            "diagrams/branded.lifecycle.json sets a brand",
+            "diagrams/credited-dark.svg's description names Archify",
+            "diagrams/later.lifecycle.json is drawn at 9f8e7d6c, not at later.html's 1a2b3c4d",
+            "diagrams/outside.lifecycle.json cites src/c.rs, outside outside.html's Files row",
+            "unpaired.html shows diagrams/unpaired-light.svg, whose diagrams/unpaired-dark.svg is absent",
+            "diagrams/unread.lifecycle.json is not JSON",
         ]
     );
 }
