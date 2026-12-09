@@ -992,7 +992,7 @@ pub(crate) mod tests {
     #[test]
     fn the_reference_scenes_meshes_cook_to_the_same_blobs_on_every_machine() {
         const BLOBS_SHA256: &str =
-            "bc794f3b09781e4d163946af51b3ec4c092a11c125db9922a2b3e928bd7a2b0e";
+            "17f5f4ee93605b9008cd9659ed5d32d387f1836aa6dca25dcb02283ddc1fb6be";
         let committed_gltf_meshes = reference_gltf_meshes()
             .into_iter()
             .filter(|(path, _)| path.starts_with("assets/NormalTangentTest/"));
@@ -1214,9 +1214,10 @@ pub(crate) mod tests {
             );
             assert!(error > 0.0 && error >= finer_error, "{lods:?}");
         }
-        // The coarsest LOD, of some 500 triangles, strays less than the
-        // sphere's radius and more than a hundredth of it.
-        assert!((0.01..1.0).contains(&lods[7].1), "{lods:?}");
+        // The last LOD but one, of some 1,000 triangles, strays less than a
+        // tenth of the sphere's radius and more than a hundredth of it; the
+        // coarsest folds near a pole and strays further, as its error says.
+        assert!((0.01..0.1).contains(&lods[6].1), "{lods:?}");
         let larger = chain(10.0);
         assert_eq!(larger.len(), lods.len());
         // Collapses of equal cost fall in another order at another size, so
@@ -1246,9 +1247,8 @@ pub(crate) mod tests {
 
     /// A sphere whose northern and southern halves are two Primitives, which
     /// share no vertex: along the equator each has its own. Its positions
-    /// are snapped to a grid, a negative zero to zero, so that those the
-    /// sphere's sines leave a rounding error apart, at its poles and where
-    /// its UVs wrap, are equal.
+    /// are snapped to a grid, a negative zero to zero, so that its equator,
+    /// which f32 `PI` sets a rounding error below zero, lies at zero.
     fn sphere_of_two_primitives() -> Vec<SourcePrimitive> {
         let mut sphere = crate::scenes::uv_sphere(1.0, 64, 32);
         for position in &mut sphere.positions {
@@ -1277,6 +1277,28 @@ pub(crate) mod tests {
             .into()
     }
 
+    /// The triangle edges of `indices`, between positions, that no edge
+    /// running the other way matches: none on a closed surface. A negative
+    /// zero is zero, as the simplifier matches positions
+    /// [ref:meshoptimizer-1.3-position-remap].
+    fn open_edges(mesh: &CookedMesh, indices: &[u32]) -> usize {
+        let position = |vertex: u32| {
+            (mesh.vertices[vertex as usize].position).map(|coordinate| (coordinate + 0.0).to_bits())
+        };
+        let mut unmatched: HashMap<[[u32; 3]; 2], i32> = HashMap::new();
+        for triangle in indices.as_chunks::<3>().0 {
+            for corner in 0..3 {
+                let (from, to) = (
+                    position(triangle[corner]),
+                    position(triangle[(corner + 1) % 3]),
+                );
+                *unmatched.entry([from.min(to), from.max(to)]).or_default() +=
+                    if from < to { 1 } else { -1 };
+            }
+        }
+        unmatched.values().filter(|&&count| count != 0).count()
+    }
+
     /// A closed surface stays closed: in every LOD each triangle edge,
     /// between positions, is matched by one running the other way, so the
     /// equator's two Primitives collapsed the same edges; the equator did
@@ -1288,19 +1310,7 @@ pub(crate) mod tests {
         let position = |vertex: u32| mesh.vertices[vertex as usize].position.map(f32::to_bits);
         let mut equator_vertices = Vec::new();
         for (lod, (_, indices, primitives)) in mesh.lods().enumerate() {
-            let mut unmatched: std::collections::HashMap<[[u32; 3]; 2], i32> = Default::default();
-            for triangle in indices.as_chunks::<3>().0 {
-                for corner in 0..3 {
-                    let (from, to) = (
-                        position(triangle[corner]),
-                        position(triangle[(corner + 1) % 3]),
-                    );
-                    *unmatched.entry([from.min(to), from.max(to)]).or_default() +=
-                        if from < to { 1 } else { -1 };
-                }
-            }
-            let open_edges = unmatched.values().filter(|&&count| count != 0).count();
-            assert_eq!(open_edges, 0, "LOD {lod}");
+            assert_eq!(open_edges(&mesh, indices), 0, "LOD {lod}");
             for (primitive, northern) in primitives.iter().zip([true, false]) {
                 let run =
                     &indices[primitive.first_index as usize..][..primitive.index_count as usize];
@@ -1326,6 +1336,26 @@ pub(crate) mod tests {
             equator_vertices.last().unwrap() * 4 <= 64,
             "{equator_vertices:?}"
         );
+    }
+
+    /// pbr-sweep's and orrery's spheres, house's ball, crowd's figures and
+    /// their shadow proxies are closed, and so is each of their LODs: where
+    /// the simplifier collapses the two sides of a UV seam apart, the floor
+    /// behind shows through a sliver. shadows' sphere shares its Mesh with
+    /// an open ground plane.
+    #[test]
+    fn the_reference_scenes_spheres_stay_closed_at_every_lod() {
+        let spheres: Vec<_> = reference_scene_meshes()
+            .filter(|(name, _)| ["sphere", "ball", "figure", "proxy"].contains(name))
+            .collect();
+        assert_eq!(spheres.len(), 5);
+        for (name, primitives) in spheres {
+            let mesh = cook(&primitives).unwrap();
+            assert!(mesh.coarser_lods.len() >= 3, "{name}");
+            for (lod, (_, indices, _)) in mesh.lods().enumerate() {
+                assert_eq!(open_edges(&mesh, indices), 0, "{name}, LOD {lod}");
+            }
+        }
     }
 
     /// `docs/research/asset-compression-and-cooked-data.md` (item 6) counted
