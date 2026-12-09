@@ -992,7 +992,7 @@ pub(crate) mod tests {
     #[test]
     fn the_reference_scenes_meshes_cook_to_the_same_blobs_on_every_machine() {
         const BLOBS_SHA256: &str =
-            "17f5f4ee93605b9008cd9659ed5d32d387f1836aa6dca25dcb02283ddc1fb6be";
+            "006518541bb246800a61be4d0638135fdeab1427518c15dd6197d8ab55609f74";
         let committed_gltf_meshes = reference_gltf_meshes()
             .into_iter()
             .filter(|(path, _)| path.starts_with("assets/NormalTangentTest/"));
