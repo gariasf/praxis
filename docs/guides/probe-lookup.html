@@ -401,9 +401,9 @@ fn probe_map_coordinates(stored: vec3&lt;u32&gt;, direction: vec3&lt;f32&gt;, si
         vec2&lt;f32&gt;(0.5),
         vec2&lt;f32&gt;(side_texels - 0.5)
     );
-    let map_origin = vec2&lt;f32&gt;(vec2&lt;u32&gt;((stored.y * PROBE_COUNTS.x + stored.x) * side, stored.z * side));
+    let probe_map_origin = vec2&lt;f32&gt;(vec2&lt;u32&gt;((stored.y * PROBE_COUNTS.x + stored.x) * side, stored.z * side));
     let texture_size = vec2&lt;f32&gt;(vec2&lt;u32&gt;(PROBE_COUNTS.x * PROBE_COUNTS.y, PROBE_COUNTS.z) * side);
-    return (map_origin + in_map) / texture_size;
+    return (probe_map_origin + in_map) / texture_size;
 }</code></pre>
   <p class="code-source"><code>probes.wgsl</code>.</p>
   <p>A direction's octahedral coordinates, each from &minus;1 to 1, scaled to the map's 8 or 16 texels, are a position in texels within the map, a texel's centre at half a texel past its corner as <code>probe_map_direction</code> places it. The maps of a Cascade lie edge to edge in its layer, the levels side by side across it, so a bilinear tap past a map's edge would blend in the next Probe's map, light from a spacing away. The position is clamped half a texel inside, where a tap reads its own map alone, then moved to the map's corner in the layer and divided by the layer's size.</p>

@@ -64,15 +64,16 @@ around it, a metre apart on the finest Cascade. A surface therefore takes the
 light found up to half a metre from it, not its own. Shows where a surface
 meets another. On room B's window wall at frame 1320, lit by the sun patch's
 bounce alone, Cycles' light falls by 38% from about 1.8 m above the floor to
-about 0.3 m, while praxis's rises by 41%, from 0.27 EV over Cycles' to
-1.45 EV over it (mean exposed luminance in bands of 80 rows, x 1520 to 1920
-at 2560×1440). At columns 1700 to 1740, praxis is 1.42 EV over Cycles at
+about 0.3 m, while praxis's rises by 35%, from 0.30 EV over Cycles' to
+1.41 EV over it (mean exposed luminance in bands of 80 rows, x 1520 to 1920
+at 2560×1440). At columns 1700 to 1740, praxis is 1.38 EV over Cycles at
 0.3 m. Cycles' own irradiance half a metre into the room,
 where the Probes stand, is twice the wall's, which is 0.99 EV of that gap.
-The other 0.43 EV is light the lowest Probes hold beyond Cycles' at their
-place, and the wall takes it as its Probe holds it: the finest Cascade's
-Probe at (1.5, 0.5, 1.5) from the house's centre, read back, holds 0.334
-(exposed) in the texel the wall reads, 13° off −z, and the wall 0.336.
+The other 0.39 EV is light the lowest Probes hold beyond Cycles' at their
+place, which the wall takes from its Probe: the finest Cascade's Probe at
+(1.5, 0.5, 1.5) from the house's centre, read back, holds 0.334 (exposed)
+in the texel nearest the direction the wall reads, 13° off −z, which the
+wall blends with the texels the octahedron's fold puts beside it.
 Along −z it holds 0.324 against the 0.258 of a white Lambertian card 10 cm
 wide that Cycles renders at its place (0.250 at x 1.45, where the figures
 above take it), 0.33 EV over; the Probe at
