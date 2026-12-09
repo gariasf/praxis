@@ -360,6 +360,13 @@
   "late_mips": 0,
   "tlas_build_allocations": 71,
   "instance_slots_in_use": 255343,
+  "meshes_refused": 0,
+  "materials_refused": 0,
+  "textures_refused": 0,
+  "chunks_not_loaded": 0,
+  "probes_updated": 2048,
+  "probe_rays_traced": 262144,
+  "probe_hit_lights_overflowed": 0,
   "counter_frames": {
     "frames": {
       "start": 8,
@@ -388,10 +395,17 @@
     "pool_entries_freed": 0,
     "late_mips": 0,
     "tlas_build_allocations": 71,
-    "instance_slots_in_use": 255343
+    "instance_slots_in_use": 255343,
+    "meshes_refused": 0,
+    "materials_refused": 0,
+    "textures_refused": 0,
+    "chunks_not_loaded": 0,
+    "probes_updated": 2048,
+    "probe_rays_traced": 262144,
+    "probe_hit_lights_overflowed": 0
   },
-  "aliasing_rmse": 5219,
-  "aliasing_p99": 17838,
+  "aliasing_rmse": 11132,
+  "aliasing_p99": 46956,
   "provenance": {
     "source_hash": "8e9b0af5235e905a00870a6b3b8812ae3f144fbb",
     "commit": "f0173803b43605e63276abd57bdd8f8e9b1cf427",

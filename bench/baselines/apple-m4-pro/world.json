@@ -343,12 +343,12 @@
     "texture_pool": 1772617728
   },
   "draw_calls": 11,
-  "instances_drawn": 11088,
-  "triangles_drawn": 188076,
+  "instances_drawn": 11093,
+  "triangles_drawn": 188268,
   "instances_overflowed": 0,
   "uploaded_bytes": 2212008,
   "gpu_memory_bytes": 3051559754,
-  "arena_bytes_in_use": 60515532,
+  "arena_bytes_in_use": 60541588,
   "heap_allocations": 680,
   "renderables_refused": 0,
   "lights_overflowed": 0,
@@ -361,11 +361,18 @@
   "late_far_proxies": 0,
   "chunks_loaded": 42,
   "chunks_unloaded": 41,
-  "bytes_read": 161260552,
+  "bytes_read": 161276201,
   "pool_entries_freed": 1130,
   "late_mips": 12,
   "tlas_build_allocations": 71,
   "instance_slots_in_use": 307266,
+  "meshes_refused": 0,
+  "materials_refused": 0,
+  "textures_refused": 0,
+  "chunks_not_loaded": 0,
+  "probes_updated": 2048,
+  "probe_rays_traced": 262144,
+  "probe_hit_lights_overflowed": 0,
   "counter_frames": {
     "frames": {
       "start": 8,
@@ -394,7 +401,14 @@
     "pool_entries_freed": 0,
     "late_mips": 0,
     "tlas_build_allocations": 71,
-    "instance_slots_in_use": 164559
+    "instance_slots_in_use": 164559,
+    "meshes_refused": 0,
+    "materials_refused": 0,
+    "textures_refused": 0,
+    "chunks_not_loaded": 0,
+    "probes_updated": 2048,
+    "probe_rays_traced": 262144,
+    "probe_hit_lights_overflowed": 0
   },
   "fast_travel_hold": {
     "milliseconds": 75.537375,
@@ -405,8 +419,8 @@
     "frames": 120
   },
   "frames_until_traced": 3,
-  "aliasing_rmse": 4244,
-  "aliasing_p99": 19270,
+  "aliasing_rmse": 11997,
+  "aliasing_p99": 55466,
   "provenance": {
     "source_hash": "8e9b0af5235e905a00870a6b3b8812ae3f144fbb",
     "commit": "f0173803b43605e63276abd57bdd8f8e9b1cf427",

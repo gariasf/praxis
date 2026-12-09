@@ -292,7 +292,7 @@ return vec4&lt;f32&gt;(min(irradiance, vec3&lt;f32&gt;(LARGEST_HALF)), texel.rep
     <thead><tr><th>Test</th><th>Where</th><th>What it pins</th></tr></thead>
     <tbody>
       <tr><td><code>exposure_is_one_over_1_2_times_2_to_the_ev100</code></td><td><code>src/camera/mod.rs</code></td><td>the scale at EV100 0, &minus;1 and 15: 1 / 1.2, 1 / 0.6 and 1 / 39,321.6</td></tr>
-      <tr><td><code>the_cameras_ev100_is_the_sunlit_scenes_in_the_yard_and_four_stops_under_it_in_each_room</code></td><td><code>src/scenes/house.rs</code></td><td><code>house</code>'s EV100 along its path: 12.3466 in room A at frame 59 and in room B at frame 1320, 16.3466 in the yard at frame 750</td></tr>
+      <tr><td><code>the_cameras_ev100_is_a_sunny_days_in_the_yard_and_12_35_in_each_room</code></td><td><code>src/scenes/house.rs</code></td><td><code>house</code>'s EV100 along its path: 12.3466 in room A at frame 59 and in room B at frame 1320, 16.3466 in the yard at frame 750</td></tr>
       <tr><td><code>point_light_attenuation_falls_by_inverse_square_to_zero_at_the_range</code></td><td><code>shader_function_tests.rs</code></td><td>candela over the squared distance, inside the range window</td></tr>
       <tr><td><code>point_light_luminance_attenuates_the_intensity_it_reflects</code></td><td><code>shader_function_tests.rs</code></td><td>a point light's intensity reaches the BRDF as its illuminance at the surface</td></tr>
       <tr><td><code>reflected_luminance_follows_the_brdf_and_a_white_metal_reflects_at_most_what_it_receives</code></td><td><code>shader_function_tests.rs</code></td><td>illuminance becomes luminance through the BRDF, and no more than arrives</td></tr>
