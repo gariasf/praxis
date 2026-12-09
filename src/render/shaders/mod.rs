@@ -20,7 +20,7 @@ use crate::render::bind_groups::{
     BENDS, BUFFER_VIEW_INPUT, BindGroupDefinition, DEPTH_PYRAMID_LEVEL, DYNAMIC_TLAS_MARKERS,
     FRAME, FRAME_DRAW, FROXEL_LISTS, LIGHT_COUNT_INPUT, LIGHT_GRID_INPUTS, MAIN_PASS_INPUTS,
     MATERIALS, PROBE_BLEND_INPUTS, PROBE_SCHEDULE_INPUTS, PROBE_TRACE_INPUTS, PROBE_VIEW_INPUTS,
-    RAY_SCENE, SCENE_GEOMETRY, SHADOW_MASK_BUILD, TONEMAPPING_INPUT,
+    RAY_SCENE, SCENE_GEOMETRY, SHADOW_MASK_BUILD, SKY_TABLES, TONEMAPPING_INPUT,
 };
 use crate::render::culling_pass::{MAX_WORKGROUPS_PER_DIMENSION, SCAN_BLOCK_SIZE, SLOT_LOD_SHIFT};
 use crate::render::depth_pyramid_pass::DEPTH_PYRAMID_TILE_SIZE;
@@ -52,10 +52,11 @@ use crate::render::shadow_mask_pass::{
     SAMPLE_OFFSETS, SHADOW_EDGE_LIGHTS, SHADOW_MASK_LIGHTS, SHADOW_MASK_TILE_SIZE,
 };
 use crate::render::sky_pass::{
-    MIE_ASYMMETRY, MIE_EXTINCTION_PER_KM, MIE_SCALE_HEIGHT_KM, MIE_SCATTERING_PER_KM,
-    OZONE_ABSORPTION_PER_KM, OZONE_CENTRE_KM, OZONE_HALF_WIDTH_KM, PLANET_RADIUS_KM,
-    RAYLEIGH_SCALE_HEIGHT_KM, RAYLEIGH_SCATTERING_PER_KM, SKY_VIEW_SIZE, TOP_RADIUS_KM,
-    TRANSMITTANCE_SAMPLES, TRANSMITTANCE_SIZE,
+    GROUND_ALBEDO, MIE_ASYMMETRY, MIE_EXTINCTION_PER_KM, MIE_SCALE_HEIGHT_KM,
+    MIE_SCATTERING_PER_KM, MULTIPLE_SCATTERING_SIZE, OZONE_ABSORPTION_PER_KM, OZONE_CENTRE_KM,
+    OZONE_HALF_WIDTH_KM, PLANET_RADIUS_KM, RAYLEIGH_SCALE_HEIGHT_KM, RAYLEIGH_SCATTERING_PER_KM,
+    SKY_TABLE_TILE_SIZE, SKY_VIEW_SIZE, SUN_ANGULAR_RADIUS, TOP_OF_ATMOSPHERE_ILLUMINANCE,
+    TOP_RADIUS_KM, TRANSMITTANCE_SAMPLES, TRANSMITTANCE_SIZE,
 };
 use crate::render::targets::{LUMINANCE_COEFFICIENTS, SAMPLE_COUNT};
 use crate::render::tonemapping_pass::DITHER_MASK_SIDE;
@@ -139,8 +140,10 @@ const FULL_SCREEN: Part = part!("full_screen.wgsl");
 
 /// The atmosphere: its medium, its phase functions, a ray's path through it
 /// and its tables' coordinates.
-#[cfg(test)]
 const ATMOSPHERE: Part = part!("atmosphere.wgsl");
+
+/// The transmittance table's read.
+const SKY_LOOKUP: Part = part!("sky_lookup.wgsl");
 
 /// A WGSL module: the extensions it enables, the bind groups whose bindings
 /// it declares, then its parts in order.
@@ -169,6 +172,9 @@ pub const MAIN: ShaderModule = ShaderModule {
         FROXEL_GRID,
         PROBES,
         INTERIOR_VOLUMES,
+        ATMOSPHERE,
+        SKY_LOOKUP,
+        part!("sky_draw.wgsl"),
         part!("ambient_light.wgsl"),
         part!("main.wgsl"),
     ],
@@ -187,10 +193,22 @@ pub const MAIN_WITH_PROBES: ShaderModule = ShaderModule {
         INTERIOR_VOLUMES,
         INTERIOR_BELONGING,
         PROBE_LOOKUP,
+        ATMOSPHERE,
+        SKY_LOOKUP,
+        part!("sky_draw.wgsl"),
         part!("probe_light.wgsl"),
         part!("main.wgsl"),
     ],
     ..MAIN
+};
+
+/// The sky pass's stages.
+pub const SKY: ShaderModule = ShaderModule {
+    name: "sky_tables",
+    enables: &[],
+    bind_groups: &[&SKY_TABLES],
+    parts: &[COMMON, ATMOSPHERE, SKY_LOOKUP, part!("sky_tables.wgsl")],
+    instance_capacity: None,
 };
 
 /// The shadow mask pass.
@@ -395,7 +413,7 @@ pub const QUERIES_UNTRACKED: [ShaderModule; 2] = [SHADOW_MASK, PROBE_TRACE];
 /// Every module, the culling pass's with the checked-in Instance capacity,
 /// which `shader_tests` validates.
 #[cfg(test)]
-pub fn modules() -> [ShaderModule; 18] {
+pub fn modules() -> [ShaderModule; 19] {
     [
         SHARED,
         MAIN,
@@ -415,6 +433,7 @@ pub fn modules() -> [ShaderModule; 18] {
         DYNAMIC_TLAS_MARKER,
         BLAS_REFIT_MARKER,
         BEND,
+        SKY,
     ]
 }
 
@@ -603,8 +622,13 @@ impl ShaderModule {
              const SKY_OZONE_ABSORPTION_PER_KM: vec3<f32> = vec3<f32>({:?}, {:?}, {:?});\n\
              const SKY_OZONE_CENTRE_KM: f32 = {OZONE_CENTRE_KM:?};\n\
              const SKY_OZONE_HALF_WIDTH_KM: f32 = {OZONE_HALF_WIDTH_KM:?};\n\
+             const SKY_GROUND_ALBEDO: f32 = {GROUND_ALBEDO:?};\n\
+             const SKY_TOP_OF_ATMOSPHERE_ILLUMINANCE: f32 = {TOP_OF_ATMOSPHERE_ILLUMINANCE:?};\n\
+             const SKY_SUN_ANGULAR_RADIUS: f32 = {SUN_ANGULAR_RADIUS:?};\n\
              const SKY_TRANSMITTANCE_SAMPLES: u32 = {TRANSMITTANCE_SAMPLES}u;\n\
+             const SKY_TABLE_TILE_SIZE: u32 = {SKY_TABLE_TILE_SIZE}u;\n\
              const SKY_TRANSMITTANCE_SIZE: vec2<u32> = vec2<u32>({}u, {}u);\n\
+             const SKY_MULTIPLE_SCATTERING_SIZE: vec2<u32> = vec2<u32>({}u, {}u);\n\
              const SKY_VIEW_SIZE: vec2<u32> = vec2<u32>({}u, {}u);\n",
             ANCHOR_CELL_SIZE as f32,
             MESHLET_MAX_VERTICES.ilog2(),
@@ -627,6 +651,8 @@ impl ShaderModule {
             OZONE_ABSORPTION_PER_KM[2],
             TRANSMITTANCE_SIZE[0],
             TRANSMITTANCE_SIZE[1],
+            MULTIPLE_SCATTERING_SIZE[0],
+            MULTIPLE_SCATTERING_SIZE[1],
             SKY_VIEW_SIZE[0],
             SKY_VIEW_SIZE[1],
         ));

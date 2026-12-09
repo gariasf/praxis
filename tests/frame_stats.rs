@@ -173,8 +173,9 @@ fn capture_reports_the_pbr_sweep_frame_stats() {
     // stand-in, the tonemapping pass's 64×64 R8 dither mask, the Froxel
     // pass's lists, 32 × 18 × 32 of 128 u32s, and its 16 bytes of light
     // counts, the dynamic TLAS's markers' 4-byte result and its footprint's
-    // 48-byte placement and grid of a bit for each of 1,024² cells, and the
-    // bend pass's 4,096 bends of 20 bytes.
+    // 48-byte placement and grid of a bit for each of 1,024² cells, the
+    // bend pass's 4,096 bends of 20 bytes, and the sky pass's 80-byte uniform
+    // and its 256 × 64, 32 × 32 and 192 × 108 tables of 8-byte texels.
     let scene_and_pass_buffers = 16_371 * 228
         + (222 + 285) * 80
         + 144
@@ -198,7 +199,9 @@ fn capture_reports_the_pbr_sweep_frame_stats() {
         + 4
         + 48
         + 1024 * 1024 / 8
-        + 4096 * 20;
+        + 4096 * 20
+        + 80
+        + (256 * 64 + 32 * 32 + 192 * 108) * 8;
     let by_kind = [
         (GpuMemoryKind::GeometryArenas, geometry_arenas),
         (GpuMemoryKind::TexturePool, 0),
@@ -283,8 +286,8 @@ fn capture_reports_the_pbr_sweep_frame_stats() {
     // back its passes' GPU time, none skipped: Metal reads a timestamp
     // resolved before its pass's submission completed as 0. The frame spans
     // its passes; nothing moves and nothing bends, so no frame builds the
-    // dynamic TLAS, runs the bend pass or refits BLASes, and the Probes are
-    // off, so none updates them: these take no time.
+    // dynamic TLAS, runs the bend pass or refits BLASes, the Probes are off,
+    // so none updates them, and the scene has no sky: these take no time.
     // Phase two's pass over its Meshlet records appends nothing and its depth
     // pass draws nothing in a frame whose phase one drew every visible
     // Instance, and NVIDIA times an empty pass at 0.
@@ -309,6 +312,7 @@ fn capture_reports_the_pbr_sweep_frame_stats() {
                 "culling_phase_two_triangles",
                 "phase_two_depth_pass",
                 "shadow_mask_pass",
+                "sky_pass",
                 "lit_pass",
                 "tonemapping_pass",
                 "probe_update"
@@ -320,6 +324,7 @@ fn capture_reports_the_pbr_sweep_frame_stats() {
                 "dynamic_tlas_build",
                 "bend_pass",
                 "blas_refit",
+                "sky_pass",
                 "probe_update",
             ];
             let runs = !idle.contains(&pass);
@@ -565,7 +570,7 @@ fn each_reference_scene_draws_its_closed_form_instances_and_triangles() {
                 1,
             ),
         };
-        // The 144-byte camera and 32-byte light uniforms, the sun and the
+        // The 144-byte camera, 32-byte light and 80-byte sky uniforms, the sun and the
         // 1,024 lamps' lights of 48 bytes, each bird's 128-byte Instance
         // and its dynamic TLAS entry, as its backend's instance record, and
         // the birds' footprint along the sun: its 48-byte placement and a
@@ -575,7 +580,8 @@ fn each_reference_scene_draws_its_closed_form_instances_and_triangles() {
             _ => 64,
         };
         let footprint_bytes = 48 + 1024 * 1024 / 8;
-        let town_upload = 144 + 32 + 1025 * 48 + 10_000 * (128 + entry_bytes) + footprint_bytes;
+        let town_upload =
+            144 + 32 + 80 + 1025 * 48 + 10_000 * (128 + entry_bytes) + footprint_bytes;
         for (frame, stats) in frames.iter().enumerate() {
             let Some(gpu) = stats.gpu else {
                 panic!("{} frame {frame} read back no GPU stats", scene.name());

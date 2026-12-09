@@ -713,7 +713,8 @@ impl ReferenceScene {
     /// The scene's surroundings: from all around, a tenth of the sun's
     /// illuminance, `SKY_LIGHT_COLOUR` on a sunny day and white elsewhere,
     /// and a blue background whose luminance in cd/m² is a tenth to three
-    /// tenths of the sun's illuminance in lux.
+    /// tenths of the sun's illuminance in lux, which a sunny day's sky
+    /// covers.
     pub(crate) fn environment(self) -> Environment {
         let sky_light_colour = if self.is_sunny_day() {
             SKY_LIGHT_COLOUR
@@ -723,6 +724,7 @@ impl ReferenceScene {
         Environment {
             ambient_illuminance: sky_light_colour * (0.1 * SUN_ILLUMINANCE),
             background_luminance: glam::vec3(0.1, 0.2, 0.3) * SUN_ILLUMINANCE,
+            sky: self.is_sunny_day(),
         }
     }
 
@@ -1776,6 +1778,7 @@ mod tests {
                 (ambient.dot(luminance) / 10_000.0 - 1.0).abs() < 1e-3,
                 "{scene:?}: {ambient}"
             );
+            assert_eq!(scene.environment().sky, sunny, "{scene:?}");
             // Frame 750 stands in house's yard; its rooms have an EV100 of their own.
             let camera = scene.camera_at(750, glam::DVec3::ZERO);
             assert!(

@@ -125,11 +125,15 @@ src/
                                  lights from the light buffer;
                                  culling_pass: the
                                  compute passes that build the frame's
-                                 draw; main_pass: the depth pre-pass,
-                                 phase two's depth pass and the lit pass
-                                 that draw it, their pipelines and
-                                 recording, the lit pass reading the
-                                 Probes with the probes Render switch;
+                                 draw; sky_pass: on a frame with a sky,
+                                 the compute pass that rebuilds the
+                                 atmosphere's tables; main_pass: the
+                                 depth pre-pass, phase two's depth pass
+                                 and the lit pass that draw it, their
+                                 pipelines and recording, the lit pass
+                                 reading the Probes with the probes
+                                 Render switch and drawing the sky where
+                                 no surface was;
                                  shadow_mask_pass: the compute
                                  pass that traces each pixel's shadow
                                  rays from the depth target into the

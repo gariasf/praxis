@@ -7460,6 +7460,12 @@ info.absorption_density.layers[1] = { 0.0f, 0.0f, 0.0f, -1.0f / 15.0f, 8.0f / 3.
 info.absorption_extinction = { 0.000650f, 0.001881f, 0.000085f };	// 1/km'''
 checked = 2026-12-09
 
+["kittler-darula-2014-luminous-solar-constant"]
+url = "http://archive.sciendo.com/BRJ/brj.2014.61.issue-3/brj-2014-0012/brj-2014-0012.pdf#page=3"
+section = "Kittler and Darula, Building Research Journal 61(3), 2014, pp. 151-166 (doi 10.2478/brj-2014-0012), p. 153 and p. 163, citing Darula, Kittler and Gueymard, Solar Energy 79 (2005) 559-565"
+quote = '''Evo is the luminous solar constant (Darula, Kittler and Gueymard, 2005) that can be taken in its average 133.8 klx [...] the definition of the Luminous Solar Constant average Evo = 133.8 klx with possible ± 3.3 % deviations when a specific date within a year is to be taken into account or really measured'''
+checked = 2026-12-09
+
 ["bruneton-2017-reference-code-licence"]
 url = "https://github.com/ebruneton/precomputed_atmospheric_scattering/blob/34f14e745cff948f4ca3157d1b62a445ffa7286f/LICENSE"
 section = "ebruneton/precomputed_atmospheric_scattering, LICENSE at commit 34f14e745cff948f4ca3157d1b62a445ffa7286f (head of master, committed 2025-10-05; fetched from the master branch 2026-11-14, GitHub API reports licence BSD-3-Clause)"
