@@ -45,13 +45,12 @@ use crate::stats::{
 /// from the end of the bend pass to the start of the marker after it, in
 /// those frames with the crowd's refit form; phase two's depth pass and the
 /// shadow mask pass only with shadow rays on, the Probe update only with
-/// the Probes on, and the sky pass only in frames with a sky. The rebuild form, an oracle, times neither its rebuild nor
-/// its build.
+/// the Probes on, and the sky pass only in frames with a sky. The rebuild
+/// form, an oracle, times neither its rebuild nor its build.
 pub(crate) const TIMED_PASSES: [&str; 16] = [
     DYNAMIC_TLAS_BUILD,
     BEND_PASS,
     BLAS_REFIT_PASS,
-    SKY_PASS,
     CullingPhase::One.slots_label(),
     CullingPhase::One.triangles_label(),
     FROXEL_PASS,
@@ -61,6 +60,7 @@ pub(crate) const TIMED_PASSES: [&str; 16] = [
     CullingPhase::Two.triangles_label(),
     PHASE_TWO_DEPTH_PASS,
     SHADOW_MASK_PASS,
+    SKY_PASS,
     LIT_PASS,
     TONEMAPPING_PASS,
     PROBE_UPDATE_PASS,
@@ -971,9 +971,6 @@ impl Renderer {
             recorder,
         );
         let started = Instant::now() - encoding;
-        if frame.sky.is_some() {
-            self.sky_pass.record(&mut encoder, &mut timestamps);
-        }
         let culling_bind_groups = [
             (&FRAME, &self.frame_bind_group),
             (&SCENE_GEOMETRY, &self.scene_geometry_bind_group),
@@ -1030,6 +1027,11 @@ impl Renderer {
                 self.ray_scene.bind_group(),
                 &mut timestamps,
             );
+        }
+        // Here, not at the frame's start: rewriting the tables waits for the
+        // frame before's lit pass, which reads them.
+        if frame.sky.is_some() {
+            self.sky_pass.record(&mut encoder, &mut timestamps);
         }
         self.main_pass.record_lit_pass(
             &mut encoder,
