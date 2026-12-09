@@ -89,9 +89,9 @@ const FARTHEST_TRACED_DEPTH: f32 = 1e-18;
 // one it meets no higher above the surface than LOD_ERROR_MARGIN times the
 // LOD error of the LOD that face's Instance draws: every BLAS holds its
 // Mesh's LOD 0 (ADR 0020), and the LOD drawn can lie inside it; a Shadow
-// proxy's Instance, which draws none, carries the most LOD error its
-// Renderable may draw there (culling.wgsl), as that LOD can lie inside the
-// proxy; a tolerance for hits near the origin has to exceed the largest
+// proxy's Instance, which draws none, carries the most LOD error the LOD
+// threshold lets its Renderable draw there (culling.wgsl), as that LOD can
+// lie inside the proxy; a tolerance for hits near the origin has to exceed the largest
 // offset between the two tessellations
 // [ref:tabellion-lamorlette-2004-ray-origin-offset].
 // `pixel_width` is a pixel's width at `position`, and the ray passes a Thin

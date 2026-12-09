@@ -301,8 +301,8 @@ fn instance_lod(instance: InstanceData, mesh: MeshData) -> u32 {
 
 // The most LOD error the LOD threshold allows a Mesh drawn at the centre of
 // the Instance's Mesh bounds. For a Shadow proxy it is no less than the LOD
-// error of the LOD its Renderable draws only while that centre lies within
-// the Renderable's Mesh bounds.
+// error of the LOD its Renderable draws while that centre lies within the
+// Renderable's Mesh bounds and no LOD is forced.
 fn allowed_lod_error(instance: InstanceData, mesh: MeshData) -> f32 {
     let bounds_min = vec3<f32>(mesh.bounds_min[0], mesh.bounds_min[1], mesh.bounds_min[2]);
     let bounds_max = vec3<f32>(mesh.bounds_max[0], mesh.bounds_max[1], mesh.bounds_max[2]);
@@ -434,7 +434,8 @@ fn offset_slots(
         }
         // A shadow proxy's Mesh has no Meshlets: rays trace it, no pass
         // draws it.
-        drawn = drawn && mesh.meshlet_counts[0] != 0u;
+        let shadow_proxy = mesh.meshlet_counts[0] == 0u;
+        drawn = drawn && !shadow_proxy;
         drawn = drawn && (!CULLING || thin_kept_samples(coverage) != 0u);
         if drawn && CULLING && mesh.thin_triangle_counts[0] == mesh.triangle_counts[0] {
             drawn = thin_kept_samples(widest_tube_coverage(instance, mesh, bounds)) != 0u;
@@ -444,7 +445,7 @@ fn offset_slots(
             lod_error_metres = select(
                 mesh.lod_errors_metres[lod] * instance_scale(instance),
                 allowed_lod_error(instance, mesh),
-                mesh.meshlet_counts[0] == 0u
+                shadow_proxy
             );
         }
         if drawn {

@@ -2341,33 +2341,25 @@ pub(crate) mod tests {
             } else {
                 towards_camera
             };
-            let mut meshes = vec![two_squares(
-                0.0,
-                floor_lift,
-                floor_facing,
-                lod_error / INSTANCE_SCALE,
-            )];
+            let floor = two_squares(0.0, floor_lift, floor_facing, lod_error / INSTANCE_SCALE);
+            let mut meshes = vec![(floor, MeshUse::DrawnAndTraced)];
             match traced_face {
-                TracedFace::AnotherMeshBack => {
-                    meshes.push(two_squares(-0.5, lift, towards_camera, 0.0));
-                }
-                TracedFace::ShadowProxyBack => {
-                    meshes.push(two_squares(lift, lift, towards_camera, 0.0));
-                }
+                TracedFace::AnotherMeshBack => meshes.push((
+                    two_squares(-0.5, lift, towards_camera, 0.0),
+                    MeshUse::DrawnAndTraced,
+                )),
+                TracedFace::ShadowProxyBack => meshes.push((
+                    two_squares(lift, lift, towards_camera, 0.0),
+                    MeshUse::Traced,
+                )),
                 TracedFace::OwnBack | TracedFace::OwnFront => {}
             }
             let instances = meshes
                 .iter()
-                .enumerate()
-                .map(|(index, mesh)| {
-                    let mesh_use = if index == 1 && traced_face == TracedFace::ShadowProxyBack {
-                        MeshUse::Traced
-                    } else {
-                        MeshUse::DrawnAndTraced
-                    };
+                .map(|(mesh, mesh_use)| {
                     let handle = renderer
                         .mesh_pool
-                        .load_for(&mut renderer.load_staging, mesh, &[None], mesh_use, false)
+                        .load_for(&mut renderer.load_staging, mesh, &[None], *mesh_use, false)
                         .expect("the Mesh fits");
                     InstanceData {
                         rotation_scale: padded_columns(glam::Mat3::from_diagonal(glam::vec3(
