@@ -4699,9 +4699,12 @@ pub(crate) mod tests {
         };
         let spacings = [1.0, 3.0, 8.0, 24.0];
         let lit_by = |ceiling_illuminance: Option<f32>, spacing: f32| {
+            // The contact pass reads depth through a perspective projection,
+            // and this view has none.
             let switches = RenderSwitches {
                 probes: true,
                 wait_for_static_tlas: true,
+                shadow_rays: false,
                 ..RenderSwitches::default()
             };
             let mut renderer = Renderer::new(&context, TARGET_FORMAT, WIDTH, HEIGHT, switches);
@@ -4771,9 +4774,12 @@ pub(crate) mod tests {
         let Some(context) = gpu_context() else {
             return;
         };
+        // The contact pass reads depth through a perspective projection, and
+        // this view has none.
         let switches = RenderSwitches {
             probes: true,
             wait_for_static_tlas: true,
+            shadow_rays: false,
             ..RenderSwitches::default()
         };
         let mut renderer = Renderer::new(&context, TARGET_FORMAT, WIDTH, HEIGHT, switches);

@@ -1,0 +1,505 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style>
+<title>Contact Pass</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: a reference page of the Praxis engine reference. One reading column; code, tables and figures break out wider. The series' lab-notebook look, with the tutorial devices (You'll learn, Check yourself, a running Status) left out: a reference is consulted, not read through. */
+:root {
+  --paper: #f5f6f8;
+  --panel: #ffffff;
+  --ink: #18202b;
+  --ink-soft: #4a5566;
+  --rule: #d7dce4;
+  --accent: #2c56c9;
+  --accent-wash: rgba(44, 86, 201, 0.13);
+  --warm: #c9771a;
+  --warm-wash: rgba(201, 119, 26, 0.14);
+  --figure-bg: #eceff4;
+  --display: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --body: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #12161d; --panel: #1a2029; --ink: #e6e9ee; --ink-soft: #a5afbd;
+    --rule: #2e3643; --accent: #7a9bff; --accent-wash: rgba(122, 155, 255, 0.17); --warm: #e8a34a;
+    --warm-wash: rgba(232, 163, 74, 0.17); --figure-bg: #1f2631; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #12161d; --panel: #1a2029; --ink: #e6e9ee; --ink-soft: #a5afbd;
+  --rule: #2e3643; --accent: #7a9bff; --accent-wash: rgba(122, 155, 255, 0.17); --warm: #e8a34a;
+  --warm-wash: rgba(232, 163, 74, 0.17); --figure-bg: #1f2631; color-scheme: dark;
+}
+body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--body); font-size: 18px; line-height: 1.6; }
+.sheet { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 0 64px; }
+a { color: var(--accent); text-underline-offset: 2px; }
+a:focus-visible, summary:focus-visible { outline: 2px solid var(--warm); outline-offset: 2px; }
+.page { max-width: 1040px; margin: 0 auto; }
+.prose { max-width: 680px; margin: 0 auto; }
+header.intro { padding-block: 56px 8px; }
+.eyebrow { font-family: var(--mono); font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+h1 { font-family: var(--display); font-weight: 800; font-size: clamp(36px, 6vw, 58px); line-height: 1.05; margin: 12px 0 16px; text-wrap: balance; letter-spacing: -0.01em; }
+h2 { font-family: var(--display); font-weight: 700; font-size: clamp(26px, 3.6vw, 34px); line-height: 1.15; margin: 0 0 12px; text-wrap: balance; }
+h3 { font-family: var(--display); font-weight: 700; font-size: 20px; margin: 28px 0 8px; text-wrap: balance; }
+p { margin: 0 0 16px; }
+.definition { font-size: 21px; line-height: 1.5; color: var(--ink); }
+.describes { font-family: var(--mono); font-size: 14px; line-height: 1.55; color: var(--ink-soft); border-left: 3px solid var(--accent); padding: 4px 0 4px 14px; margin: 4px 0 20px; }
+.describes b { color: var(--ink); font-weight: 600; }
+code, .num { font-family: var(--mono); font-size: 0.84em; }
+sup, sub { line-height: 0; }
+section.part { padding-block: 44px 8px; border-top: 1px solid var(--rule); margin-top: 28px; }
+.part-mark { font-family: var(--mono); font-size: 13px; color: var(--ink-soft); margin-bottom: 6px; letter-spacing: 0.04em; }
+nav.toc { display: flex; flex-wrap: wrap; gap: 8px 20px; font-family: var(--mono); font-size: 14px; margin-top: 20px; }
+nav.toc a { text-decoration: none; border-bottom: 1px solid transparent; }
+nav.toc a:hover, nav.toc a:focus-visible { border-bottom-color: var(--accent); outline: none; }
+figure { margin: 24px 0 28px; background: var(--figure-bg); border-radius: 6px; padding: 18px; }
+figure.wide { margin-left: auto; margin-right: auto; max-width: 1040px; }
+figure img { display: block; width: 100%; height: auto; border-radius: 4px; }
+figcaption { font-size: 15px; color: var(--ink-soft); margin-top: 12px; line-height: 1.5; }
+figcaption b { color: var(--ink); }
+.prose code, figcaption code, .keypoints code, table code { overflow-wrap: anywhere; }
+.formula { font-family: var(--mono); font-size: 14.5px; line-height: 1.75; color: var(--ink); background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 10px 14px; margin: 0 0 16px; overflow-x: auto; white-space: pre; }
+.table-wrap { overflow-x: auto; }
+table.facts { border-collapse: collapse; font-size: 15px; width: 100%; }
+table.facts th, table.facts td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+table.facts th { font-family: var(--display); font-weight: 700; font-size: 14px; }
+table.facts td.n, table.facts th.n { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; font-size: 13.5px; }
+table.facts tr.focus td { background: var(--accent-wash); }
+table.compact { font-size: 14px; }
+table.compact th, table.compact td { padding: 5px 8px; }
+.prose.table-wrap { margin-bottom: 16px; }
+pre.code { background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 12px 14px; margin: 0 0 16px; font-family: var(--mono); font-size: 13px; line-height: 1.55; color: var(--ink); overflow-x: auto; tab-size: 4; }
+pre.code code { font-size: inherit; }
+pre.code .comment { color: var(--ink-soft); }
+.code-source { font-family: var(--mono); font-size: 13px; color: var(--ink-soft); margin: -10px 0 18px; }
+.key-idea { background: var(--accent-wash); border-radius: 6px; padding: 10px 14px; margin: 0 0 20px; }
+.interface { background: var(--panel); border: 1px solid var(--rule); border-left: 3px solid var(--accent); border-radius: 6px; padding: 16px 18px; margin: 4px 0 24px; }
+.interface h2 { font-family: var(--mono); font-size: 13px; font-weight: 600; line-height: 1.4; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); margin: 0 0 8px; }
+.interface dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 16px; margin: 0; font-size: 16px; }
+.interface dt { font-family: var(--mono); font-size: 13px; color: var(--ink-soft); padding-top: 3px; }
+.interface dd { margin: 0; min-width: 0; }
+@media (max-width: 560px) { .interface dl { grid-template-columns: minmax(0, 1fr); } .interface dt { padding-top: 8px; } }
+.order-label { font-family: var(--mono); font-size: 13px; color: var(--ink-soft); margin: 0 0 6px; }
+.pass-order { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; padding: 0; margin: 0 0 14px; font-family: var(--mono); font-size: 13px; }
+.pass-order li { border: 1.5px solid var(--rule); border-radius: 999px; padding: 2px 10px; background: var(--panel); }
+.pass-order li.focus { border-color: var(--accent); background: var(--accent-wash); font-weight: 600; }
+.pass-order li.warm { border-color: var(--warm); background: var(--warm-wash); }
+.bits { font-family: var(--mono); font-size: 13.5px; line-height: 1.7; background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 10px 14px; margin: 0 0 16px; overflow-x: auto; white-space: pre; }
+.concept { text-decoration: underline dotted var(--accent); text-decoration-thickness: 1.5px; text-underline-offset: 3px; cursor: help; border-radius: 2px; }
+.concept:hover, .concept:focus-visible, .concept[aria-describedby] { background: var(--accent-wash); outline: none; }
+.concept-tip { position: fixed; z-index: 50; max-width: min(320px, calc(100vw - 32px)); background: var(--panel); color: var(--ink); border: 1px solid var(--rule); border-radius: 6px; padding: 8px 11px; font-family: var(--body); font-size: 15px; line-height: 1.45; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16); pointer-events: none; }
+.concept-tip b { display: block; font-family: var(--display); font-weight: 700; font-size: 14px; margin-bottom: 2px; }
+.series-home { margin-bottom: 20px; font-family: var(--mono); font-size: 14px; }
+nav.series { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--rule); font-family: var(--mono); font-size: 14px; }
+.series-home a, nav.series a { color: var(--accent); text-underline-offset: 2px; }
+.sources { font-size: 15px; color: var(--ink-soft); line-height: 1.55; margin-top: 32px; }
+dl.reading { margin: 0; }
+dl.reading dt { font-weight: 600; margin-top: 10px; }
+dl.reading dd { margin: 0 0 4px; color: var(--ink-soft); font-size: 16px; }
+.note { font-size: 15px; color: var(--ink-soft); }
+.compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+.compare figure { margin: 0; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="sheet">
+<div class="page">
+<header class="intro prose">
+  <div class="series-home"><a href="index.html">&larr; Praxis engine reference</a></div>
+  <div class="eyebrow">Praxis &middot; the frame &middot; <code>src/render/contact_pass.rs</code></div>
+  <h1>The contact pass</h1>
+  <p class="definition">A compute pass that finds, at one pixel in each 2&times;2, how much of the indirect light reaching the pixel's nearest surface gets past the geometry within the finest <span class="concept" data-term="Cascade" data-tip="One camera-centred grid of Probes at one spacing. It follows the camera in whole spacings, and a Probe keeps its place in the Game world for as long as the Cascade holds it. Cascades nest, each coarser and wider than the one inside it: a point takes the finest that holds it, whose light gives way to the next one's near its edge and where its Cage has no usable Probe, and past the last the sky's.">Cascade</span>'s spacing, by XeGTAO's horizon search over a depth chain of its own, and filters that <span class="concept" data-term="Contact term" data-tip="The share of indirect light that reaches a pixel's nearest surface past geometry within the finest Cascade's spacing, found each frame from the depth target and the Surface normals (Temporal class a), by which the lit pass scales indirect light; direct light keeps its traced shadows. It darkens what the Probes, spaced wider, cannot: under a ball, at a wall's foot.">contact term</span> back to every pixel over depth and normals, for the lit pass to scale indirect light by.</p>
+  <p class="describes"><b>Describes</b> <code>main</code> at 8332b291 (2026-12-09) with the pass added on it. A change to the pass rewrites this page and moves the commit; nothing is appended. <b>Read first:</b> <a href="shadow-mask.html#surface">The shadow mask pass</a> for a pixel's nearest sample and the surface rebuilt from it, <a href="depth-prepass.html#normals">The depth pre-pass</a> for the surface normals it reads, <a href="probe-lookup.html">The probe lookup</a> for the indirect light it scales, <a href="lit-pass.html#output">The lit pass</a> for where it is applied.</p>
+  <aside class="interface" aria-labelledby="interface">
+    <h2 id="interface">Interface</h2>
+    <dl>
+      <dt>Runs</dt><dd>With the <code>shadow_rays</code> <span class="concept" data-term="Render switches" data-tip="The variants a Renderer is created with and keeps: whether Instances are culled, whether lights are culled into Froxels or all reach every pixel, whether shadow rays are traced, whether a pass counts each lit pixel's point lights, the form the `crowd` scene's deforming meshes take in the TLAS, whether Textures hold back the mips finer than their Resident tails (residency), whether a frame waits for the static TLAS's worker, as captures do, the LOD every Instance draws where one is forced, rather than the one selected for it, whether the Cascades of Probes are created and updated and light the lit pass (`probes`), whether their update goes on once every Cascade is filled or stops there, frozen, the Probes keeping what they hold while their Cascades follow the camera (`probe_update`, what a bench prices the update against), whether the lit pass draws a sphere at each Probe of the finest lit by what the Probe holds, a disabled one's magenta (the probe view, `probe_view`), and which Buffer view, if any, a pass draws over the target. Their defaults are what ships; scene content such as ambient and background is not a switch.">Render switch</span> on, which ships on: after the shadow mask pass and before the lit pass, once both culling phases' depth and surface normals are written. With it off the pass does not run and the lit pass applies no term.</dd>
+      <dt>Reads</dt><dd>The depth target and the <span class="concept" data-term="Surface normals" data-tip="Two normals per sample of the depth target, its triangle's own and the one interpolated over the triangle, which the depth passes write with shadow rays on and the shadow mask and contact passes read. Where they disagree near a light's terminator, the triangle can turn from a light the interpolated normal faces.">surface normals</span>, both 4x MSAA, at each pixel's nearest sample; the camera uniform, its view-projection matrix and <code>pixel_size_per_metre</code>; and, from the second dispatch on, what the dispatch before it wrote.</dd>
+      <dt>Writes</dt><dd>The Contact target, an <code>R32Float</code> visibility per pixel, which the lit pass reads. For its own dispatches: the Contact Depths, a chain of four <code>R32Float</code> levels of view depth; the Contact Raw, an <code>Rg32Uint</code> texel per 2&times;2 pixels; and the Contact Across, an <code>Rg32Uint</code> texel per pixel of every other row.</dd>
+      <dt>Dispatches</dt><dd>Four, in one compute pass, each in workgroups of 8&times;8 invocations, in the order <code>CONTACT_ENTRY_POINTS</code> lists: <code>prefilter_depths</code>, two pixels a side per invocation; <code>horizon_contact</code>, a texel of the 2&times;2 lattice each; <code>filter_across</code>, every pixel of the lattice's rows; <code>filter_down</code>, every pixel. At 2560&times;1440: 160&times;90, 160&times;90, 320&times;90 and 320&times;180 workgroups.</dd>
+      <dt>Bind groups</dt><dd>Group 3, <code>CONTACT_BUILD</code>, one per dispatch, each holding only the bindings <code>CONTACT_DISPATCH_BINDINGS</code> names for it, built by <code>ContactPass::target_groups</code>. The lit pass reads the Contact target through its own group 3, <code>MAIN_PASS_INPUTS</code>, as <code>contact</code>.</dd>
+      <dt>Shader</dt><dd><code>src/render/shaders/contact.wgsl</code>, in the <code>CONTACT</code> module after the common part and <code>contact_term.wgsl</code>, with <code>CONTACT_REACH_METRES</code>, <code>CONTACT_RADIUS_MULTIPLIER</code>, <code>CONTACT_STRIDE</code> and <code>CONTACT_DEPTH_LEVELS</code> declared from Rust. The lit pass applies the term through <code>multi_bounce</code>, in the shading part.</dd>
+      <dt>Counted</dt><dd><code>contact_pass</code> in GPU time, a <span class="concept" data-term="Timed pass" data-tip="A span of a frame's GPU work that the GPU timestamps at its start and end for Frame stats: a compute or render pass, a span that markers bound (the dynamic TLAS's build, the BLAS refit), or one from a compute pass's start to a later render pass's end (the Probe update). The set and its order are fixed; a frame that does not run one reads it as taking no time, and a bench lists only those its Render switches can run.">Timed pass</span> between <code>shadow_mask_pass</code> and <code>lit_pass</code>; its four targets in GPU memory, under the render targets' kind, <code>GpuMemoryKind::RenderTargets</code>. It runs only with shadow rays, so its cost falls in what a frame with rays on costs over the same frame with them off.</dd>
+      <dt>Files</dt><dd><code>src/render/contact_pass.rs</code>, <code>src/render/shaders/contact.wgsl</code>, <code>src/render/shaders/contact_term.wgsl</code></dd>
+    </dl>
+  </aside>
+  <nav class="toc" aria-label="Sections">
+    <a href="#frame">1 &middot; Where it sits</a>
+    <a href="#lattice">2 &middot; The lattice and its targets</a>
+    <a href="#chain">3 &middot; The depth chain</a>
+    <a href="#horizons">4 &middot; The horizons</a>
+    <a href="#filter">5 &middot; Across, then down</a>
+    <a href="#lit">6 &middot; What the lit pass does with it</a>
+    <a href="#tests">7 &middot; How it is tested</a>
+    <a href="#cost">8 &middot; What it costs</a>
+    <a href="#why">9 &middot; Why this way</a>
+    <a href="#limits">10 &middot; Limits</a>
+    <a href="#sources">Sources</a>
+  </nav>
+</header>
+
+<section class="part prose" id="frame">
+  <div class="part-mark">1 &middot; <code>src/render/renderer.rs</code></div>
+  <h2>Where it sits in the frame</h2>
+  <p class="key-idea">The term is found from what the depth target holds once every Instance the lit pass will shade is in it, so the pass runs after phase two's depth pass, beside the shadow mask pass that needs the same, and just before the lit pass that reads it. Nothing it finds is read in a later frame.</p>
+  <p class="order-label">The frame's passes with shadow rays and the Probes on, as Praxis ships, in the order the GPU receives them</p>
+  <ol class="pass-order">
+    <li>dynamic TLAS build</li><li>bend pass</li><li>culling, phase one</li><li>Froxel pass</li><li>depth pre-pass</li><li>depth pyramid pass</li><li>culling, phase two</li><li class="warm">phase two's depth pass</li><li>shadow mask pass</li><li class="focus">contact pass</li><li class="warm">lit pass</li><li>tonemapping pass</li><li>Probe update</li>
+  </ol>
+  <p>The Renderer records the pass inside the same <code>shadow_rays</code> branch as phase two's depth pass and the shadow mask pass, so all three run or none does. The pass begins one compute pass under its label, <code>contact_pass</code>, which turns the frame's timestamps into its own writes, then records its four dispatches, each with its pipeline and its group 3:</p>
+<pre class="code"><code>let (width, height) = target_groups.size;
+let lattice_width = width.div_ceil(CONTACT_STRIDE);
+let lattice_height = height.div_ceil(CONTACT_STRIDE);
+let tiles = |texels: u32| texels.div_ceil(CONTACT_TILE_SIZE);
+let workgroups = [
+    (
+        width.div_ceil(CONTACT_PREFILTER_TILE_SIZE),
+        height.div_ceil(CONTACT_PREFILTER_TILE_SIZE),
+    ),
+    (tiles(lattice_width), tiles(lattice_height)),
+    (tiles(width), tiles(lattice_height)),
+    (tiles(width), tiles(height)),
+];
+let dispatches = self.pipelines.iter().zip(&amp;target_groups.groups);
+for ((pipeline, group), (columns, rows)) in dispatches.zip(workgroups) {
+    pass.set_pipeline(pipeline);
+    pass.set_bind_group(CONTACT_BUILD.index, group, &amp;[]);
+    pass.dispatch_workgroups(columns, rows, 1);
+}</code></pre>
+  <p class="code-source"><code>ContactPass::record</code>, <code>src/render/contact_pass.rs</code>.</p>
+  <p>Each dispatch writes a texture the next one reads, and wgpu orders a dispatch's writes before a later dispatch's reads of the same texture, so the pass records no barrier. <code>CONTACT_TILE_SIZE</code> is 8; the first dispatch's tile, <code>CONTACT_PREFILTER_TILE_SIZE</code>, is 16 pixels, as each invocation reduces 2&times;2 of them.</p>
+  <p><code>ContactPass::new</code> builds a pipeline per entry point, each with a layout of only the bindings its dispatch uses, and keeps the camera buffer from the Renderer's <code>SharedBuffers</code>. The bind groups hold render targets, so the pass keeps none: <code>target_groups</code> builds one per dispatch into a <code>ContactTargetGroups</code> with the targets' size, which the Renderer's <code>BoundTargets</code> holds beside the targets, both built by one function at creation and on every resize, and hands to <code>record</code>.</p>
+</section>
+
+<section class="part prose" id="lattice">
+  <div class="part-mark">2 &middot; <code>RenderTargets::new</code> &middot; <code>CONTACT_STRIDE</code></div>
+  <h2>The lattice and its targets</h2>
+  <p class="key-idea">The term is found at one pixel in each <code>CONTACT_STRIDE</code> &times; <code>CONTACT_STRIDE</code>, 2&times;2, the top-left one: the lattice. Two filters bring it back to every pixel, first across the lattice's rows into a target as wide as the screen and half as high, then down the columns into the full-size Contact target.</p>
+  <p>The render targets create all four with the other targets whose size is the frame's, so they are created again on every resize, and count them in the GPU memory ledger under the render targets' kind:</p>
+<pre class="code"><code>let lattice_width = width.div_ceil(CONTACT_STRIDE);
+let lattice_height = height.div_ceil(CONTACT_STRIDE);</code></pre>
+<pre class="code"><code>contact_raw: contact_target(
+    "Contact Raw",
+    CONTACT_RAW_FORMAT,
+    lattice_width,
+    lattice_height,
+),
+contact_across: contact_target(
+    "Contact Across",
+    CONTACT_RAW_FORMAT,
+    width,
+    lattice_height,
+),
+contact: contact_target("Contact", CONTACT_FORMAT, width, height),</code></pre>
+  <p class="code-source"><code>RenderTargets::new</code>, <code>src/render/targets.rs</code>.</p>
+  <div class="table-wrap">
+  <table class="facts compact">
+    <thead><tr><th>Target</th><th>Format</th><th>Size at 2560&times;1440</th><th>Holds</th><th class="n">Bytes</th></tr></thead>
+    <tbody>
+      <tr><td>Contact Depths</td><td><code>CONTACT_DEPTH_FORMAT</code>, <code>R32Float</code></td><td>2560&times;1440 to 320&times;180, <code>CONTACT_DEPTH_LEVELS</code> = 4 levels</td><td>the view depth of each pixel's nearest sample, then three weighted averages</td><td class="n">19,584,000</td></tr>
+      <tr><td>Contact Raw</td><td><code>CONTACT_RAW_FORMAT</code>, <code>Rg32Uint</code></td><td>1280&times;720</td><td>at each lattice pixel, its nearest depth and its packed term</td><td class="n">7,372,800</td></tr>
+      <tr><td>Contact Across</td><td><code>CONTACT_RAW_FORMAT</code>, <code>Rg32Uint</code></td><td>2560&times;720</td><td>at every pixel of the lattice's rows, its depth and the term filtered along the row</td><td class="n">14,745,600</td></tr>
+      <tr class="focus"><td>Contact</td><td><code>CONTACT_FORMAT</code>, <code>R32Float</code></td><td>2560&times;1440</td><td>the filtered visibility at every pixel, which the lit pass reads</td><td class="n">14,745,600</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>The chain is at least 8&times;8, so its last level holds a texel at any target size. Besides a view of every level, which the horizons read, the targets keep a view of each level alone, which the first dispatch writes.</p>
+  <p>The two <code>Rg32Uint</code> targets carry the same pair from one dispatch to the next: the depth of the pixel's nearest sample, its bits as they are, and the term with the normal it was found at, packed in one word, so the filters can weigh a neighbour's term by its surface without reading the multisampled targets again.</p>
+<pre class="code"><code><span class="comment">// A visibility in [0, 2] in the low 16 bits, the normal's octahedral
+// coordinates in a byte each above.</span>
+fn pack_term(visibility: f32, normal: vec3&lt;f32&gt;) -&gt; u32 {
+    let coordinates = octahedral_encode(normal) * 0.5 + 0.5;
+    return u32(round(saturate(visibility * 0.5) * 65535.0))
+        | (u32(round(saturate(coordinates.x) * 255.0)) &lt;&lt; 16u)
+        | (u32(round(saturate(coordinates.y) * 255.0)) &lt;&lt; 24u);
+}</code></pre>
+  <p class="code-source"><code>contact_term.wgsl</code>. <code>unpack_term</code> reverses it.</p>
+  <p>The visibility gets a range to 2 because GTAO's raw term passes 1 on open surfaces; the last dispatch clamps it (section 5). The normal keeps the 8 bits per coordinate the surface normals store it in, so packing loses nothing of it.</p>
+</section>
+
+<section class="part prose" id="chain">
+  <div class="part-mark">3 &middot; <code>prefilter_depths</code></div>
+  <h2>The depth chain</h2>
+  <p class="key-idea">The horizon search reads depth near a pixel at full detail and far from it coarsely, so the pass first builds a chain of view depths: level 0 the view depth of each pixel's nearest sample, and each level above a weighted average of four texels below, as XeGTAO's prefilter builds it.</p>
+  <p>Each invocation of <code>prefilter_depths</code> owns 2&times;2 pixels. For each it loads the four depth samples, takes the nearest, under reverse Z the greatest, and turns it into a view depth: the near distance over the stored depth, as <code>position_at</code> in the common part does. A depth of <code>FARTHEST_CONTACT_DEPTH</code>, 10<sup>&minus;18</sup>, or less is the background, held as <code>BACKGROUND_VIEW_DEPTH</code>, 10<sup>6</sup> m, so the averages above stay finite.</p>
+<pre class="code"><code>fn nearest_view_depth(pixel: vec2&lt;i32&gt;, size: vec2&lt;i32&gt;) -&gt; f32 {
+    let depth = nearest_sample(min(pixel, size - 1)).depth;
+    return select(BACKGROUND_VIEW_DEPTH, min(view_depth_of(depth), BACKGROUND_VIEW_DEPTH), depth &gt; FARTHEST_CONTACT_DEPTH);
+}</code></pre>
+  <p class="code-source"><code>contact.wgsl</code>.</p>
+  <p>It stores the four into level 0, then their weighted average into level 1. The workgroup shares its level-1 texels in workgroup memory, and after a barrier one invocation in four averages four of them into level 2, then one in sixteen into level 3, so one dispatch writes all four levels. The average gives full weight to the depths within 0.289 m of the farthest of the four, falling to none at 0.75 m nearer: a near object over a far floor does not pull the floor's coarse texels toward the camera.</p>
+<pre class="code"><code><span class="comment">// XeGTAO's weighted average depth filter (`XeGTAO_DepthMIPFilter`).</span>
+fn depth_mip_filter(depths: vec4&lt;f32&gt;) -&gt; f32 {
+    let farthest = max(max(depths.x, depths.y), max(depths.z, depths.w));
+    let effect_radius = 0.75 * CONTACT_REACH_METRES * CONTACT_RADIUS_MULTIPLIER;
+    let falloff_range = FALLOFF_RANGE * effect_radius;
+    let falloff_from = effect_radius * (1.0 - FALLOFF_RANGE);
+    let falloff_multiplier = -1.0 / falloff_range;
+    let falloff_addend = falloff_from / falloff_range + 1.0;
+    let weights = saturate((farthest - depths) * falloff_multiplier + falloff_addend);
+    return dot(weights, depths) / dot(weights, vec4&lt;f32&gt;(1.0));
+}</code></pre>
+  <p class="code-source"><code>contact.wgsl</code>.</p>
+  <p>XeGTAO's prefilter writes five levels; this one writes four, as a stage may write at most four storage textures under the <span class="concept" data-term="Capability floor" data-tip="The GPU features and limits the engine requires to start. An adapter below it is refused with every gap named; nothing in it has a fallback.">Capability floor</span>. <code>store_depth_level</code> skips a texel past its level's size, and a pixel past the target's edge reads the edge's, so any target size works.</p>
+</section>
+
+<section class="part prose" id="horizons">
+  <div class="part-mark">4 &middot; <code>horizon_contact</code></div>
+  <h2>The horizons</h2>
+  <p class="key-idea">At each lattice pixel the search walks nine screen-space lines through the pixel, three steps out along each side, and keeps on each side the highest point it finds within the reach: a horizon. GTAO integrates the cosine-weighted visibility between the two horizons about the surface normal, slice by slice, and the mean over the slices is the pixel's raw term.</p>
+  <p>XeGTAO's main pass works in view space; this one works in camera-relative world space, the frame every other pass rebuilds positions in. <code>view_axes</code> takes the view's forward, right and up axes from the view-projection matrix, scaled as <code>position_at</code> scales them, and <code>view_position</code> turns a point on the screen and a view depth into a camera-relative position. The centre is the lattice pixel's own centre at its nearest sample's view depth, from level 0 of the chain; its normal is that sample's interpolated normal, from the surface normals. A pixel that shows the background stores a visibility of 1.</p>
+  <h3>The reach</h3>
+  <p>XeGTAO scales the radius it is given by a multiplier, 1.457, to counter the biases of screen space. The pass sets the nominal reach so that the reach after that scaling, the one that darkens, is exactly the finest Cascade's spacing, 1 m, which the Probes, spaced that far apart, cannot resolve:</p>
+<pre class="code"><code><span class="comment">/// XeGTAO's default radius multiplier, by which it scales the effect radius
+/// it is given [ref:xegtao-a5b1686-radius-multiplier].</span>
+pub(crate) const CONTACT_RADIUS_MULTIPLIER: f32 = 1.457;
+
+<span class="comment">/// The nominal reach, which `CONTACT_RADIUS_MULTIPLIER` scales to the finest
+/// Cascade's spacing, so the Probes and the term darken nothing twice.</span>
+pub(crate) const CONTACT_REACH_METRES: f32 = CASCADE_SPACINGS_METRES[0] / CONTACT_RADIUS_MULTIPLIER;</code></pre>
+  <p class="code-source"><code>src/render/contact_pass.rs</code>. 1 / 1.457 is 0.686342 m.</p>
+  <p>A sample counts in full within 0.385 m of the centre, the reach less <code>FALLOFF_RANGE</code>, 0.615, of it, and not at all from 1 m. On the screen the reach is <code>screen_radius</code> pixels: at 2560&times;1440, under the 45&deg; field of view, 1,738 pixels for a surface 1 m away and 174 for one 10 m away.</p>
+<pre class="code"><code>let centre_point = vec2&lt;f32&gt;(pixel) + 0.5;
+let view_depth = textureLoad(contact_depths, pixel, 0).r * 0.99999;
+let centre = view_position(axes, centre_point, view_depth, target_size);
+let view_direction = normalize(-centre);
+let effect_radius = CONTACT_REACH_METRES * CONTACT_RADIUS_MULTIPLIER;
+let falloff_range = FALLOFF_RANGE * effect_radius;
+let falloff_from = effect_radius * (1.0 - FALLOFF_RANGE);
+let falloff_multiplier = -1.0 / falloff_range;
+let falloff_addend = falloff_from / falloff_range + 1.0;
+let screen_radius = effect_radius / (view_depth * camera.pixel_size_per_metre);
+var sum = saturate((10.0 - screen_radius) / 100.0) * 0.5;
+let minimum_step = PIXEL_TOO_CLOSE_THRESHOLD / screen_radius;
+let noise = pixel_noise(lattice_texel);</code></pre>
+  <p class="code-source"><code>horizon_contact</code>, <code>contact.wgsl</code>.</p>
+  <p>As in XeGTAO, a reach under 10 pixels on the screen starts the sum a little above zero, fading the term out on distant surfaces, and no step lands nearer the centre than <code>PIXEL_TOO_CLOSE_THRESHOLD</code>, 1.3 pixels.</p>
+  <h3>Slices and steps</h3>
+  <p><code>CONTACT_SLICES</code>, 9, lines through the pixel share half a turn evenly, rotated together by the pixel's noise. Along each, <code>CONTACT_STEPS</code>, 3, steps go out on each side, at shares of the reach squared (<code>SAMPLE_DISTRIBUTION_POWER</code>, 2) so they crowd near the centre, each offset by a second noise value. A step reads the chain at the level its distance calls for, its distance in pixels as a power of two less <code>DEPTH_MIP_SAMPLING_OFFSET</code>, 3.30, so a step under about 14 pixels reads level 0, at the nearest texel, clamped to the target's edge.</p>
+<pre class="code"><code>let level = u32(round(clamp(log2(length(offset)) - DEPTH_MIP_SAMPLING_OFFSET, 0.0, f32(CONTACT_DEPTH_LEVELS - 1u))));
+offset = round(offset);
+let point_0 = centre_point + offset;
+let point_1 = centre_point - offset;
+let delta_0 = view_position(axes, point_0, chain_depth(point_0, level, size), target_size) - centre;
+let delta_1 = view_position(axes, point_1, chain_depth(point_1, level, size), target_size) - centre;
+let distance_0 = length(delta_0);
+let distance_1 = length(delta_1);
+let weight_0 = saturate(distance_0 * falloff_multiplier + falloff_addend);
+let weight_1 = saturate(distance_1 * falloff_multiplier + falloff_addend);
+let sample_cos_0 = mix(low_horizon_cos_0, dot(delta_0 / distance_0, view_direction), weight_0);
+let sample_cos_1 = mix(low_horizon_cos_1, dot(delta_1 / distance_1, view_direction), weight_1);
+horizon_cos_0 = max(horizon_cos_0, sample_cos_0);
+horizon_cos_1 = max(horizon_cos_1, sample_cos_1);</code></pre>
+  <p class="code-source">The step loop of <code>horizon_contact</code>, <code>contact.wgsl</code>.</p>
+  <p>A sample's horizon is the cosine of its direction from the centre against the direction to the camera, blended by its falloff weight toward the lowest horizon the normal allows, so a sample past the reach raises nothing. Each slice then integrates the visible arc between its two horizons about the normal projected into the slice, with XeGTAO's <code>fast_acos</code>, and adds it weighted by the projected normal's length. The mean over the slices is raised to <code>FINAL_VALUE_POWER</code>, 2.2, and held at 0.03 or more:</p>
+<pre class="code"><code>visibility = max(0.03, pow(sum / f32(CONTACT_SLICES), FINAL_VALUE_POWER));</code></pre>
+  <p class="code-source"><code>horizon_contact</code>, <code>contact.wgsl</code>, which then stores the nearest depth and <code>pack_term(visibility, normal)</code> into the Contact Raw.</p>
+  <h3>Noise with no frame index</h3>
+  <p><code>pixel_noise</code> is XeGTAO's: the lattice texel's index along a Hilbert curve over 64&times;64 texels, through an R2 sequence, giving two values in [0, 1). XeGTAO adds a frame index to it for TAA to average; this pass adds none, so a pixel's slices and steps are the same every frame and a still frame repeats exactly. The pattern repeats every 64 lattice texels, 128 pixels.</p>
+</section>
+
+<section class="part prose" id="filter">
+  <div class="part-mark">5 &middot; <code>filter_across</code> &middot; <code>filter_down</code> &middot; <code>contact_tap_weight</code></div>
+  <h2>Across, then down</h2>
+  <p class="key-idea">Nine slices a pixel leave grain, so the term is filtered over the lattice: five lattice texels along the row, then five down the column, each weighted by how near it lies to the centre's tangent plane and how well its normal agrees. The two passes bring the term from the lattice to every pixel at once, and a neighbour on another surface counts for nothing.</p>
+  <p><code>filter_across</code> runs at every pixel of the lattice's rows, <code>filter_down</code> at every pixel. A pixel the lattice holds takes its centre's depth and normal from the target it reads; any other takes them from its own nearest sample, so a pixel between two lattice texels is weighed as the surface it shows. The taps are the <code>CONTACT_FILTER_RADIUS</code>, 2, lattice texels either side of the one at or before the pixel, at their own pixels' positions.</p>
+<pre class="code"><code><span class="comment">// One tap's weighted visibility and weight, from the term `raw` found at
+// `neighbour`, a pixel.</span>
+fn filter_tap(centre: FilterCentre, axes: ViewAxes, target_size: vec2&lt;f32&gt;, neighbour: vec2&lt;i32&gt;, raw: vec2&lt;u32&gt;) -&gt; vec2&lt;f32&gt; {
+    let neighbour_depth = bitcast&lt;f32&gt;(raw.x);
+    if neighbour_depth &lt;= FARTHEST_CONTACT_DEPTH {
+        return vec2&lt;f32&gt;(0.0);
+    }
+    let term = unpack_term(raw.y);
+    let position = view_position(axes, vec2&lt;f32&gt;(neighbour) + 0.5, view_depth_of(neighbour_depth), target_size);
+    let plane_distance = abs(dot(centre.normal, position - centre.position));
+    let weight = contact_tap_weight(plane_distance, centre.tolerance, dot(centre.normal, term.normal));
+    return vec2&lt;f32&gt;(weight * term.visibility, weight);
+}</code></pre>
+  <p class="code-source"><code>contact.wgsl</code>.</p>
+  <p>The tolerance is <code>FILTER_PLANE_TOLERANCE</code>, 0.011, of the centre's view depth: 11 cm for a surface 10 m away. It is the constant of XeGTAO's edge weight; the form is a plane distance and a normal test of the pass's own, in the shared part so an oracle can pin it:</p>
+<pre class="code"><code><span class="comment">// A filter tap's weight: falling to 0 at `tolerance` from the centre's
+// plane, times the normals' agreement to the 8th power.</span>
+fn contact_tap_weight(plane_distance: f32, tolerance: f32, agreement: f32) -&gt; f32 {
+    let agreement_squared = saturate(agreement) * saturate(agreement);
+    let agreement_fourth = agreement_squared * agreement_squared;
+    return saturate(1.0 - plane_distance / tolerance) * agreement_fourth * agreement_fourth;
+}</code></pre>
+  <p class="code-source"><code>contact_term.wgsl</code>.</p>
+  <p>Both sums start at a visibility of 1 with a weight of 10<sup>&minus;4</sup>, so a pixel no tap shares a surface with is left unoccluded rather than divided by zero. <code>filter_across</code> stores the centre's depth and the row's term packed with the centre's normal into the Contact Across; <code>filter_down</code> sums the column from there, writes 1 at a background pixel, and clamps the rest:</p>
+<pre class="code"><code><span class="comment">// GTAO's raw term overshoots 1 on open surfaces; a contact term only darkens.</span>
+textureStore(contact_written, pixel, vec4&lt;f32&gt;(min(sum.x / sum.y, 1.0), 0.0, 0.0, 0.0));</code></pre>
+  <p class="code-source"><code>filter_down</code>, <code>contact.wgsl</code>.</p>
+</section>
+
+<section class="part prose" id="lit">
+  <div class="part-mark">6 &middot; <code>multi_bounce</code> &middot; <code>src/render/shaders/main.wgsl</code></div>
+  <h2>What the lit pass does with it</h2>
+  <p class="key-idea">The lit pass multiplies each fragment's indirect light, the Probes' or the constant ambient, by GTAO's multi-bounce fit of the pixel's term and the surface's base colour, which gives back the light that interreflections between the occluder and the surface would add. Direct light keeps its ray-traced shadows and is not touched.</p>
+<pre class="code"><code>var indirect = indirect_illuminance(in.camera_relative_position, normal, view_direction);
+if SHADOW_RAYS {
+    indirect *= multi_bounce(textureLoad(contact, vec2&lt;u32&gt;(in.clip_position.xy), 0).r, surface.base_color);
+}
+let luminance = ambient_luminance(surface, indirect) + outgoing_luminance + surface.emissive;</code></pre>
+  <p class="code-source"><code>lit</code>, <code>src/render/shaders/main.wgsl</code>.</p>
+<pre class="code"><code><span class="comment">// The contact term's visibility with the light interreflections give back,
+// GTAO's fit in visibility and albedo [ref:jimenez-2016-gtao-multibounce],
+// never darker than the visibility itself.</span>
+fn multi_bounce(visibility: f32, albedo: vec3&lt;f32&gt;) -&gt; vec3&lt;f32&gt; {
+    let cubic = 2.0404 * albedo - 0.3324;
+    let quadratic = -4.7951 * albedo + 0.6417;
+    let linear = 2.7552 * albedo + 0.6903;
+    return max(vec3&lt;f32&gt;(visibility), ((visibility * cubic + quadratic) * visibility + linear) * visibility);
+}</code></pre>
+  <p class="code-source"><code>shading.wgsl</code>.</p>
+  <p>The fit is a cubic in the visibility per colour channel, so a pale surface under the ball gives back more than a dark one. Over dark albedos it dips below the visibility itself, which a term that only puts light back must not do, so the result is held at the visibility. At a visibility of 1 the fit is 1 within its rounding, so an open surface keeps its light.</p>
+  <p>The term is read at the fragment's pixel, one value for every sample of it. <code>ambient_luminance</code> still multiplies by the Material's occlusion Channel, so an authored crease and a contact darken together, as a product. The pipeline constant <code>SHADOW_RAYS</code> drops the read with shadow rays off; the lit pass's group 3 binds the Contact target either way, among <code>MAIN_PASS_INPUTS_WITHOUT_PROBES</code> too.</p>
+  <div class="compare">
+    <figure><img src="img/contact/ball-before.png" alt="The ball in room B of house at frame 1320 without the contact term: the boards beneath it are as bright as the open boards around it, so the ball seems to float" width="640" height="400"><figcaption><b>Under the ball, <code>house</code> frame 1320, before.</b> Without the term the Probes, a metre apart, leave the boards under the ball as bright as the open boards.</figcaption></figure>
+    <figure><img src="img/contact/ball-after.png" alt="The same view with the contact term: the boards beneath the ball darkened in a soft patch where the ball meets them" width="640" height="400"><figcaption><b>After.</b> The term darkens the boards under the ball, within a metre of it.</figcaption></figure>
+  </div>
+  <div class="compare">
+    <figure><img src="img/contact/wall-foot-before.png" alt="The foot of a wall in house without the contact term: the floor meets the wall with no darkening along the join" width="640" height="400"><figcaption><b>A wall's foot in <code>house</code>, before.</b> The floor and the wall meet with no darkening.</figcaption></figure>
+    <figure><img src="img/contact/wall-foot-after.png" alt="The same wall's foot with the contact term: a soft dark band along the join of floor and wall" width="640" height="400"><figcaption><b>After.</b> The term darkens the join, on the floor and on the wall.</figcaption></figure>
+  </div>
+</section>
+
+<section class="part prose" id="tests">
+  <div class="part-mark">7 &middot; <code>cargo test</code></div>
+  <h2>How it is tested</h2>
+  <p class="key-idea">The reach is pinned by arithmetic, the two shading functions under oracles on the GPU, the module by naga, the pass's place by the frame stats, and its image by the <span class="concept" data-term="Golden" data-tip="A committed image that a Reference scene must reproduce within tolerance.">Goldens</span>, which every <span class="concept" data-term="Reference scene" data-tip="A Scene paired with a fixed camera path and injected time, so that every run produces the same frames. Used for Goldens and Baselines.">Reference scene</span> renders with the term on.</p>
+  <div class="table-wrap">
+  <table class="facts compact">
+    <thead><tr><th>Test</th><th>Where</th><th>What it pins</th></tr></thead>
+    <tbody>
+      <tr><td><code>the_contact_term_reaches_the_finest_cascade_spacing_from_a_nominal_reach_of_0_686_metres</code></td><td><code>contact_pass.rs</code></td><td>the finest Cascade's spacing is 1 m, the nominal reach is 0.686342 m within 10<sup>&minus;6</sup>, and the reach times <code>CONTACT_RADIUS_MULTIPLIER</code> is the spacing</td></tr>
+      <tr><td><code>contact_tap_weight_falls_with_plane_distance_and_normal_disagreement</code></td><td><code>shader_function_tests.rs</code></td><td>the filter's tap weight on the GPU against an f64 oracle, max(0, 1 &minus; <i>d</i>/<i>t</i>) times the agreement clamped to [0, 1] to the 8th power, at nine cases: on the plane, at half and all of the tolerance and past it, agreements of 0.5, &minus;0.3 and 1.2, and the shipped tolerance's 0.011</td></tr>
+      <tr><td><code>multi_bounce_follows_gtaos_fit_and_never_darkens_below_the_visibility</code></td><td><code>shader_function_tests.rs</code></td><td>the fit as the memo prints its eq. (33), in f64, held at the visibility, at eight visibilities from 0 to 1 and albedos 0, 0.5 and 1, within 4&times;10<sup>&minus;6</sup>; 1 at a visibility of 1 within 10<sup>&minus;3</sup>; never darker at a higher albedo</td></tr>
+      <tr><td><code>every_module_parses_and_validates</code></td><td><code>shader_tests.rs</code></td><td>the <code>CONTACT</code> module, with its constants declared from Rust and <code>CONTACT_BUILD</code>'s bindings, parses and validates</td></tr>
+      <tr><td><code>capture_reports_the_pbr_sweep_frame_stats</code></td><td><code>tests/frame_stats.rs</code></td><td><code>contact_pass</code> among the Timed passes, between <code>shadow_mask_pass</code> and <code>lit_pass</code>, and taking time in every frame</td></tr>
+      <tr><td><code>reference_scenes_match_their_goldens</code></td><td><code>tests/goldens.rs</code></td><td>every Golden is captured with the shipping switches, so with the term: each must match bit for bit, again with the scene and camera moved 100 km, so the term reads no World position in f32, and again with every Instance at LOD 0; a capture with culling off, shadow rays and the term on, must match the culled one</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="note">Test names at the commit above; <code>cargo test</code> runs them all, the GPU ones on any adapter that meets the Capability floor.</p>
+</section>
+
+<section class="part prose" id="cost">
+  <div class="part-mark">8 &middot; <code>praxis report</code></div>
+  <h2>What it costs</h2>
+  <p class="key-idea">The pass does a fixed amount of work per pixel, nine slices of three steps a side at each lattice texel and five taps twice in the filter, so its cost follows the target's area rather than what a scene draws; background pixels skip the horizons. Its memory is 15.3 bytes a pixel.</p>
+  <p>Medians in microseconds from the committed <span class="concept" data-term="Baseline" data-tip="The recorded measurements of a Reference scene on one adapter and backend: the reference machine, where Budgets are judged against it; CI's lavapipe, where only its counters are judged; or the RTX 2070 SUPER, the hardware floor benched for comparison, on Vulkan and on DX12. A commit re-measures one when it changes a timing the Baseline held or its Harness version, and only that starts a line on its Series or covers a Regression; a commit that re-records its counters alone, as praxis history rerecord does, does neither.">Baselines</span>, release builds at 2560&times;1440 with 4x MSAA, as <code>praxis report</code> prints them: the GPU frame without the pass from the Baselines at the commit above, with it from those recorded with the pass.</p>
+  <div class="table-wrap">
+  <table class="facts compact">
+    <thead><tr><th>Scene</th><th>Adapter</th><th class="n">GPU frame without</th><th class="n">GPU frame with</th><th class="n"><code>contact_pass</code></th><th class="n">Bytes per pixel</th></tr></thead>
+    <tbody>
+      <tr><td><code>house</code></td><td>Apple M4 Pro, Metal</td><td class="n">TODO</td><td class="n">TODO</td><td class="n">TODO</td><td class="n">15.3</td></tr>
+      <tr><td><code>town</code></td><td>Apple M4 Pro, Metal</td><td class="n">TODO</td><td class="n">TODO</td><td class="n">TODO</td><td class="n">15.3</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>The bytes are the four targets of section 2, 56,448,000 at 2560&times;1440, which the GPU memory ledger counts under the render targets: the chain's 5.3 a pixel, the lattice's 2, the row filter's 4 and the Contact target's 4. On Metal, pass timestamps overlap, so a pass's own time is not what it adds to the frame; the GPU frame is the figure to judge by.</p>
+</section>
+
+<section class="part prose" id="why">
+  <div class="part-mark">9 &middot; ADRs 0008, 0013, 0019, 0020</div>
+  <h2>Why this way</h2>
+  <p class="note">The alternatives were priced on a prototype on the Apple M4 Pro at a 0.5 m nominal reach, against Cycles' renders of <code>house</code>; the figures below are from it.</p>
+  <p><b>XeGTAO's spatial form, not short rays.</b> ADR 0020 adds a contact term complete each frame (<span class="concept" data-term="Temporal class" data-tip="How a lighting term reaches its value over time: (a) complete each frame; (b) converging over frames in a world-space or probe-space cache, so it lags a change without smearing on screen; (c) reusing screen-space history (reprojection, temporal denoising).">Temporal class</span> a) when a Golden shows floating objects, which <code>house</code>'s ball did. Short rays through the TLAS see what the depth buffer cannot, and closed the wall's feet nearer Cycles than the depth term did, but their noise was gone only at 64 rays a pixel, which at half resolution added 33.4 ms to <code>house</code>'s GPU frame against the chosen form's 2.7. Under ADR 0013 a cost rejects a technique only with the RTX 2070 SUPER's figure from the same engine source, which is owed, so the rays, and the rays layered over this term, are held rather than rejected; on that adapter's ray-tracing cores they may cost far less.</p>
+  <p><b>No history.</b> XeGTAO filters spatially and leaves the temporal part to TAA where an engine has one. ADR 0008 has nothing the image depends on read screen-space history, so the pass keeps none: its noise has no frame index, and the grain left is answered by more slices and a wider filter, not by later frames.</p>
+  <p><b>Nine slices, not XeGTAO's three.</b> XeGTAO defaults to three slices a pixel at full resolution. At half resolution three slices showed as grain: under the ball, 10.1% of pixels lay more than one 8-bit step off a 2-pixel blur, against 5.7% with nine and 4.2% with no term. A quarter of the pixels' horizons cost so much less that nine slices there cost less than three at full resolution.</p>
+  <p><b>Half resolution, not full.</b> Nine slices at every pixel, with the same filter, added 6.8 ms to <code>house</code>'s frame against 2.7 at the lattice, for the boards under the ball 0.13 EV nearer Cycles and the wall's feet the same.</p>
+  <p><b>A separable filter, not 5&times;5.</b> XeGTAO's filter is a 5&times;5 neighbourhood. Five taps across and five down gave the same image, grain within 0.1 point and mean brightness within 0.01 EV, 0.2% of pixels moving by more than one step in one-pixel runs on silhouettes, and cost 1.1 to 1.3 ms less on <code>house</code>; the 8th power of the agreement as three products, not <code>pow</code>, is part of that.</p>
+  <p><b>A depth chain of its own, not the depth pyramid.</b> The depth pyramid keeps the farthest depth over each texel for culling (ADR 0019), half the target's size at its first level, as device depth. A horizon read from it would see past every near edge. The chain holds view depths from full size, averaged toward the farthest only within the reach.</p>
+  <p><b>The reach at the finest Cascade's spacing.</b> Occlusion that changes over more than the Probes' spacing they already show; a term reaching past it darkens that twice. Assassin's Creed Shadows counts as occlusion only what lies nearer than its probe spacing, and McGuire bounds it at about 1 m at human scale to combine with global light without double-counting. At 1.0 m nominal, 1.46 m after XeGTAO's multiplier, the wall's feet came nearer Cycles but the boards under the ball rose to +1.08 EV over it, against +0.87 at 0.5 m; the shipped nominal 0.686 m puts the darkening reach at the Cascade's 1 m.</p>
+  <p><b>Indirect light only.</b> Direct light already has a traced shadow ray per light (ADR 0020), so a term on it would darken twice what the shadow mask darkens once. The Probes' light, which lights rough specular reflection as well as diffuse (ADR 0020), takes the term in both, through GTAO's multi-bounce fit, as the survey of contact terms proposed.</p>
+</section>
+
+<section class="part prose" id="limits">
+  <div class="part-mark">10</div>
+  <h2>Limits</h2>
+  <p><b>A heightfield of the nearest surface.</b> The depth buffer holds one surface per pixel, so nothing off the screen counts, a step past the edge reads the edge's depth, and nothing behind the nearest surface counts. A thin occluder, a pole or a chair's leg, reads as a solid wall reaching back from its front face, so it darkens more than it should.</p>
+  <p><b>One term per pixel.</b> The term is found at the pixel's nearest sample and its centre, and the lit pass reads one value for every sample. Where a pixel shows two surfaces, the farther one takes the nearer one's term.</p>
+  <p><b>A perspective view only.</b> The pass reads view depth as the near distance over the stored depth, as <code>position_at</code> does, which holds for the engine's reverse-Z perspective with no far plane and for no other projection. The renderer tests that look straight down with no perspective turn shadow rays off, and with them the pass.</p>
+  <p><b>No normal-map detail.</b> The surface normals hold each sample's interpolated normal, with no normal map, so the term follows the geometry and not the Material's bumps.</p>
+  <p><b>Noise fixed to the screen.</b> A still frame repeats, but under a moving camera the noise pattern stays on the screen while surfaces move under it.</p>
+  <p><b>Sparse steps near the camera.</b> The reach is not clamped in pixels: on a surface a metre away it spans over a thousand pixels, which three steps a side cover at the chain's coarsest level.</p>
+  <p><b>Memory whatever the switch.</b> The four targets are created with shadow rays off too, as the lit pass's group binds the Contact target either way: 56,448,000 bytes at 2560&times;1440 that such a frame never writes.</p>
+</section>
+
+<section class="part prose" id="sources">
+  <div class="part-mark">Sources</div>
+  <h2>Sources</h2>
+  <p class="note">Primary sources the pass rests on, each with what it settles here; the engine's registry, <code>docs/references.toml</code>, holds the section and the verbatim quote under the key the code cites.</p>
+  <dl class="reading">
+    <dt><a href="https://github.com/GameTechDev/XeGTAO/blob/a5b1686c7ea37788eeb3576b5be47f7c03db532c/README.md">Intel, XeGTAO at commit a5b1686 (MIT), README</a></dt><dd>GTAO with a depth chain of its own and a depth-aware spatial filter, usable without TAA, at 3 slices of 3 steps a side by default, whose depth chain, horizons, depth filter and noise <code>contact.wgsl</code> ports under its MIT licence; <code>xegtao-a5b1686-spatial-only</code></dd>
+    <dt><a href="https://github.com/GameTechDev/XeGTAO/blob/a5b1686c7ea37788eeb3576b5be47f7c03db532c/Source/Rendering/Shaders/XeGTAO.h#L107">Intel, XeGTAO at commit a5b1686, XeGTAO.h, line 107</a></dt><dd>the default radius multiplier, 1.457, by which the effect radius is scaled to counter screen-space biases; <code>xegtao-a5b1686-radius-multiplier</code></dd>
+    <dt><a href="https://github.com/GameTechDev/XeGTAO/blob/a5b1686c7ea37788eeb3576b5be47f7c03db532c/README.md">Intel, XeGTAO at commit a5b1686, README, Sampling noise</a></dt><dd>the Hilbert-curve R2 noise worked well for spatial-only noise, and only temporal offsets broke it; <code>xegtao-a5b1686-noise</code></dd>
+    <dt><a href="https://www.activision.com/cdn/research/Practical_Real_Time_Strategies_for_Accurate_Indirect_Occlusion_NEW%20VERSION_COLOR.pdf#page=14">Jimenez, Wu, Pesce and Jarabo, Practical Real-Time Strategies for Accurate Indirect Occlusion, Activision technical memo ATVI-TR-16-01, Appendix B, eq. (33)</a></dt><dd>the cubic in visibility and albedo that puts back the energy of missing interreflections; <code>jimenez-2016-gtao-multibounce</code></dd>
+    <dt><a href="https://research.nvidia.com/sites/default/files/pubs/2010-06_Ambient-Occlusion-Volumes/McGuire10AOV.pdf">McGuire, Ambient Occlusion Volumes, High Performance Graphics 2010</a></dt><dd>an occlusion distance of about 1 m at human scale, so local and global light combine without double-counting; the registry's mcguire-2010-ao-volumes</dd>
+    <dt><a href="https://github.com/gariasf/praxis/blob/main/docs/research/contact-occlusion.md">docs/research/contact-occlusion.md</a></dt><dd>the survey of contact terms complete each frame: rays, depth, analytic occluders and a reach bounded under the Probe spacing, with the options the prototype priced</dd>
+  </dl>
+  <h3>History</h3>
+  <p class="note">The pass was built in the seventh milestone. <code>house</code>'s first captures lit by the Probes fired ADR 0020's contact trigger: in room B, Cycles darkens the boards under the ball by 86% against the open boards beside them, and Praxis darkened them by 5%. A survey of contact terms complete each frame set out the options, a prototype priced short rays and XeGTAO's spatial form on the Apple M4 Pro, and the owner chose the spatial form at half resolution with a separable filter, the rays held for the RTX 2070 SUPER's figures. The build set the nominal reach so that the darkening reach meets the finest Cascade's spacing.</p>
+  <footer class="sources">Written from <code>src/render/contact_pass.rs</code>, <code>src/render/shaders/contact.wgsl</code>, <code>contact_term.wgsl</code>, <code>shading.wgsl</code>, <code>main.wgsl</code>, <code>common.wgsl</code>, <code>src/render/shaders/mod.rs</code>, <code>src/render/bind_groups.rs</code>, <code>targets.rs</code>, <code>renderer.rs</code>, the tests named above, <code>CONTEXT.md</code>, <code>docs/research/contact-occlusion.md</code>, ADRs 0008, 0013, 0019 and 0020, the prototype's resolution, and the sources above, all at <code>main</code> 8332b291 with the pass added on it.</footer>
+</section>
+
+<nav class="series" aria-label="Praxis field guides"><a href="shadow-mask.html">Previous: The shadow mask pass</a><a href="index.html">All field guides</a><a href="lit-pass.html">Next: The lit pass</a></nav>
+</div>
+</div>
+<div class="concept-tip" id="concept-tip" role="tooltip" hidden></div>
+<script>
+(function () {
+  "use strict";
+  const tip = document.getElementById("concept-tip");
+  let current = null;
+  let lastPointer = "mouse";
+  document.addEventListener("pointerdown", (event) => { lastPointer = event.pointerType || "mouse"; }, true);
+  function show(target) {
+    if (current && current !== target) current.removeAttribute("aria-describedby");
+    current = target;
+    tip.replaceChildren();
+    const heading = document.createElement("b");
+    heading.textContent = target.dataset.term || target.textContent.trim();
+    tip.append(heading, document.createTextNode(target.dataset.tip));
+    tip.hidden = false;
+    const box = target.getBoundingClientRect();
+    const width = tip.offsetWidth, height = tip.offsetHeight;
+    const left = Math.min(Math.max(box.left + box.width / 2 - width / 2, 12), window.innerWidth - width - 12);
+    let top = box.bottom + 8;
+    if (top + height > window.innerHeight - 12) top = box.top - height - 8;
+    tip.style.left = left + "px";
+    tip.style.top = Math.max(top, 12) + "px";
+    target.setAttribute("aria-describedby", "concept-tip");
+  }
+  function hide() {
+    if (current) current.removeAttribute("aria-describedby");
+    current = null;
+    tip.hidden = true;
+  }
+  document.querySelectorAll(".concept[data-tip]").forEach((node) => {
+    node.setAttribute("tabindex", "0");
+    node.addEventListener("pointerenter", (event) => { if (event.pointerType === "mouse") show(node); });
+    node.addEventListener("pointerleave", (event) => { if (event.pointerType === "mouse") hide(); });
+    node.addEventListener("focus", () => { if (node.matches(":focus-visible")) show(node); });
+    node.addEventListener("blur", hide);
+    node.addEventListener("click", (event) => {
+      event.stopPropagation();
+      if (current === node && lastPointer !== "mouse") hide(); else show(node);
+    });
+  });
+  document.addEventListener("click", hide);
+  document.addEventListener("keydown", (event) => { if (event.key === "Escape") hide(); });
+  window.addEventListener("scroll", hide, { passive: true });
+})();
+</script>
+</body>
+</html>

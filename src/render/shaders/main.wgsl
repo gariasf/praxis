@@ -460,10 +460,13 @@ fn lit(in: VertexOutput, covered_samples: u32) -> vec4<f32> {
         );
     }
 
+    var indirect = indirect_illuminance(in.camera_relative_position, normal, view_direction);
+    if SHADOW_RAYS {
+        indirect *= multi_bounce(textureLoad(contact, vec2<u32>(in.clip_position.xy), 0).r, surface.base_color);
+    }
     let luminance = sky_aerial_perspective(
         in.camera_relative_position,
-        ambient_luminance(surface, indirect_illuminance(in.camera_relative_position, normal, view_direction)) + outgoing_luminance
-            + surface.emissive
+        ambient_luminance(surface, indirect) + outgoing_luminance + surface.emissive
     );
     // Pre-exposed in f32 and clamped to fp16's range before the HDR target
     // stores it (ADR 0023), weighted for the resolve.
