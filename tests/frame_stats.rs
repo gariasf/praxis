@@ -352,7 +352,8 @@ fn capture_reports_the_pbr_sweep_frame_stats() {
 
 /// Four Cascades of 32 × 16 × 32 Probes, under their own kind, within its
 /// Budget: a Probe's irradiance, 8 × 8 texels of RGBA16F, its depth moments,
-/// 16 × 16 of RG16F, and its u32 of state, 25,231,360 bytes a Cascade; their
+/// 16 × 16 of RG16F, each inside a gutter a texel wide, and its u32 of state,
+/// 34,406,400 bytes a Cascade; their
 /// update's 8-byte uniform; the Cascades' of 128 bytes each; its 128 rays'
 /// directions; its 2,048 slots and where each Cascade's next start; what the
 /// frame's 262,144 rays found, 16 bytes each; its four u32 counts: of hits
@@ -392,7 +393,7 @@ fn the_probes_switch_counts_four_cascades_and_each_frame_updates_as_many_probes_
     };
     let ((_, off), (held_pixels, on)) = (captured(false), captured(true));
     let (last_off, last_on) = (off.last().unwrap(), on.last().unwrap());
-    let probes_bytes = 4 * 25_231_360
+    let probes_bytes = 4 * 34_406_400
         + 8
         + 4 * 128
         + 128 * 16

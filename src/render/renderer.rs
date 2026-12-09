@@ -1166,7 +1166,8 @@ pub(crate) mod tests {
     use crate::render::prepare::{InstanceWrite, MovingInstance};
     use crate::render::probe_update_pass::{PROBE_RAYS, PROBES_PER_FRAME};
     use crate::render::probes::{
-        CascadePlace, PROBE_COUNTS, depth_moments_by_probe, irradiance_by_probe,
+        CascadePlace, DEPTH_MOMENTS_SIDE_TEXELS, IRRADIANCE_SIDE_TEXELS, PROBE_COUNTS,
+        depth_moments_by_probe, irradiance_by_probe,
     };
     use crate::render::ray_scene::tests::trace_down;
     use crate::render::shadow_mask_pass::SHADOW_MASK_LIGHTS;
@@ -4185,6 +4186,81 @@ pub(crate) mod tests {
                     "{overriding:?}: {from_below:?} lx from below, channel {channel} of {expected}"
                 );
             }
+        }
+    }
+
+    /// Over frames that update the Probes above an emissive plane, each texel
+    /// of a map's gutter holds the bits of the texel the octahedron's fold
+    /// mirrors past its edge, and one past a corner the opposite corner's, in
+    /// the irradiance and depth moments alike.
+    #[test]
+    fn each_gutter_texel_holds_the_bits_of_the_texel_its_edge_mirrors() {
+        let Some(context) = gpu_context() else {
+            return;
+        };
+        let mut renderer = renderer_with_probes(&context);
+        let emissive = Some(emissive_material(&mut renderer, [100.0, 200.0, 400.0]));
+        let plane = load_triangles(&mut renderer, &[[0.0; 2]; 2], &[emissive, emissive]);
+        let facing_up = glam::Mat3::from_rotation_x(-std::f32::consts::FRAC_PI_2);
+        let wide = glam::Mat3::from_diagonal(glam::vec3(1_000.0, 1_000.0, 1.0));
+        let mut frame = frame_of(vec![InstanceData {
+            rotation_scale: padded_columns(facing_up * wide),
+            normal_matrix: padded_columns(facing_up),
+            ..instance(plane, NO_MATERIAL, [0.0, -0.5])
+        }]);
+        render_traced_frame(&context, &mut renderer, &mut frame, 8, 8);
+        frame.instance_writes.clear();
+        for _ in 2..9 {
+            render_frame(&context, &mut renderer, &frame, 8, 8);
+        }
+        let textures = [
+            (renderer.probe_irradiance(), IRRADIANCE_SIDE_TEXELS),
+            (renderer.probe_depth_moments(), DEPTH_MOMENTS_SIDE_TEXELS),
+        ];
+        for (texture, side) in textures {
+            let texture = texture.expect("the Probes are on");
+            let texels = read_back(&context, texture).expect("read back failed");
+            let texel_bytes = texels.len() / (texture.width() * texture.height()) as usize;
+            let texel = |column: usize, row: usize| {
+                let start = (row * texture.width() as usize + column) * texel_bytes;
+                &texels[start..start + texel_bytes]
+            };
+            let (side, padded) = (side as usize, side as usize + 2);
+            let last = side - 1;
+            let mut lit_gutters = 0;
+            for map_row in 0..texture.height() as usize / padded {
+                for map_column in 0..texture.width() as usize / padded {
+                    for gutter_row in 0..padded {
+                        for gutter_column in 0..padded {
+                            let inside = |index: usize| (1..=side).contains(&index);
+                            if inside(gutter_column) && inside(gutter_row) {
+                                continue;
+                            }
+                            let clamped = |index: usize| index.clamp(1, side) - 1;
+                            let [column, row] = match [inside(gutter_column), inside(gutter_row)] {
+                                [false, true] => [clamped(gutter_column), last - (gutter_row - 1)],
+                                [true, false] => [last - (gutter_column - 1), clamped(gutter_row)],
+                                _ => [last - clamped(gutter_column), last - clamped(gutter_row)],
+                            };
+                            let at = |column: usize, row: usize| {
+                                texel(map_column * padded + column, map_row * padded + row)
+                            };
+                            let held = at(gutter_column, gutter_row);
+                            assert_eq!(
+                                held,
+                                at(column + 1, row + 1),
+                                "map {map_column}, {map_row} of {side}: gutter texel \
+                                 {gutter_column}, {gutter_row}"
+                            );
+                            lit_gutters += usize::from(held.iter().any(|&byte| byte != 0));
+                        }
+                    }
+                }
+            }
+            assert!(
+                lit_gutters > 0,
+                "no gutter of the maps {side} wide holds anything"
+            );
         }
     }
 
