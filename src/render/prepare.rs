@@ -15,6 +15,7 @@ use crate::render::interior_volumes::{
     INTERIOR_BOX_CAPACITY, INTERIOR_OPENING_CAPACITY, InteriorBox, InteriorOpeningData,
     InteriorOpeningQuery, InteriorVolumeQuery, prepare_interior_boxes, prepare_interior_openings,
 };
+use crate::render::sky_pass::SkyUniform;
 use crate::render::{
     CameraUniform, DYNAMIC_TLAS_CAPACITY, InstanceData, LightData, LightUniform, NO_MATERIAL,
     NO_MESH, RenderCapacities,
@@ -39,6 +40,9 @@ pub struct FrameData {
     /// The colour the lit pass clears to: the scene's background luminance,
     /// pre-exposed as the lit pass exposes what it draws.
     pub background: wgpu::Color,
+    /// With the scene's sky on and a directional light, its sun, what the sky
+    /// pass and the sky's draw read (ADR 0028).
+    pub sky: Option<SkyUniform>,
     /// Slots the Instance buffer holds: one past the highest a Renderable or
     /// a Chunk's range has taken. The GPU draws each, but a freed one.
     pub instance_slot_count: u32,
@@ -822,6 +826,15 @@ impl FramePreparer {
             point_light_count: frame.lights.len() as u32 - directional_light_count,
             ..LightUniform::default()
         };
+        frame.sky = frame
+            .lights
+            .first()
+            .filter(|_| environment.sky && directional_light_count > 0)
+            .map(|sun| SkyUniform {
+                inverse_view_projection: view_proj.inverse().to_cols_array_2d(),
+                toward_sun: (-glam::Vec3::from_array(sun.offset)).to_array(),
+                camera_altitude_km: (camera_position.y / 1000.0) as f32,
+            });
         if *lights_overflowed > 0 && !*warned_of_overflowed_lights {
             tracing::warn!(
                 lights_overflowed = *lights_overflowed,

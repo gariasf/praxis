@@ -25,6 +25,7 @@ use crate::render::probe_view_pass::ProbeViewPass;
 use crate::render::ray_scene::{RayScene, create_frame_encoder};
 use crate::render::readback::GpuStatsReadback;
 use crate::render::shadow_mask_pass::{SHADOW_MASK_PASS, ShadowMaskPass, ShadowMaskTargetGroups};
+use crate::render::sky_pass::{SKY_PASS, SkyPass, SkyUniform};
 use crate::render::targets::RenderTargets;
 use crate::render::tonemapping_pass::{TONEMAPPING_PASS, TonemappingPass, TonemappingTargetGroups};
 use crate::render::{
@@ -43,10 +44,10 @@ use crate::stats::{
 /// The bend pass runs in frames that bend Meshes, and the BLAS refit, timed
 /// from the end of the bend pass to the start of the marker after it, in
 /// those frames with the crowd's refit form; phase two's depth pass and the
-/// shadow mask pass only with shadow rays on, and the Probe update only with
-/// the Probes on. The rebuild form, an oracle, times neither its rebuild nor
-/// its build.
-pub(crate) const TIMED_PASSES: [&str; 15] = [
+/// shadow mask pass only with shadow rays on, the Probe update only with
+/// the Probes on, and the sky pass only in frames with a sky. The rebuild
+/// form, an oracle, times neither its rebuild nor its build.
+pub(crate) const TIMED_PASSES: [&str; 16] = [
     DYNAMIC_TLAS_BUILD,
     BEND_PASS,
     BLAS_REFIT_PASS,
@@ -59,6 +60,7 @@ pub(crate) const TIMED_PASSES: [&str; 15] = [
     CullingPhase::Two.triangles_label(),
     PHASE_TWO_DEPTH_PASS,
     SHADOW_MASK_PASS,
+    SKY_PASS,
     LIT_PASS,
     TONEMAPPING_PASS,
     PROBE_UPDATE_PASS,
@@ -309,6 +311,7 @@ impl RenderCapacities {
         (size_of::<CameraUniform>()
             + size_of::<LightUniform>()
             + size_of::<u32>()
+            + size_of::<SkyUniform>()
             + BEND_CAPACITY as usize * size_of::<BendData>()) as u64
             + u64::from(lights) * size_of::<LightData>() as u64
             + u64::from(instances) * size_of::<InstanceData>() as u64
@@ -417,6 +420,7 @@ pub struct Renderer {
     probe_update: Option<ProbeUpdatePass>,
     /// With the `probes` and `probe_view` Render switches on.
     probe_view: Option<ProbeViewPass>,
+    sky_pass: SkyPass,
     shared_buffers: SharedBuffers,
     /// The camera, the lights and the Froxel lists (`FRAME`).
     frame_bind_group: wgpu::BindGroup,
@@ -620,6 +624,7 @@ impl Renderer {
         let probe_view = (probe_update.as_ref())
             .filter(|_| switches.probe_view)
             .map(|probe_update| ProbeViewPass::new(&device, &shared_buffers, probe_update));
+        let sky_pass = SkyPass::new(&device, &memory);
         let main_pass = MainPass::new(
             &device,
             &[
@@ -629,6 +634,7 @@ impl Renderer {
             ],
             &culling_pass,
             probe_update.as_ref(),
+            &sky_pass,
             switches,
         );
         // The most a frame uploads: every buffer `upload` writes, in full.
@@ -639,6 +645,7 @@ impl Renderer {
             &shared_buffers.instances,
             culling_pass.instance_slot_count(),
             bend_pass.bends(),
+            sky_pass.uniform(),
         ]
         .into_iter()
         .chain([
@@ -714,6 +721,7 @@ impl Renderer {
             buffer_view_pass,
             probe_update,
             probe_view,
+            sky_pass,
             shared_buffers,
             frame_bind_group,
             scene_geometry_bind_group,
@@ -885,6 +893,10 @@ impl Renderer {
         let probe_uploads = self.probe_update.as_mut().map(|probe_update| {
             probe_update.frame_uploads(frame, &self.mesh_pool, &self.material_pool)
         });
+        let sky_upload = frame
+            .sky
+            .as_ref()
+            .map(|sky| (self.sky_pass.uniform(), 0, bytemuck::bytes_of(sky)));
         let uploads = [
             (&*self.shared_buffers.camera, 0, bytemuck::bytes_of(&camera)),
             (
@@ -899,6 +911,7 @@ impl Renderer {
         .chain(instance_uploads)
         .chain(slot_count_upload)
         .chain(probe_uploads.into_iter().flatten())
+        .chain(sky_upload)
         .chain(self.ray_scene.footprint_uploads());
         let uploaded_bytes = self
             .frame_staging
@@ -1015,18 +1028,23 @@ impl Renderer {
                 &mut timestamps,
             );
         }
+        // Here, not at the frame's start: rewriting the tables waits for the
+        // frame before's lit pass, which reads them.
+        if frame.sky.is_some() {
+            self.sky_pass.record(&mut encoder, &mut timestamps);
+        }
         self.main_pass.record_lit_pass(
             &mut encoder,
             &self.bound_targets.render_targets,
             &self.bound_targets.main,
             &bind_groups,
             frame.background,
+            frame.sky.is_some(),
             self.probe_view.as_ref(),
             &mut timestamps,
         );
-        if self.probe_view.is_some() {
-            recorder.counters.draw_calls += 1;
-        }
+        recorder.counters.draw_calls +=
+            u32::from(self.probe_view.is_some()) + u32::from(frame.sky.is_some());
         self.tonemapping_pass.record(
             &mut encoder,
             &self.bound_targets.tonemapping,
@@ -1204,7 +1222,7 @@ pub(crate) mod tests {
                 instances: 488_448,
                 lights: 4893,
                 static_tlas_instances: 264_720,
-                load_bytes_per_frame: 26_509_057,
+                load_bytes_per_frame: 26_508_977,
             }
         );
         let slot_bytes = INSTANCE_SCAN_BLOCK_BYTES as f64 / f64::from(SCAN_BLOCK_SIZE);
@@ -5156,6 +5174,7 @@ pub(crate) mod tests {
                 b: 0.3,
                 a: 1.0,
             },
+            sky: None,
             instance_slot_count: slots as u32,
             instances,
             instance_writes: vec![InstanceWrite {

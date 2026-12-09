@@ -4359,6 +4359,52 @@ fn sky_azimuth_cosine_measures_about_up_and_takes_one_when_vertical() {
     }
 }
 
+/// The sun disc above the atmosphere gives the luminous solar constant over
+/// its solid angle inside it, about 1.97e9 cd/m², and nothing outside or
+/// where the ground hides it: f64's figure to 1e-5, where WGSL's sine of the
+/// half angle and the division floor it. The camera stands a metre above
+/// the ground at any altitude below it, and at its altitude above.
+#[test]
+fn sky_sun_disc_luminance_spreads_the_solar_constant_over_the_disc() {
+    let Some(context) = gpu_context() else {
+        return;
+    };
+    let angular_radius = f64::from(sky_pass::SUN_ANGULAR_RADIUS);
+    let inside = f64::from(sky_pass::TOP_OF_ATMOSPHERE_ILLUMINANCE)
+        / (2.0 * std::f64::consts::PI * (1.0 - angular_radius.cos()));
+    let ground = sky_pass::PLANET_RADIUS_KM + 0.001;
+    let cases = [
+        (0.0, 0.5, inside),
+        (0.9 * angular_radius, 0.5, inside),
+        (1.1 * angular_radius, 0.5, 0.0),
+        (1.5, 0.5, 0.0),
+        (0.0, -0.5, 0.0),
+    ];
+    let inputs: Vec<[f32; 4]> = (cases.iter())
+        .map(|&(angle, zenith_cosine, _)| [angle.cos() as f32, ground, zenith_cosine, 0.0])
+        .collect();
+    let results = evaluate(
+        &context,
+        "vec4<f32>(sky_sun_disc_luminance(input.x, input.y, input.z))",
+        &inputs,
+    );
+    for ((angle, zenith_cosine, expected), result) in cases.into_iter().zip(results) {
+        let actual = f64::from(result[0]);
+        assert!(
+            (actual - expected).abs() <= 1e-5 * expected,
+            "{angle} rad from the centre at zenith cosine {zenith_cosine}: {actual}, \
+             expected {expected}"
+        );
+    }
+    let radii = evaluate(
+        &context,
+        "vec4<f32>(sky_camera_radius(input.x), sky_camera_radius(input.y), 0.0, 0.0)",
+        &[[-0.5, 2.0, 0.0, 0.0]],
+    );
+    assert_eq!(radii[0][0], sky_pass::PLANET_RADIUS_KM + 0.001);
+    assert_eq!(radii[0][1], sky_pass::PLANET_RADIUS_KM + 2.0);
+}
+
 /// A headless context, or `None` after saying so on a machine without a GPU
 /// adapter, where GPU tests skip.
 pub(super) fn gpu_context() -> Option<GpuContext> {

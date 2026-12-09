@@ -26,6 +26,7 @@ use crate::render::probe_update_pass::{ProbeCascade, ProbeUpdateUniform};
 use crate::render::shaders::{
     LOOPS_UNBOUNDED, Part, QUERIES_UNTRACKED, SHADOW_MASK, ShaderModule, modules,
 };
+use crate::render::sky_pass::SkyUniform;
 use crate::render::{CameraUniform, InstanceData, LightData, LightUniform};
 
 #[test]
@@ -430,6 +431,11 @@ fn structs_shared_with_the_cpu_match_their_rust_twins() {
             directional_light_count,
             point_light_count,
             _pad,
+        }),
+        twin!(SkyUniform {
+            inverse_view_projection,
+            toward_sun,
+            camera_altitude_km,
         }),
         twin!(LightData {
             anchor,
