@@ -14,6 +14,7 @@ use crate::render::BounceColour;
 use crate::render::instance::{ANCHOR_CELL_SIZE, anchor_and_offset};
 use crate::render::probe_update_pass::PROBE_RAYS;
 use crate::render::shaders;
+use crate::render::sky_pass;
 use crate::scenes::TEXTURE_WALL_TEXTURES;
 
 /// Largest difference allowed between a result and its expectation. Results
@@ -3839,6 +3840,385 @@ fn every_layer_of_texture_wall_decodes_to_the_class_and_slice_it_was_placed_in()
             [placement.class as f32, placement.slice as f32],
             "Layer {}",
             placement.layer()
+        );
+    }
+}
+
+/// The atmosphere's extinction at `altitude_km`, per km, in f64: Rayleigh
+/// and Mie falling off exponentially, ozone a tent about its centre.
+fn sky_extinction(altitude_km: f64) -> [f64; 3] {
+    let rayleigh = (-altitude_km / f64::from(sky_pass::RAYLEIGH_SCALE_HEIGHT_KM)).exp();
+    let mie = (-altitude_km / f64::from(sky_pass::MIE_SCALE_HEIGHT_KM)).exp();
+    let ozone = (1.0
+        - (altitude_km - f64::from(sky_pass::OZONE_CENTRE_KM)).abs()
+            / f64::from(sky_pass::OZONE_HALF_WIDTH_KM))
+    .max(0.0);
+    std::array::from_fn(|channel| {
+        f64::from(sky_pass::RAYLEIGH_SCATTERING_PER_KM[channel]) * rayleigh
+            + f64::from(sky_pass::MIE_EXTINCTION_PER_KM) * mie
+            + f64::from(sky_pass::OZONE_ABSORPTION_PER_KM[channel]) * ozone
+    })
+}
+
+/// From `radius` at `zenith_cosine`, the distance to the sphere of
+/// `sphere_radius` along the ray, the far crossing if `far`, in f64.
+fn sphere_crossing(radius: f64, zenith_cosine: f64, sphere_radius: f64, far: bool) -> f64 {
+    let discriminant =
+        radius * radius * (zenith_cosine * zenith_cosine - 1.0) + sphere_radius * sphere_radius;
+    let sign = if far { 1.0 } else { -1.0 };
+    -radius * zenith_cosine + sign * discriminant.sqrt()
+}
+
+/// The optical depth from `radius` at `zenith_cosine` to the top of the atmosphere by
+/// the midpoint rule over `steps`, in f64.
+fn optical_depth(radius: f64, zenith_cosine: f64, steps: u32) -> [f64; 3] {
+    let length = sphere_crossing(
+        radius,
+        zenith_cosine,
+        f64::from(sky_pass::TOP_RADIUS_KM),
+        true,
+    );
+    let step_length = length / f64::from(steps);
+    (0..steps).fold([0.0; 3], |sum, step| {
+        let distance = (f64::from(step) + 0.5) * step_length;
+        let sample_radius =
+            (distance * distance + 2.0 * radius * zenith_cosine * distance + radius * radius)
+                .sqrt();
+        let extinction = sky_extinction(sample_radius - f64::from(sky_pass::PLANET_RADIUS_KM));
+        std::array::from_fn(|channel| sum[channel] + extinction[channel] * step_length)
+    })
+}
+
+/// The medium's extinction at the ground, at the ozone layer's centre and
+/// 60 km up is its three components' as f64 sums them. WGSL floor: two
+/// exponentials of about 3 ULP each and a fused sum, about 1e-6 relative.
+#[test]
+fn sky_medium_sums_rayleigh_mie_and_ozone() {
+    let Some(context) = gpu_context() else {
+        return;
+    };
+    let ground = f64::from(sky_pass::PLANET_RADIUS_KM);
+    let altitudes = [0.0, 25.0, 60.0];
+    let inputs = altitudes.map(|altitude| [(ground + altitude) as f32, 0.0, 0.0, 0.0]);
+    let results = evaluate(
+        &context,
+        "vec4<f32>(sky_medium(input.x).extinction, 0.0)",
+        &inputs,
+    );
+    for (altitude, result) in altitudes.into_iter().zip(results) {
+        let expected = sky_extinction(altitude);
+        for channel in 0..3 {
+            let error = (f64::from(result[channel]) / expected[channel] - 1.0).abs();
+            assert!(
+                error < 1e-5,
+                "{altitude} km: {result:?}, expected {expected:?}"
+            );
+        }
+    }
+}
+
+/// Each phase function integrates to 1 over the sphere, 2π ∫ p(μ) dμ for μ
+/// from −1 to 1 by the midpoint rule over 4,096 steps, and peaks forward at
+/// its closed form: Rayleigh's 3/(8π), Cornette and Shanks's
+/// 3/(8π) (1 − g²)/(2 + g²) · 2/(1 − g)³. WGSL floor: about ten roundings
+/// and a square root, under 2e-6 relative.
+#[test]
+fn sky_phase_functions_integrate_to_one_and_peak_forward() {
+    let Some(context) = gpu_context() else {
+        return;
+    };
+    let steps = 4096;
+    let cosines: Vec<f64> = (0..steps)
+        .map(|step| -1.0 + 2.0 * (f64::from(step) + 0.5) / f64::from(steps))
+        .chain([1.0])
+        .collect();
+    let inputs: Vec<[f32; 4]> = cosines
+        .iter()
+        .map(|&cosine| [cosine as f32, 0.0, 0.0, 0.0])
+        .collect();
+    let results = evaluate(
+        &context,
+        "vec4<f32>(sky_rayleigh_phase(input.x), sky_mie_phase(input.x), 0.0, 0.0)",
+        &inputs,
+    );
+    let (integrated, peak) = results.split_at(steps as usize);
+    let asymmetry = f64::from(sky_pass::MIE_ASYMMETRY);
+    let rayleigh_peak = 3.0 / (8.0 * std::f64::consts::PI);
+    let mie_peak = rayleigh_peak * (1.0 - asymmetry * asymmetry) / (2.0 + asymmetry * asymmetry)
+        * 2.0
+        / (1.0 - asymmetry).powi(3);
+    for (channel, name, expected_peak) in [(0, "Rayleigh", rayleigh_peak), (1, "Mie", mie_peak)] {
+        let integral = integrated
+            .iter()
+            .map(|result| f64::from(result[channel]))
+            .sum::<f64>()
+            * std::f64::consts::TAU
+            * 2.0
+            / f64::from(steps);
+        assert!(
+            (integral - 1.0).abs() < 1e-4,
+            "{name} integrates to {integral}"
+        );
+        let peak = f64::from(peak[0][channel]);
+        assert!(
+            (peak / expected_peak - 1.0).abs() < 1e-5,
+            "{name} peaks at {peak}, expected {expected_peak}"
+        );
+    }
+}
+
+/// From inside the atmosphere a ray reaches its top, or the ground where it
+/// meets it, at the distances the spheres give in f64: straight up, along
+/// the horizon, straight down and grazing. WGSL floor: the discriminant
+/// sums squares near 4e7 km², each within half an ULP, about 8 km², so the
+/// distance along the horizon within about 4 m, elsewhere within 2 m.
+#[test]
+fn sky_rays_cross_the_atmosphere_and_meet_the_ground_where_the_spheres_do() {
+    let Some(context) = gpu_context() else {
+        return;
+    };
+    let ground = f64::from(sky_pass::PLANET_RADIUS_KM);
+    let top = f64::from(sky_pass::TOP_RADIUS_KM);
+    let cases = [
+        (ground + 0.001, 1.0),
+        (ground, 0.0),
+        (ground + 1.0, -1.0),
+        (ground + 1.0, -0.05),
+        (ground + 1.0, -0.01),
+        (ground + 50.0, 0.3),
+    ];
+    let inputs =
+        cases.map(|(radius, zenith_cosine)| [radius as f32, zenith_cosine as f32, 0.0, 0.0]);
+    let results = evaluate(
+        &context,
+        "vec4<f32>(sky_distance_to_top(input.x, input.y), sky_distance_in_atmosphere(input.x, input.y), \
+         f32(sky_ray_meets_ground(input.x, input.y)), 0.0)",
+        &inputs,
+    );
+    for ((radius, zenith_cosine), result) in cases.into_iter().zip(results) {
+        let to_top = sphere_crossing(radius, zenith_cosine, top, true);
+        let meets_ground = zenith_cosine < 0.0
+            && radius * radius * (zenith_cosine * zenith_cosine - 1.0) + ground * ground >= 0.0;
+        let in_atmosphere = if meets_ground {
+            sphere_crossing(radius, zenith_cosine, ground, false)
+        } else {
+            to_top
+        };
+        let case = format!("radius {radius} km, zenith_cosine {zenith_cosine}: {result:?}");
+        assert!(
+            (f64::from(result[0]) - to_top).abs() < 0.01,
+            "{case}, to the top {to_top}"
+        );
+        assert!(
+            (f64::from(result[1]) - in_atmosphere).abs() < 0.01,
+            "{case}, in it {in_atmosphere}"
+        );
+        assert_eq!(result[2], f32::from(u8::from(meets_ground)), "{case}");
+    }
+}
+
+/// The optical depth to the top of the atmosphere is the midpoint rule's
+/// over its 64 steps, as f64 sums them, from the ground and 50 km up, from
+/// straight up to the horizon; that rule is within 0.75% of 20,000 steps',
+/// 0.73% straight up from the ground, where Mie's 1.2 km scale height
+/// spans under a step.
+/// WGSL floor: 64 sums of products each within about 4 ULP, about 3e-5
+/// relative.
+#[test]
+fn sky_optical_depth_is_the_midpoint_rules_through_the_medium() {
+    let Some(context) = gpu_context() else {
+        return;
+    };
+    let ground = f64::from(sky_pass::PLANET_RADIUS_KM);
+    let cases: Vec<(f64, f64)> = [ground + 0.001, ground + 50.0]
+        .into_iter()
+        .flat_map(|radius| [1.0, 0.5, 0.1, 0.0].map(|zenith_cosine| (radius, zenith_cosine)))
+        .collect();
+    let inputs: Vec<[f32; 4]> = cases
+        .iter()
+        .map(|&(radius, zenith_cosine)| [radius as f32, zenith_cosine as f32, 0.0, 0.0])
+        .collect();
+    let results = evaluate(
+        &context,
+        "vec4<f32>(sky_optical_depth(input.x, input.y), 0.0)",
+        &inputs,
+    );
+    for ((radius, zenith_cosine), result) in cases.into_iter().zip(results) {
+        let expected = optical_depth(radius, zenith_cosine, sky_pass::TRANSMITTANCE_SAMPLES);
+        let fine = optical_depth(radius, zenith_cosine, 20_000);
+        for channel in 0..3 {
+            let error = (f64::from(result[channel]) / expected[channel] - 1.0).abs();
+            assert!(
+                error < 1e-4,
+                "radius {radius}, zenith_cosine {zenith_cosine}: {result:?}, expected {expected:?}"
+            );
+            assert!((expected[channel] / fine[channel] - 1.0).abs() < 7.5e-3);
+        }
+    }
+}
+
+/// The transmittance table's coordinates and the ray each holds round-trip
+/// at every eighth texel's centre, and the radius a row holds is
+/// √(ρ² + R²) at ρ = H v, H the horizon's distance from the top, in f64.
+/// From the ground, straight up is the first column and the horizon the
+/// last, and the first row is the ground and the last the top.
+/// WGSL floor: the zenith cosine's subtraction of squares near 1.3e6 km²
+/// and its division, about 1e-4 in the coordinate; the radius within an
+/// ULP of 6,400 km, 5e-4 km.
+#[test]
+fn sky_transmittance_coordinates_round_trip() {
+    let Some(context) = gpu_context() else {
+        return;
+    };
+    let [width, height] = sky_pass::TRANSMITTANCE_SIZE;
+    let uvs: Vec<[f32; 2]> = (0..width)
+        .step_by(8)
+        .flat_map(|column| {
+            (0..height).step_by(8).map(move |row| {
+                [
+                    (column as f32 + 0.5) / width as f32,
+                    (row as f32 + 0.5) / height as f32,
+                ]
+            })
+        })
+        .collect();
+    let inputs: Vec<[f32; 4]> = uvs.iter().map(|&[u, v]| [u, v, 0.0, 0.0]).collect();
+    let results = evaluate(
+        &context,
+        "vec4<f32>(sky_transmittance_uv(sky_transmittance_radius_and_zenith_cosine(input.xy).x, \
+         sky_transmittance_radius_and_zenith_cosine(input.xy).y), sky_transmittance_radius_and_zenith_cosine(input.xy))",
+        &inputs,
+    );
+    let ground = f64::from(sky_pass::PLANET_RADIUS_KM);
+    let top = f64::from(sky_pass::TOP_RADIUS_KM);
+    let horizon = (top * top - ground * ground).sqrt();
+    for ([u, v], result) in uvs.into_iter().zip(results) {
+        assert!(
+            (result[0] - u).abs() < 2e-4 && (result[1] - v).abs() < 2e-4,
+            "({u}, {v}) round-trips to {result:?}"
+        );
+        let unit = (f64::from(v) - 0.5 / f64::from(height)) / (1.0 - 1.0 / f64::from(height));
+        let radius = ((horizon * unit).powi(2) + ground * ground).sqrt();
+        assert!(
+            (f64::from(result[2]) - radius).abs() < 1e-3,
+            "({u}, {v}): radius {}",
+            result[2]
+        );
+    }
+    let corners = evaluate(
+        &context,
+        "vec4<f32>(sky_transmittance_uv(input.x, input.y), sky_transmittance_uv(input.z, input.w))",
+        &[
+            [ground as f32, 1.0, top as f32, 0.0],
+            [ground as f32, 0.0, ground as f32, 1.0],
+        ],
+    );
+    let (first_column, last_column) = (0.5 / width as f32, 1.0 - 0.5 / width as f32);
+    let (first_row, last_row) = (0.5 / height as f32, 1.0 - 0.5 / height as f32);
+    let expected = [
+        [first_column, first_row, first_column, last_row],
+        [last_column, first_row, first_column, first_row],
+    ];
+    for (corner, expected) in corners.into_iter().zip(expected) {
+        for (actual, expected) in corner.into_iter().zip(expected) {
+            assert!(
+                (actual - expected).abs() < 2e-4,
+                "{corner:?}, expected {expected:?}"
+            );
+        }
+    }
+}
+
+/// The sky-view table's coordinates and the direction each holds
+/// round-trip at every sixth texel's centre a metre above the ground, and
+/// its middle row lies on the horizon, which dips 5.4e-4 rad below level
+/// there and the rows crowd toward, so level reads v = 0.4907. WGSL floor:
+/// acos's 1e-4 absolute in the zenith angle, so about 2e-4 in v.
+#[test]
+fn sky_view_coordinates_round_trip_with_the_horizon_across_the_middle() {
+    let Some(context) = gpu_context() else {
+        return;
+    };
+    let [width, height] = sky_pass::SKY_VIEW_SIZE;
+    let radius = sky_pass::PLANET_RADIUS_KM + 0.001;
+    let uvs: Vec<[f32; 2]> = (0..width)
+        .step_by(6)
+        .flat_map(|column| {
+            (0..height).step_by(6).map(move |row| {
+                [
+                    (column as f32 + 0.5) / width as f32,
+                    (row as f32 + 0.5) / height as f32,
+                ]
+            })
+        })
+        .collect();
+    let inputs: Vec<[f32; 4]> = uvs.iter().map(|&[u, v]| [u, v, radius, 0.0]).collect();
+    let results = evaluate(
+        &context,
+        "vec4<f32>(sky_view_uv(input.z, sky_view_zenith_and_azimuth_cosines(input.z, input.xy).x, \
+         sky_view_zenith_and_azimuth_cosines(input.z, input.xy).y), sky_view_zenith_and_azimuth_cosines(input.z, input.xy))",
+        &inputs,
+    );
+    for ([u, v], result) in uvs.into_iter().zip(results) {
+        assert!(
+            (result[0] - u).abs() < 2e-4 && (result[1] - v).abs() < 2e-4,
+            "({u}, {v}) round-trips to {result:?}"
+        );
+    }
+    let ground = f64::from(sky_pass::PLANET_RADIUS_KM);
+    let horizon_cosine = -(f64::from(radius).powi(2) - ground * ground).sqrt() / f64::from(radius);
+    let horizon = evaluate(
+        &context,
+        "vec4<f32>(sky_view_uv(input.z, input.x, 1.0), 0.0, 0.0)",
+        &[[horizon_cosine as f32, 0.0, radius, 0.0]],
+    );
+    let middle = sky_texture_middle(height);
+    assert!(
+        (horizon[0][1] - middle).abs() < 1e-3,
+        "the horizon at v = {}",
+        horizon[0][1]
+    );
+}
+
+/// The texture coordinate of a table's middle, unit 0.5, as texel centres
+/// space it over `size` rows.
+fn sky_texture_middle(size: u32) -> f32 {
+    0.5 / size as f32 + 0.5 * (1.0 - 1.0 / size as f32)
+}
+
+/// The azimuth's cosine about +Y ignores height, and falls back to 1 where
+/// either direction is vertical. WGSL floor: two normalizations and a dot
+/// product, under 1e-6.
+#[test]
+fn sky_azimuth_cosine_measures_about_up_and_takes_one_when_vertical() {
+    let Some(context) = gpu_context() else {
+        return;
+    };
+    let cases = [
+        ([1.0, 0.0, 0.0], [1.0, 5.0, 0.0], 1.0),
+        ([1.0, 0.0, 0.0], [0.0, 0.3, 2.0], 0.0),
+        ([1.0, -1.0, 1.0], [-1.0, 0.0, -1.0], -1.0),
+        ([0.0, 1.0, 0.0], [1.0, 0.0, 0.0], 1.0),
+    ];
+    let cases_input: Vec<[[f32; 4]; 2]> = cases
+        .iter()
+        .map(|&(direction, sun, _)| {
+            let [x, y, z] = direction;
+            let [sun_x, sun_y, sun_z] = sun;
+            [[x, y, z, 0.0], [sun_x, sun_y, sun_z, 0.0]]
+        })
+        .collect();
+    let results = evaluate_cases::<2>(
+        &context,
+        "vec4<f32>(sky_azimuth_cosine(inputs[0].xyz, inputs[1].xyz))",
+        &cases_input,
+        &[],
+    );
+    for ((direction, sun, expected), result) in cases.into_iter().zip(results) {
+        assert!(
+            (result[0] - expected).abs() < 1e-6,
+            "{direction:?} from {sun:?}: {}",
+            result[0]
         );
     }
 }

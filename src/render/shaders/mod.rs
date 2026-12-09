@@ -50,6 +50,12 @@ use crate::render::renderer::RenderSwitches;
 use crate::render::shadow_mask_pass::{
     SAMPLE_OFFSETS, SHADOW_EDGE_LIGHTS, SHADOW_MASK_LIGHTS, SHADOW_MASK_TILE_SIZE,
 };
+use crate::render::sky_pass::{
+    MIE_ASYMMETRY, MIE_EXTINCTION_PER_KM, MIE_SCALE_HEIGHT_KM, MIE_SCATTERING_PER_KM,
+    OZONE_ABSORPTION_PER_KM, OZONE_CENTRE_KM, OZONE_HALF_WIDTH_KM, PLANET_RADIUS_KM,
+    RAYLEIGH_SCALE_HEIGHT_KM, RAYLEIGH_SCATTERING_PER_KM, SKY_VIEW_SIZE, TOP_RADIUS_KM,
+    TRANSMITTANCE_SAMPLES, TRANSMITTANCE_SIZE,
+};
 use crate::render::targets::{LUMINANCE_COEFFICIENTS, SAMPLE_COUNT};
 use crate::render::tonemapping_pass::DITHER_MASK_SIDE;
 
@@ -129,6 +135,11 @@ const DISPLAY: Part = part!("display.wgsl");
 
 /// The vertex stage of a pass that writes every pixel of a target.
 const FULL_SCREEN: Part = part!("full_screen.wgsl");
+
+/// The atmosphere: its medium, its phase functions, a ray's path through it
+/// and its tables' coordinates.
+#[cfg(test)]
+const ATMOSPHERE: Part = part!("atmosphere.wgsl");
 
 /// A WGSL module: the extensions it enables, the bind groups whose bindings
 /// it declares, then its parts in order.
@@ -367,6 +378,7 @@ pub const SHARED: ShaderModule = ShaderModule {
         INTERIOR_VOLUMES,
         LIGHT_GRID,
         HIT_SHADING,
+        ATMOSPHERE,
     ],
     instance_capacity: None,
 };
@@ -576,7 +588,21 @@ impl ShaderModule {
              const LIGHT_GRID_CELL_SPACINGS: u32 = {LIGHT_GRID_CELL_SPACINGS}u;\n\
              const LIGHT_GRID_CELL_LIGHTS: u32 = {LIGHT_GRID_CELL_LIGHTS}u;\n\
              const LIGHT_GRID_BLOCK_SIDE: u32 = {LIGHT_GRID_BLOCK_SIDE}u;\n\
-             const HIT_POINT_LIGHTS: u32 = {HIT_POINT_LIGHTS}u;\n",
+             const HIT_POINT_LIGHTS: u32 = {HIT_POINT_LIGHTS}u;\n\
+             const SKY_PLANET_RADIUS_KM: f32 = {PLANET_RADIUS_KM:?};\n\
+             const SKY_TOP_RADIUS_KM: f32 = {TOP_RADIUS_KM:?};\n\
+             const SKY_RAYLEIGH_SCATTERING_PER_KM: vec3<f32> = vec3<f32>({:?}, {:?}, {:?});\n\
+             const SKY_RAYLEIGH_SCALE_HEIGHT_KM: f32 = {RAYLEIGH_SCALE_HEIGHT_KM:?};\n\
+             const SKY_MIE_SCATTERING_PER_KM: f32 = {MIE_SCATTERING_PER_KM:?};\n\
+             const SKY_MIE_EXTINCTION_PER_KM: f32 = {MIE_EXTINCTION_PER_KM:?};\n\
+             const SKY_MIE_SCALE_HEIGHT_KM: f32 = {MIE_SCALE_HEIGHT_KM:?};\n\
+             const SKY_MIE_ASYMMETRY: f32 = {MIE_ASYMMETRY:?};\n\
+             const SKY_OZONE_ABSORPTION_PER_KM: vec3<f32> = vec3<f32>({:?}, {:?}, {:?});\n\
+             const SKY_OZONE_CENTRE_KM: f32 = {OZONE_CENTRE_KM:?};\n\
+             const SKY_OZONE_HALF_WIDTH_KM: f32 = {OZONE_HALF_WIDTH_KM:?};\n\
+             const SKY_TRANSMITTANCE_SAMPLES: u32 = {TRANSMITTANCE_SAMPLES}u;\n\
+             const SKY_TRANSMITTANCE_SIZE: vec2<u32> = vec2<u32>({}u, {}u);\n\
+             const SKY_VIEW_SIZE: vec2<u32> = vec2<u32>({}u, {}u);\n",
             ANCHOR_CELL_SIZE as f32,
             MESHLET_MAX_VERTICES.ilog2(),
             LUMINANCE_COEFFICIENTS[0],
@@ -588,6 +614,16 @@ impl ShaderModule {
             LOOKUP_REACH_SPACINGS[0],
             LOOKUP_REACH_SPACINGS[1],
             LOOKUP_REACH_SPACINGS[2],
+            RAYLEIGH_SCATTERING_PER_KM[0],
+            RAYLEIGH_SCATTERING_PER_KM[1],
+            RAYLEIGH_SCATTERING_PER_KM[2],
+            OZONE_ABSORPTION_PER_KM[0],
+            OZONE_ABSORPTION_PER_KM[1],
+            OZONE_ABSORPTION_PER_KM[2],
+            TRANSMITTANCE_SIZE[0],
+            TRANSMITTANCE_SIZE[1],
+            SKY_VIEW_SIZE[0],
+            SKY_VIEW_SIZE[1],
         ));
         let sample_offsets: Vec<String> = SAMPLE_OFFSETS
             .iter()
