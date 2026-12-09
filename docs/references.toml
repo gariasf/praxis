@@ -7441,6 +7441,25 @@ section = "sebh/UnrealEngineSkyAtmosphere, LICENSE at commit 183ead5bdacc701b3b6
 quote = '''MIT License Copyright (c) 2020 Epic Games, Inc. Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction'''
 checked = 2026-11-15
 
+["hillaire-2020-earth-atmosphere"]
+url = "https://github.com/sebh/UnrealEngineSkyAtmosphere/blob/183ead5bdacc701b3b626347a680a2f3cd3d4fbd/Application/SkyAtmosphereCommon.cpp#L16-L47"
+section = "sebh/UnrealEngineSkyAtmosphere at commit 183ead5bdacc701b3b626347a680a2f3cd3d4fbd, Application/SkyAtmosphereCommon.cpp, SetupEarthAtmosphere, lines 16-20, 34-35, 39-42 and 45-47: the ozone layers are a tent rising from 0 at 10 km to 1 at 25 km and falling to 0 at 40 km"
+quote = '''// All units in kilometers
+const float EarthBottomRadius = 6360.0f;
+const float EarthTopRadius = 6460.0f; [...]
+const float EarthRayleighScaleHeight = 8.0f;
+const float EarthMieScaleHeight = 1.2f; [...]
+info.rayleigh_density.layers[1] = { 0.0f, 1.0f, -1.0f / EarthRayleighScaleHeight, 0.0f, 0.0f };
+info.rayleigh_scattering = { 0.005802f, 0.013558f, 0.033100f };		// 1/km [...]
+info.mie_density.layers[1] = { 0.0f, 1.0f, -1.0f / EarthMieScaleHeight, 0.0f, 0.0f };
+info.mie_scattering = { 0.003996f, 0.003996f, 0.003996f };			// 1/km
+info.mie_extinction = { 0.004440f, 0.004440f, 0.004440f };			// 1/km
+info.mie_phase_function_g = 0.8f; [...]
+info.absorption_density.layers[0] = { 25.0f, 0.0f, 0.0f, 1.0f / 15.0f, -2.0f / 3.0f };
+info.absorption_density.layers[1] = { 0.0f, 0.0f, 0.0f, -1.0f / 15.0f, 8.0f / 3.0f };
+info.absorption_extinction = { 0.000650f, 0.001881f, 0.000085f };	// 1/km'''
+checked = 2026-12-09
+
 ["bruneton-2017-reference-code-licence"]
 url = "https://github.com/ebruneton/precomputed_atmospheric_scattering/blob/34f14e745cff948f4ca3157d1b62a445ffa7286f/LICENSE"
 section = "ebruneton/precomputed_atmospheric_scattering, LICENSE at commit 34f14e745cff948f4ca3157d1b62a445ffa7286f (head of master, committed 2025-10-05; fetched from the master branch 2026-11-14, GitHub API reports licence BSD-3-Clause)"
