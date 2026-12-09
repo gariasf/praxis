@@ -200,6 +200,11 @@ tests/                         # integration tests at agreed seams
                                  the root README.md shows the metal
                                  ones, and cargo test checks it lists
                                  each scene
+docs/guides/diagrams/          # the field guides' diagrams: per diagram
+                                 its candidate, the tool's finalize
+                                 summary and its light and dark SVG,
+                                 which tests/field_guides.rs holds to its
+                                 page; ATTRIBUTION.md, what the SVGs carry
 bench/                         # budgets.json (ADR 0013) and baselines/
                                  <adapter>/<scene>.json: the M4 Pro's,
                                  CI's lavapipe (`--ci-counters`) and the RTX

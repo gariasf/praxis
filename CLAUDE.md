@@ -49,7 +49,8 @@ or interactive checks and roadmap decisions (`docs/agents/workflow.md`).
   mechanism and per concept, which GitHub Pages serves from `main`. Read
   when you need one of those concepts; a page describes the commit its
   *Describes* line names and may be stale since. `docs/agents/workflow.md`
-  says when to write or rewrite one.
+  says when to write or rewrite one, and when a page carries a diagram
+  from `docs/guides/diagrams/`.
 - `docs/bench/` — the page that draws the Bench history's Series from
   `bench-history` in the browser (ADR 0024), on Pages beside the guides.
 - `docs/audit/` — the audits: `deviations.md`, where the code should not
