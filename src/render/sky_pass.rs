@@ -269,6 +269,7 @@ impl SkyPass {
 mod tests {
     use super::*;
     use crate::assets::pools::tests::read_storage;
+    use crate::gpu::GpuContext;
     use crate::render::shader_function_tests::{gpu_context, optical_depth};
     use crate::scenes::ReferenceScene;
 
@@ -278,8 +279,11 @@ mod tests {
     /// 20,000 steps, within 1% for the table's 64 steps, its interpolation
     /// and fp16. Under a sun 2° below the horizon the sun gives none. Both
     /// land in the first light's intensity, and the sky's in the light
-    /// uniform's ambient, a bluer light than the sun's on level ground; the
-    /// rest of both buffers stays as written.
+    /// uniform's ambient, a bluer light than the sun's on level ground, within
+    /// 4% of the sky-view table's texels summed in f64, each times its cell's
+    /// exact ∫ cos θ dω over the upper hemisphere: the stage's 256 directions
+    /// take less of the haze's peak about the sun, red the most, 2.8% under
+    /// on the M4 Pro; the rest of both buffers stays as written.
     #[test]
     fn the_sun_at_towns_33_degrees_reaches_the_ground_through_the_atmosphere() {
         let Some(context) = gpu_context() else {
@@ -380,6 +384,13 @@ mod tests {
                     sky[2] > sky[0] && sky[2] / sky[0] > sun[2] / sun[0],
                     "{sky:?}"
                 );
+                let from_table = sky_view_illuminance(&context, &pass);
+                for channel in 0..3 {
+                    assert!(
+                        (sky[channel] / from_table[channel] - 1.0).abs() < 0.04,
+                        "{sky:?}, the sky-view table's {from_table:?}"
+                    );
+                }
             }
             assert_eq!(
                 (light.directional_light_count, light.point_light_count),
@@ -388,5 +399,95 @@ mod tests {
             assert_eq!((lights[0].bounces, lights[0]._pad_intensity), (1, 7));
             assert_eq!(lights[1].intensity, [-2.0; 3]);
         }
+    }
+
+    /// The illuminance on level ground at the camera of the sky-view table
+    /// `pass` holds, each texel above the horizon taken as constant over its
+    /// cell between the texel centres' midpoints, in f64.
+    fn sky_view_illuminance(context: &GpuContext, pass: &SkyPass) -> [f64; 3] {
+        let [width, height] = SKY_VIEW_SIZE;
+        let device = &context.device;
+        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("Sky View Read-back"),
+            source: wgpu::ShaderSource::Wgsl(
+                "@group(0) @binding(0) var table: texture_2d<f32>;
+                @group(0) @binding(1) var<storage, read_write> texels: array<vec4<f32>>;
+                @compute @workgroup_size(8, 8)
+                fn copy_texels(@builtin(global_invocation_id) texel: vec3<u32>) {
+                    let size = textureDimensions(table);
+                    if all(texel.xy < size) {
+                        texels[texel.y * size.x + texel.x] = textureLoad(table, texel.xy, 0);
+                    }
+                }"
+                .into(),
+            ),
+        });
+        let pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+            label: Some("Sky View Read-back"),
+            layout: None,
+            module: &module,
+            entry_point: Some("copy_texels"),
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            cache: None,
+        });
+        let texels = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("Sky View Texels"),
+            size: u64::from(width * height) * size_of::<[f32; 4]>() as u64,
+            usage: wgpu::BufferUsages::STORAGE,
+            mapped_at_creation: false,
+        });
+        let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("Sky View Read-back"),
+            layout: &pipeline.get_bind_group_layout(0),
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(pass.sky_view()),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: texels.as_entire_binding(),
+                },
+            ],
+        });
+        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        {
+            let mut compute = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor::default());
+            compute.set_pipeline(&pipeline);
+            compute.set_bind_group(0, &bind_group, &[]);
+            compute.dispatch_workgroups(width.div_ceil(8), height.div_ceil(8), 1);
+        }
+        context.queue.submit([encoder.finish()]);
+        let texels: Vec<[f32; 4]> = read_storage(context, &texels, (width * height) as usize);
+
+        let ground = f64::from(PLANET_RADIUS_KM) + 0.001;
+        let horizon_distance = (ground.powi(2) - f64::from(PLANET_RADIUS_KM).powi(2)).sqrt();
+        let horizon_zenith = std::f64::consts::PI - (horizon_distance / ground).acos();
+        let zenith = |unit_v: f64| {
+            let unit_v = unit_v.clamp(0.0, 0.5);
+            (horizon_zenith * (1.0 - (1.0 - 2.0 * unit_v).powi(2))).min(std::f64::consts::FRAC_PI_2)
+        };
+        let azimuth = |unit_u: f64| (1.0 - 2.0 * unit_u.clamp(0.0, 1.0).powi(2)).acos();
+        let cell = |index: u32, size: u32| {
+            let last = f64::from(size - 1);
+            [
+                (f64::from(index) - 0.5) / last,
+                (f64::from(index) + 0.5) / last,
+            ]
+        };
+        let mut illuminance = [0.0; 3];
+        for row in 0..height {
+            let [top, bottom] = cell(row, height).map(zenith);
+            let cosine_weighted_span = bottom.sin().powi(2) - top.sin().powi(2);
+            for column in 0..width {
+                let [near, far] = cell(column, width).map(azimuth);
+                let texel = texels[(row * width + column) as usize];
+                for channel in 0..3 {
+                    illuminance[channel] +=
+                        f64::from(texel[channel]) * (far - near) * cosine_weighted_span;
+                }
+            }
+        }
+        illuminance.map(|relative| relative * f64::from(TOP_OF_ATMOSPHERE_ILLUMINANCE))
     }
 }

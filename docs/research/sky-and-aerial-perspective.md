@@ -20,7 +20,7 @@ Terms: the **sky-view LUT** is Hillaire's latitude-longitude texture of the dist
 
 ## The frame today
 
-The frame on 2026-12-07. `town`, `world` and `house` have since taken a sun and a sky light with colours of their own and an EV100 of 15, with `house`'s rooms at 12.35 (`src/scenes/mod.rs`); the other scenes are lit and exposed as below.
+The frame on 2026-12-07. `town`, `world` and `house` have since taken an EV100 of 15 and, since SINCE_DATE, a white sun of the luminous solar constant above the atmosphere, whose light at the ground the sky pass gives with the sky's, with `house`'s rooms at 12.35 (`src/scenes/mod.rs`); the other scenes are lit and exposed as below.
 
 - **Surroundings.** `Environment` holds an `ambient_illuminance` and a `background_luminance`, "constant until ADR 0020's irradiance probes (M6) and M7's atmosphere replace it" (`src/environment/mod.rs`). Every Reference scene takes the same values: an ambient illuminance of a tenth of the sun's, 10,000 lx, and a background of (0.1, 0.2, 0.3) times the sun's illuminance, 10,000, 20,000 and 30,000 cd/m² (`Scene::environment`, `src/scenes/mod.rs`; arithmetic).
 - **The sun.** Every scene's sun is a `DirectionalLight` of colour `Vec3::ONE` and `SUN_ILLUMINANCE`, 100,000 lx, "direct sunlight, as Bevy's `lux::DIRECT_SUNLIGHT` gives it" [ref:bevy-lux-constants]; only its direction changes between scenes (`Scene::sun`). Each scene exposes the sun's illuminance to 1, EV100 16.35, and `house` keys it down four stops in its rooms (`Scene::ev100`).

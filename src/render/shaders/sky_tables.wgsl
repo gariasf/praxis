@@ -1,5 +1,6 @@
 // The sky pass's stages (ADR 0028): Hillaire 2020's transmittance,
-// multiple-scattering and sky-view tables. Adapted from Hillaire's UnrealEngineSkyAtmosphere
+// multiple-scattering and sky-view tables, and the light at the ground,
+// which Hillaire's code has no stage for. The tables are adapted from his UnrealEngineSkyAtmosphere
 // at 183ead5 (MIT, Copyright (c) 2020 Epic Games)
 // [ref:hillaire-2020-reference-code-licence], RenderSkyRayMarching.hlsl.
 // Every table is relative to the sun's illuminance at the top of the
