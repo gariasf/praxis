@@ -12,7 +12,8 @@
 //! included, where a triangle can face away from the light while the normals
 //! interpolated over it face it.
 //!
-//! The same oracle judges the scene's Buffer views.
+//! The same oracle judges the scene's Buffer views; and the Probes, that a
+//! ray hit on the sphere reads its own Primitive's Material.
 
 use std::io::Write;
 use std::path::Path;
@@ -444,4 +445,40 @@ fn the_hdr_view_of_the_sunlit_ground_is_its_luminance_times_the_exposure() {
         );
     }
     assert!(sunlit_pixels > 4000, "{sunlit_pixels} sunlit pixels judged");
+}
+
+/// The sphere, orange of base colour 0.8, 0.25 and 0.1, is the scene's one
+/// colour, its lights and ground being grey, and it shares one Mesh with
+/// 81 times its area of ground, so a colour per Mesh would tint no Probe by a
+/// hundredth. Read per Primitive, its colour tints the Probes about it: where
+/// they hold over a tenth more red than blue, the red and the green exceed
+/// the blue as the sphere's do, within 5%.
+#[test]
+fn a_hit_on_the_sphere_bounces_its_primitives_colour() {
+    let Some(context) = gpu_context() else {
+        return;
+    };
+    let probes = praxis::capture_probes(
+        &context,
+        ReferenceScene::Shadows,
+        glam::DVec3::ZERO,
+        64,
+        36,
+        &[31],
+    )
+    .expect("capture failed")
+    .pop()
+    .expect("one frame");
+    let tinted: Vec<_> = (probes.irradiance.iter().flatten())
+        .filter(|[red, _, blue]| *red > 1.1 * blue)
+        .collect();
+    assert!(!tinted.is_empty(), "no Probe holds the sphere's orange");
+    let sphere = (0.8 - 0.1) / (0.25 - 0.1);
+    for [red, green, blue] in tinted {
+        let held = (red - blue) / (green - blue);
+        assert!(
+            (held / sphere - 1.0).abs() < 0.05,
+            "a Probe holds {red}, {green} and {blue} lx"
+        );
+    }
 }

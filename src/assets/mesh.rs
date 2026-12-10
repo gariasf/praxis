@@ -17,10 +17,6 @@ pub struct Mesh {
     /// Each Primitive's Material, in Primitive order; `None` for one that
     /// names none or is not drawn.
     pub materials: Vec<Option<MaterialHandle>>,
-    /// Each Primitive's LOD 0 surface area in mesh space, in Primitive order.
-    pub primitive_areas: Vec<f32>,
-    /// Its Bounce colour, set by the first `MeshPool::bounce_colour`.
-    pub bounce_colour: std::sync::OnceLock<crate::render::PackedBounceColour>,
 }
 
 /// A Mesh's index in the Mesh table, which the GPU sees, and the generation
@@ -55,6 +51,12 @@ pub struct MeshData {
     /// of the vertex Arena.
     pub first_vertex: u32,
     pub first_index: u32,
+    /// Where its Primitive table lies in the index Arena, after LOD 0's
+    /// index stream, and its Primitives, none for a Mesh no ray traces: per
+    /// Primitive, in order, the BLAS triangle its run ends before and its
+    /// Material ID, or `NO_MATERIAL`.
+    pub first_primitive: u32,
+    pub primitive_count: u32,
 }
 
 /// A Meshlet as the Meshlet Arena holds it: its vertices in the Meshlet

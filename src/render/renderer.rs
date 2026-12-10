@@ -321,7 +321,7 @@ impl RenderCapacities {
     /// These capacities with the Probes on, whose update each frame also
     /// uploads to: the load staging's share gives up the most it uploads.
     fn with_probes(self) -> Self {
-        let uploaded_bytes = ProbeUpdatePass::most_uploaded_bytes(&self);
+        let uploaded_bytes = ProbeUpdatePass::most_uploaded_bytes();
         Self {
             load_bytes_per_frame: self.load_bytes_per_frame - uploaded_bytes,
             ..self
@@ -616,8 +616,8 @@ impl Renderer {
                 &memory,
                 ray_scene.layout(),
                 &shared_buffers,
-                &capacities,
                 &mesh_pool,
+                &material_pool,
                 !switches.probe_update,
             )
         });
@@ -652,7 +652,7 @@ impl Renderer {
             ray_scene.dynamic_footprint_placement(),
             ray_scene.dynamic_footprint_grid(),
         ]);
-        let most_probe_bytes = ProbeUpdatePass::most_uploaded_bytes(&capacities);
+        let most_probe_bytes = ProbeUpdatePass::most_uploaded_bytes();
         let probe_bytes = probe_update.as_ref().map_or(0, |_| most_probe_bytes);
         let uploaded_bytes = uploaded_buffers.map(wgpu::Buffer::size).sum::<u64>() + probe_bytes;
         let frame_staging = FrameStaging::new(&memory, uploaded_bytes);
@@ -890,9 +890,10 @@ impl Renderer {
                 bytemuck::cast_slice(&frame.bends),
             )
         });
-        let probe_uploads = self.probe_update.as_mut().map(|probe_update| {
-            probe_update.frame_uploads(frame, &self.mesh_pool, &self.material_pool)
-        });
+        let probe_uploads = self
+            .probe_update
+            .as_mut()
+            .map(|probe_update| probe_update.frame_uploads(frame));
         let sky_upload = frame
             .sky
             .as_ref()
