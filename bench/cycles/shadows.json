@@ -3,8 +3,8 @@
   "frame": 59,
   "width": 2560,
   "height": 1440,
-  "commit": "601035c6ac1bae3582002fc91f7b15ec071c5851",
+  "commit": "6407cfbeb5706c17207e1abf9b04d889853078d6",
   "blender": "5.2.3 LTS",
-  "mean_difference_steps": 2.692,
-  "linear_rmse": 0.01347
+  "mean_difference_steps": 3.146,
+  "linear_rmse": 0.01713
 }
