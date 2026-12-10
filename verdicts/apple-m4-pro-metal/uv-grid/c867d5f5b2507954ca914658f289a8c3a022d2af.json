@@ -1,0 +1,17 @@
+{
+  "scene": "uv-grid",
+  "metric": "cpu_frame_microseconds",
+  "shift": 0.057776770587156155,
+  "suspect": {
+    "commit": "88242fd76fb723bf547d94583d73cc14ce77e7b2",
+    "source_hash": "c867d5f5b2507954ca914658f289a8c3a022d2af"
+  },
+  "predecessor": {
+    "commit": "59d68044fd3b2322c8045ee8d2785d7837b9b156",
+    "source_hash": "7f82a2e673352786a3b0e9b05791a51c0cdadd95"
+  },
+  "state": "cleared",
+  "good": "59d68044fd3b2322c8045ee8d2785d7837b9b156",
+  "bad": "88242fd76fb723bf547d94583d73cc14ce77e7b2",
+  "pinned": null
+}
