@@ -1366,6 +1366,7 @@ mod tests {
                 bounds: [[0.0; 3]; 2],
                 texel_densities: Vec::new(),
                 materials: Vec::new(),
+                primitive_areas: Vec::new(),
                 bounce_colour: Default::default(),
             });
             let mut world = World::new();
@@ -1991,6 +1992,7 @@ mod tests {
             bounds: [[0.0; 3]; 2],
             texel_densities: Vec::new(),
             materials: Vec::new(),
+            primitive_areas: Vec::new(),
             bounce_colour: Default::default(),
         });
         let first_mesh = frames.mesh;
@@ -2294,6 +2296,7 @@ mod tests {
             bounds: [[0.0; 3]; 2],
             texel_densities: Vec::new(),
             materials: Vec::new(),
+            primitive_areas: Vec::new(),
             bounce_colour: Default::default(),
         })
     }

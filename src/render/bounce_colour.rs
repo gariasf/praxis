@@ -16,16 +16,20 @@ pub struct BounceColour {
 pub type PackedBounceColour = [u32; 2];
 
 impl BounceColour {
-    /// The mean of `colours`, black when there are none.
-    pub fn mean(colours: impl Iterator<Item = Self>) -> Self {
+    /// The mean of `colours`, each weighed by its weight, black when the
+    /// weights sum to zero.
+    pub fn weighted_mean(colours: impl Iterator<Item = (Self, f32)>) -> Self {
         let mut sum = Self::default();
-        let mut count = 0.0;
-        for colour in colours {
-            sum.diffuse_colour += colour.diffuse_colour;
-            sum.emissive += colour.emissive;
-            count += 1.0;
+        let mut total_weight = 0.0;
+        for (colour, weight) in colours {
+            sum.diffuse_colour += colour.diffuse_colour * weight;
+            sum.emissive += colour.emissive * weight;
+            total_weight += weight;
         }
-        let share = 1.0 / f32::max(count, 1.0);
+        if total_weight <= 0.0 {
+            return Self::default();
+        }
+        let share = 1.0 / total_weight;
         Self {
             diffuse_colour: sum.diffuse_colour * share,
             emissive: sum.emissive * share,

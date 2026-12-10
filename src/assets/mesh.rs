@@ -17,6 +17,8 @@ pub struct Mesh {
     /// Each Primitive's Material, in Primitive order; `None` for one that
     /// names none or is not drawn.
     pub materials: Vec<Option<MaterialHandle>>,
+    /// Each Primitive's LOD 0 surface area in mesh space, in Primitive order.
+    pub primitive_areas: Vec<f32>,
     /// Its Bounce colour, set by the first `MeshPool::bounce_colour`.
     pub bounce_colour: std::sync::OnceLock<crate::render::PackedBounceColour>,
 }

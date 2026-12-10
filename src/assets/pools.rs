@@ -454,6 +454,7 @@ impl MeshPool {
                 .map(|primitive| primitive.texel_density)
                 .collect(),
             materials: materials.to_vec(),
+            primitive_areas: primitive_areas(mesh),
             bounce_colour: Default::default(),
         });
 
@@ -649,15 +650,20 @@ impl MeshPool {
     }
 
     /// The Bounce colour of the Mesh at `index` of the Mesh table: the mean of
-    /// its Primitives' Materials'.
+    /// its Primitives' Materials', each weighed by its Primitive's LOD 0
+    /// surface area.
     pub fn bounce_colour(&self, index: u32, materials: &MaterialPool) -> PackedBounceColour {
         let Some(mesh) = self.handle_at(index).and_then(|handle| self.get(handle)) else {
             return PackedBounceColour::default();
         };
         *mesh.bounce_colour.get_or_init(|| {
-            let named = mesh.materials.iter().flatten();
-            BounceColour::mean(named.filter_map(|&material| materials.bounce_colour(material)))
-                .packed()
+            let materials_and_areas = mesh.materials.iter().zip(&mesh.primitive_areas);
+            BounceColour::weighted_mean(
+                materials_and_areas.filter_map(|(&material, &area)| {
+                    Some((materials.bounce_colour(material?)?, area))
+                }),
+            )
+            .packed()
         })
     }
 
@@ -1414,6 +1420,24 @@ pub(crate) fn arena_elements(mesh: &CookedMesh, mesh_use: MeshUse) -> [usize; 5]
     ]
 }
 
+/// Each of `mesh`'s Primitives' LOD 0 surface area in mesh space, in
+/// Primitive order.
+fn primitive_areas(mesh: &CookedMesh) -> Vec<f32> {
+    let position = |index: u32| glam::Vec3::from(mesh.vertices[index as usize].position);
+    (mesh.primitives.iter())
+        .map(|primitive| {
+            let first_index = primitive.first_index as usize;
+            let indices = &mesh.indices[first_index..][..primitive.index_count as usize];
+            let triangles = indices.as_chunks::<3>().0.iter();
+            let area = |&[first, second, third]: &[u32; 3]| {
+                let first_edge = position(second) - position(first);
+                first_edge.cross(position(third) - position(first)).length() / 2.0
+            };
+            triangles.map(area).sum()
+        })
+        .collect()
+}
+
 /// The LODs of `mesh` whose Meshlets a load for `mesh_use` keeps, as
 /// `CookedMesh::lods` gives them: every LOD of a Mesh a pass draws, else none.
 fn drawn_lods(
@@ -1520,6 +1544,7 @@ pub(crate) mod tests {
     use std::sync::{Arc, LazyLock, Mutex};
 
     use super::*;
+    use crate::assets::material::MaterialData;
     use crate::bench::grouped;
     use crate::capture::submit_and_map;
     use crate::cooked::{CookedLod, CookedMeshlet};
@@ -1775,6 +1800,66 @@ pub(crate) mod tests {
             }
         }
         assert_eq!(pulled, [&indices[3..], &indices[..3]].concat());
+    }
+
+    /// A Mesh's Bounce colour weighs each Primitive's Material by its
+    /// Primitive's area: 9 m² of red and 1 m² of blue give 0.9 red and 0.1
+    /// blue, not half of each.
+    #[test]
+    fn a_meshs_bounce_colour_weighs_its_primitives_materials_by_area() {
+        let Some(context) = gpu_context() else {
+            return;
+        };
+        let memory = gpu_memory(&context);
+        let capacities = PoolCapacities::checked_in();
+        let mut staging = LoadStaging::new(context.device.clone());
+        let mut mesh_pool = MeshPool::new(&context.device, &memory, &capacities);
+        let mut material_pool =
+            MaterialPool::new(&context.device, &memory, &mut staging, &capacities, false);
+        let mut material_of = |base_color| {
+            let data = MaterialData {
+                base_color,
+                ..bytemuck::Zeroable::zeroed()
+            };
+            material_pool.insert(&mut staging, data)
+        };
+        let materials = [
+            material_of([1.0, 0.0, 0.0, 1.0]),
+            material_of([0.0, 0.0, 1.0, 1.0]),
+        ];
+        let right_triangle = |width: f32, height: f32| {
+            [[0.0, 0.0, 0.0], [width, 0.0, 0.0], [0.0, height, 0.0]].map(|position| CookedVertex {
+                position,
+                ..CookedVertex::default()
+            })
+        };
+        let primitive = |first_index: u32| CookedPrimitive {
+            first_index,
+            index_count: 3,
+            material: None,
+            texel_density: 0.0,
+            thin_radius_metres: None,
+            meshlets: CookedMeshlet::split(&[[first_index, first_index + 1, first_index + 2]], [1])
+                .expect("one Meshlet"),
+        };
+        let two_areas = CookedMesh {
+            vertices: [right_triangle(6.0, 3.0), right_triangle(2.0, 1.0)].concat(),
+            indices: (0..6).collect(),
+            primitives: vec![primitive(0), primitive(3)],
+            coarser_lods: Vec::new(),
+            bounds: [[0.0; 3], [6.0, 3.0, 0.0]],
+        };
+        let handle =
+            load(&mut mesh_pool, &mut staging, &two_areas, &materials).expect("the Mesh fits");
+
+        let expected = BounceColour {
+            diffuse_colour: glam::vec3(0.9, 0.0, 0.1),
+            emissive: glam::Vec3::ZERO,
+        };
+        assert_eq!(
+            mesh_pool.bounce_colour(handle.index, &material_pool),
+            expected.packed()
+        );
     }
 
     /// A Mesh loaded after a refitted one, so that its index and ranges are not
