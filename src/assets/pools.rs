@@ -4,9 +4,7 @@ use std::sync::{Arc, OnceLock};
 
 use crate::{
     assets::material::CLASSES_PER_CHANNEL,
-    assets::{
-        MaterialChannel, MaterialHandle, MaterialPool, Mesh, MeshData, MeshHandle, MeshletData,
-    },
+    assets::{MaterialChannel, MaterialHandle, Mesh, MeshData, MeshHandle, MeshletData},
     bench::Budgets,
     cooked::{AssetId, CookedMesh, CookedPrimitive, CookedVertex, MESH_MAX_LODS},
     render::{LoadStaging, NO_MATERIAL, blas_bytes},
@@ -1530,7 +1528,6 @@ pub(crate) mod tests {
     use std::sync::{Arc, LazyLock, Mutex};
 
     use super::*;
-    use crate::assets::material::MaterialData;
     use crate::bench::grouped;
     use crate::capture::submit_and_map;
     use crate::cooked::{CookedLod, CookedMeshlet};

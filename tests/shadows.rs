@@ -450,9 +450,11 @@ fn the_hdr_view_of_the_sunlit_ground_is_its_luminance_times_the_exposure() {
 /// The sphere, orange of base colour 0.8, 0.25 and 0.1, is the scene's one
 /// colour, its lights and ground being grey, and it shares one Mesh with
 /// 81 times its area of ground, so a colour per Mesh would tint no Probe by a
-/// hundredth. Read per Primitive, its colour tints the Probes about it: where
-/// they hold over a tenth more red than blue, the red and the green exceed
-/// the blue as the sphere's do, within 5%.
+/// hundredth. Read per Primitive, its colour tints the Probes about it and
+/// under a hundredth of their texels, the ground staying grey: where a texel
+/// holds over a tenth more red than blue, the median texel's red and green
+/// exceed its blue as the sphere's do, within 2%, fp16's steps spreading each
+/// texel's by about 5%.
 #[test]
 fn a_hit_on_the_sphere_bounces_its_primitives_colour() {
     let Some(context) = gpu_context() else {
@@ -469,16 +471,22 @@ fn a_hit_on_the_sphere_bounces_its_primitives_colour() {
     .expect("capture failed")
     .pop()
     .expect("one frame");
-    let tinted: Vec<_> = (probes.irradiance.iter().flatten())
+    let mut held: Vec<f32> = (probes.irradiance.iter().flatten())
         .filter(|[red, _, blue]| *red > 1.1 * blue)
+        .map(|[red, green, blue]| (red - blue) / (green - blue))
         .collect();
-    assert!(!tinted.is_empty(), "no Probe holds the sphere's orange");
+    assert!(!held.is_empty(), "no Probe holds the sphere's orange");
+    let texel_count = probes.irradiance.iter().flatten().count();
+    assert!(
+        held.len() * 100 < texel_count,
+        "{} of {texel_count} Probe texels hold orange",
+        held.len()
+    );
+    held.sort_by(f32::total_cmp);
+    let median = held[held.len() / 2];
     let sphere = (0.8 - 0.1) / (0.25 - 0.1);
-    for [red, green, blue] in tinted {
-        let held = (red - blue) / (green - blue);
-        assert!(
-            (held / sphere - 1.0).abs() < 0.05,
-            "a Probe holds {red}, {green} and {blue} lx"
-        );
-    }
+    assert!(
+        (median / sphere - 1.0).abs() < 0.02,
+        "the median texel's red over blue is {median} times its green's, not {sphere}"
+    );
 }

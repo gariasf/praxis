@@ -930,6 +930,7 @@ impl MaterialPool {
     }
 
     /// `handle`'s Material's Bounce colour, or None when it was freed.
+    #[cfg(all(test, feature = "cook"))]
     pub fn bounce_colour(&self, handle: MaterialHandle) -> Option<BounceColour> {
         let live = self.generations.live(handle.index, handle.generation);
         live.then(|| self.bounce_colours[handle.index as usize])

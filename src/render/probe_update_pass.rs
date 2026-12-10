@@ -551,7 +551,7 @@ impl ProbeUpdatePass {
                 bytemuck::cast_slice(&frame.interior_openings),
             ),
         ];
-        uniforms
+        uniforms.into_iter()
     }
 
     /// Records into `encoder` the update of the next Probes, of one Cascade,

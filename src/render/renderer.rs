@@ -4154,25 +4154,27 @@ pub(crate) mod tests {
         }
     }
 
-    /// A black plane whose two Primitives emit 100, 200 and 400 cd/m² and 300
-    /// cd/m² of red, drawn under no light, and the same overridden by a
-    /// Material that emits 500, 8,000 and 3,000 cd/m²: the Probe 0.5 m above
-    /// it holds from below, in each channel, π times the mean of the two, 200,
-    /// 100 and 200 cd/m², and π times the override's, within 2%.
+    /// A black plane whose two 500 m halves, a Primitive each, emit 100, 200
+    /// and 400 cd/m² and 400, 200 and 100 cd/m², drawn under no light, and the
+    /// same overridden by a Material that emits 500, 8,000 and 3,000 cd/m²:
+    /// the Probe 0.5 m above the middle of either half holds from below, in
+    /// each channel, π times that half's luminance, and π times the
+    /// override's, within 2%.
     #[test]
     fn a_probe_facing_an_emissive_plane_holds_pi_times_its_luminance() {
         let Some(context) = gpu_context() else {
             return;
         };
+        let emitted = [[100.0, 200.0, 400.0], [400.0, 200.0, 100.0]];
         let overriding = [500.0, 8_000.0, 3_000.0];
-        for (overriding, luminance) in [
-            (None, [200.0, 100.0, 200.0]),
-            (Some(overriding), overriding),
+        for (overriding, across_metres, luminance) in [
+            (None, 250.5, emitted[0]),
+            (None, -249.5, emitted[1]),
+            (Some(overriding), 0.5, overriding),
         ] {
             let mut renderer = renderer_with_probes(&context);
-            let halves = [[100.0, 200.0, 400.0], [300.0, 0.0, 0.0]]
-                .map(|emissive| Some(emissive_material(&mut renderer, emissive)));
-            let plane = load_triangles(&mut renderer, &[[0.0; 2]; 2], &halves);
+            let halves = emitted.map(|emissive| Some(emissive_material(&mut renderer, emissive)));
+            let plane = load_halves(&mut renderer, &halves);
             let facing_up = glam::Mat3::from_rotation_x(-std::f32::consts::FRAC_PI_2);
             let wide = glam::Mat3::from_diagonal(glam::vec3(1_000.0, 1_000.0, 1.0));
             let material_id = overriding.map_or(NO_MATERIAL, |emissive| {
@@ -4181,7 +4183,7 @@ pub(crate) mod tests {
             let mut frame = frame_of(vec![InstanceData {
                 rotation_scale: padded_columns(facing_up * wide),
                 normal_matrix: padded_columns(facing_up),
-                ..instance(plane, material_id, [0.0, -0.5])
+                ..instance(plane, material_id, [across_metres, -0.5])
             }]);
             render_traced_frame(&context, &mut renderer, &mut frame, 8, 8);
             frame.instance_writes.clear();
@@ -5057,6 +5059,53 @@ pub(crate) mod tests {
             &[None],
         )
         .expect("the quad fits")
+    }
+
+    /// Loads a Mesh of a 1-wide square about the origin, facing -Z at the
+    /// depth of `load_triangles`' triangles, each half of it either side of X
+    /// = 0 a Primitive of its own `materials`.
+    fn load_halves(renderer: &mut Renderer, materials: &[Option<MaterialHandle>; 2]) -> MeshHandle {
+        let vertices = [
+            [-0.5, -0.5],
+            [0.0, -0.5],
+            [0.5, -0.5],
+            [-0.5, 0.5],
+            [0.0, 0.5],
+            [0.5, 0.5],
+        ]
+        .map(|[x, y]| CookedVertex {
+            position: [x, y, 0.5],
+            uv: [0.0, 0.0],
+            qtangent: [0, 0, 0, i16::MAX],
+        })
+        .to_vec();
+        let primitives = (0..2)
+            .map(|half| CookedPrimitive {
+                first_index: 6 * half,
+                index_count: 6,
+                material: None,
+                texel_density: 0.0,
+                thin_radius_metres: None,
+                meshlets: vec![CookedMeshlet {
+                    vertices: vec![half, half + 1, half + 4, half + 3],
+                    triangles: vec![[0, 1, 2], [0, 2, 3]],
+                }],
+            })
+            .collect();
+        let mesh = CookedMesh {
+            vertices,
+            indices: vec![0, 1, 4, 0, 4, 3, 1, 2, 5, 1, 5, 4],
+            primitives,
+            coarser_lods: Vec::new(),
+            bounds: [[-0.5, -0.5, 0.5], [0.5, 0.5, 0.5]],
+        };
+        load(
+            &mut renderer.mesh_pool,
+            &mut renderer.load_staging,
+            &mesh,
+            materials,
+        )
+        .expect("the halves fit")
     }
 
     /// Loads a Mesh of a 1-wide square about the origin, facing -Z at the
