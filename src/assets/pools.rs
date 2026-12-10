@@ -266,10 +266,7 @@ impl MeshPool {
     /// The bytes `load_for` writes through its staging for `mesh` loaded
     /// for `mesh_use`.
     pub fn written_bytes(mesh: &CookedMesh, mesh_use: MeshUse) -> u64 {
-        let mut word_count = 0;
-        if mesh_use.traced() {
-            word_count += mesh.indices.len();
-        }
+        let mut word_count = arena_elements(mesh, mesh_use)[1];
         let mut meshlet_count = 0;
         for meshlet in drawn_lods(mesh, mesh_use)
             .flat_map(|(_, _, primitives)| primitives)
@@ -545,7 +542,7 @@ impl MeshPool {
         );
         tracing::debug!(
             vertices = mesh.vertices.len(),
-            indices = counts[1],
+            index_arena_elements = counts[1],
             meshlets = meshlet_count,
             "Mesh loaded"
         );
@@ -1396,7 +1393,7 @@ pub(crate) fn arena_elements(mesh: &CookedMesh, mesh_use: MeshUse) -> [usize; 5]
     // Only BLAS builds and the Probe update's hits, on traced Meshes alone,
     // read the index stream and the Primitive table after it.
     let indices = if mesh_use.traced() {
-        mesh.indices.len() + size_of::<PrimitiveEntry>() / 4 * mesh.primitives.len()
+        mesh.indices.len() + size_of::<PrimitiveEntry>() / size_of::<u32>() * mesh.primitives.len()
     } else {
         0
     };
@@ -1872,7 +1869,8 @@ pub(crate) mod tests {
     /// of the second Primitive, loaded after another Mesh, reaches the tables
     /// with each LOD's Meshlets, whose corners pull that LOD's triangles and
     /// which keep their Primitives' Material IDs, each LOD's ranges and LOD
-    /// error in its entry, and LOD 0's indices alone in the index Arena;
+    /// error in its entry, and LOD 0's indices alone, with its Primitive
+    /// table, in the index Arena;
     /// freed, it gives every range back. Loaded to be traced alone, it keeps
     /// no LOD.
     #[test]
@@ -1922,7 +1920,7 @@ pub(crate) mod tests {
         assert_eq!(
             MeshPool::written_bytes(&two_lods, MeshUse::DrawnAndTraced),
             (4 * size_of::<CookedVertex>()
-                + 6 * 4
+                + (6 + 2 * 2) * 4
                 + 3 * size_of::<MeshletData>()
                 + 3 * 3 * 4
                 + 3 * 4
@@ -1947,7 +1945,7 @@ pub(crate) mod tests {
         staging.submit(&context.queue);
         assert_eq!(
             pool.index_arena.bytes_in_use - index_arena_bytes_in_use,
-            6 * 4
+            (6 + 2 * 2) * 4
         );
 
         let mesh_data =

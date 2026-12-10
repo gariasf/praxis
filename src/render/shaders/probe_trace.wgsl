@@ -18,10 +18,10 @@ fn hit_material(override_material: u32, mesh: u32, triangle: u32) -> u32 {
     if override_material != NO_MATERIAL {
         return override_material;
     }
-    let first = meshes[mesh].first_primitive;
+    let first_entry = meshes[mesh].first_primitive;
     for (var primitive = 0u; primitive < meshes[mesh].primitive_count; primitive++) {
-        if triangle < indices[first + 2u * primitive] {
-            return indices[first + 2u * primitive + 1u];
+        if triangle < indices[first_entry + 2u * primitive] {
+            return indices[first_entry + 2u * primitive + 1u];
         }
     }
     return NO_MATERIAL;
