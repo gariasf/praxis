@@ -457,7 +457,7 @@ enum TextureFile {
         name: String,
         generate: ImageGenerator,
     },
-    /// An image file a glTF file names.
+    /// An image file a glTF file names, or a scene's fetched image.
     File(PathBuf),
     /// Image `image` held inside the glTF file at `path`.
     Embedded { path: PathBuf, image: usize },
@@ -503,15 +503,29 @@ impl Catalog {
         let guids = scene.source_files();
         if !guids.is_empty() {
             let manifest = read_manifest(assets, false)?;
-            for &guid in guids {
+            let source_path = |guid: u128| -> anyhow::Result<PathBuf> {
                 let entry = manifest
                     .iter()
                     .find(|entry| entry.guid().is_ok_and(|listed| listed == guid))
                     .with_context(|| format!("no manifest source has GUID {guid:032x}"))?;
-                let path = std::path::absolute(assets.join(&entry.path))?;
+                Ok(std::path::absolute(assets.join(&entry.path))?)
+            };
+            for &guid in guids {
+                let path = source_path(guid)?;
+                if !path
+                    .extension()
+                    .is_some_and(|extension| extension == "gltf" || extension == "glb")
+                {
+                    continue;
+                }
                 catalog
                     .add_gltf(guid, &path)
                     .with_context(|| format!("reading {}", path.display()))?;
+            }
+            for (name, channel, guid) in scene.fetched_textures() {
+                let file = TextureFile::File(source_path(guid)?);
+                let id = scene.texture_id(channel, &name);
+                catalog.textures.insert(id, (channel, file));
             }
         }
         Ok(catalog)
@@ -860,6 +874,19 @@ mod tests {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("assets")
     }
 
+    /// Whether every file town's Textures cook from is fetched; another
+    /// test's launch may be fetching them.
+    fn town_fetched() -> bool {
+        let pngs = |entries: std::fs::ReadDir| {
+            let paths = entries.flatten().map(|entry| entry.path());
+            paths
+                .filter(|path| path.extension().is_some_and(|extension| extension == "png"))
+                .count()
+        };
+        let fetched = std::fs::read_dir(assets().join("town")).map_or(0, pngs);
+        fetched == ReferenceScene::Town.fetched_textures().len()
+    }
+
     fn read_scene(directory: &Path) -> Value {
         serde_json::from_slice(&std::fs::read(directory.join("scene.json")).unwrap()).unwrap()
     }
@@ -1009,8 +1036,9 @@ mod tests {
     }
 
     /// Checks that each name `scene.json` uses is defined in it, and that
-    /// each file it names exists.
-    fn check_references(directory: &Path, scene: &Value) {
+    /// each file it names exists, a Texture's source file under `assets()`
+    /// only when `sources_fetched`.
+    fn check_references(directory: &Path, scene: &Value, sources_fetched: bool) {
         let exists = |file: &Value| {
             let file = file.as_str().unwrap();
             assert!(directory.join(file).exists(), "{file} is not written");
@@ -1032,7 +1060,10 @@ mod tests {
         }
         for material in materials.as_object().unwrap().values() {
             for texture in material["textures"].as_array().unwrap() {
-                exists(&texture["file"]);
+                let file = texture["file"].as_str().unwrap();
+                if sources_fetched || !Path::new(file).starts_with(assets()) {
+                    exists(&texture["file"]);
+                }
             }
         }
     }
@@ -1153,7 +1184,7 @@ mod tests {
             "materials": exported.materials,
             "renderables": [],
         });
-        check_references(&directory, &names);
+        check_references(&directory, &names, true);
         std::fs::remove_dir_all(&directory).ok();
     }
 
@@ -1178,7 +1209,7 @@ mod tests {
             let exported = read_scene(&directory);
             assert_eq!(exported["scene"], scene.name());
             assert!(!exported["renderables"].as_array().unwrap().is_empty());
-            check_references(&directory, &exported);
+            check_references(&directory, &exported, true);
             std::fs::remove_dir_all(&directory).ok();
         }
     }
@@ -1192,7 +1223,7 @@ mod tests {
             let directory = scratch(&format!("town-{frame}"));
             export_scene(ReferenceScene::Town, Some(frame), &assets(), &directory).unwrap();
             let scene = read_scene(&directory);
-            check_references(&directory, &scene);
+            check_references(&directory, &scene, town_fetched());
             std::fs::remove_dir_all(&directory).ok();
             scene
         };
@@ -1240,7 +1271,7 @@ mod tests {
             let directory = scratch(&format!("house-{frame}"));
             export_scene(ReferenceScene::House, Some(frame), &assets(), &directory).unwrap();
             let scene = read_scene(&directory);
-            check_references(&directory, &scene);
+            check_references(&directory, &scene, true);
             let what = |item: &str| format!("{item} at frame {frame}");
 
             let drawn_seconds = f64::from(frame + 1) / 60.0 - 1.0 / 64.0;

@@ -174,7 +174,15 @@ mod tests {
         let assets = directory.join("assets");
         let settings = CookSettings::default();
         let report = cook_scene(scene, &assets, &cache, &settings).unwrap();
-        assert_eq!(report.dangling_references, []);
+        // With no manifest, town's fetched Textures are cooked nowhere.
+        let fetched: Vec<_> = (scene.fetched_textures().into_iter())
+            .map(|(name, channel, _)| scene.texture_id(channel, &name))
+            .collect();
+        assert!(
+            (report.dangling_references.iter()).all(|(_, id)| fetched.contains(id)),
+            "{:?}",
+            report.dangling_references
+        );
 
         let cooked_chunks: Vec<_> = (-8..8)
             .flat_map(|x| (-8..8).map(move |z| scene.chunk_id([x, z])))
