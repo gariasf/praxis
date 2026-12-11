@@ -39,6 +39,10 @@ jobs:
           sudo apt-get install -y -q --no-install-recommends \
             mesa-vulkan-drivers=$lavapipe_version
 
+      # `praxis cook <scene>` fetches what the scene's Textures cook from; `praxis cook` does not.
+      - name: Fetch and cook town
+        run: cargo run -- cook town
+
       - name: Cook
         run: cargo run -- cook
 

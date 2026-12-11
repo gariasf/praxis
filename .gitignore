@@ -15,6 +15,7 @@
 
 # Fetched assets: pinned in assets/manifest.json, downloaded by `praxis fetch`
 /assets/SciFiHelmet/
+/assets/town/
 
 # The helmet's Baseline is local-only, like its asset
 /bench/baselines/helmet.json

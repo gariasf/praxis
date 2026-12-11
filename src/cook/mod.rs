@@ -153,8 +153,9 @@ struct Sources {
     /// The GUID of each source some or all of whose Blobs stay as they are,
     /// as the source, or an image it names, is absent.
     kept_sources: Vec<u128>,
-    /// Each Texture a read source's Materials sample whose image this cook
-    /// did not read, so its Blob, if any, stays as it is.
+    /// Each Texture a read source's Materials sample whose image, or whose
+    /// normal Texture's image, this cook did not read, so its Blob, if any,
+    /// stays as it is.
     kept_textures: Vec<AssetId>,
     texture_cook_keys: HashMap<AssetId, String>,
     /// Each Texture a Far proxy's bake has read, from the finest mip one
@@ -782,11 +783,11 @@ fn read_sources(
     let mut sources = Sources::default();
     let mut unlisted: Vec<u128> = source_guids.unwrap_or_default().to_vec();
     for entry in &manifest {
+        let guid = entry.guid()?;
+        unlisted.retain(|listed| *listed != guid);
         if !(entry.path.ends_with(".gltf") || entry.path.ends_with(".glb")) {
             continue;
         }
-        let guid = entry.guid()?;
-        unlisted.retain(|listed| *listed != guid);
         if source_guids.is_some_and(|guids| !guids.contains(&guid)) {
             continue;
         }
@@ -818,7 +819,7 @@ fn read_sources(
             let cook_key = material_cook_key(&material.to_blob());
             sources.materials.push((id, cook_key, material.clone()));
         }
-        let textures: Vec<_> = scene
+        let mut textures: Vec<_> = scene
             .textures()
             .into_iter()
             .map(|(name, channel, generate)| {
@@ -827,29 +828,43 @@ fn read_sources(
                 TextureSource::generated(id, channel, name, generate).with_image_fixed_by_build()
             })
             .collect();
+        for (name, channel, guid) in scene.fetched_textures() {
+            let id = scene.texture_id(channel, &name);
+            let entry =
+                (manifest.iter()).find(|entry| entry.guid().is_ok_and(|listed| listed == guid));
+            let path = entry.map(|entry| assets.join(&entry.path));
+            let Some(bytes) = path.as_ref().and_then(|path| std::fs::read(path).ok()) else {
+                let absent = path.map_or_else(
+                    || format!("GUID {guid:032x}, unlisted in {}", manifest_path.display()),
+                    |path| path.display().to_string(),
+                );
+                tracing::warn!(image = %absent, "image absent; its cooked Texture stays as it is");
+                sources.absent.push(absent);
+                sources.kept_sources.push(guid);
+                sources.kept_textures.push(id);
+                continue;
+            };
+            let name = format!("{} {name}", scene.name());
+            textures.push(TextureSource::encoded(id, channel, name, bytes));
+        }
         // Toksvig, as in `read_gltf`: a metallic-roughness Texture cooks from
         // its Material's normal Texture too (the first Material's, when
-        // several sample it).
-        let normal_textures: Vec<_> = textures
-            .iter()
-            .map(|texture| {
-                let [_, normal, ..] = materials
-                    .iter()
-                    .map(|(_, material)| material.textures)
-                    .find(|[_, _, metallic_roughness, ..]| {
-                        *metallic_roughness == Some(texture.id)
-                    })?;
-                textures
-                    .iter()
-                    .find(|other| Some(other.id) == normal)
-                    .cloned()
-            })
-            .collect();
-        for (texture, normal_texture) in textures.into_iter().zip(normal_textures) {
-            sources.textures.push(match normal_texture {
-                Some(normal_texture) => texture.with_normal_texture(normal_texture),
-                None => texture,
-            });
+        // several sample it), and stays as it is while that is absent.
+        for texture in &textures {
+            let normal = (materials.iter())
+                .map(|(_, material)| material.textures)
+                .find(|[_, _, metallic_roughness, ..]| *metallic_roughness == Some(texture.id))
+                .and_then(|[_, normal, ..]| normal);
+            let Some(normal) = normal else {
+                sources.textures.push(texture.clone());
+                continue;
+            };
+            match textures.iter().find(|other| other.id == normal) {
+                Some(normal_texture) => sources
+                    .textures
+                    .push(texture.clone().with_normal_texture(normal_texture.clone())),
+                None => sources.kept_textures.push(texture.id),
+            }
         }
         for (name, primitives) in scene.meshes() {
             let id = scene.mesh_id(name);
@@ -1285,6 +1300,48 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// A scene's fetched Texture cooks from its file. While the file is
+    /// absent, it and the metallic-roughness Texture it widens stay as they
+    /// are, and the file is reported absent.
+    #[test]
+    fn a_fetched_texture_stays_as_it_is_with_what_it_widens_while_its_file_is_absent() {
+        let scene = ReferenceScene::Town;
+        let assets =
+            std::env::temp_dir().join(format!("praxis-fetched-textures-{}", std::process::id()));
+        let manifest = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/manifest.json");
+        let entries: Vec<ManifestEntry> =
+            serde_json::from_slice(&std::fs::read(&manifest).unwrap()).unwrap();
+        std::fs::create_dir_all(assets.join("town")).unwrap();
+        std::fs::copy(&manifest, assets.join("manifest.json")).unwrap();
+        let fetched = scene.fetched_textures();
+        let path_of = |guid: u128| {
+            let entry = entries.iter().find(|entry| entry.guid().unwrap() == guid);
+            assets.join(&entry.unwrap().path)
+        };
+        let (absent_name, _, absent_guid) = (fetched.iter())
+            .find(|(_, channel, _)| *channel == MaterialChannel::Normal)
+            .unwrap()
+            .clone();
+        for &(_, _, guid) in &fetched {
+            if guid != absent_guid {
+                image::RgbaImage::new(4, 4).save(path_of(guid)).unwrap();
+            }
+        }
+
+        let sources = read_sources(&assets, &[scene], Some(&[])).unwrap();
+        let kept = [MaterialChannel::Normal, MaterialChannel::MetallicRoughness]
+            .map(|channel| scene.texture_id(channel, &absent_name));
+        let cooked: HashSet<_> = sources.textures.iter().map(|texture| texture.id).collect();
+        let expected: HashSet<_> = (fetched.iter())
+            .map(|(name, channel, _)| scene.texture_id(*channel, name))
+            .filter(|id| !kept.contains(id))
+            .collect();
+        assert_eq!(cooked, expected);
+        assert_eq!(sources.kept_textures, kept);
+        assert_eq!(sources.absent, [path_of(absent_guid).display().to_string()]);
+        std::fs::remove_dir_all(assets).unwrap();
     }
 
     /// A glTF source that uses extensions logs one warning naming its path

@@ -349,9 +349,13 @@ mod tests {
     /// empty Cooked cache then cooks that Chunk and each Mesh, Material and
     /// Texture it names, and no other Blob: none of town's other 15 Chunks
     /// or the Meshes only they place, none of uv-grid's other 3, and none of
-    /// `world`'s other 1,599 Chunks or the Textures only they name.
+    /// `world`'s other 1,599 Chunks or the Textures only they name. town's
+    /// Textures cook from the repository's fetched files, so it is skipped
+    /// where they are absent, as the helmet is.
     #[test]
     fn loading_one_chunk_cooks_that_chunk_and_the_assets_it_names() {
+        let repository_assets =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(crate::cook::ASSETS_DIRECTORY);
         let mut textures_cooked = 0;
         for scene in [
             ReferenceScene::Town,
@@ -359,11 +363,17 @@ mod tests {
             ReferenceScene::World,
         ] {
             let directory = scratch(&format!("one-chunk-{}", scene.name()));
+            let assets = match scene {
+                ReferenceScene::Town if repository_assets.join("town").exists() => {
+                    repository_assets.clone()
+                }
+                ReferenceScene::Town => continue,
+                _ => directory.join("assets"),
+            };
             let cache_path = directory.join("cooked");
             let cache = CookedCache::new(&cache_path);
             let (coordinates, id) = ([0, 0], scene.chunk_id([0, 0]));
             let loaded = with_pool_loader(&cache, |pool_loader| {
-                let assets = directory.join("assets");
                 let settings = CookSettings::default();
                 let mut loader =
                     CookingLoader::new(scene, &assets, &cache, settings, pool_loader).unwrap();

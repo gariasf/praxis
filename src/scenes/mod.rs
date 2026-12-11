@@ -167,9 +167,20 @@ impl ReferenceScene {
             | Self::TextureWall
             | Self::Shadows
             | Self::Crowd
-            | Self::Town
             | Self::World
             | Self::House => &[],
+            Self::Town => &town::SOURCE_FILES,
+        }
+    }
+
+    /// The scene's Textures that cook from a fetched image file, by name,
+    /// with their Channel and the file's manifest GUID, which
+    /// `source_files` lists.
+    #[cfg(feature = "cook")]
+    pub(crate) fn fetched_textures(self) -> Vec<(String, MaterialChannel, u128)> {
+        match self {
+            Self::Town => town::fetched_textures(),
+            _ => Vec::new(),
         }
     }
 

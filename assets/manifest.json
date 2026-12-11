@@ -86,5 +86,137 @@
     "sha256": "140c55bd97c21b9b22008d7054b492333fec67fbfc1a1b266e5b0209b647eed4",
     "dev_only": false,
     "fetched": false
+  },
+  {
+    "path": "town/white_stucco_02_diff_1k.png",
+    "guid": "a11e6b03c5884c8caae685f044fc3686",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/white_stucco_02/white_stucco_02_diff_1k.png",
+    "license": "CC0-1.0",
+    "credit": "White Stucco 02 by Dimitrios Savva, Poly Haven: CC0 1.0",
+    "version": "md5 830b5c500ec934e7d4cb0f72d367a1e3",
+    "sha256": "714e3e166003640a1a8f1ccde72e0c8be5db21084e9ec0cfb0ff1f857ebfcc24",
+    "dev_only": false,
+    "fetched": true
+  },
+  {
+    "path": "town/white_stucco_02_nor_gl_1k.png",
+    "guid": "7465f756be1f489a80caf805d472b161",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/white_stucco_02/white_stucco_02_nor_gl_1k.png",
+    "license": "CC0-1.0",
+    "credit": "White Stucco 02 by Dimitrios Savva, Poly Haven: CC0 1.0",
+    "version": "md5 a22e6b280971c8107586859d0f3a2831",
+    "sha256": "820f5ae6fe60ebbf7e24ecf96dd8811c9bb331269d754a89fd0853c007d832ed",
+    "dev_only": false,
+    "fetched": true
+  },
+  {
+    "path": "town/white_stucco_02_arm_1k.png",
+    "guid": "3d7fc4f5306349a889d12c2d7cebcae3",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/white_stucco_02/white_stucco_02_arm_1k.png",
+    "license": "CC0-1.0",
+    "credit": "White Stucco 02 by Dimitrios Savva, Poly Haven: CC0 1.0",
+    "version": "md5 cda6d34f8a554664e20bc8e68c9a015e",
+    "sha256": "1e90b24968d5b3cf15083413745ecb4d35dfeff3ff1234d9d2f26e7848e7d38a",
+    "dev_only": false,
+    "fetched": true
+  },
+  {
+    "path": "town/concrete_pavers_02_diff_1k.png",
+    "guid": "94576b1b4acf4680bb8b6156e7f036f6",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/concrete_pavers_02/concrete_pavers_02_diff_1k.png",
+    "license": "CC0-1.0",
+    "credit": "Concrete Pavers 02 by Amal Kumar, Poly Haven: CC0 1.0",
+    "version": "md5 60b91b7666f979af74f0468e4e4651f7",
+    "sha256": "9e5472f7fcf8662fe74a44c2b21f8d3fcc9ed328eb29833e3336109d0ef9bb60",
+    "dev_only": false,
+    "fetched": true
+  },
+  {
+    "path": "town/concrete_pavers_02_nor_gl_1k.png",
+    "guid": "0adafbe7c2904a589aec859d0c0cd482",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/concrete_pavers_02/concrete_pavers_02_nor_gl_1k.png",
+    "license": "CC0-1.0",
+    "credit": "Concrete Pavers 02 by Amal Kumar, Poly Haven: CC0 1.0",
+    "version": "md5 8815c45ef374db90b5de290b3d716658",
+    "sha256": "4b2a9aac253d10ea719882bfc4765ea3122fab4f7e14a998cd3ea64283e99334",
+    "dev_only": false,
+    "fetched": true
+  },
+  {
+    "path": "town/concrete_pavers_02_arm_1k.png",
+    "guid": "d8693dc792404d8e843064c675a82cca",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/concrete_pavers_02/concrete_pavers_02_arm_1k.png",
+    "license": "CC0-1.0",
+    "credit": "Concrete Pavers 02 by Amal Kumar, Poly Haven: CC0 1.0",
+    "version": "md5 a2eca266ad3bf5361f806b1f1ef2358a",
+    "sha256": "485bb0e139897f315737095f938d349bc01f58faf75404ae012eadc975c65d64",
+    "dev_only": false,
+    "fetched": true
+  },
+  {
+    "path": "town/asphalt_02_diff_1k.png",
+    "guid": "7f4c20cf77154a4d827a3c49d63eaebd",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/asphalt_02/asphalt_02_diff_1k.png",
+    "license": "CC0-1.0",
+    "credit": "Asphalt 02 by Rob Tuytel, Poly Haven: CC0 1.0",
+    "version": "md5 ac3d05aae774a5dce71a31b8c761fa47",
+    "sha256": "68f85c76965ea664d500839c7ffe28fc7f2ddd297db32323dd63976589316bd3",
+    "dev_only": false,
+    "fetched": true
+  },
+  {
+    "path": "town/asphalt_02_nor_gl_1k.png",
+    "guid": "812d63f20f2b4521870c450f70b622d5",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/asphalt_02/asphalt_02_nor_gl_1k.png",
+    "license": "CC0-1.0",
+    "credit": "Asphalt 02 by Rob Tuytel, Poly Haven: CC0 1.0",
+    "version": "md5 910d4b3882858368622eaa1b973bb290",
+    "sha256": "b2069741070f0107c81d001eabfffd6d6644f249cd4ffdf52852e4b5e746a959",
+    "dev_only": false,
+    "fetched": true
+  },
+  {
+    "path": "town/asphalt_02_arm_1k.png",
+    "guid": "af33ce7eeba9446d8bd808ea640fa846",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/asphalt_02/asphalt_02_arm_1k.png",
+    "license": "CC0-1.0",
+    "credit": "Asphalt 02 by Rob Tuytel, Poly Haven: CC0 1.0",
+    "version": "md5 f97b2f3cd1b80cb5650bf1bc3e599d40",
+    "sha256": "7879efd37544030b38578b3797c7a840d06bef2170fcc6953f8d9e3b21a2b6be",
+    "dev_only": false,
+    "fetched": true
+  },
+  {
+    "path": "town/concrete_floor_worn_001_diff_1k.png",
+    "guid": "ed21dc482c834f0b8ade9cf727c2c28e",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/concrete_floor_worn_001/concrete_floor_worn_001_diff_1k.png",
+    "license": "CC0-1.0",
+    "credit": "Concrete Floor Worn 001 by Dimitrios Savva and Rico Cilliers, Poly Haven: CC0 1.0",
+    "version": "md5 8fb2856c11f46acb31699ad9e10b43f1",
+    "sha256": "dde1944b011f2536fba8d1d611213bb76ab27e49155763bbe449397967e738fa",
+    "dev_only": false,
+    "fetched": true
+  },
+  {
+    "path": "town/concrete_floor_worn_001_nor_gl_1k.png",
+    "guid": "15f8c08bd7d7439fa15667d85ae1c5d5",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/concrete_floor_worn_001/concrete_floor_worn_001_nor_gl_1k.png",
+    "license": "CC0-1.0",
+    "credit": "Concrete Floor Worn 001 by Dimitrios Savva and Rico Cilliers, Poly Haven: CC0 1.0",
+    "version": "md5 f51224b2c70a60429eeb2b536fed0151",
+    "sha256": "156fd005f3e675fc25e8afb73d65252a3534d78485ad4cc9c2377ae1a0ff1fbe",
+    "dev_only": false,
+    "fetched": true
+  },
+  {
+    "path": "town/concrete_floor_worn_001_arm_1k.png",
+    "guid": "162f1e4184a542a69417c03efc1689cc",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/concrete_floor_worn_001/concrete_floor_worn_001_arm_1k.png",
+    "license": "CC0-1.0",
+    "credit": "Concrete Floor Worn 001 by Dimitrios Savva and Rico Cilliers, Poly Haven: CC0 1.0",
+    "version": "md5 5b4dfd109da46e8591f8cc262a871752",
+    "sha256": "5a6388552e247d193124ecea50ac6700957d7935f3cf62060b694bab726d3b7a",
+    "dev_only": false,
+    "fetched": true
   }
 ]

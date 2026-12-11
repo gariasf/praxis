@@ -210,6 +210,10 @@ jobs:
           path: cooked
           key: cooked-${{ matrix.shard }}-${{ steps.cooked.outputs.key }}
 
+      # `praxis cook <scene>` fetches what the scene's Textures cook from; `praxis cook` does not.
+      - name: Fetch and cook town
+        run: cargo run -- cook town
+
       # The Goldens' launches then find every Asset they load cooked, as
       # after `praxis cook` on a dev machine (ADR 0018).
       - name: Cook
@@ -297,6 +301,10 @@ jobs:
         with:
           path: cooked
           key: cooked-${{ matrix.shard }}-${{ steps.cooked.outputs.key }}
+
+      # `praxis cook <scene>` fetches what the scene's Textures cook from; `praxis cook` does not.
+      - name: Fetch and cook town
+        run: cargo run -- cook town
 
       - name: Cook
         run: cargo run -- cook
