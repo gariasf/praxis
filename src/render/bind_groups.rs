@@ -542,6 +542,7 @@ pub const SKY_TABLES: BindGroupDefinition = BindGroupDefinition {
         written_sky_table("transmittance_out"),
         written_sky_table("multiple_scattering_out"),
         written_sky_table("sky_view_out"),
+        storage("sky_lighting_out", "array<vec4<f32>, 2>"),
     ],
 };
 

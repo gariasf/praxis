@@ -1,5 +1,6 @@
 // The sky pass's stages (ADR 0028): Hillaire 2020's transmittance,
-// multiple-scattering and sky-view tables. Adapted from Hillaire's UnrealEngineSkyAtmosphere
+// multiple-scattering and sky-view tables, and the light at the ground,
+// which Hillaire's code has no stage for. The tables are adapted from his UnrealEngineSkyAtmosphere
 // at 183ead5 (MIT, Copyright (c) 2020 Epic Games)
 // [ref:hillaire-2020-reference-code-licence], RenderSkyRayMarching.hlsl.
 // Every table is relative to the sun's illuminance at the top of the
@@ -155,6 +156,54 @@ fn build_multiple_scattering(@builtin(global_invocation_id) invocation: vec3<u32
         let count = f32(MULTIPLE_SCATTERING_DIRECTIONS);
         let series = shared_luminance[0] / count / (1.0 - shared_as_one[0] / count);
         textureStore(multiple_scattering_out, invocation.xy, vec4<f32>(series, 1.0));
+    }
+}
+
+// The sky light's directions, a 16 × 16 grid over the upper hemisphere.
+const SKY_LIGHT_DIRECTIONS_SIDE: u32 = 16u;
+const SKY_LIGHT_DIRECTIONS_PER_INVOCATION: u32 = SKY_LIGHT_DIRECTIONS_SIDE * SKY_LIGHT_DIRECTIONS_SIDE / MULTIPLE_SCATTERING_DIRECTIONS;
+
+// At the ground, the sky's illuminance on a level surface, its luminance
+// integrated over the upper hemisphere from directions spread by its cosine,
+// and the sun's: the luminous solar constant times the transmittance toward
+// it, none once the ground hides its centre.
+@compute @workgroup_size(MULTIPLE_SCATTERING_DIRECTIONS)
+fn build_sky_lighting(@builtin(local_invocation_index) index: u32) {
+    let radius = sky_camera_radius(0.0);
+    let position = vec3<f32>(0.0, radius, 0.0);
+    let sun_zenith_cosine = sky.toward_sun.y;
+    let sun = vec3<f32>(sqrt(max(1.0 - sun_zenith_cosine * sun_zenith_cosine, 0.0)), sun_zenith_cosine, 0.0);
+    let variable_samples = true;
+    let isotropic = false;
+    let ground = false;
+    var luminance = vec3<f32>(0.0);
+    for (var each = 0u; each < SKY_LIGHT_DIRECTIONS_PER_INVOCATION; each++) {
+        let direction_index = index * SKY_LIGHT_DIRECTIONS_PER_INVOCATION + each;
+        let side = SKY_LIGHT_DIRECTIONS_SIDE;
+        let azimuth = 2.0 * PI * (f32(direction_index % side) + 0.5) / f32(side);
+        let zenith_cosine = sqrt(1.0 - (f32(direction_index / side) + 0.5) / f32(side));
+        let zenith_sine = sqrt(1.0 - zenith_cosine * zenith_cosine);
+        let direction = vec3<f32>(zenith_sine * cos(azimuth), zenith_cosine, zenith_sine * sin(azimuth));
+        luminance += integrate_scattered_luminance(position, direction, sun, SKY_VIEW_SAMPLES_MAX, variable_samples, isotropic, ground).luminance;
+    }
+    shared_luminance[index] = luminance;
+    workgroupBarrier();
+    for (var stride = MULTIPLE_SCATTERING_DIRECTIONS / 2u; stride > 0u; stride >>= 1u) {
+        if index < stride {
+            shared_luminance[index] += shared_luminance[index + stride];
+        }
+        workgroupBarrier();
+    }
+    if index == 0u {
+        let directions = f32(SKY_LIGHT_DIRECTIONS_SIDE * SKY_LIGHT_DIRECTIONS_SIDE);
+        let sky_illuminance = PI * shared_luminance[0] / directions * SKY_TOP_OF_ATMOSPHERE_ILLUMINANCE;
+        let sun_illuminance = select(
+            sky_sample_transmittance(radius, sun_zenith_cosine) * SKY_TOP_OF_ATMOSPHERE_ILLUMINANCE,
+            vec3<f32>(0.0),
+            sky_ray_meets_ground(radius, sun_zenith_cosine)
+        );
+        sky_lighting_out[0] = vec4<f32>(sky_illuminance, 0.0);
+        sky_lighting_out[1] = vec4<f32>(sun_illuminance, 0.0);
     }
 }
 

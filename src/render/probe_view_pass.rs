@@ -119,9 +119,9 @@ mod tests {
 
     /// From the open yard, with the Cascade centred about the camera, a camera
     /// aimed at the Probe 2.5 m above the grass finds a sphere at the
-    /// middle of the frame, lit by the sky's 5,750, 10,300 and 19,540 lx where
-    /// it faces up and, where it faces the sunlit grass, by 7,536, 17,797 and
-    /// 3,913 lx: its top the bluer and its bottom the greener.
+    /// middle of the frame, lit by the sky's 4,597, 8,805 and 18,051 lx where
+    /// it faces up and, where it faces the sunlit grass, by 7,672, 18,688 and
+    /// 4,132 lx: its top the bluer and its bottom the greener.
     #[test]
     fn a_sphere_stands_at_a_probe_bright_where_it_faces_the_sky() {
         let context = match pollster::block_on(GpuContext::headless()) {
