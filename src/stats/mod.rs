@@ -61,6 +61,10 @@ pub struct FrameStats {
     /// apart from the frame's own: taking its entry changes, recording and
     /// finishing; zero when it submitted none.
     pub static_tlas_build_time: Duration,
+    /// The filled entries of the build the frame submitted (prototype probe).
+    pub static_tlas_build_entries: u64,
+    /// The geometries of the merged BLASes the frame built (prototype probe).
+    pub merged_blas_geometries: u64,
     /// In a frame that binds a newly built static TLAS, the frames since the
     /// earliest static Instance change it brings that starts a build, as
     /// any but a Far proxy's does: how long a newly loaded Chunk's Instances

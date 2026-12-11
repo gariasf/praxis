@@ -108,6 +108,23 @@ const HDR: Part = part!("hdr.wgsl");
 /// Tracing the Ray scene, which every pass that traces shares.
 const RAY_SCENE_TRACING: Part = part!("ray_scene.wgsl");
 
+/// The prototype's `ray_scene.wgsl`, whose static hit on a merged entry
+/// reads the slot of its geometry's Instance from the slot table, so its
+/// custom data is a slot as every other entry's is.
+fn merged_ray_scene_tracing() -> String {
+    let unmerged = "let static_hit = rayQueryGetCommittedIntersection(&query);";
+    assert!(RAY_SCENE_TRACING.source.contains(unmerged));
+    let merged = format!(
+        "var static_hit = rayQueryGetCommittedIntersection(&query);\n    \
+         if static_hit.kind != RAY_QUERY_INTERSECTION_NONE && (static_hit.instance_custom_data & {merged_entry}u) != 0u {{\n        \
+         static_hit.instance_custom_data = merged_slots[(static_hit.instance_custom_data & {slot_mask}u) + static_hit.geometry_index];\n    \
+         }}",
+        merged_entry = crate::render::acceleration_structures::MERGED_ENTRY,
+        slot_mask = crate::render::acceleration_structures::MERGED_ENTRY - 1,
+    );
+    RAY_SCENE_TRACING.source.replace(unmerged, &merged)
+}
+
 /// A Cascade's place, a Probe's place in it, its octahedral maps, and the
 /// cage of Probes around a point with their weights.
 const PROBES: Part = part!("probes.wgsl");
@@ -674,7 +691,13 @@ impl ShaderModule {
         let mut starts = Vec::with_capacity(self.parts.len());
         for part in self.parts {
             starts.push(source.len());
-            source.push_str(part.source);
+            if part.path == RAY_SCENE_TRACING.path
+                && crate::render::acceleration_structures::merge_rule().is_some()
+            {
+                source.push_str(&merged_ray_scene_tracing());
+            } else {
+                source.push_str(part.source);
+            }
             source.push('\n');
         }
         (source, starts)

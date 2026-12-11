@@ -8,12 +8,14 @@ use std::time::{Duration, Instant};
 
 use crate::assets::MeshPool;
 use crate::render::FrameData;
-use crate::render::acceleration_structures::{DYNAMIC_TLAS_BUILD, DynamicTlas, StaticTlas};
+use crate::render::acceleration_structures::{
+    DYNAMIC_TLAS_BUILD, DynamicTlas, MERGED_ENTRY, StaticTlas, merge_rule,
+};
 use crate::render::bind_groups::RAY_SCENE;
 use crate::render::blas_refit::{BLAS_REFIT_PASS, BlasRefit};
 use crate::render::readback::FrameTimestamps;
 use crate::render::renderer::{CrowdForm, RenderCapacities, RenderSwitches};
-use crate::stats::{FrameRecorder, GpuMemory};
+use crate::stats::{Counted, FrameRecorder, GpuMemory, GpuMemoryKind};
 
 /// The CPU stage that records the frame's BLAS updates, with the crowd's
 /// refit or rebuild form, and submits them with the frame's commands before
@@ -59,6 +61,8 @@ pub struct RayScene {
     /// The dynamic TLAS's build `record_builds` recorded, until
     /// `submit_build` submits it.
     build: Option<wgpu::CommandBuffer>,
+    /// The slot of each merged entry's geometries' Instances (prototype).
+    _merged_slots: Counted<wgpu::Buffer>,
 }
 
 impl RayScene {
@@ -70,7 +74,27 @@ impl RayScene {
         switches: RenderSwitches,
         capacities: &RenderCapacities,
     ) -> Self {
-        let static_tlas = StaticTlas::new(device, memory, queue, capacities.static_tlas_instances);
+        let mut static_tlas =
+            StaticTlas::new(device, memory, queue, capacities.static_tlas_instances);
+        assert!(
+            capacities.instances < MERGED_ENTRY,
+            "a slot fits under the merged bit"
+        );
+        let merged_slots = memory.create_buffer(
+            device,
+            GpuMemoryKind::SceneAndPassBuffers,
+            &wgpu::BufferDescriptor {
+                label: Some("Merged Slot Table"),
+                size: if merge_rule().is_some() {
+                    u64::from(capacities.instances.max(1)) * size_of::<u32>() as u64
+                } else {
+                    16
+                },
+                usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            },
+        );
+        static_tlas.merge_into(&merged_slots);
         let dynamic_tlas = DynamicTlas::new(device, memory, queue, backend);
         let layout = RAY_SCENE.layout(device);
         let bind_groups = static_tlas.bindings().map(|static_binding| {
@@ -80,6 +104,7 @@ impl RayScene {
                 [
                     ("static_tlas", static_binding),
                     ("dynamic_tlas", dynamic_tlas.binding()),
+                    ("merged_slots", merged_slots.as_entire_binding()),
                 ],
             )
         });
@@ -93,6 +118,7 @@ impl RayScene {
             layout,
             bind_groups,
             build: None,
+            _merged_slots: merged_slots,
         }
     }
 
@@ -124,6 +150,8 @@ impl RayScene {
         recorder.counters.static_tlas_build_time =
             static_tlas_update.build_time.unwrap_or_default();
         recorder.counters.frames_until_traced = static_tlas_update.frames_until_traced;
+        recorder.counters.static_tlas_build_entries = static_tlas_update.built_entries;
+        recorder.counters.merged_blas_geometries = static_tlas_update.merged_geometries;
         recorder.counters.uploaded_bytes += static_tlas_update.uploaded_bytes;
         recorder.counters.static_instances_left_out = self.static_tlas.instances_left_out();
         // After the update, which may have just swapped in a TLAS at a new

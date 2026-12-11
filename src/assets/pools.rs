@@ -627,6 +627,23 @@ impl MeshPool {
         self.mesh_blases.get(handle)
     }
 
+    /// What the BLAS of `handle`'s Mesh is built from, or None when it has
+    /// none or it is refitted.
+    pub fn blas_source(&self, handle: MeshHandle) -> Option<&BlasSource> {
+        self.get(handle)?;
+        (self.mesh_blases.blases[handle.index as usize].as_ref())?
+            .source
+            .as_ref()
+    }
+
+    /// The vertex and index Arenas a `BlasSource` names.
+    pub fn blas_arenas(&self) -> [&wgpu::Buffer; 2] {
+        [
+            &self.mesh_blases.vertex_arena,
+            &self.mesh_blases.index_arena,
+        ]
+    }
+
     /// The radius of `handle`'s widest Primitive, where every Primitive of
     /// the LOD 0 its BLAS holds is a Thin Primitive.
     pub fn thin_radius_metres(&self, handle: MeshHandle) -> Option<f32> {
@@ -886,6 +903,11 @@ impl MeshBlases {
             blas: mesh_blas.blas.clone(),
             built_bytes,
             compacted: false,
+            source: (!refitted).then(|| BlasSource {
+                geometry: mesh_blas.geometry.clone(),
+                first_vertex: mesh_blas.first_vertex,
+                first_index: mesh_blas.first_index,
+            }),
         });
         if refitted {
             self.refitted.push(mesh_blas);
@@ -1054,6 +1076,17 @@ struct HeldBlas {
     blas: wgpu::Blas,
     built_bytes: u64,
     compacted: bool,
+    /// None for a refitted Mesh's.
+    source: Option<BlasSource>,
+}
+
+/// What a Mesh's BLAS is built from: its geometry and its first vertex and
+/// index in the vertex and index Arenas.
+#[derive(Clone)]
+pub struct BlasSource {
+    pub geometry: wgpu::BlasTriangleGeometrySizeDescriptor,
+    pub first_vertex: u32,
+    pub first_index: u32,
 }
 
 /// A Mesh whose BLAS the GPU has not finished building and compacting.

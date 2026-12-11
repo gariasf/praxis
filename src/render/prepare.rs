@@ -50,6 +50,9 @@ pub struct FrameData {
     /// other slot keeps what an earlier frame wrote (ADR 0003).
     pub instances: Vec<InstanceData>,
     pub instance_writes: Vec<InstanceWrite>,
+    /// The slot ranges of the Chunks whose Placements this frame writes
+    /// whole, drawn.
+    pub chunk_slot_ranges: Vec<Range<u32>>,
     /// The Moving Instances the dynamic TLAS holds, at most
     /// `DYNAMIC_TLAS_CAPACITY`, those in the lowest slots, in no order. Each
     /// is written every frame, so each is among `instances`.
@@ -879,6 +882,7 @@ impl FramePreparer {
         let rewrite_renderables = *rewrite_every_instance || pools_freed;
         frame.instances.clear();
         frame.instance_writes.clear();
+        frame.chunk_slot_ranges.clear();
         frame.moving_instances.clear();
         *renderables_refused = 0;
         frame.number += 1;
@@ -913,6 +917,7 @@ impl FramePreparer {
                         frame.write_instance(slot, no_mesh_instance(), false);
                     }
                 } else {
+                    frame.chunk_slot_ranges.push(slots.clone());
                     write_chunk(frame, chunk, slots, meshes, material_generations);
                 }
             }

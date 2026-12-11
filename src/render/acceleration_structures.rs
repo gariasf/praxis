@@ -1,14 +1,17 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
+use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use crate::assets::MeshPool;
 use crate::cooked::CHUNK_EDGE_METRES;
+use crate::cooked::CookedVertex;
 use crate::render::bind_groups::{DYNAMIC_TLAS_MARKERS, compute_pipeline, pipeline_layout};
 use crate::render::instance::ANCHOR_CELL_SIZE;
 use crate::render::readback::PassQueries;
 use crate::render::{FrameData, InstanceData, shaders};
-use crate::stats::{Counted, GpuMemory, GpuMemoryKind};
+use crate::stats::{Charge, Counted, GpuMemory, GpuMemoryKind};
 
 /// Moving Instances the dynamic TLAS holds: those in the lowest slots, so
 /// which ones changes only as they spawn and despawn; any past it are left
@@ -261,6 +264,11 @@ pub struct StaticTlas {
     far_proxy_by_slot: Vec<bool>,
     /// Bytes each filled entry uploads per build.
     entry_upload_bytes: u64,
+    /// The prototype's culling by size and distance, where switched on.
+    culling: Option<Culling>,
+    /// The prototype's merging of a Chunk's small Instances, where switched on.
+    merging: Option<Merging>,
+    memory: GpuMemory,
 }
 
 /// One of the static TLAS's two TLASes, in the frame whose origin is the
@@ -312,6 +320,7 @@ enum Spare {
         worker: std::thread::JoinHandle<Work>,
         built_from: Option<u64>,
         uploaded_bytes: u64,
+        filled_entries: u64,
     },
     /// Its build submitted, bound from the next frame.
     Submitted {
@@ -353,6 +362,10 @@ pub struct StaticTlasUpdate {
     /// The bytes the build the update submitted uploads: every filled
     /// entry's instance record; zero when it submitted none.
     pub uploaded_bytes: u64,
+    /// The filled entries of the build the update submitted.
+    pub built_entries: u64,
+    /// The geometries of the merged BLASes the update built.
+    pub merged_geometries: u64,
 }
 
 impl StaticTlas {
@@ -399,7 +412,33 @@ impl StaticTlas {
             left_out: BTreeMap::new(),
             far_proxy_by_slot: Vec::new(),
             entry_upload_bytes: tlas_entry_upload_bytes(device.adapter_info().backend),
+            culling: cull_rule().map(|rule| Culling {
+                rule,
+                judged_at: None,
+                judged: HashMap::new(),
+                culled: HashSet::new(),
+                most_culled: 0,
+            }),
+            merging: None,
+            memory: memory.clone(),
         }
+    }
+
+    /// Has it merge each Chunk's small static Instances, writing each merged
+    /// entry's members' slots into `slot_table`, where `merge_rule` is set.
+    pub fn merge_into(&mut self, slot_table: &wgpu::Buffer) {
+        self.merging = merge_rule().map(|rule| Merging {
+            rule,
+            slot_table: slot_table.clone(),
+            group_by_slot: HashMap::new(),
+            groups: HashMap::new(),
+            merged_bytes: 0,
+            most_merged_bytes: 0,
+            most_groups: 0,
+            most_members: 0,
+            groups_built: 0,
+            geometries_built: 0,
+        });
     }
 
     /// Takes `frame`'s Instance writes as entry changes stamped with its
@@ -421,7 +460,12 @@ impl StaticTlas {
     ) -> StaticTlasUpdate {
         self.frame = frame.number;
         self.follow_the_camera_while_empty(frame.camera.anchor);
-        let (changes, starts_build) = self.entry_changes(frame, mesh_pool);
+        let geometries_before = self
+            .merging
+            .as_ref()
+            .map_or(0, |merging| merging.geometries_built);
+        let (changes, starts_build, extra_upload_bytes) =
+            self.entry_changes(frame, mesh_pool, device, queue, wait);
         if !changes.is_empty() {
             let changes = Arc::new(changes);
             for behind in &mut self.behind {
@@ -433,6 +477,12 @@ impl StaticTlas {
             }
         }
         let mut update = StaticTlasUpdate::default();
+        update.uploaded_bytes += extra_upload_bytes;
+        update.merged_geometries = self
+            .merging
+            .as_ref()
+            .map_or(0, |merging| merging.geometries_built)
+            - geometries_before;
         if let Some(Spare::Submitted { .. }) = self.spare {
             let Some(Spare::Submitted { tlas, built_from }) = self.spare.take() else {
                 unreachable!("matched")
@@ -470,10 +520,18 @@ impl StaticTlas {
         &mut self,
         frame: &FrameData,
         mesh_pool: &MeshPool,
-    ) -> (Vec<EntryChange>, bool) {
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        wait: bool,
+    ) -> (Vec<EntryChange>, bool, u64) {
         let mut changes = Vec::new();
         let mut starts_build = false;
+        let mut extra_upload_bytes = 0;
         let was_leaving_out = !self.left_out.is_empty();
+        starts_build |= self.judge_again(frame.camera.anchor, &mut changes);
+        let judged_at = (self.culling.as_ref()).and_then(|culling| culling.judged_at);
+        // The merge candidates of each Chunk written whole, by its range's first slot.
+        let mut candidates: BTreeMap<u32, Vec<MergeCandidate>> = BTreeMap::new();
         for write in &frame.instance_writes {
             let instances = &frame.instances[write.instances.clone()];
             for (slot, instance) in (write.first_slot..).zip(instances) {
@@ -494,6 +552,11 @@ impl StaticTlas {
                     .flatten();
                 let held_far_proxy =
                     (self.far_proxy_by_slot.get_mut(slot as usize)).is_some_and(std::mem::take);
+                starts_build |= self.dissolve_group_of(slot, &mut changes);
+                if let Some(culling) = &mut self.culling {
+                    culling.judged.remove(&slot);
+                    culling.culled.remove(&slot);
+                }
                 let Some((blas, thin_radius_metres, far_proxy)) = blas else {
                     if let Some(entry) = self.release(slot) {
                         starts_build |= !held_far_proxy;
@@ -511,15 +574,75 @@ impl StaticTlas {
                     }
                     self.far_proxy_by_slot[slot] = true;
                 }
+                let instance_data = instance;
                 let instance = StaticInstance {
                     tlas_instance: tlas_instance(
                         blas,
-                        unplaced_transform(instance),
+                        unplaced_transform(instance_data),
                         slot,
                         thin_radius_metres,
                     ),
-                    position: InstancePosition::of(instance),
+                    position: InstancePosition::of(instance_data),
                 };
+                let handle = (mesh_pool.handle_at(instance_data.mesh)).expect("its BLAS was found");
+                let radius_metres = placed_radius_metres(instance_data, mesh_pool, handle);
+                if !far_proxy
+                    && let Some(merging) = &self.merging
+                    && let Some(range) =
+                        (frame.chunk_slot_ranges.iter()).find(|range| range.contains(&slot))
+                    && thin_radius_metres.is_none()
+                    && let Some(source) = mesh_pool.blas_source(handle)
+                    && source.geometry.index_count.unwrap_or(0) / 3 <= merging.rule.most_triangles
+                    && radius_metres <= merging.rule.largest_radius_metres
+                {
+                    candidates
+                        .entry(range.start)
+                        .or_default()
+                        .push(MergeCandidate {
+                            slot,
+                            transform: unplaced_transform(instance_data),
+                            position: InstancePosition::of(instance_data),
+                            static_instance: instance,
+                            source: source.clone(),
+                        });
+                    if let Some(entry) = self.release(slot) {
+                        starts_build = true;
+                        changes.push(EntryChange {
+                            entry,
+                            instance: None,
+                        });
+                    }
+                    continue;
+                }
+                let culled = !far_proxy
+                    && self.culling.as_mut().is_some_and(|culling| {
+                        let centre = placed_centre(instance_data, mesh_pool, handle);
+                        let keeps = judged_at.is_none_or(|judged_at| {
+                            culling.rule.keeps(centre, radius_metres, judged_at)
+                        });
+                        culling.judged.insert(
+                            slot,
+                            Judged {
+                                instance: instance.clone(),
+                                centre,
+                                radius_metres,
+                            },
+                        );
+                        if !keeps {
+                            culling.culled.insert(slot);
+                        }
+                        !keeps
+                    });
+                if culled {
+                    if let Some(entry) = self.release(slot) {
+                        starts_build = true;
+                        changes.push(EntryChange {
+                            entry,
+                            instance: None,
+                        });
+                    }
+                    continue;
+                }
                 match self.entry_of(slot) {
                     Some(entry) => {
                         starts_build |= !far_proxy;
@@ -533,6 +656,37 @@ impl StaticTlas {
                     }
                 }
             }
+        }
+        for (range_start, members) in candidates {
+            if members.len() == 1 {
+                let member = members.into_iter().next().expect("one");
+                match self.entry_of(member.slot) {
+                    Some(entry) => {
+                        starts_build = true;
+                        changes.push(EntryChange {
+                            entry,
+                            instance: Some(member.static_instance),
+                        });
+                    }
+                    None => {
+                        self.left_out.insert(member.slot, member.static_instance);
+                    }
+                }
+                continue;
+            }
+            extra_upload_bytes += self.build_group(range_start, members, mesh_pool, device, queue);
+        }
+        if wait
+            && (self.merging.as_ref())
+                .is_some_and(|merging| merging.groups.values().any(|group| group.entry.is_none()))
+        {
+            device
+                .poll(wgpu::PollType::wait_indefinitely())
+                .expect("the GPU builds the merged BLASes");
+        }
+        starts_build |= self.enter_built_groups(&mut changes);
+        if let Some(culling) = &mut self.culling {
+            culling.most_culled = culling.most_culled.max(culling.culled.len());
         }
         while !self.left_out.is_empty()
             && let Some(entry) = self.take_entry()
@@ -552,7 +706,7 @@ impl StaticTlas {
                 "Static Instances left out of the static TLAS: it is full, so they cast no shadow"
             );
         }
-        (changes, starts_build)
+        (changes, starts_build, extra_upload_bytes)
     }
 
     /// Takes the worker's result, with `wait` waiting for it, else once it
@@ -568,6 +722,7 @@ impl StaticTlas {
             worker,
             built_from,
             uploaded_bytes,
+            filled_entries,
         }) = self.spare.take()
         else {
             unreachable!("matched")
@@ -579,7 +734,8 @@ impl StaticTlas {
             Some(build) => {
                 queue.submit(std::iter::once(build));
                 update.build_time = Some(work.time);
-                update.uploaded_bytes = uploaded_bytes;
+                update.uploaded_bytes += uploaded_bytes;
+                update.built_entries = filled_entries;
                 Spare::Submitted {
                     tlas: work.tlas,
                     built_from,
@@ -661,6 +817,7 @@ impl StaticTlas {
             worker,
             built_from,
             uploaded_bytes,
+            filled_entries,
         });
         true
     }
@@ -759,6 +916,456 @@ impl StaticTlas {
     /// Static Instances it leaves out, as it is full.
     pub fn instances_left_out(&self) -> u32 {
         self.left_out.len() as u32
+    }
+}
+
+/// A merged entry's custom data: this bit, over the first slot of its
+/// Chunk's range, where the slot table holds the slot of each of its
+/// geometries' Instances, in geometry order.
+pub(crate) const MERGED_ENTRY: u32 = 1 << 23;
+
+/// Which small static Instances merge into their Chunk's BLAS:
+/// `PRAXIS_STATIC_TLAS_MERGE=<largest radius, metres>:<most triangles>`.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct MergeRule {
+    largest_radius_metres: f32,
+    most_triangles: u32,
+}
+
+/// Which static Instances the static TLAS leaves out:
+/// `PRAXIS_STATIC_TLAS_CULL=<radius per metre>[:<slack, metres>]`. It keeps
+/// one whose placed radius is at least `radius_per_metre` times its distance
+/// from the camera's Anchor at the last judgement less `slack_metres`, the
+/// farthest the camera moves before it judges again.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct CullRule {
+    radius_per_metre: f32,
+    slack_metres: f32,
+}
+
+impl CullRule {
+    fn keeps(&self, centre: InstancePosition, radius_metres: f32, judged_at: [i32; 3]) -> bool {
+        let distance_metres = glam::DVec3::from_array(std::array::from_fn(|axis| {
+            let cells = i64::from(centre.anchor[axis]) - i64::from(judged_at[axis]);
+            cells as f64 * ANCHOR_CELL_SIZE + f64::from(centre.offset[axis])
+        }))
+        .length() as f32;
+        radius_metres >= self.radius_per_metre * (distance_metres - self.slack_metres).max(0.0)
+    }
+}
+
+fn two_numbers(variable: &str) -> Option<(f32, Option<f32>)> {
+    let value = std::env::var(variable).ok()?;
+    let mut parts = value.split(':');
+    let first = parts.next()?.parse().ok()?;
+    let second = parts.next().map(|part| part.parse().expect("a number"));
+    Some((first, second))
+}
+
+pub(crate) fn merge_rule() -> Option<MergeRule> {
+    static RULE: OnceLock<Option<MergeRule>> = OnceLock::new();
+    *RULE.get_or_init(|| {
+        let (largest_radius_metres, most_triangles) = two_numbers("PRAXIS_STATIC_TLAS_MERGE")?;
+        let rule = MergeRule {
+            largest_radius_metres,
+            most_triangles: most_triangles.map_or(u32::MAX, |triangles| triangles as u32),
+        };
+        tracing::warn!(
+            ?rule,
+            "prototype: merging each Chunk's small static Instances"
+        );
+        Some(rule)
+    })
+}
+
+fn cull_rule() -> Option<CullRule> {
+    static RULE: OnceLock<Option<CullRule>> = OnceLock::new();
+    *RULE.get_or_init(|| {
+        let (radius_per_metre, slack_metres) = two_numbers("PRAXIS_STATIC_TLAS_CULL")?;
+        let rule = CullRule {
+            radius_per_metre,
+            slack_metres: slack_metres
+                .unwrap_or(((REANCHOR_CELLS + 1) as f64 * ANCHOR_CELL_SIZE) as f32),
+        };
+        tracing::warn!(?rule, "prototype: culling small far static Instances");
+        Some(rule)
+    })
+}
+
+struct Culling {
+    rule: CullRule,
+    /// The camera's Anchor at the last judgement.
+    judged_at: Option<[i32; 3]>,
+    /// Each static Instance but a Far proxy's or a merged one, by slot.
+    judged: HashMap<u32, Judged>,
+    /// The slots of those it leaves out.
+    culled: HashSet<u32>,
+    most_culled: usize,
+}
+
+struct Judged {
+    instance: StaticInstance,
+    /// Its Mesh's box's centre, placed.
+    centre: InstancePosition,
+    radius_metres: f32,
+}
+
+struct Merging {
+    rule: MergeRule,
+    slot_table: wgpu::Buffer,
+    /// The first slot of each merged member's Chunk's range, by its slot.
+    group_by_slot: HashMap<u32, u32>,
+    /// By the first slot of its Chunk's range.
+    groups: HashMap<u32, MergedGroup>,
+    merged_bytes: u64,
+    most_merged_bytes: u64,
+    most_groups: usize,
+    most_members: usize,
+    groups_built: u64,
+    geometries_built: u64,
+}
+
+struct MergedGroup {
+    members: Vec<u32>,
+    blas: wgpu::Blas,
+    _transforms: wgpu::Buffer,
+    _charge: Charge,
+    bytes: u64,
+    /// The first member's position, from which each member is placed in the
+    /// BLAS.
+    origin: InstancePosition,
+    built: Arc<AtomicBool>,
+    entry: Option<u32>,
+}
+
+struct MergeCandidate {
+    slot: u32,
+    /// Its rotation and scale, unplaced.
+    transform: [f32; 12],
+    position: InstancePosition,
+    /// As it would take an entry of its own.
+    static_instance: StaticInstance,
+    source: crate::assets::pools::BlasSource,
+}
+
+/// The radius of the sphere about the centre of `handle`'s Mesh's box that
+/// holds the box, placed by `instance`.
+fn placed_radius_metres(
+    instance: &InstanceData,
+    mesh_pool: &MeshPool,
+    handle: crate::assets::MeshHandle,
+) -> f32 {
+    let Some(mesh) = mesh_pool.get(handle) else {
+        return 0.0;
+    };
+    let [lowest, highest] = mesh.bounds.map(glam::Vec3::from);
+    let largest_scale = (instance.rotation_scale.iter())
+        .map(|column| glam::Vec4::from(*column).truncate().length())
+        .fold(0.0, f32::max);
+    0.5 * (highest - lowest).length() * largest_scale
+}
+
+/// The centre of `handle`'s Mesh's box, placed by `instance`.
+fn placed_centre(
+    instance: &InstanceData,
+    mesh_pool: &MeshPool,
+    handle: crate::assets::MeshHandle,
+) -> InstancePosition {
+    let centre = mesh_pool.get(handle).map_or(glam::Vec3::ZERO, |mesh| {
+        let [lowest, highest] = mesh.bounds.map(glam::Vec3::from);
+        0.5 * (lowest + highest)
+    });
+    let [x_axis, y_axis, z_axis] = instance
+        .rotation_scale
+        .map(|column| glam::Vec4::from(column).truncate());
+    let placed = x_axis * centre.x + y_axis * centre.y + z_axis * centre.z;
+    InstancePosition {
+        anchor: instance.anchor,
+        offset: (glam::Vec3::from(instance.offset) + placed).to_array(),
+    }
+}
+
+impl StaticTlas {
+    /// Judges every static Instance again once the camera's Anchor is more
+    /// than `REANCHOR_CELLS` from where it last judged; returns whether an
+    /// entry changed.
+    fn judge_again(&mut self, camera_anchor: [i32; 3], changes: &mut Vec<EntryChange>) -> bool {
+        let Some(mut culling) = self.culling.take() else {
+            return false;
+        };
+        let strayed = culling.judged_at.is_none_or(|judged_at| {
+            (0..3).any(|axis| {
+                (i64::from(camera_anchor[axis]) - i64::from(judged_at[axis])).abs()
+                    > i64::from(REANCHOR_CELLS)
+            })
+        });
+        let mut changed = false;
+        if strayed {
+            culling.judged_at = Some(camera_anchor);
+            let mut slots: Vec<u32> = culling.judged.keys().copied().collect();
+            slots.sort_unstable();
+            for slot in slots {
+                let judged = &culling.judged[&slot];
+                let keeps = culling
+                    .rule
+                    .keeps(judged.centre, judged.radius_metres, camera_anchor);
+                let culled = culling.culled.contains(&slot);
+                if keeps && culled {
+                    culling.culled.remove(&slot);
+                    let instance = judged.instance.clone();
+                    match self.entry_of(slot) {
+                        Some(entry) => {
+                            changed = true;
+                            changes.push(EntryChange {
+                                entry,
+                                instance: Some(instance),
+                            });
+                        }
+                        None => {
+                            self.left_out.insert(slot, instance);
+                        }
+                    }
+                } else if !keeps && !culled {
+                    culling.culled.insert(slot);
+                    if let Some(entry) = self.release(slot) {
+                        changed = true;
+                        changes.push(EntryChange {
+                            entry,
+                            instance: None,
+                        });
+                    }
+                }
+            }
+        }
+        self.culling = Some(culling);
+        changed
+    }
+
+    /// Drops the merged group `slot` is a member of, emptying its entry;
+    /// returns whether it held one.
+    fn dissolve_group_of(&mut self, slot: u32, changes: &mut Vec<EntryChange>) -> bool {
+        let Some(merging) = &mut self.merging else {
+            return false;
+        };
+        let Some(range_start) = merging.group_by_slot.remove(&slot) else {
+            return false;
+        };
+        let Some(group) = merging.groups.remove(&range_start) else {
+            return false;
+        };
+        for member in &group.members {
+            merging.group_by_slot.remove(member);
+        }
+        merging.merged_bytes -= group.bytes;
+        let Some(entry) = group.entry else {
+            return false;
+        };
+        self.free_entries.push(entry);
+        changes.push(EntryChange {
+            entry,
+            instance: None,
+        });
+        true
+    }
+
+    /// Builds the BLAS of `members`, the merge candidates of the Chunk whose
+    /// range starts at `range_start`, each a geometry placed from the first,
+    /// and writes their slots into the slot table; returns the bytes it
+    /// uploads.
+    fn build_group(
+        &mut self,
+        range_start: u32,
+        members: Vec<MergeCandidate>,
+        mesh_pool: &MeshPool,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+    ) -> u64 {
+        use wgpu::util::DeviceExt as _;
+        let merging = self
+            .merging
+            .as_mut()
+            .expect("candidates come with merging alone");
+        let origin = members[0].position;
+        let transforms: Vec<[f32; 12]> = members
+            .iter()
+            .map(|member| {
+                let mut transform = member.transform;
+                for axis in 0..3 {
+                    let cells =
+                        i64::from(member.position.anchor[axis]) - i64::from(origin.anchor[axis]);
+                    let translation = cells as f64 * ANCHOR_CELL_SIZE
+                        + f64::from(member.position.offset[axis])
+                        - f64::from(origin.offset[axis]);
+                    transform[axis * 4 + 3] = translation as f32;
+                }
+                transform
+            })
+            .collect();
+        // wgpu documents a row-major 3x4 matrix, but wgpu-hal's Metal backend
+        // hands the buffer to Metal with no layout, whose default is packed
+        // column-major 4x3: columns there.
+        let transforms: Vec<[f32; 12]> = if device.adapter_info().backend == wgpu::Backend::Metal {
+            (transforms.iter())
+                .map(|rows| std::array::from_fn(|index| rows[(index % 3) * 4 + index / 3]))
+                .collect()
+        } else {
+            transforms
+        };
+        let transform_bytes: &[u8] = bytemuck::cast_slice(&transforms);
+        let transform_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("Merged BLAS Transforms"),
+            contents: transform_bytes,
+            usage: wgpu::BufferUsages::BLAS_INPUT,
+        });
+        let flags = wgpu::AccelerationStructureFlags::PREFER_FAST_TRACE
+            | wgpu::AccelerationStructureFlags::USE_TRANSFORM;
+        let sizes: Vec<wgpu::BlasTriangleGeometrySizeDescriptor> = members
+            .iter()
+            .map(|member| member.source.geometry.clone())
+            .collect();
+        let summed = wgpu::BlasTriangleGeometrySizeDescriptor {
+            vertex_count: sizes.iter().map(|size| size.vertex_count).sum(),
+            index_count: Some(sizes.iter().map(|size| size.index_count.unwrap_or(0)).sum()),
+            ..sizes[0].clone()
+        };
+        let [vertex_arena, index_arena] = mesh_pool.blas_arenas();
+        let bytes = blas_bytes(device, vertex_arena, flags, &summed) + transform_bytes.len() as u64;
+        let blas = device.create_blas(
+            &wgpu::CreateBlasDescriptor {
+                label: Some("Merged BLAS"),
+                flags,
+                update_mode: wgpu::AccelerationStructureUpdateMode::Build,
+            },
+            wgpu::BlasGeometrySizeDescriptors::Triangles {
+                descriptors: sizes.clone(),
+            },
+        );
+        let geometries = (members.iter().zip(&sizes).enumerate())
+            .map(|(index, (member, size))| wgpu::BlasTriangleGeometry {
+                size,
+                vertex_buffer: vertex_arena,
+                first_vertex: member.source.first_vertex,
+                vertex_stride: size_of::<CookedVertex>() as u64,
+                index_buffer: Some(index_arena),
+                first_index: Some(member.source.first_index),
+                transform_buffer: Some(&transform_buffer),
+                transform_buffer_offset: Some(index as u64 * size_of::<[f32; 12]>() as u64),
+            })
+            .collect();
+        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("Merged BLAS Encoder"),
+        });
+        encoder.build_acceleration_structures(
+            std::iter::once(&wgpu::BlasBuildEntry {
+                blas: &blas,
+                geometry: wgpu::BlasGeometries::TriangleGeometries(geometries),
+            }),
+            std::iter::empty(),
+        );
+        let slots: Vec<u32> = members.iter().map(|member| member.slot).collect();
+        queue.write_buffer(
+            &merging.slot_table,
+            u64::from(range_start) * size_of::<u32>() as u64,
+            bytemuck::cast_slice(&slots),
+        );
+        queue.submit(std::iter::once(encoder.finish()));
+        let built = Arc::new(AtomicBool::new(false));
+        let finished = built.clone();
+        queue.on_submitted_work_done(move || finished.store(true, Ordering::Release));
+        for &slot in &slots {
+            merging.group_by_slot.insert(slot, range_start);
+        }
+        let uploaded_bytes = transform_bytes.len() as u64 + 4 * slots.len() as u64;
+        merging.merged_bytes += bytes;
+        merging.most_merged_bytes = merging.most_merged_bytes.max(merging.merged_bytes);
+        merging.groups_built += 1;
+        merging.geometries_built += slots.len() as u64;
+        merging.groups.insert(
+            range_start,
+            MergedGroup {
+                members: slots,
+                blas,
+                _transforms: transform_buffer,
+                _charge: self
+                    .memory
+                    .charge(GpuMemoryKind::AccelerationStructures, bytes),
+                bytes,
+                origin,
+                built,
+                entry: None,
+            },
+        );
+        merging.most_groups = merging.most_groups.max(merging.groups.len());
+        merging.most_members = (merging.most_members).max(
+            merging
+                .groups
+                .values()
+                .map(|group| group.members.len())
+                .sum(),
+        );
+        uploaded_bytes
+    }
+
+    /// Gives each merged group the GPU has built an entry; returns whether
+    /// one took one.
+    fn enter_built_groups(&mut self, changes: &mut Vec<EntryChange>) -> bool {
+        let Some(merging) = &self.merging else {
+            return false;
+        };
+        let mut ready: Vec<u32> = (merging.groups.iter())
+            .filter(|(_, group)| group.entry.is_none() && group.built.load(Ordering::Acquire))
+            .map(|(&range_start, _)| range_start)
+            .collect();
+        ready.sort_unstable();
+        let mut entered = false;
+        for range_start in ready {
+            let Some(entry) = self.take_entry() else {
+                tracing::warn!("prototype: no free entry for a merged group");
+                break;
+            };
+            let group = (self.merging.as_mut().expect("merging").groups)
+                .get_mut(&range_start)
+                .expect("ready");
+            group.entry = Some(entry);
+            let identity = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0];
+            changes.push(EntryChange {
+                entry,
+                instance: Some(StaticInstance {
+                    tlas_instance: tlas_instance(
+                        &group.blas,
+                        identity,
+                        MERGED_ENTRY | range_start,
+                        None,
+                    ),
+                    position: group.origin,
+                }),
+            });
+            entered = true;
+        }
+        entered
+    }
+}
+
+impl Drop for StaticTlas {
+    fn drop(&mut self) {
+        let merged = self.merging.as_ref().map_or(String::new(), |merging| {
+            format!(
+                " merged_groups_built={} most_groups={} most_members={} most_merged_bytes={}",
+                merging.groups_built,
+                merging.most_groups,
+                merging.most_members,
+                merging.most_merged_bytes
+            )
+        });
+        let culled = (self.culling.as_ref()).map_or(String::new(), |culling| {
+            format!(" most_culled={}", culling.most_culled)
+        });
+        eprintln!(
+            "PROBE static_tlas capacity={} most_entries={} left_out={}{merged}{culled}",
+            self.capacity,
+            self.end,
+            self.left_out.len()
+        );
     }
 }
 

@@ -360,8 +360,9 @@ pub(crate) fn floor_limits() -> wgpu::Limits {
         // ADR 0020's static and dynamic TLAS.
         max_acceleration_structures_per_shader_stage: 2,
         // The shadow mask pass's compute stage reads and writes ten, the
-        // dynamic TLAS's footprint among them (ADR 0020).
-        max_storage_buffers_per_shader_stage: 10,
+        // dynamic TLAS's footprint among them (ADR 0020), and the
+        // prototype's merged slot table.
+        max_storage_buffers_per_shader_stage: 11,
         ..wgpu::Limits::default().using_minimum_supported_acceleration_structure_values()
     }
 }
