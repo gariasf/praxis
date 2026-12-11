@@ -46,7 +46,7 @@ pub const TRANSMITTANCE_SIZE: [u32; 2] = [256, 64];
 pub const MULTIPLE_SCATTERING_SIZE: [u32; 2] = [32, 32];
 pub const SKY_VIEW_SIZE: [u32; 2] = [192, 108];
 /// The aerial perspective volume: texels across the view, by slices of
-/// distance from the camera.
+/// distance from the camera [ref:hillaire-2020-aerial-perspective-volume].
 pub const AERIAL_PERSPECTIVE_SIZE: [u32; 3] = [32, 32, 32];
 /// The distance from the camera at which the aerial perspective volume's last
 /// slice ends; its slices are finer near the camera, by the square of their

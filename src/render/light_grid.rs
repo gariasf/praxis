@@ -205,8 +205,10 @@ mod tests {
 
     /// Switched on, a lamp kept out of the Probe update draws the frame one that
     /// bounces does, as the lit pass reads the Probes of the frame before, and
-    /// that frame again once its light would have bounced; the Probes of room A
-    /// hold what they hold in the dark.
+    /// that frame again once its light would have bounced, within the one
+    /// 8-bit step by which the air's haze follows house's turning sun, where
+    /// the bounced light moves some channel by more than eight; the Probes of
+    /// room A hold what they hold in the dark.
     #[test]
     fn a_lamp_that_does_not_bounce_lights_room_a_directly_alone() {
         let Some(context) = gpu_context() else {
@@ -220,7 +222,13 @@ mod tests {
             [Some(LAMP), Some(unbouncing), None].map(|lamp| lit_by(&context, lamp, true));
         let [switched_on, last] = direct.0;
         assert!(switched_on == bouncing.0[0] && switched_on != dark.0[0]);
-        assert!(last == switched_on && last != bouncing.0[1]);
+        let largest_step = |first: &[u8], second: &[u8]| {
+            (first.iter().zip(second))
+                .map(|(first, second)| first.abs_diff(*second))
+                .max()
+        };
+        assert!(largest_step(&last, &switched_on) <= Some(1));
+        assert!(largest_step(&last, &bouncing.0[1]) > Some(8));
         assert_eq!(direct.1[0], dark.1[0]);
     }
 }

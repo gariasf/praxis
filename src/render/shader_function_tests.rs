@@ -4611,8 +4611,8 @@ fn sky_sun_disc_luminance_spreads_the_solar_constant_over_the_disc() {
 /// The aerial perspective lookup reads each slice's far end, the distance
 /// its texels hold, at the centre of its texels, (slice + 0.5) / 32 deep,
 /// with all of its air; a point nearer than the first slice's end reads the
-/// first texels with a share of their air rising as the square root of its
-/// distance, and one past the volume's range its last texels. f64's figures
+/// first texels with a share of their air in proportion to its distance, and
+/// one past the volume's range its last texels. f64's figures
 /// to 1e-6: WGSL's floor is a square root and two divisions, each within
 /// 3 ULP, about 2e-7 relative at a coordinate under 1.
 #[test]
@@ -4649,8 +4649,8 @@ fn the_aerial_perspective_lookup_finds_each_slice_at_its_texels_centre() {
     let last_texels = (f64::from(slices) - 0.5) / f64::from(slices);
     let cases = [
         (0.0, [first_texels, 0.0]),
-        (first_end / 4.0, [first_texels, 0.5]),
-        (first_end * 0.81, [first_texels, 0.9]),
+        (first_end / 4.0, [first_texels, 0.25]),
+        (first_end * 0.81, [first_texels, 0.81]),
         (range * 1.25, [last_texels, 1.0]),
     ];
     let results = evaluate(

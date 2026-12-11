@@ -197,11 +197,12 @@ fn sky_aerial_perspective_slice_distance(slice: u32) -> f32 {
 
 // For a point `distance_km` from the camera, the aerial perspective volume's
 // depth coordinate, clamped to its first and last texels' centres, and the
-// share of the first slice's air it takes, rising from none at the camera.
+// share of the first slice's air it takes, in proportion to its distance, as
+// Hillaire's code takes it.
 fn sky_aerial_perspective_depth_and_weight(distance_km: f32) -> vec2<f32> {
     let slices = f32(SKY_AERIAL_PERSPECTIVE_SIZE.z);
     let slice = slices * sqrt(clamp(distance_km / SKY_AERIAL_PERSPECTIVE_RANGE_KM, 0.0, 1.0));
-    return vec2<f32>(max(slice - 0.5, 0.5) / slices, min(slice, 1.0));
+    return vec2<f32>(max(slice - 0.5, 0.5) / slices, min(slice * slice, 1.0));
 }
 
 // `luminance` seen through air whose volume texel is `held`, the luminance
