@@ -27,18 +27,20 @@ Tag: `deliberate until ADR 0020's glossy reflections land`.
 praxis's indirect light, the Probes' and past the last Cascade the sky's,
 reflects E/π times the base colour from every surface, an
 ideal Lambertian surface's response, standing for the whole BRDF's. Cycles
-integrates the BSDF itself over its uniform world, and single-scatter GGX
+integrates the BSDF itself over its world, uniform or the sky, and single-scatter GGX
 loses light to masking that grows with roughness and towards grazing, while
 Fresnel moves light between the diffuse and specular lobes. Shows as praxis
 a few 8-bit steps brighter wherever only indirect light lights a surface, most
 on rough metals and towards rims (`pbr-sweep`, `orrery`, `shadows`).
 
-The response has no specular lobe either: Cycles reflects its uniform world
+The response has no specular lobe either: Cycles reflects a uniform world
 off every surface, most at grazing angles, where praxis's indirect light adds
 nothing. Shows as Cycles the brighter one, the opposite sign to the rough
 metals above: in a band inside the silhouette of a smooth metal
-(`pbr-sweep`), and across car paint seen at a low angle and window glass
-seen along its wall (`town`). On a rough dielectric the reflection is faint
+(`pbr-sweep`). The sky is the volume's light, which reaches a glossy lobe only
+through a glossy bounce, so with the gallery's off Cycles reflects none of it: a smooth
+steel sphere 5 m before `town` 59's camera reads under 0.0005 linear in its
+middle, and 0.09 to 0.15 with one glossy bounce. On a rough dielectric the reflection is faint
 and colourless, so it shows in the channels a base colour leaves dark:
 about two 8-bit steps on the shaded half of `orrery`'s large sphere, and up
 to five on `uv-grid`'s saturated cells, each of which carries an even tint.
@@ -118,7 +120,7 @@ seen at a grazing angle, reads 0.56 EV under Cycles, and 0.08 EV under it
 with them off.
 
 A smooth metal takes the Probes' light the same way, as a matte patch, where
-Cycles, its glossy bounces off, reflects the sky alone, black where a
+Cycles, its glossy bounces off, reflects the uniform world alone, black where a
 neighbour hides it. The smoothest metal helmet of `helmet`'s lower row, on
 its side towards its neighbour, reads a mean of 25.5 (8-bit) in a 30 × 40 box
 at (670, 1095), against 38 under the constant ambient and Cycles' 14.
@@ -132,15 +134,51 @@ at (670, 1095), against 38 under the constant ambient and Cycles' 14.
 Tag: `deliberate until ADR 0020's far field is superseded`.
 
 Past the last Cascade, 336 m from the camera along X and Z and 144 m along
-Y, a surface takes the sky light alone: the scene's ambient illuminance at
-full strength, darkened only by a Material's occlusion texture, whatever hides
-the sky from it. Cycles' uniform world is blocked by what lies between. Shows
-on `town` from its orbit, 260 m over the town and 480 m from its middle,
-where every surface lies past the last Cascade and the frames read within an
-8-bit step of their captures under the constant ambient: a street's shaded
-pavement and the feet of its walls brighter than Cycles'.
+Y, a surface takes the sky light alone: the scene's ambient illuminance, or
+under the sky its illuminance on level ground, at full strength, darkened
+only by a Material's occlusion texture, whatever hides the sky from it.
+Cycles' sky is blocked by what lies between. Shows on `town` from its orbit,
+260 m over the town and 480 m from its middle, where every surface lies past
+the last Cascade and the frames read within an 8-bit step of their captures
+under the sky light alone: a street's shaded pavement and the feet of its
+walls brighter than Cycles'.
 
 ![Town from its orbit at frame 900: praxis brighter in the shaded street](differences/far-field-sky-light.png)
+
+## The sky against Cycles' atmosphere
+
+Tag: `deliberate until ADR 0028 is superseded`, but aerial perspective,
+`ticketed` #1322, and the Probes' misses, `ticketed` #1323.
+
+`town`, `world` and `house` stand under ADR 0028's atmosphere. Cycles renders
+it as a volume of the same medium between the sun, at its illuminance above
+the atmosphere, and an exact sphere of the planet, whose top is the ground
+under the camera, so every path takes the light the medium leaves it. praxis
+reads tables of the same medium instead, and they differ from it by
+construction:
+
+- **Multiple scattering.** praxis's sky takes the second and later orders
+  from Hillaire's table, as if each scattered the same in every direction;
+  Cycles traces each order through its phase functions.
+- **The sun at the ground.** praxis lights every surface by the sun as it
+  reaches a metre above the ground. Cycles' sun reaches each surface through
+  the air above it, so a roof or a hilltop takes a little more.
+- **The sky light.** praxis's sky light is the sky's illuminance on level
+  ground, the same from every direction, wherever a Probe's ray misses and
+  past the last Cascade (see above). Cycles' sky is brighter toward the horizon and the
+  sun, and below the horizon is the planet's ground or the scene's own. A
+  surface facing the sun's side of the sky reads darker in praxis than in
+  Cycles, and one facing away reads brighter.
+- **Aerial perspective.** praxis hazes no surface. Cycles' volume dims each
+  surface and adds the light scattered into the ray along the air between
+  it and the camera, so `town`'s and `world`'s far blocks turn paler and
+  bluer.
+- **The sun's disc.** praxis draws it. Cycles' sun is a point, so its
+  shadows stay as hard as praxis's, and the camera sees no disc.
+- **The ground beneath the sky.** praxis's tables bounce light into the sky
+  off a planet of the atmosphere's ground albedo, 0.3, everywhere. Cycles'
+  does the same from the planet, but the scene's own ground lies over it
+  near the camera, with its own albedo.
 
 ## Highlights widened by specular antialiasing and Toksvig
 
