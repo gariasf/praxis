@@ -1393,7 +1393,9 @@ mod tests {
                 ("ozone_absorption", &[0.650e-6, 1.881e-6, 0.085e-6]),
             ] {
                 let value = &atmosphere[field];
-                let values = value.as_f64().map_or_else(|| floats(value), |one| vec![one]);
+                let values = value
+                    .as_f64()
+                    .map_or_else(|| floats(value), |single| vec![single]);
                 assert_near(&values, per_metre, 1e-11, &what(field));
             }
             assert_near(
