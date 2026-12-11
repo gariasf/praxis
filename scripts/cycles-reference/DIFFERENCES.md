@@ -33,12 +33,14 @@ Fresnel moves light between the diffuse and specular lobes. Shows as praxis
 a few 8-bit steps brighter wherever only indirect light lights a surface, most
 on rough metals and towards rims (`pbr-sweep`, `orrery`, `shadows`).
 
-The response has no specular lobe either: Cycles reflects its world, uniform
-or the sky, off every surface, most at grazing angles, where praxis's indirect light adds
+The response has no specular lobe either: Cycles reflects a uniform world
+off every surface, most at grazing angles, where praxis's indirect light adds
 nothing. Shows as Cycles the brighter one, the opposite sign to the rough
 metals above: in a band inside the silhouette of a smooth metal
-(`pbr-sweep`), and across car paint seen at a low angle and window glass
-seen along its wall (`town`). On a rough dielectric the reflection is faint
+(`pbr-sweep`). The sky is the volume's light, which reaches a glossy lobe only
+through a glossy bounce, so with the gallery's off Cycles reflects none of it: a smooth
+steel sphere 5 m before `town` 59's camera reads under 0.0005 linear in its
+middle, and 0.09 to 0.15 with one glossy bounce. On a rough dielectric the reflection is faint
 and colourless, so it shows in the channels a base colour leaves dark:
 about two 8-bit steps on the shaded half of `orrery`'s large sphere, and up
 to five on `uv-grid`'s saturated cells, each of which carries an even tint.
@@ -118,7 +120,7 @@ seen at a grazing angle, reads 0.56 EV under Cycles, and 0.08 EV under it
 with them off.
 
 A smooth metal takes the Probes' light the same way, as a matte patch, where
-Cycles, its glossy bounces off, reflects the sky alone, black where a
+Cycles, its glossy bounces off, reflects the uniform world alone, black where a
 neighbour hides it. The smoothest metal helmet of `helmet`'s lower row, on
 its side towards its neighbour, reads a mean of 25.5 (8-bit) in a 30 × 40 box
 at (670, 1095), against 38 under the constant ambient and Cycles' 14.
