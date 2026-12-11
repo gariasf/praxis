@@ -58,4 +58,5 @@ Error against Cycles, which path-traced the same atmosphere as a volume: log2 of
 - **The top-of-atmosphere illuminance** is the luminous solar constant's yearly average, 133,800 lx [ref:kittler-darula-2014-luminous-solar-constant], taken by #1321; the prototype took 128,000 lx.
 - **Capability floor.** The tables are `Rgba16Float` storage textures written from compute, one of them 3D. The prototype ran on the M4 Pro's Metal and the RTX 2070 SUPER's Vulkan; no other backend has run it (ADR 0021).
 - **Adapted code carries its source.** The prototype's atmosphere and table coordinates are adapted from Bruneton's implementation (BSD-3-Clause [ref:bruneton-2017-reference-code-licence]) and Hillaire's reference code (MIT [ref:hillaire-2020-reference-code-licence]); what the build keeps of them cites both (ADR 0025).
-- **Not decided:** night, a sun that moves through the day with exposure that adapts, and the sky in the Cycles export. Each is a line of the ladder's map or #1364.
+- **Not decided:** night, and a sun that moves through the day with exposure that adapts. Each is a line of the ladder's map.
+- **The Cycles reference** renders the same atmosphere as a volume between the sun above it and the planet's ground (`scripts/cycles-reference/render.py`); `scripts/cycles-reference/DIFFERENCES.md` lists where the tables differ from it by construction.
