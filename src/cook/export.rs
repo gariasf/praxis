@@ -1477,7 +1477,7 @@ mod tests {
         export_scene(ReferenceScene::Shadows, Some(0), &assets(), &directory).unwrap();
         let scene = read_scene(&directory);
 
-        assert_eq!(scene["version"], 1);
+        assert_eq!(scene["version"], 2);
         assert_eq!(scene["scene"], "shadows");
         assert_eq!(scene["frame"], 0);
         let camera = &scene["camera"];
