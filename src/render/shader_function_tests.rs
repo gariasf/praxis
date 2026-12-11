@@ -4185,7 +4185,7 @@ fn every_layer_of_texture_wall_decodes_to_the_class_and_slice_it_was_placed_in()
 
 /// The atmosphere's extinction at `altitude_km`, per km, in f64: Rayleigh
 /// and Mie falling off exponentially, ozone a tent about its centre.
-fn sky_extinction(altitude_km: f64) -> [f64; 3] {
+pub(super) fn sky_extinction(altitude_km: f64) -> [f64; 3] {
     let rayleigh = (-altitude_km / f64::from(sky_pass::RAYLEIGH_SCALE_HEIGHT_KM)).exp();
     let mie = (-altitude_km / f64::from(sky_pass::MIE_SCALE_HEIGHT_KM)).exp();
     let ozone = (1.0
@@ -4606,6 +4606,106 @@ fn sky_sun_disc_luminance_spreads_the_solar_constant_over_the_disc() {
     );
     assert_eq!(radii[0][0], sky_pass::PLANET_RADIUS_KM + 0.001);
     assert_eq!(radii[0][1], sky_pass::PLANET_RADIUS_KM + 2.0);
+}
+
+/// The aerial perspective lookup reads each slice's far end, the distance
+/// its texels hold, at the centre of its texels, (slice + 0.5) / 32 deep,
+/// with all of its air; a point nearer than the first slice's end reads the
+/// first texels with a share of their air rising as the square root of its
+/// distance, and one past the volume's range its last texels. f64's figures
+/// to 1e-6: WGSL's floor is a square root and two divisions, each within
+/// 3 ULP, about 2e-7 relative at a coordinate under 1.
+#[test]
+fn the_aerial_perspective_lookup_finds_each_slice_at_its_texels_centre() {
+    let Some(context) = gpu_context() else {
+        return;
+    };
+    let [_, _, slices] = sky_pass::AERIAL_PERSPECTIVE_SIZE;
+    let range = f64::from(sky_pass::AERIAL_PERSPECTIVE_RANGE_KM);
+    let slice_ends = evaluate(
+        &context,
+        "vec4<f32>(sky_aerial_perspective_slice_distance(u32(input.x)), \
+         sky_aerial_perspective_depth_and_weight(sky_aerial_perspective_slice_distance(u32(input.x))), 0.0)",
+        &(0..slices)
+            .map(|slice| [slice as f32, 0.0, 0.0, 0.0])
+            .collect::<Vec<_>>(),
+    );
+    for (slice, result) in (0..slices).zip(slice_ends) {
+        let unit = f64::from(slice + 1) / f64::from(slices);
+        let expected = [
+            range * unit * unit,
+            (f64::from(slice) + 0.5) / f64::from(slices),
+            1.0,
+        ];
+        for (actual, expected) in result.into_iter().zip(expected) {
+            assert!(
+                (f64::from(actual) - expected).abs() <= 1e-6 * expected,
+                "slice {slice}: {result:?}, expected {expected:?}"
+            );
+        }
+    }
+    let first_end = range / f64::from(slices * slices);
+    let first_texels = 0.5 / f64::from(slices);
+    let last_texels = (f64::from(slices) - 0.5) / f64::from(slices);
+    let cases = [
+        (0.0, [first_texels, 0.0]),
+        (first_end / 4.0, [first_texels, 0.5]),
+        (first_end * 0.81, [first_texels, 0.9]),
+        (range * 1.25, [last_texels, 1.0]),
+    ];
+    let results = evaluate(
+        &context,
+        "vec4<f32>(sky_aerial_perspective_depth_and_weight(input.x), 0.0, 0.0)",
+        &cases.map(|(distance, _)| [distance as f32, 0.0, 0.0, 0.0]),
+    );
+    for ((distance, expected), result) in cases.into_iter().zip(results) {
+        for channel in 0..2 {
+            assert!(
+                (f64::from(result[channel]) - expected[channel]).abs() <= 1e-6,
+                "{distance} km: {result:?}, expected {expected:?}"
+            );
+        }
+    }
+}
+
+/// Through air that keeps the share T of a surface's light and scatters L
+/// relative to the sun above the atmosphere, a surface's luminance S reads
+/// S (1 − w + w T) + w L E for the share w of the air taken, E the luminous
+/// solar constant: f64's figure to 1e-6 relative, WGSL's floor about six
+/// roundings. With no air taken, S stays bit for bit.
+#[test]
+fn the_air_between_keeps_its_share_of_a_surface_and_adds_its_own() {
+    let Some(context) = gpu_context() else {
+        return;
+    };
+    let cases: [[[f32; 4]; 2]; 4] = [
+        [[1000.0, 2000.0, 3000.0, 1.0], [0.01, 0.02, 0.04, 0.9]],
+        [[1000.0, 2000.0, 3000.0, 0.25], [0.01, 0.02, 0.04, 0.9]],
+        [[50.0, 5.0, 0.5, 1.0], [0.001, 0.002, 0.003, 0.2]],
+        [[1234.5, 0.0, 65504.0, 0.0], [0.01, 0.02, 0.04, 0.9]],
+    ];
+    let results = evaluate_cases(
+        &context,
+        "vec4<f32>(sky_through_air(inputs[0].xyz, inputs[1], inputs[0].w), 0.0)",
+        &cases,
+        &[],
+    );
+    let solar_constant = f64::from(sky_pass::TOP_OF_ATMOSPHERE_ILLUMINANCE);
+    for ([surface, held], result) in cases.into_iter().zip(results) {
+        let weight = f64::from(surface[3]);
+        let kept = 1.0 - weight + weight * f64::from(held[3]);
+        for channel in 0..3 {
+            let expected = f64::from(surface[channel]) * kept
+                + weight * f64::from(held[channel]) * solar_constant;
+            assert!(
+                (f64::from(result[channel]) - expected).abs() <= 1e-6 * expected,
+                "{surface:?} through {held:?}: {result:?}, expected {expected}"
+            );
+        }
+        if weight == 0.0 {
+            assert_eq!(result[..3], surface[..3]);
+        }
+    }
 }
 
 /// A headless context, or `None` after saying so on a machine without a GPU

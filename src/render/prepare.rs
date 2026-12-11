@@ -835,6 +835,7 @@ impl FramePreparer {
                 toward_sun: (-glam::Vec3::from_array(sun.offset)).to_array(),
                 camera_altitude_km: (camera_position.y / 1000.0) as f32,
             });
+        frame.light.sky = u32::from(frame.sky.is_some());
         if *lights_overflowed > 0 && !*warned_of_overflowed_lights {
             tracing::warn!(
                 lights_overflowed = *lights_overflowed,

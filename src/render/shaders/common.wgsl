@@ -178,13 +178,15 @@ struct MaterialData {
     extra: vec4<u32>,
 };
 
-// The light buffer's counts, its directional lights first, and the scene's
-// ambient illuminance.
+// The light buffer's counts, its directional lights first, the scene's
+// ambient illuminance, and whether the frame has a sky.
 struct LightUniform {
     // rgb: the scene's ambient illuminance.
     ambient_illuminance: vec4<f32>,
     directional_light_count: u32,
     point_light_count: u32,
+    // 1 on a frame whose sky pass runs, or 0.
+    sky: u32,
 }
 
 // A light as the light buffer holds it, directional lights first, then point

@@ -1,9 +1,10 @@
 //! The sky pass (ADR 0028): a compute pass that, on a frame with a sky,
 //! rebuilds the atmosphere's transmittance, multiple-scattering and sky-view
-//! tables and integrates the sky's and the sun's illuminance at the ground,
-//! then copies them into the light uniform's ambient and the sun's
-//! intensity. The lit pass draws the sky from the sky-view table where it
-//! drew no surface.
+//! tables and its aerial perspective volume, and integrates the sky's and the
+//! sun's illuminance at the ground, then copies them into the light uniform's
+//! ambient and the sun's intensity. The lit pass draws the sky from the
+//! sky-view table where it drew no surface, and hazes each surface from the
+//! aerial perspective volume.
 
 use crate::render::bind_groups::{SKY_TABLES, compute_pipeline, pipeline_layout};
 use crate::render::readback::FrameTimestamps;
@@ -44,6 +45,13 @@ pub const SUN_ANGULAR_RADIUS: f32 = 1919.0 / 2.0 / 3600.0 * std::f32::consts::PI
 pub const TRANSMITTANCE_SIZE: [u32; 2] = [256, 64];
 pub const MULTIPLE_SCATTERING_SIZE: [u32; 2] = [32, 32];
 pub const SKY_VIEW_SIZE: [u32; 2] = [192, 108];
+/// The aerial perspective volume: texels across the view, by slices of
+/// distance from the camera.
+pub const AERIAL_PERSPECTIVE_SIZE: [u32; 3] = [32, 32, 32];
+/// The distance from the camera at which the aerial perspective volume's last
+/// slice ends; its slices are finer near the camera, by the square of their
+/// index.
+pub const AERIAL_PERSPECTIVE_RANGE_KM: f32 = 32.0;
 /// Steps along a ray of the transmittance table.
 pub const TRANSMITTANCE_SAMPLES: u32 = 64;
 /// The side of a workgroup's square of texels in the transmittance and
@@ -73,14 +81,16 @@ pub struct SkyPass {
     _multiple_scattering: Counted<wgpu::Texture>,
     _sky_view: Counted<wgpu::Texture>,
     sky_view_texture_view: wgpu::TextureView,
+    _aerial_perspective: Counted<wgpu::Texture>,
+    aerial_perspective_view: wgpu::TextureView,
     sampler: wgpu::Sampler,
     /// Each stage's pipeline, group and workgroups, in the order they run.
-    stages: [(wgpu::ComputePipeline, wgpu::BindGroup, [u32; 3]); 4],
+    stages: [(wgpu::ComputePipeline, wgpu::BindGroup, [u32; 3]); 5],
 }
 
 impl SkyPass {
     pub fn new(device: &wgpu::Device, memory: &GpuMemory) -> SkyPass {
-        let table = |label: &str, [width, height]: [u32; 2]| {
+        let table = |label: &str, [width, height, depth]: [u32; 3]| {
             let texture = memory.create_texture(
                 device,
                 GpuMemoryKind::SceneAndPassBuffers,
@@ -89,11 +99,15 @@ impl SkyPass {
                     size: wgpu::Extent3d {
                         width,
                         height,
-                        depth_or_array_layers: 1,
+                        depth_or_array_layers: depth,
                     },
                     mip_level_count: 1,
                     sample_count: 1,
-                    dimension: wgpu::TextureDimension::D2,
+                    dimension: if depth > 1 {
+                        wgpu::TextureDimension::D3
+                    } else {
+                        wgpu::TextureDimension::D2
+                    },
                     format: TABLE_FORMAT,
                     usage: wgpu::TextureUsages::STORAGE_BINDING
                         | wgpu::TextureUsages::TEXTURE_BINDING,
@@ -104,10 +118,14 @@ impl SkyPass {
             let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
             (texture, view)
         };
-        let (transmittance, transmittance_view) = table("Sky Transmittance", TRANSMITTANCE_SIZE);
+        let flat = |[width, height]: [u32; 2]| [width, height, 1];
+        let (transmittance, transmittance_view) =
+            table("Sky Transmittance", flat(TRANSMITTANCE_SIZE));
         let (multiple_scattering, multiple_scattering_view) =
-            table("Sky Multiple Scattering", MULTIPLE_SCATTERING_SIZE);
-        let (sky_view, sky_view_texture_view) = table("Sky View", SKY_VIEW_SIZE);
+            table("Sky Multiple Scattering", flat(MULTIPLE_SCATTERING_SIZE));
+        let (sky_view, sky_view_texture_view) = table("Sky View", flat(SKY_VIEW_SIZE));
+        let (aerial_perspective, aerial_perspective_view) =
+            table("Sky Aerial Perspective", AERIAL_PERSPECTIVE_SIZE);
         let uniform = memory.create_buffer(
             device,
             GpuMemoryKind::SceneAndPassBuffers,
@@ -184,6 +202,21 @@ impl SkyPass {
                 tiles(SKY_VIEW_SIZE),
             ),
             stage(
+                "build_aerial_perspective",
+                vec![
+                    ("sky", uniform.as_entire_binding()),
+                    sampler_binding(),
+                    ("sky_transmittance", view(&transmittance_view)),
+                    ("multiple_scattering", view(&multiple_scattering_view)),
+                    ("aerial_perspective_out", view(&aerial_perspective_view)),
+                ],
+                {
+                    let [width, height, depth] = AERIAL_PERSPECTIVE_SIZE;
+                    let [columns, rows, _] = tiles([width, height]);
+                    [columns, rows, depth]
+                },
+            ),
+            stage(
                 "build_sky_lighting",
                 vec![
                     ("sky", uniform.as_entire_binding()),
@@ -203,6 +236,8 @@ impl SkyPass {
             _multiple_scattering: multiple_scattering,
             _sky_view: sky_view,
             sky_view_texture_view,
+            _aerial_perspective: aerial_perspective,
+            aerial_perspective_view,
             sampler,
             stages,
         }
@@ -260,6 +295,10 @@ impl SkyPass {
         &self.sky_view_texture_view
     }
 
+    pub fn aerial_perspective(&self) -> &wgpu::TextureView {
+        &self.aerial_perspective_view
+    }
+
     pub fn sampler(&self) -> &wgpu::Sampler {
         &self.sampler
     }
@@ -270,7 +309,7 @@ mod tests {
     use super::*;
     use crate::assets::pools::tests::read_storage;
     use crate::gpu::GpuContext;
-    use crate::render::shader_function_tests::{gpu_context, optical_depth};
+    use crate::render::shader_function_tests::{gpu_context, optical_depth, sky_extinction};
     use crate::scenes::ReferenceScene;
 
     /// Under `town`'s sun, 33.3° up, the sky pass gives the sun's
@@ -292,24 +331,7 @@ mod tests {
         let (device, queue) = (&context.device, &context.queue);
         let memory = GpuMemory::new(false, 0.25);
         let pass = SkyPass::new(device, &memory);
-        let buffer = |label, size| {
-            memory.create_buffer(
-                device,
-                GpuMemoryKind::SceneAndPassBuffers,
-                &wgpu::BufferDescriptor {
-                    label: Some(label),
-                    size,
-                    usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
-                    mapped_at_creation: false,
-                },
-            )
-        };
-        let shared_buffers = SharedBuffers {
-            camera: buffer("Camera", 256),
-            light: buffer("Light", size_of::<LightUniform>() as u64),
-            lights: buffer("Lights", 2 * size_of::<LightData>() as u64),
-            instances: buffer("Instances", 256),
-        };
+        let shared_buffers = light_buffers(device, &memory);
         let written_light = LightUniform {
             directional_light_count: 1,
             point_light_count: 1,
@@ -401,29 +423,120 @@ mod tests {
         }
     }
 
-    /// The illuminance on level ground at the camera of the sky-view table
-    /// `pass` holds, each texel above the horizon taken as constant over its
-    /// cell between the texel centres' midpoints, in f64.
-    fn sky_view_illuminance(context: &GpuContext, pass: &SkyPass) -> [f64; 3] {
-        let [width, height] = SKY_VIEW_SIZE;
+    /// The shared buffers the sky pass writes its light into, with room for
+    /// two lights.
+    fn light_buffers(device: &wgpu::Device, memory: &GpuMemory) -> SharedBuffers {
+        let buffer = |label, size| {
+            memory.create_buffer(
+                device,
+                GpuMemoryKind::SceneAndPassBuffers,
+                &wgpu::BufferDescriptor {
+                    label: Some(label),
+                    size,
+                    usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+                    mapped_at_creation: false,
+                },
+            )
+        };
+        SharedBuffers {
+            camera: buffer("Camera", 256),
+            light: buffer("Light", size_of::<LightUniform>() as u64),
+            lights: buffer("Lights", 2 * size_of::<LightData>() as u64),
+            instances: buffer("Instances", 256),
+        }
+    }
+
+    /// From a camera 2 km up, along the view ray through the volume's middle
+    /// texels, a hair under level, the aerial perspective volume keeps the
+    /// mean over its channels of the transmittance from the camera to each
+    /// slice's far end, 2 km at slice 7 and 32 km at slice 31: f64's
+    /// midpoint rule over 20,000 steps, within 1e-3, fp16's step near 1 and
+    /// the stage's 16 and 64 steps. The air it scatters toward the camera is
+    /// bluer than red and grows with the distance.
+    #[test]
+    fn the_aerial_perspective_volume_keeps_the_airs_transmittance_to_each_slice() {
+        let Some(context) = gpu_context() else {
+            return;
+        };
+        let (device, queue) = (&context.device, &context.queue);
+        let memory = GpuMemory::new(false, 0.25);
+        let pass = SkyPass::new(device, &memory);
+        let camera_altitude_km = 2.0;
+        let uniform = SkyUniform {
+            inverse_view_projection: glam::Mat4::IDENTITY.to_cols_array_2d(),
+            toward_sun: glam::vec3(0.6, 0.8, 0.0).to_array(),
+            camera_altitude_km,
+        };
+        queue.write_buffer(pass.uniform(), 0, bytemuck::bytes_of(&uniform));
+        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        pass.record(&mut encoder, &mut None, &light_buffers(device, &memory));
+        queue.submit([encoder.finish()]);
+        let texels = table_texels(&context, pass.aerial_perspective(), AERIAL_PERSPECTIVE_SIZE);
+
+        let [width, height, slices] = AERIAL_PERSPECTIVE_SIZE;
+        let (column, row) = (width / 2, height / 2);
+        let clip = |index: u32, size: u32| 2.0 * (f64::from(index) + 0.5) / f64::from(size) - 1.0;
+        let direction = glam::dvec3(clip(column, width), -clip(row, height), 1.0).normalize();
+        let camera = glam::dvec3(0.0, f64::from(PLANET_RADIUS_KM + camera_altitude_km), 0.0);
+        let texel = |slice: u32| texels[((slice * height + row) * width + column) as usize];
+        for slice in [7, 31] {
+            let unit = f64::from(slice + 1) / f64::from(slices);
+            let length = f64::from(AERIAL_PERSPECTIVE_RANGE_KM) * unit * unit;
+            let steps = 20_000;
+            let step_length = length / f64::from(steps);
+            let depth = (0..steps).fold([0.0; 3], |sum, step| {
+                let point = camera + direction * ((f64::from(step) + 0.5) * step_length);
+                let extinction = sky_extinction(point.length() - f64::from(PLANET_RADIUS_KM));
+                std::array::from_fn(|channel| sum[channel] + extinction[channel] * step_length)
+            });
+            let expected = depth.iter().map(|depth| (-depth).exp()).sum::<f64>() / 3.0;
+            let held = texel(slice);
+            assert!(
+                (f64::from(held[3]) - expected).abs() < 1e-3,
+                "slice {slice}, {length} km: {held:?}, expected {expected}"
+            );
+            assert!(held[2] > held[0], "slice {slice}: {held:?}");
+        }
+        let (near, far) = (texel(7), texel(31));
+        assert!(
+            (0..3).all(|channel| far[channel] > near[channel]),
+            "{near:?}, {far:?}"
+        );
+    }
+
+    /// Every texel of `table`, of `[width, height, depth]`, row by row and
+    /// slice by slice.
+    fn table_texels(
+        context: &GpuContext,
+        table: &wgpu::TextureView,
+        [width, height, depth]: [u32; 3],
+    ) -> Vec<[f32; 4]> {
         let device = &context.device;
+        let dimension = if depth > 1 { "3d" } else { "2d" };
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("Sky View Read-back"),
+            label: Some("Sky Table Read-back"),
             source: wgpu::ShaderSource::Wgsl(
-                "@group(0) @binding(0) var table: texture_2d<f32>;
-                @group(0) @binding(1) var<storage, read_write> texels: array<vec4<f32>>;
-                @compute @workgroup_size(8, 8)
-                fn copy_texels(@builtin(global_invocation_id) texel: vec3<u32>) {
-                    let size = textureDimensions(table);
-                    if all(texel.xy < size) {
-                        texels[texel.y * size.x + texel.x] = textureLoad(table, texel.xy, 0);
+                format!(
+                    "@group(0) @binding(0) var table: texture_{dimension}<f32>;
+                    @group(0) @binding(1) var<storage, read_write> texels: array<vec4<f32>>;
+                    @compute @workgroup_size(8, 8)
+                    fn copy_texels(@builtin(global_invocation_id) texel: vec3<u32>) {{
+                        if all(texel < vec3<u32>({width}u, {height}u, {depth}u)) {{
+                            texels[(texel.z * {height}u + texel.y) * {width}u + texel.x] =
+                                {load};
+                        }}
+                    }}",
+                    load = if depth > 1 {
+                        "textureLoad(table, texel, 0)"
+                    } else {
+                        "textureLoad(table, texel.xy, 0)"
                     }
-                }"
+                )
                 .into(),
             ),
         });
         let pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-            label: Some("Sky View Read-back"),
+            label: Some("Sky Table Read-back"),
             layout: None,
             module: &module,
             entry_point: Some("copy_texels"),
@@ -431,18 +544,18 @@ mod tests {
             cache: None,
         });
         let texels = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("Sky View Texels"),
-            size: u64::from(width * height) * size_of::<[f32; 4]>() as u64,
+            label: Some("Sky Table Texels"),
+            size: u64::from(width * height * depth) * size_of::<[f32; 4]>() as u64,
             usage: wgpu::BufferUsages::STORAGE,
             mapped_at_creation: false,
         });
         let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("Sky View Read-back"),
+            label: Some("Sky Table Read-back"),
             layout: &pipeline.get_bind_group_layout(0),
             entries: &[
                 wgpu::BindGroupEntry {
                     binding: 0,
-                    resource: wgpu::BindingResource::TextureView(pass.sky_view()),
+                    resource: wgpu::BindingResource::TextureView(table),
                 },
                 wgpu::BindGroupEntry {
                     binding: 1,
@@ -455,10 +568,18 @@ mod tests {
             let mut compute = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor::default());
             compute.set_pipeline(&pipeline);
             compute.set_bind_group(0, &bind_group, &[]);
-            compute.dispatch_workgroups(width.div_ceil(8), height.div_ceil(8), 1);
+            compute.dispatch_workgroups(width.div_ceil(8), height.div_ceil(8), depth);
         }
         context.queue.submit([encoder.finish()]);
-        let texels: Vec<[f32; 4]> = read_storage(context, &texels, (width * height) as usize);
+        read_storage(context, &texels, (width * height * depth) as usize)
+    }
+
+    /// The illuminance on level ground at the camera of the sky-view table
+    /// `pass` holds, each texel above the horizon taken as constant over its
+    /// cell between the texel centres' midpoints, in f64.
+    fn sky_view_illuminance(context: &GpuContext, pass: &SkyPass) -> [f64; 3] {
+        let [width, height] = SKY_VIEW_SIZE;
+        let texels = table_texels(context, pass.sky_view(), [width, height, 1]);
 
         let ground = f64::from(PLANET_RADIUS_KM) + 0.001;
         let horizon_distance = (ground.powi(2) - f64::from(PLANET_RADIUS_KM).powi(2)).sqrt();

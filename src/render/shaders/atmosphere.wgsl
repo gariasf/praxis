@@ -187,3 +187,26 @@ fn sky_sun_disc_luminance(cosine_to_sun: f32, radius: f32, zenith_cosine: f32) -
 fn sky_camera_radius(altitude_km: f32) -> f32 {
     return SKY_PLANET_RADIUS_KM + max(altitude_km, 0.001);
 }
+
+// The distance from the camera, km, at which slice `slice` of the aerial
+// perspective volume ends, which its texels hold.
+fn sky_aerial_perspective_slice_distance(slice: u32) -> f32 {
+    let unit = f32(slice + 1u) / f32(SKY_AERIAL_PERSPECTIVE_SIZE.z);
+    return SKY_AERIAL_PERSPECTIVE_RANGE_KM * unit * unit;
+}
+
+// For a point `distance_km` from the camera, the aerial perspective volume's
+// depth coordinate, clamped to its first and last texels' centres, and the
+// share of the first slice's air it takes, rising from none at the camera.
+fn sky_aerial_perspective_depth_and_weight(distance_km: f32) -> vec2<f32> {
+    let slices = f32(SKY_AERIAL_PERSPECTIVE_SIZE.z);
+    let slice = slices * sqrt(clamp(distance_km / SKY_AERIAL_PERSPECTIVE_RANGE_KM, 0.0, 1.0));
+    return vec2<f32>(max(slice - 0.5, 0.5) / slices, min(slice, 1.0));
+}
+
+// `luminance` seen through air whose volume texel is `held`, the luminance
+// it scatters relative to the sun's above the atmosphere and the mean
+// transmittance, of which it takes the share `weight`.
+fn sky_through_air(luminance: vec3<f32>, held: vec4<f32>, weight: f32) -> vec3<f32> {
+    return luminance * mix(1.0, held.a, weight) + held.rgb * (weight * SKY_TOP_OF_ATMOSPHERE_ILLUMINANCE);
+}
