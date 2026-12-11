@@ -153,8 +153,9 @@ struct Sources {
     /// The GUID of each source some or all of whose Blobs stay as they are,
     /// as the source, or an image it names, is absent.
     kept_sources: Vec<u128>,
-    /// Each Texture a read source's Materials sample whose image this cook
-    /// did not read, so its Blob, if any, stays as it is.
+    /// Each Texture a read source's Materials sample whose image, or whose
+    /// normal Texture's image, this cook did not read, so its Blob, if any,
+    /// stays as it is.
     kept_textures: Vec<AssetId>,
     texture_cook_keys: HashMap<AssetId, String>,
     /// Each Texture a Far proxy's bake has read, from the finest mip one

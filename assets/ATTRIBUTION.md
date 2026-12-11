@@ -22,9 +22,12 @@ From Christoph Peters's [free blue-noise textures](https://momentsingraphics.de/
 
 ## town/
 
-- White Stucco 02 by Dimitrios Savva, Poly Haven: CC0 1.0
-- Concrete Pavers 02 by Amal Kumar, Poly Haven: CC0 1.0
-- Asphalt 02 by Rob Tuytel, Poly Haven: CC0 1.0
-- Concrete Floor Worn 001 by Dimitrios Savva and Rico Cilliers, Poly Haven: CC0 1.0
+White Stucco 02 by Dimitrios Savva, Poly Haven: CC0 1.0
+
+Concrete Pavers 02 by Amal Kumar, Poly Haven: CC0 1.0
+
+Asphalt 02 by Rob Tuytel, Poly Haven: CC0 1.0
+
+Concrete Floor Worn 001 by Dimitrios Savva and Rico Cilliers, Poly Haven: CC0 1.0
 
 From [Poly Haven](https://polyhaven.com/textures), each set's 1k PNG albedo (`_diff`), OpenGL normal (`_nor_gl`) and occlusion-roughness-metallic (`_arm`) files, unmodified. Licence: [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/legalcode), as [Poly Haven's licence page](https://polyhaven.com/license) states. Fetched by `praxis fetch`, never committed.

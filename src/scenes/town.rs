@@ -848,8 +848,8 @@ mod generators {
         name: &'static str,
         /// Its albedo, normal and metallic-roughness files' manifest GUIDs.
         files: [u128; 3],
-        /// The surface its Textures span before they repeat, in metres.
-        metres: f32,
+        /// The side of the square its Textures span before they repeat.
+        repeat_metres: f32,
         /// Its albedo file's mean in linear sRGB.
         mean_albedo: [f32; 3],
     }
@@ -868,7 +868,7 @@ mod generators {
             0x7465f756be1f489a80caf805d472b161,
             0x3d7fc4f5306349a889d12c2d7cebcae3,
         ],
-        metres: 1.8,
+        repeat_metres: 1.8,
         mean_albedo: [0.425, 0.420, 0.403],
     };
     const PAVING: TextureSet = TextureSet {
@@ -878,7 +878,7 @@ mod generators {
             0x0adafbe7c2904a589aec859d0c0cd482,
             0xd8693dc792404d8e843064c675a82cca,
         ],
-        metres: 2.0,
+        repeat_metres: 2.0,
         mean_albedo: [0.171, 0.119, 0.081],
     };
     const ASPHALT: TextureSet = TextureSet {
@@ -888,7 +888,7 @@ mod generators {
             0x812d63f20f2b4521870c450f70b622d5,
             0xaf33ce7eeba9446d8bd808ea640fa846,
         ],
-        metres: 3.0,
+        repeat_metres: 3.0,
         mean_albedo: [0.112, 0.110, 0.098],
     };
     const ROOFING: TextureSet = TextureSet {
@@ -898,7 +898,7 @@ mod generators {
             0x15f8c08bd7d7439fa15667d85ae1c5d5,
             0x162f1e4184a542a69417c03efc1689cc,
         ],
-        metres: 3.0,
+        repeat_metres: 3.0,
         mean_albedo: [0.093, 0.095, 0.090],
     };
     const TEXTURE_SETS: [&TextureSet; 4] = [&PLASTER, &PAVING, &ASPHALT, &ROOFING];
@@ -914,27 +914,43 @@ mod generators {
         files
     };
 
-    /// The base colour of concrete, which paving and roofing average.
-    const CONCRETE: [f32; 3] = [0.42, 0.41, 0.39];
+    /// The mean luminance, in linear sRGB, that paving and roofing take:
+    /// concrete's.
+    const CONCRETE_LUMINANCE: f32 = 0.41;
+    const ASPHALT_LUMINANCE: f32 = 0.10;
 
-    /// The textured Materials: the plasters, paving, asphalt and roofing,
-    /// each with the set it samples and the albedo it averages.
-    const TEXTURED_MATERIALS: [(&str, &TextureSet, [f32; 3]); 7] = [
-        (PLASTERS[0].0, &PLASTER, PLASTERS[0].1),
-        (PLASTERS[1].0, &PLASTER, PLASTERS[1].1),
-        (PLASTERS[2].0, &PLASTER, PLASTERS[2].1),
-        (PLASTERS[3].0, &PLASTER, PLASTERS[3].1),
-        ("paving", &PAVING, CONCRETE),
-        ("asphalt", &ASPHALT, [0.10, 0.10, 0.11]),
-        ("roofing", &ROOFING, CONCRETE),
-    ];
+    /// The textured Materials: each plaster, its set tinted to average the
+    /// plaster's albedo; then paving, asphalt and roofing, each set's own
+    /// hue brightened to average a luminance.
+    fn textured_materials() -> impl Iterator<Item = (String, CookedMaterial)> {
+        let tinted = (PLASTERS.iter())
+            .map(|&(name, albedo)| (name, PLASTER.material(PLASTER.tinted_to(albedo))));
+        let brightened = [
+            ("paving", &PAVING, CONCRETE_LUMINANCE),
+            ("asphalt", &ASPHALT, ASPHALT_LUMINANCE),
+            ("roofing", &ROOFING, CONCRETE_LUMINANCE),
+        ]
+        .map(|(name, set, luminance)| (name, set.material(set.brightened_to(luminance))));
+        (tinted.chain(brightened)).map(|(name, material)| (name.to_owned(), material))
+    }
 
     impl TextureSet {
-        /// A Material sampling the set's Textures, its base colour tinting
-        /// them to average `albedo`.
-        fn material(&self, albedo: [f32; 3]) -> CookedMaterial {
-            let [red, green, blue] =
-                std::array::from_fn(|channel| albedo[channel] / self.mean_albedo[channel]);
+        /// The base colour that tints the set to average `albedo`.
+        fn tinted_to(&self, albedo: [f32; 3]) -> [f32; 3] {
+            std::array::from_fn(|channel| albedo[channel] / self.mean_albedo[channel])
+        }
+
+        /// The base colour that scales the set, its hue kept, to average
+        /// `luminance`.
+        fn brightened_to(&self, luminance: f32) -> [f32; 3] {
+            let mean_luminance = glam::Vec3::from(self.mean_albedo).dot(glam::Vec3::from(
+                crate::render::targets::LUMINANCE_COEFFICIENTS,
+            ));
+            [luminance / mean_luminance; 3]
+        }
+
+        /// A Material sampling the set's Textures, scaled by `base_color`.
+        fn material(&self, [red, green, blue]: [f32; 3]) -> CookedMaterial {
             let [albedo, normal, metallic_roughness] = SET_CHANNELS
                 .map(|channel| Some(ReferenceScene::Town.texture_id(channel, self.name)));
             CookedMaterial {
@@ -994,9 +1010,7 @@ mod generators {
                     };
                     (name.to_owned(), material)
                 });
-        let textured = (TEXTURED_MATERIALS.iter())
-            .map(|&(name, set, albedo)| (name.to_owned(), set.material(albedo)));
-        untextured.chain(textured).collect()
+        untextured.chain(textured_materials()).collect()
     }
 
     pub(crate) fn meshes() -> Vec<(&'static str, Vec<ScenePrimitive>)> {
@@ -1049,7 +1063,7 @@ mod generators {
                     // Whole repeats a tile, so the streets run on across tiles.
                     vec![ground_plane(
                         (super::GROUND_TILE_METRES / 2.0) as f32,
-                        (super::GROUND_TILE_METRES as f32 / ASPHALT.metres).round(),
+                        (super::GROUND_TILE_METRES as f32 / ASPHALT.repeat_metres).round(),
                     )],
                 )],
             ),
@@ -1275,13 +1289,14 @@ mod generators {
     }
 
     /// A building of `storeys` about its base's centre: its walls and base
-    /// in `plaster`, its roof in roofing, each with UVs in its set's metres,
-    /// and the windows of its street fronts, +X and +Z, in glass.
+    /// in `plaster`, its roof in roofing, each with a UV unit per its set's
+    /// `repeat_metres`, and the windows of its street fronts, +X and +Z, in
+    /// glass.
     fn building(storeys: u32, plaster: &'static str) -> Vec<ScenePrimitive> {
         let half_side = super::BUILDING_HALF_SIDE as f32;
         let side = 2.0 * half_side;
         let height = (f64::from(storeys) * super::STOREY_HEIGHT) as f32;
-        let [side_uv, height_uv] = [side, height].map(|metres| metres / PLASTER.metres);
+        let [side_uv, height_uv] = [side, height].map(|metres| metres / PLASTER.repeat_metres);
         let mut walls = Geometry::default();
         for (corner, along) in [
             (vec3(-half_side, 0.0, half_side), Vec3::X * side),
@@ -1305,7 +1320,7 @@ mod generators {
             [side_uv, side_uv],
         );
         let mut roof = Geometry::default();
-        let roof_uv = side / ROOFING.metres;
+        let roof_uv = side / ROOFING.repeat_metres;
         world::quad(
             &mut roof,
             vec3(-half_side, height, half_side),
@@ -1348,7 +1363,7 @@ mod generators {
     }
 
     /// A block's slab on its base's centre, without its bottom, which lies
-    /// on the ground, its UVs in `PAVING`'s metres.
+    /// on the ground, a UV unit per `PAVING.repeat_metres`.
     fn block_slab() -> Geometry {
         let half_side = super::BLOCK_HALF_SIDE as f32;
         let height = super::SIDEWALK_HEIGHT as f32;
@@ -1365,7 +1380,8 @@ mod generators {
             (vec3(-half_side, 0.0, half_side), across, up),
             (vec3(half_side, 0.0, -half_side), -across, up),
         ] {
-            let extent = [first, second].map(|edge| edge.length() / PAVING.metres);
+            let extent =
+                [first.length(), -second.length()].map(|metres| metres / PAVING.repeat_metres);
             world::quad(&mut geometry, corner, first, second, extent);
         }
         geometry
@@ -1607,7 +1623,7 @@ mod generators {
                         Some("asphalt") => &ASPHALT,
                         _ => continue,
                     };
-                    surfaces.push((mesh, material, set.metres));
+                    surfaces.push((mesh, material, set.repeat_metres));
                     let (_, sampled) = (materials.iter())
                         .find(|(name, _)| Some(name.as_str()) == material)
                         .unwrap();
@@ -1620,9 +1636,9 @@ mod generators {
                     }
                     let metres = if mesh == "ground" {
                         super::super::GROUND_TILE_METRES as f32
-                            / (super::super::GROUND_TILE_METRES as f32 / set.metres).round()
+                            / (super::super::GROUND_TILE_METRES as f32 / set.repeat_metres).round()
                     } else {
-                        set.metres
+                        set.repeat_metres
                     };
                     let edges = (geometry.indices.chunks(6))
                         .flat_map(|quad| [(quad[0], quad[1]), (quad[0], quad[5])]);
