@@ -828,7 +828,29 @@ fn every_reference_scene_mesh_cooks_and_reads_back() {
         ];
         referrers.map(|referrer| (referrer, helmet)).to_vec()
     };
-    assert_eq!(report.dangling_references, expected);
+    // Unfetched, town's Textures are cooked nowhere too; another test's
+    // launch may fetch them while this cook runs.
+    let town_fetched = !(report.absent_sources.iter())
+        .any(|source| Path::new(source).starts_with(assets.join("town")));
+    let town_texture = |id: AssetId| {
+        let channels = [
+            MaterialChannel::Albedo,
+            MaterialChannel::Normal,
+            MaterialChannel::MetallicRoughness,
+        ];
+        ["plaster", "paving", "asphalt", "roofing"]
+            .iter()
+            .any(|name| {
+                channels.iter().any(|channel| {
+                    let kind = AssetKind::Texture(*channel);
+                    id == AssetId::new(AssetSource::Scene("town"), kind, AssetName::Name(name))
+                })
+            })
+    };
+    let dangling: Vec<_> = (report.dangling_references.iter().copied())
+        .filter(|&(_, id)| town_fetched || !town_texture(id))
+        .collect();
+    assert_eq!(dangling, expected);
 
     let scene = |name| AssetSource::Scene(name);
     let normal_tangent = AssetSource::File(NORMAL_TANGENT_TEST_GUID);

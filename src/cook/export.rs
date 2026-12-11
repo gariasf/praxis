@@ -874,6 +874,19 @@ mod tests {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("assets")
     }
 
+    /// Whether every file town's Textures cook from is fetched; another
+    /// test's launch may be fetching them.
+    fn town_fetched() -> bool {
+        let pngs = |entries: std::fs::ReadDir| {
+            let paths = entries.flatten().map(|entry| entry.path());
+            paths
+                .filter(|path| path.extension().is_some_and(|extension| extension == "png"))
+                .count()
+        };
+        let fetched = std::fs::read_dir(assets().join("town")).map_or(0, pngs);
+        fetched == ReferenceScene::Town.fetched_textures().len()
+    }
+
     fn read_scene(directory: &Path) -> Value {
         serde_json::from_slice(&std::fs::read(directory.join("scene.json")).unwrap()).unwrap()
     }
@@ -1210,7 +1223,7 @@ mod tests {
             let directory = scratch(&format!("town-{frame}"));
             export_scene(ReferenceScene::Town, Some(frame), &assets(), &directory).unwrap();
             let scene = read_scene(&directory);
-            check_references(&directory, &scene, assets().join("town").exists());
+            check_references(&directory, &scene, town_fetched());
             std::fs::remove_dir_all(&directory).ok();
             scene
         };
