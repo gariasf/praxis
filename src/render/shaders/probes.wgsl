@@ -29,6 +29,7 @@ struct ProbeUpdateCounts {
     probes_disabled: u32,
     light_grid_lights_overflowed: atomic<u32>,
     hit_lights_overflowed: atomic<u32>,
+    probes_moved: u32,
 }
 
 // The texels of a Probe's irradiance map, gutters left out.
@@ -75,11 +76,80 @@ const PROBE_FILLED: u32 = 2u;
 const PROBE_DISABLED: u32 = 3u;
 
 // Past a Cascade cell's diagonal, the farthest a point a Probe lights lies from it, in spacings as every
-// distance a ray's result or a Probe's moments hold.
+// distance a Probe's moments hold.
 const PROBE_DEPTH_LIMIT_SPACINGS: f32 = 2.0;
 
-// The distance a ray's result holds when its hit gives no sample; off a back face, it is negative.
-const NO_SAMPLE: f32 = 2.0 * PROBE_DEPTH_LIMIT_SPACINGS;
+// The distance a ray's result holds when its ray meets nothing, and when its hit gives no sample; a hit's is its
+// own, in spacings, negative off a back face, and odd in its lowest bit off a Moving Instance.
+const PROBE_MISS: f32 = 1e30;
+const NO_SAMPLE: f32 = 2e30;
+
+// The optimizer's iterations, the farthest it moves a Probe along any axis, in spacings, and the nearest a front
+// face must lie for it to move one that sees no back face [ref:majercik-2021-ddgi-probe-relocation]
+// [ref:nvidia-rtxgi-f33e496-relocation-front-face-gate].
+const PROBE_RELOCATION_ITERATIONS: u32 = 5u;
+const PROBE_OFFSET_LIMIT_SPACINGS: f32 = 0.5;
+const PROBE_RELOCATION_FRONT_FACE_SPACINGS: f32 = 0.3;
+
+// A Probe's word: its state in bits 0-1, the optimizer's iterations in 2-4, and its offset from its grid point
+// along X, Y and Z in 5-13, 14-22 and 23-31, each in 256ths of a spacing, two's complement.
+fn probe_state_of(word: u32) -> u32 {
+    return word & 3u;
+}
+
+fn probe_iterations_of(word: u32) -> u32 {
+    return (word >> 2u) & 7u;
+}
+
+fn probe_moved_by(word: u32) -> vec3<f32> {
+    let fields = vec3<u32>(word << 18u, word << 9u, word) >> vec3<u32>(23u);
+    let signed = bitcast<vec3<i32>>(fields << vec3<u32>(23u)) >> vec3<u32>(23u);
+    return vec3<f32>(signed) / 256.0;
+}
+
+fn probe_word(state: u32, iterations: u32, moved: vec3<f32>) -> u32 {
+    let fields = bitcast<vec3<u32>>(vec3<i32>(round(moved * 256.0))) & vec3<u32>(0x1ffu);
+    return state | (iterations << 2u) | (fields.x << 5u) | (fields.y << 14u) | (fields.z << 23u);
+}
+
+// The nearest or farthest face of a kind a Probe's rays met: its direction, and its distance in spacings.
+struct ProbeFace {
+    direction: vec3<f32>,
+    distance: f32,
+}
+
+// One iteration of DDGI 2021's optimizer, Listing 4 [ref:majercik-2021-ddgi-probe-relocation-listing], from `moved`, in
+// spacings, and what its rays met of static geometry: past a quarter of `sampled` on back faces, through the
+// closest; else, with a front face nearer than PROBE_RELOCATION_FRONT_FACE_SPACINGS
+// [ref:nvidia-rtxgi-f33e496-relocation-front-face-gate], toward the farthest, unless it lies the closest's way.
+fn relocated_offset(
+    moved: vec3<f32>,
+    sampled: u32,
+    back_faces: u32,
+    closest_back: ProbeFace,
+    closest_front: ProbeFace,
+    farthest_front: ProbeFace
+) -> vec3<f32> {
+    let limit = vec3<f32>(PROBE_OFFSET_LIMIT_SPACINGS);
+    if 4u * back_faces > sampled {
+        for (var step = 1u; step < 100u; step++) {
+            let scale = 2.0 - f32(step) * 0.01;
+            let candidate = moved + closest_back.direction * closest_back.distance * scale;
+            if all(abs(candidate) < limit) {
+                return candidate;
+            }
+        }
+        return moved;
+    }
+    let crowded = closest_front.distance < PROBE_RELOCATION_FRONT_FACE_SPACINGS;
+    if crowded && dot(farthest_front.direction, closest_front.direction) <= 0.5 {
+        let candidate = moved + farthest_front.direction * min(0.2, farthest_front.distance);
+        if all(abs(candidate) < limit) {
+            return candidate;
+        }
+    }
+    return moved;
+}
 
 // A disabled Probe's mean depth toward every direction.
 const DISABLED_PROBE_DEPTH: f32 = -1.0;
@@ -124,6 +194,11 @@ fn stored_probe(probe: vec3<u32>, scroll: vec3<u32>) -> vec3<u32> {
 
 fn probe_stored_at(stored: vec3<u32>, scroll: vec3<u32>) -> vec3<u32> {
     return (stored + PROBE_COUNTS - scroll) % PROBE_COUNTS;
+}
+
+// The state index of the Probe `cascade` stores at `stored`, which `probe_at` inverts.
+fn probe_index_of(cascade: u32, stored: vec3<u32>) -> u32 {
+    return cascade * PROBE_COUNT + (stored.y * PROBE_COUNTS.z + stored.z) * PROBE_COUNTS.x + stored.x;
 }
 
 // Whether `probe` has been updated since it entered, `filled_end` being one past the last such along each axis.
@@ -232,11 +307,13 @@ fn probe_visibility(distance: f32, moments: vec2<f32>) -> f32 {
 const PROBE_CRUSH_THRESHOLD: f32 = 0.2;
 
 // Snowdrop's weight [ref:kuenlin-2024-snowdrop-probe-sampling] with the bound cubed
-// [ref:majercik-2019-ddgi-chebyshev-contrast], and none from a disabled Probe.
-fn probe_weight(corner: u32, from_first: vec3<f32>, normal: vec3<f32>, moments: vec2<f32>) -> f32 {
-    let to_probe = vec3<f32>(probe_cage_corner(corner)) - from_first;
-    let axis_weights = 1.0 - abs(to_probe);
+// [ref:majercik-2019-ddgi-chebyshev-contrast], and none from a disabled Probe: trilinear about the grid point, the
+// rest toward the Probe where `moved` puts it [ref:majercik-2021-ddgi-probe-relocation].
+fn probe_weight(corner: u32, from_first: vec3<f32>, normal: vec3<f32>, moments: vec2<f32>, moved: vec3<f32>) -> f32 {
+    let to_grid_point = vec3<f32>(probe_cage_corner(corner)) - from_first;
+    let axis_weights = 1.0 - abs(to_grid_point);
     let trilinear = saturate(axis_weights.x * axis_weights.y * axis_weights.z) + 1e-5;
+    let to_probe = to_grid_point + moved;
     let wrap = saturate((dot(to_probe, normal) + 1.0) * 0.5);
     let bound = probe_visibility(length(to_probe), moments);
     let visibility = bound * bound * bound;
@@ -254,17 +331,18 @@ fn probe_blend(
     normal: vec3<f32>,
     moments: array<vec2<f32>, 8>,
     shares: array<f32, 8>,
-    irradiance: array<vec3<f32>, 8>
+    irradiance: array<vec3<f32>, 8>,
+    moved: array<vec3<f32>, 8>
 ) -> vec3<f32> {
     let weights = array<f32, 8>(
-        shares[0] * probe_weight(0u, from_first, normal, moments[0]),
-        shares[1] * probe_weight(1u, from_first, normal, moments[1]),
-        shares[2] * probe_weight(2u, from_first, normal, moments[2]),
-        shares[3] * probe_weight(3u, from_first, normal, moments[3]),
-        shares[4] * probe_weight(4u, from_first, normal, moments[4]),
-        shares[5] * probe_weight(5u, from_first, normal, moments[5]),
-        shares[6] * probe_weight(6u, from_first, normal, moments[6]),
-        shares[7] * probe_weight(7u, from_first, normal, moments[7])
+        shares[0] * probe_weight(0u, from_first, normal, moments[0], moved[0]),
+        shares[1] * probe_weight(1u, from_first, normal, moments[1], moved[1]),
+        shares[2] * probe_weight(2u, from_first, normal, moments[2], moved[2]),
+        shares[3] * probe_weight(3u, from_first, normal, moments[3], moved[3]),
+        shares[4] * probe_weight(4u, from_first, normal, moments[4], moved[4]),
+        shares[5] * probe_weight(5u, from_first, normal, moments[5], moved[5]),
+        shares[6] * probe_weight(6u, from_first, normal, moments[6], moved[6]),
+        shares[7] * probe_weight(7u, from_first, normal, moments[7], moved[7])
     );
     let weighted = weights[0] * irradiance[0] + weights[1] * irradiance[1] + weights[2] * irradiance[2]
         + weights[3] * irradiance[3] + weights[4] * irradiance[4] + weights[5] * irradiance[5]

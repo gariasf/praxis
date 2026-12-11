@@ -23,15 +23,17 @@ fn vs_probe_map(@builtin(vertex_index) vertex: u32, @builtin(instance_index) slo
     let map = vec2<f32>(probe_map_place(probe) + corner);
     let maps = vec2<f32>(PROBE_MAP_GRID);
     let cascade = index / PROBE_COUNT;
+    let word = probe_states[index];
     let position = camera_relative_position(
         probe_cascades[cascade].anchor,
         probe_cascades[cascade].offset,
         camera.anchor,
         camera.offset,
-        probe_offset(probe_stored_at(probe, probe_cascades[cascade].scroll)) * probe_cascades[cascade].spacing_metres
+        (probe_offset(probe_stored_at(probe, probe_cascades[cascade].scroll)) + probe_moved_by(word))
+            * probe_cascades[cascade].spacing_metres
     );
     let clip = (map / maps * 2.0 - 1.0) * vec2<f32>(1.0, -1.0);
-    return ProbeMapVertex(vec4<f32>(clip, 0.0, 1.0), slot * PROBE_RAYS, probe_states[index], interior_belonging(position));
+    return ProbeMapVertex(vec4<f32>(clip, 0.0, 1.0), slot * PROBE_RAYS, probe_state_of(word), interior_belonging(position));
 }
 
 // A gutter texel blends as the texel it duplicates, so it holds the same bits.
@@ -92,8 +94,9 @@ fn blend_depth_moments(in: ProbeMapVertex) -> @location(0) vec4<f32> {
         let facing = max(dot(texel.direction, probe_ray_directions[ray].xyz), 0.0);
         let squared = facing * facing;
         let fourth = squared * squared;
-        let distance = abs(probe_rays[texel.first_ray + ray].w);
-        let weight = select(fourth * fourth * fourth * fourth, 0.0, distance == NO_SAMPLE);
+        let signed_distance = probe_rays[texel.first_ray + ray].w;
+        let distance = min(abs(signed_distance), PROBE_DEPTH_LIMIT_SPACINGS);
+        let weight = select(fourth * fourth * fourth * fourth, 0.0, signed_distance == NO_SAMPLE);
         moments += weight * vec2<f32>(distance, distance * distance);
         weight_sum += weight;
     }

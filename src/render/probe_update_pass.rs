@@ -100,8 +100,9 @@ pub struct ProbeUpdateUniform {
 }
 
 /// What the update counts on the GPU: its hits whose fetched triangle misses
-/// their point, the Probes of its Cascade it found disabled as it started, and
-/// the lights the Light grid's cells and its hits had no room for.
+/// their point, the Probes of its Cascade it found disabled as it started, the
+/// lights the Light grid's cells and its hits had no room for, and the Probes
+/// of its Cascade it found moved off their grid points as it started.
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 pub(crate) struct ProbeUpdateCounts {
@@ -109,6 +110,7 @@ pub(crate) struct ProbeUpdateCounts {
     pub(crate) probes_disabled: u32,
     pub(crate) light_grid_lights_overflowed: u32,
     pub(crate) hit_lights_overflowed: u32,
+    pub(crate) probes_moved: u32,
 }
 
 /// A Cascade's place in the frame and its updates so far.
@@ -307,6 +309,7 @@ impl ProbeUpdatePass {
             [
                 ("probe_update", uniform_buffer.as_entire_binding()),
                 ("probe_cascades", cascades_buffer.as_entire_binding()),
+                ("probe_ray_directions", ray_directions.as_entire_binding()),
                 ("probe_rays", rays.as_entire_binding()),
                 ("probe_states", cascades.states().as_entire_binding()),
                 ("probe_schedule", schedule.as_entire_binding()),
@@ -361,6 +364,7 @@ impl ProbeUpdatePass {
                     sampled(&irradiance_gradient_view),
                 ),
                 ("probe_depth_moments", sampled(&depth_moments_view)),
+                ("probe_states", cascades.states().as_entire_binding()),
                 (
                     "probe_sampler",
                     wgpu::BindingResource::Sampler(cascades.sampler()),

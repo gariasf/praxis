@@ -85,6 +85,7 @@ struct ProbeInputs {
     cascades_buffer: wgpu::Buffer,
     irradiance: wgpu::TextureView,
     depth_moments: wgpu::TextureView,
+    states: wgpu::Buffer,
     sampler: wgpu::Sampler,
     interior_boxes: wgpu::Buffer,
     interior_openings: wgpu::Buffer,
@@ -281,6 +282,7 @@ impl MainPass {
                     cascades_buffer: probe_update.cascades_buffer().clone(),
                     irradiance: Cascades::layers(cascades.irradiance()),
                     depth_moments: Cascades::layers(cascades.depth_moments()),
+                    states: cascades.states().clone(),
                     sampler: cascades.sampler().clone(),
                     interior_boxes: probe_update.interior_boxes().clone(),
                     interior_openings: probe_update.interior_openings().clone(),
@@ -310,6 +312,7 @@ impl MainPass {
                 ("probe_cascades", probes.cascades_buffer.as_entire_binding()),
                 ("probe_irradiance", view(&probes.irradiance)),
                 ("probe_depth_moments", view(&probes.depth_moments)),
+                ("probe_states", probes.states.as_entire_binding()),
                 (
                     "probe_sampler",
                     wgpu::BindingResource::Sampler(&probes.sampler),

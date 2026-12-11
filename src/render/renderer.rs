@@ -798,6 +798,12 @@ impl Renderer {
         Some(self.probe_update.as_ref()?.cascades().depth_moments())
     }
 
+    /// Its Cascades' Probes' words, with the `probes` Render switch on.
+    #[cfg(test)]
+    pub(crate) fn probe_states(&self) -> Option<&wgpu::Buffer> {
+        Some(self.probe_update.as_ref()?.cascades().states())
+    }
+
     /// What its Instance buffer, light buffer and static TLAS hold, which
     /// the Frame data it draws must fit.
     pub fn capacities(&self) -> RenderCapacities {
@@ -1186,8 +1192,8 @@ pub(crate) mod tests {
     use crate::render::prepare::{InstanceWrite, MovingInstance};
     use crate::render::probe_update_pass::{PROBE_RAYS, PROBES_PER_FRAME};
     use crate::render::probes::{
-        CascadePlace, DEPTH_MOMENTS_SIDE_TEXELS, IRRADIANCE_SIDE_TEXELS, PROBE_COUNTS,
-        depth_moments_by_probe, irradiance_by_probe,
+        CASCADE_SPACINGS_METRES, CascadePlace, DEPTH_MOMENTS_SIDE_TEXELS, IRRADIANCE_SIDE_TEXELS,
+        PROBE_COUNT, PROBE_COUNTS, depth_moments_by_probe, irradiance_by_probe,
     };
     use crate::render::ray_scene::tests::trace_down;
     use crate::render::shadow_mask_pass::SHADOW_MASK_LIGHTS;
@@ -4482,6 +4488,138 @@ pub(crate) mod tests {
             normal_matrix: padded_columns(facing_centre),
             ..instance(quad, material.index(), [0.0, height])
         }
+    }
+
+    /// A grey cuboid of `quad`s about `centre`, `size` wide on each axis,
+    /// each face facing out.
+    fn cuboid(
+        quad: MeshHandle,
+        material: MaterialHandle,
+        centre: glam::Vec3,
+        size: glam::Vec3,
+    ) -> Vec<InstanceData> {
+        let axes = [glam::Vec3::X, glam::Vec3::Y, glam::Vec3::Z];
+        let normals = axes.into_iter().flat_map(|axis| [axis, -axis]);
+        normals
+            .map(|normal| {
+                let rotation =
+                    glam::Mat3::from_quat(glam::Quat::from_rotation_arc(glam::Vec3::Z, normal));
+                let across = (rotation * glam::Vec3::X).abs().dot(size);
+                let up = (rotation * glam::Vec3::Y).abs().dot(size);
+                let scale = glam::Mat3::from_diagonal(glam::vec3(across, up, 1.0));
+                InstanceData {
+                    rotation_scale: padded_columns(rotation * scale),
+                    normal_matrix: padded_columns(rotation),
+                    offset: (centre + normal * normal.abs().dot(size) / 2.0).to_array(),
+                    ..instance(quad, material.index(), [0.0; 2])
+                }
+            })
+            .collect()
+    }
+
+    /// Each finest Probe's place, in metres from the camera at the origin, and
+    /// its word, read back.
+    fn finest_probe_words(context: &GpuContext, renderer: &Renderer) -> Vec<(glam::Vec3, u32)> {
+        let states = renderer.probe_states().expect("the Probes are on");
+        let bytes = u64::from(PROBE_COUNT) * size_of::<u32>() as u64;
+        let buffer = context.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("Probe States Read-back"),
+            size: bytes,
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        let mut encoder = context
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        encoder.copy_buffer_to_buffer(states, 0, &buffer, 0, bytes);
+        crate::capture::submit_and_map(context, encoder, &buffer).expect("read back failed");
+        let words: Vec<u32> =
+            bytemuck::cast_slice(&buffer.get_mapped_range(..).expect("mapped")).to_vec();
+        let counts = glam::UVec3::from(PROBE_COUNTS);
+        let place = CascadePlace::about([0; 3], [0.0; 3], CASCADE_SPACINGS_METRES[0]);
+        let scroll = glam::UVec3::from(place.scroll());
+        let first = place.first_probe().as_vec3();
+        (words.into_iter().enumerate())
+            .map(|(index, word)| {
+                let index = index as u32;
+                let stored = glam::uvec3(
+                    index % counts.x,
+                    index / (counts.x * counts.z),
+                    index / counts.x % counts.z,
+                );
+                let probe = (stored + counts - scroll) % counts;
+                (first + probe.as_vec3() * CASCADE_SPACINGS_METRES[0], word)
+            })
+            .collect()
+    }
+
+    /// The offset a Probe's word holds, in spacings, as `probe_moved_by` reads it.
+    fn moved_by(word: u32) -> glam::Vec3 {
+        let field = |shift: u32| ((word >> shift) as i32) << 23 >> 23;
+        glam::vec3(field(5) as f32, field(14) as f32, field(23) as f32) / 256.0
+    }
+
+    /// Under a 4 cm slab whose underside lies 0.2 m over it, table-like, the
+    /// optimizer moves the finest Probe at (0.5, -0.5, 0.5) out from under the
+    /// slab, over its 5 iterations. A Probe 0.4 m from a wall, and every other
+    /// above the ground 0.4 m under them, past the gate's 0.3 spacings, stays
+    /// on its grid point, as do those under the ground, which a crossing within
+    /// half a spacing would not bring out.
+    #[test]
+    fn a_probe_under_a_slab_moves_out_from_under_it_and_the_others_stay() {
+        let Some(context) = gpu_context() else {
+            return;
+        };
+        let ground_height = -0.9;
+        let slab_centre = glam::vec3(0.5, -0.28, 0.5);
+        let slab_size = glam::vec3(0.6, 0.04, 0.6);
+        let beside_wall = glam::vec3(2.5, -0.5, 0.5);
+        let mut renderer = renderer_with_probes(&context);
+        let quad = load_quad(&mut renderer);
+        let grey = flat_material(&mut renderer, [0.5; 3], [0.0; 3]);
+        let mut instances = vec![wide_plane(quad, grey, ground_height)];
+        instances.extend(cuboid(quad, grey, slab_centre, slab_size));
+        let facing_back = glam::Mat3::from_quat(glam::Quat::from_rotation_arc(
+            glam::Vec3::Z,
+            glam::Vec3::NEG_X,
+        ));
+        instances.push(InstanceData {
+            rotation_scale: padded_columns(facing_back * 2.0),
+            normal_matrix: padded_columns(facing_back),
+            offset: (beside_wall + glam::vec3(0.4, 0.0, 0.0)).to_array(),
+            ..instance(quad, grey.index(), [0.0; 2])
+        });
+        let mut frame = frame_of(instances);
+        frame.light.ambient_illuminance = [10_000.0; 4];
+        render_traced_frame(&context, &mut renderer, &mut frame, 8, 8);
+        frame.instance_writes.clear();
+        for _ in 2..256 {
+            render_frame(&context, &mut renderer, &frame, 8, 8);
+        }
+
+        let words = finest_probe_words(&context, &renderer);
+        let under_slab = glam::vec3(0.5, -0.5, 0.5);
+        let (_, word) = (words.iter())
+            .find(|(place, _)| place.distance(under_slab) < 1e-3)
+            .expect("a Probe stands under the slab");
+        let moved = under_slab + moved_by(*word);
+        let beyond_edge = (moved - slab_centre).abs() - slab_size / 2.0;
+        assert!(
+            beyond_edge.x > 0.0 || beyond_edge.z > 0.0,
+            "the Probe under the slab stands at {moved}"
+        );
+        assert_eq!(word >> 2 & 7, 5, "its iterations");
+        let others_moved: Vec<_> = (words.iter())
+            .filter(|(place, word)| {
+                place.distance(under_slab) > 1e-3 && moved_by(*word) != glam::Vec3::ZERO
+            })
+            .collect();
+        assert!(others_moved.is_empty(), "{others_moved:?}");
+        assert!(
+            words
+                .iter()
+                .any(|(place, _)| place.distance(beside_wall) < 1e-3)
+        );
     }
 
     /// A black box stands in a plane under a uniform sky, over the Probe 0.3 m

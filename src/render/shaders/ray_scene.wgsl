@@ -35,6 +35,16 @@ const SKIPS_DYNAMIC_TLAS: u32 = 0x80000000u;
 // than constant flags would, and saves scenes of many rays more
 // (docs/performance.md).
 fn first_intersection(flags: u32, mask: u32, origin: vec3<f32>, direction: vec3<f32>, start_distance: f32, end_distance: f32) -> RayIntersection {
+    return scene_intersection(flags, mask, origin, direction, start_distance, end_distance).intersection;
+}
+
+// `first_intersection`'s, and whether the dynamic TLAS holds it.
+struct SceneIntersection {
+    intersection: RayIntersection,
+    dynamic: bool,
+}
+
+fn scene_intersection(flags: u32, mask: u32, origin: vec3<f32>, direction: vec3<f32>, start_distance: f32, end_distance: f32) -> SceneIntersection {
     // Opaque, so one rayQueryProceed completes a traversal.
     var query: ray_query;
     let ray_flags = RAY_FLAG_FORCE_OPAQUE | (flags & ~SKIPS_DYNAMIC_TLAS);
@@ -45,7 +55,7 @@ fn first_intersection(flags: u32, mask: u32, origin: vec3<f32>, direction: vec3<
     if camera.dynamic_tlas_entries == 0u
         || (flags & SKIPS_DYNAMIC_TLAS) != 0u
         || (found && (flags & RAY_FLAG_TERMINATE_ON_FIRST_HIT) != 0u) {
-        return static_hit;
+        return SceneIntersection(static_hit, false);
     }
     // Only a dynamic triangle nearer than the static one can replace it.
     let dynamic_end_distance = select(end_distance, static_hit.t, found);
@@ -54,13 +64,13 @@ fn first_intersection(flags: u32, mask: u32, origin: vec3<f32>, direction: vec3<
     let extent = max(abs(origin), max(abs(bounds_min), abs(bounds_max)));
     let margin = DYNAMIC_TLAS_BOUNDS_MARGIN_SCALE * max(max(extent.x, extent.y), max(extent.z, 1.0));
     if !segment_meets_box(origin, direction, start_distance, dynamic_end_distance, bounds_min - margin, bounds_max + margin) {
-        return static_hit;
+        return SceneIntersection(static_hit, false);
     }
     rayQueryInitialize(&query, dynamic_tlas, RayDesc(ray_flags, mask, start_distance, dynamic_end_distance, origin, direction));
     rayQueryProceed(&query);
     let dynamic_hit = rayQueryGetCommittedIntersection(&query);
     if dynamic_hit.kind == RAY_QUERY_INTERSECTION_NONE {
-        return static_hit;
+        return SceneIntersection(static_hit, false);
     }
-    return dynamic_hit;
+    return SceneIntersection(dynamic_hit, true);
 }
