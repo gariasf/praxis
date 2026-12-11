@@ -4007,7 +4007,7 @@ fn sphere_crossing(radius: f64, zenith_cosine: f64, sphere_radius: f64, far: boo
 
 /// The optical depth from `radius` at `zenith_cosine` to the top of the atmosphere by
 /// the midpoint rule over `steps`, in f64.
-fn optical_depth(radius: f64, zenith_cosine: f64, steps: u32) -> [f64; 3] {
+pub(super) fn optical_depth(radius: f64, zenith_cosine: f64, steps: u32) -> [f64; 3] {
     let length = sphere_crossing(
         radius,
         zenith_cosine,

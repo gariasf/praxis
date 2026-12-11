@@ -22,6 +22,7 @@ use crate::cooked::{CookedLight, CookedMaterial, CookedPlacement, chunk_holding}
 use crate::environment::Environment;
 use crate::helmet::HelmetAssets;
 use crate::render::CrowdForm;
+use crate::render::sky_pass::TOP_OF_ATMOSPHERE_ILLUMINANCE;
 #[cfg(feature = "cook")]
 use crate::streaming::{LoadedChunks, load_chunk};
 use crate::time::{FixedTime, SIXTY_HERTZ, TICK, TICK_SECONDS};
@@ -671,8 +672,9 @@ impl ReferenceScene {
         }
     }
 
-    /// The scene's sun, of `SUN_ILLUMINANCE`, `SUN_COLOUR` on a sunny day
-    /// and white elsewhere: a directional light whose forward axis is
+    /// The scene's sun, white, of the luminous solar constant on a sunny
+    /// day, which the sky pass takes through the atmosphere, and of
+    /// `SUN_ILLUMINANCE` elsewhere: a directional light whose forward axis is
     /// turned to shine along the scene's direction.
     /// town's stands 33° up in the south-southwest, behind the camera's
     /// street, so the street takes the sun between long shadows. house's
@@ -698,31 +700,26 @@ impl ReferenceScene {
             rotation: glam::Quat::from_rotation_arc(glam::Vec3::NEG_Z, direction.normalize()),
             ..Transform::IDENTITY
         };
-        let color = if self.is_sunny_day() {
-            SUN_COLOUR
+        let intensity = if self.is_sunny_day() {
+            TOP_OF_ATMOSPHERE_ILLUMINANCE
         } else {
-            glam::Vec3::ONE
+            SUN_ILLUMINANCE
         };
         let light = DirectionalLight {
-            color,
-            intensity: SUN_ILLUMINANCE,
+            color: glam::Vec3::ONE,
+            intensity,
         };
         (transform, light)
     }
 
-    /// The scene's surroundings: from all around, a tenth of the sun's
-    /// illuminance, `SKY_LIGHT_COLOUR` on a sunny day and white elsewhere,
-    /// and a blue background whose luminance in cd/m² is a tenth to three
-    /// tenths of the sun's illuminance in lux, which a sunny day's sky
-    /// covers.
+    /// The scene's surroundings: from all around, white, a tenth of the
+    /// sun's illuminance, which on a sunny day the sky pass replaces with
+    /// the sky's, and a blue background whose luminance in cd/m² is a tenth
+    /// to three tenths of the sun's illuminance in lux, which a sunny day's
+    /// sky covers.
     pub(crate) fn environment(self) -> Environment {
-        let sky_light_colour = if self.is_sunny_day() {
-            SKY_LIGHT_COLOUR
-        } else {
-            glam::Vec3::ONE
-        };
         Environment {
-            ambient_illuminance: sky_light_colour * (0.1 * SUN_ILLUMINANCE),
+            ambient_illuminance: glam::Vec3::splat(0.1 * SUN_ILLUMINANCE),
             background_luminance: glam::vec3(0.1, 0.2, 0.3) * SUN_ILLUMINANCE,
             sky: self.is_sunny_day(),
         }
@@ -763,14 +760,6 @@ const SUN_ILLUMINANCE: f32 = 100_000.0;
 
 /// A sunny day's exposure in town, world and house's yard.
 const SUNNY_DAY_EV100: f32 = 15.0;
-
-/// A sunny day's sun, warm, chosen by hand. Its luminance is 1, so the sun
-/// keeps its illuminance.
-const SUN_COLOUR: glam::Vec3 = glam::Vec3::new(1.166, 0.974, 0.765);
-
-/// A sunny day's sky light, blue, chosen by hand. Its luminance is 1, so the
-/// sky light keeps its illuminance.
-const SKY_LIGHT_COLOUR: glam::Vec3 = glam::Vec3::new(0.575, 1.03, 1.954);
 
 /// Red, green, blue and yellow, 2 m up and 2 m from the origin along X and Z,
 /// each giving the sun's illuminance 3 m away and reaching 20 m.
@@ -1736,47 +1725,30 @@ mod tests {
         }
     }
 
-    /// town, world and house stand under a warm sun and a blue sky light,
-    /// each colour of luminance 1 so that the sun gives 100,000 lx and the
-    /// sky light 10,000, at a sunny day's EV100; the other scenes stand
-    /// under a white sun and sky light, with the sun's illuminance exposed
-    /// to 1 at EV100 16.35.
+    /// town, world and house stand under a white sun of the luminous solar
+    /// constant, which the sky pass takes through the atmosphere and adds
+    /// the sky's light to, at a sunny day's EV100; the other scenes stand
+    /// under a white sun of 100,000 lx and a white sky light of 10,000, with
+    /// the sun's illuminance exposed to 1 at EV100 16.35.
     #[test]
-    fn town_world_and_house_take_a_sunny_days_light_and_the_rest_a_white_sun_exposed_to_one() {
-        let near = |actual: glam::Vec3, expected: [f32; 3], tolerance: f32| {
-            (actual - glam::Vec3::from_array(expected))
-                .abs()
-                .max_element()
-                <= tolerance
-        };
-        let luminance = glam::Vec3::from_array(crate::render::targets::LUMINANCE_COEFFICIENTS);
+    fn town_world_and_house_take_the_skys_light_and_the_rest_a_white_sun_exposed_to_one() {
         for scene in ReferenceScene::ALL {
             let sunny = matches!(
                 scene,
                 ReferenceScene::Town | ReferenceScene::World | ReferenceScene::House
             );
-            let (sun_colour, sky_light, ev100) = if sunny {
-                ([1.166, 0.974, 0.765], [5_750.0, 10_300.0, 19_540.0], 15.0)
+            let (sun_illuminance, ev100) = if sunny {
+                (133_800.0, 15.0)
             } else {
-                ([1.0; 3], [10_000.0; 3], 16.3466)
+                (100_000.0, 16.3466)
             };
             let (_, sun) = scene.sun();
-            assert!(
-                near(sun.color, sun_colour, 1e-6),
-                "{scene:?}: {}",
-                sun.color
-            );
-            assert_eq!(sun.intensity, 100_000.0, "{scene:?}");
-            assert!(
-                (sun.color.dot(luminance) - 1.0).abs() < 1e-3,
-                "{scene:?}: {}",
-                sun.color
-            );
-            let ambient = scene.environment().ambient_illuminance;
-            assert!(near(ambient, sky_light, 0.01), "{scene:?}: {ambient}");
-            assert!(
-                (ambient.dot(luminance) / 10_000.0 - 1.0).abs() < 1e-3,
-                "{scene:?}: {ambient}"
+            assert_eq!(sun.color, glam::Vec3::ONE, "{scene:?}");
+            assert_eq!(sun.intensity, sun_illuminance, "{scene:?}");
+            assert_eq!(
+                scene.environment().ambient_illuminance,
+                glam::Vec3::splat(10_000.0),
+                "{scene:?}"
             );
             assert_eq!(scene.environment().sky, sunny, "{scene:?}");
             // Frame 750 stands in house's yard; its rooms have an EV100 of their own.

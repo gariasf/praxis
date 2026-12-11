@@ -1,11 +1,15 @@
 //! The sky pass (ADR 0028): a compute pass that, on a frame with a sky,
 //! rebuilds the atmosphere's transmittance, multiple-scattering and sky-view
-//! tables. The lit pass draws the sky from the sky-view table where it drew
-//! no surface.
+//! tables and integrates the sky's and the sun's illuminance at the ground,
+//! then copies them into the light uniform's ambient and the sun's
+//! intensity. The lit pass draws the sky from the sky-view table where it
+//! drew no surface.
 
 use crate::render::bind_groups::{SKY_TABLES, compute_pipeline, pipeline_layout};
 use crate::render::readback::FrameTimestamps;
+use crate::render::renderer::SharedBuffers;
 use crate::render::shaders;
+use crate::render::uniforms::{LightData, LightUniform};
 use crate::stats::{Counted, GpuMemory, GpuMemoryKind};
 
 /// The sky pass's label, and its name in frame stats.
@@ -62,6 +66,8 @@ pub struct SkyUniform {
 /// reads of them.
 pub struct SkyPass {
     uniform: Counted<wgpu::Buffer>,
+    /// The sky's illuminance at the ground, then the sun's, each a `vec4`.
+    lighting: Counted<wgpu::Buffer>,
     _transmittance: Counted<wgpu::Texture>,
     transmittance_view: wgpu::TextureView,
     _multiple_scattering: Counted<wgpu::Texture>,
@@ -69,7 +75,7 @@ pub struct SkyPass {
     sky_view_texture_view: wgpu::TextureView,
     sampler: wgpu::Sampler,
     /// Each stage's pipeline, group and workgroups, in the order they run.
-    stages: [(wgpu::ComputePipeline, wgpu::BindGroup, [u32; 3]); 3],
+    stages: [(wgpu::ComputePipeline, wgpu::BindGroup, [u32; 3]); 4],
 }
 
 impl SkyPass {
@@ -109,6 +115,16 @@ impl SkyPass {
                 label: Some("Sky Uniform"),
                 size: size_of::<SkyUniform>() as u64,
                 usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            },
+        );
+        let lighting = memory.create_buffer(
+            device,
+            GpuMemoryKind::SceneAndPassBuffers,
+            &wgpu::BufferDescriptor {
+                label: Some("Sky Lighting"),
+                size: 2 * size_of::<[f32; 4]>() as u64,
+                usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
                 mapped_at_creation: false,
             },
         );
@@ -167,9 +183,21 @@ impl SkyPass {
                 ],
                 tiles(SKY_VIEW_SIZE),
             ),
+            stage(
+                "build_sky_lighting",
+                vec![
+                    ("sky", uniform.as_entire_binding()),
+                    sampler_binding(),
+                    ("sky_transmittance", view(&transmittance_view)),
+                    ("multiple_scattering", view(&multiple_scattering_view)),
+                    ("sky_lighting_out", lighting.as_entire_binding()),
+                ],
+                [1, 1, 1],
+            ),
         ];
         SkyPass {
             uniform,
+            lighting,
             _transmittance: transmittance,
             transmittance_view,
             _multiple_scattering: multiple_scattering,
@@ -181,11 +209,14 @@ impl SkyPass {
     }
 
     /// Records the pass into `encoder`, timed into `timestamps`, for the
-    /// frame's uniform as uploaded.
+    /// frame's uniform as uploaded, then copies the sky's illuminance at the
+    /// ground into the light uniform's ambient and the sun's into the
+    /// intensity of the first light, the sun, in `shared_buffers`.
     pub fn record(
         &self,
         encoder: &mut wgpu::CommandEncoder,
         timestamps: &mut Option<FrameTimestamps<'_>>,
+        shared_buffers: &SharedBuffers,
     ) {
         let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
             label: Some(SKY_PASS),
@@ -198,6 +229,22 @@ impl SkyPass {
             pass.set_bind_group(SKY_TABLES.index, bind_group, &[]);
             pass.dispatch_workgroups(*columns, *rows, *layers);
         }
+        drop(pass);
+        let vec4_bytes = size_of::<[f32; 4]>() as u64;
+        encoder.copy_buffer_to_buffer(
+            &self.lighting,
+            0,
+            &shared_buffers.light,
+            std::mem::offset_of!(LightUniform, ambient_illuminance) as u64,
+            vec4_bytes,
+        );
+        encoder.copy_buffer_to_buffer(
+            &self.lighting,
+            vec4_bytes,
+            &shared_buffers.lights,
+            std::mem::offset_of!(LightData, intensity) as u64,
+            size_of::<[f32; 3]>() as u64,
+        );
     }
 
     /// The frame's `SkyUniform`, which the CPU writes.
@@ -215,5 +262,232 @@ impl SkyPass {
 
     pub fn sampler(&self) -> &wgpu::Sampler {
         &self.sampler
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::assets::pools::tests::read_storage;
+    use crate::gpu::GpuContext;
+    use crate::render::shader_function_tests::{gpu_context, optical_depth};
+    use crate::scenes::ReferenceScene;
+
+    /// Under `town`'s sun, 33.3° up, the sky pass gives the sun's
+    /// illuminance at the ground as the luminous solar constant through the
+    /// atmosphere, about 105,300 lx of luminance: f64's transmittance over
+    /// 20,000 steps, within 1% for the table's 64 steps, its interpolation
+    /// and fp16. Under a sun 2° below the horizon the sun gives none. Both
+    /// land in the first light's intensity, and the sky's in the light
+    /// uniform's ambient, a bluer light than the sun's on level ground, within
+    /// 4% of the sky-view table's texels summed in f64, each times its cell's
+    /// exact ∫ cos θ dω over the upper hemisphere: the stage's 256 directions
+    /// take less of the haze's peak about the sun, red the most, 2.8% under
+    /// on the M4 Pro; the rest of both buffers stays as written.
+    #[test]
+    fn the_sun_at_towns_33_degrees_reaches_the_ground_through_the_atmosphere() {
+        let Some(context) = gpu_context() else {
+            return;
+        };
+        let (device, queue) = (&context.device, &context.queue);
+        let memory = GpuMemory::new(false, 0.25);
+        let pass = SkyPass::new(device, &memory);
+        let buffer = |label, size| {
+            memory.create_buffer(
+                device,
+                GpuMemoryKind::SceneAndPassBuffers,
+                &wgpu::BufferDescriptor {
+                    label: Some(label),
+                    size,
+                    usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+                    mapped_at_creation: false,
+                },
+            )
+        };
+        let shared_buffers = SharedBuffers {
+            camera: buffer("Camera", 256),
+            light: buffer("Light", size_of::<LightUniform>() as u64),
+            lights: buffer("Lights", 2 * size_of::<LightData>() as u64),
+            instances: buffer("Instances", 256),
+        };
+        let written_light = LightUniform {
+            directional_light_count: 1,
+            point_light_count: 1,
+            ..LightUniform::default()
+        };
+        let written_lights = [
+            LightData {
+                bounces: 1,
+                intensity: [-1.0; 3],
+                _pad_intensity: 7,
+                ..LightData::default()
+            },
+            LightData {
+                range: 20.0,
+                intensity: [-2.0; 3],
+                ..LightData::default()
+            },
+        ];
+        let (sun_transform, _) = ReferenceScene::Town.sun();
+        let towns_sun = -(sun_transform.rotation * glam::Vec3::NEG_Z);
+        let below_horizon = glam::vec3(
+            (2.0f32).to_radians().cos(),
+            -(2.0f32).to_radians().sin(),
+            0.0,
+        );
+        let ground = f64::from(PLANET_RADIUS_KM) + 0.001;
+        let luminance = |rgb: [f64; 3]| {
+            (0..3)
+                .map(|channel| {
+                    rgb[channel]
+                        * f64::from(crate::render::targets::LUMINANCE_COEFFICIENTS[channel])
+                })
+                .sum::<f64>()
+        };
+        for toward_sun in [towns_sun, below_horizon] {
+            let uniform = SkyUniform {
+                toward_sun: toward_sun.to_array(),
+                camera_altitude_km: 0.0,
+                ..SkyUniform::default()
+            };
+            queue.write_buffer(pass.uniform(), 0, bytemuck::bytes_of(&uniform));
+            queue.write_buffer(&shared_buffers.light, 0, bytemuck::bytes_of(&written_light));
+            queue.write_buffer(
+                &shared_buffers.lights,
+                0,
+                bytemuck::cast_slice(&written_lights),
+            );
+            let mut encoder =
+                device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+            pass.record(&mut encoder, &mut None, &shared_buffers);
+            queue.submit([encoder.finish()]);
+            let light: LightUniform = read_storage(&context, &shared_buffers.light, 1)[0];
+            let lights: Vec<LightData> = read_storage(&context, &shared_buffers.lights, 2);
+            let sun = lights[0].intensity.map(f64::from);
+            let expected = if toward_sun.y > 0.0 {
+                optical_depth(ground, f64::from(toward_sun.y), 20_000)
+                    .map(|depth| f64::from(TOP_OF_ATMOSPHERE_ILLUMINANCE) * (-depth).exp())
+            } else {
+                [0.0; 3]
+            };
+            for channel in 0..3 {
+                assert!(
+                    (sun[channel] - expected[channel]).abs() <= 0.01 * expected[channel],
+                    "toward {toward_sun}: {sun:?}, expected {expected:?}"
+                );
+            }
+            if toward_sun == towns_sun {
+                assert!((luminance(expected) / 105_300.0 - 1.0).abs() < 1e-3);
+                let [red, green, blue, _] = light.ambient_illuminance.map(f64::from);
+                let sky = [red, green, blue];
+                assert!(
+                    sky[2] > sky[0] && sky[2] / sky[0] > sun[2] / sun[0],
+                    "{sky:?}"
+                );
+                let from_table = sky_view_illuminance(&context, &pass);
+                for channel in 0..3 {
+                    assert!(
+                        (sky[channel] / from_table[channel] - 1.0).abs() < 0.04,
+                        "{sky:?}, the sky-view table's {from_table:?}"
+                    );
+                }
+            }
+            assert_eq!(
+                (light.directional_light_count, light.point_light_count),
+                (1, 1)
+            );
+            assert_eq!((lights[0].bounces, lights[0]._pad_intensity), (1, 7));
+            assert_eq!(lights[1].intensity, [-2.0; 3]);
+        }
+    }
+
+    /// The illuminance on level ground at the camera of the sky-view table
+    /// `pass` holds, each texel above the horizon taken as constant over its
+    /// cell between the texel centres' midpoints, in f64.
+    fn sky_view_illuminance(context: &GpuContext, pass: &SkyPass) -> [f64; 3] {
+        let [width, height] = SKY_VIEW_SIZE;
+        let device = &context.device;
+        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("Sky View Read-back"),
+            source: wgpu::ShaderSource::Wgsl(
+                "@group(0) @binding(0) var table: texture_2d<f32>;
+                @group(0) @binding(1) var<storage, read_write> texels: array<vec4<f32>>;
+                @compute @workgroup_size(8, 8)
+                fn copy_texels(@builtin(global_invocation_id) texel: vec3<u32>) {
+                    let size = textureDimensions(table);
+                    if all(texel.xy < size) {
+                        texels[texel.y * size.x + texel.x] = textureLoad(table, texel.xy, 0);
+                    }
+                }"
+                .into(),
+            ),
+        });
+        let pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+            label: Some("Sky View Read-back"),
+            layout: None,
+            module: &module,
+            entry_point: Some("copy_texels"),
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            cache: None,
+        });
+        let texels = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("Sky View Texels"),
+            size: u64::from(width * height) * size_of::<[f32; 4]>() as u64,
+            usage: wgpu::BufferUsages::STORAGE,
+            mapped_at_creation: false,
+        });
+        let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("Sky View Read-back"),
+            layout: &pipeline.get_bind_group_layout(0),
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(pass.sky_view()),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: texels.as_entire_binding(),
+                },
+            ],
+        });
+        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        {
+            let mut compute = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor::default());
+            compute.set_pipeline(&pipeline);
+            compute.set_bind_group(0, &bind_group, &[]);
+            compute.dispatch_workgroups(width.div_ceil(8), height.div_ceil(8), 1);
+        }
+        context.queue.submit([encoder.finish()]);
+        let texels: Vec<[f32; 4]> = read_storage(context, &texels, (width * height) as usize);
+
+        let ground = f64::from(PLANET_RADIUS_KM) + 0.001;
+        let horizon_distance = (ground.powi(2) - f64::from(PLANET_RADIUS_KM).powi(2)).sqrt();
+        let horizon_zenith = std::f64::consts::PI - (horizon_distance / ground).acos();
+        let zenith = |unit_v: f64| {
+            let unit_v = unit_v.clamp(0.0, 0.5);
+            (horizon_zenith * (1.0 - (1.0 - 2.0 * unit_v).powi(2))).min(std::f64::consts::FRAC_PI_2)
+        };
+        let azimuth = |unit_u: f64| (1.0 - 2.0 * unit_u.clamp(0.0, 1.0).powi(2)).acos();
+        let cell = |index: u32, size: u32| {
+            let last = f64::from(size - 1);
+            [
+                (f64::from(index) - 0.5) / last,
+                (f64::from(index) + 0.5) / last,
+            ]
+        };
+        let mut illuminance = [0.0; 3];
+        for row in 0..height {
+            let [top, bottom] = cell(row, height).map(zenith);
+            let cosine_weighted_span = bottom.sin().powi(2) - top.sin().powi(2);
+            for column in 0..width {
+                let [near, far] = cell(column, width).map(azimuth);
+                let texel = texels[(row * width + column) as usize];
+                for channel in 0..3 {
+                    illuminance[channel] +=
+                        f64::from(texel[channel]) * (far - near) * cosine_weighted_span;
+                }
+            }
+        }
+        illuminance.map(|relative| relative * f64::from(TOP_OF_ATMOSPHERE_ILLUMINANCE))
     }
 }

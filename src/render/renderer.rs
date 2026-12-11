@@ -1032,7 +1032,8 @@ impl Renderer {
         // Here, not at the frame's start: rewriting the tables waits for the
         // frame before's lit pass, which reads them.
         if frame.sky.is_some() {
-            self.sky_pass.record(&mut encoder, &mut timestamps);
+            self.sky_pass
+                .record(&mut encoder, &mut timestamps, &self.shared_buffers);
         }
         self.main_pass.record_lit_pass(
             &mut encoder,
