@@ -936,8 +936,6 @@ mod tests {
             bounds: [[0.0; 3]; 2],
             texel_densities: vec![(1.0 / finest_pixel_metres_per_metre() / 2048.0) as f32],
             materials: vec![Some(material)],
-            primitive_areas: vec![1.0],
-            bounce_colour: Default::default(),
         })
     }
 

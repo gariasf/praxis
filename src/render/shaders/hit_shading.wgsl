@@ -1,4 +1,4 @@
-// What a hit reads for its Instance, the emissive in cd/m².
+// What a hit reads for its Material, the emissive in cd/m².
 struct BounceColour {
     diffuse_colour: vec3<f32>,
     emissive: vec3<f32>,

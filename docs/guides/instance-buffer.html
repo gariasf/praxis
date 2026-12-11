@@ -428,7 +428,7 @@ let position = camera_relative_position(instance.anchor, instance.offset, camera
   <p>The hit's colour is not in the slot: the trace reads <code>bounce_colours[hit.instance_custom_data]</code>, a Bounce colour per slot, 8 bytes, in a buffer the Probe update owns. Each frame the update writes, for the same runs of slots as the Instance writes, the Bounce colour of each Instance written: its overriding Material's, else its Mesh's, and black for a slot with no Mesh. The light the hit sends back comes from the sun and from the point lights the Light grid lists at its point (<a href="light-grid.html">The Light grid</a>), not from the slot; how it shades is on <a href="probe-update.html#hit">The Probe update</a>.</p>
 <pre class="code"><code><span class="comment">/// The Bounce colour of the Material that overrides `instance`'s Mesh's, else
 /// of its Mesh, black for a slot that draws nothing.</span>
-pub fn packed_bounce_colour(
+pub fn hit_material(
     instance: &amp;InstanceData,
     meshes: &amp;MeshPool,
     materials: &amp;MaterialPool,
@@ -436,7 +436,7 @@ pub fn packed_bounce_colour(
     if instance.mesh == NO_MESH {
         PackedBounceColour::default()
     } else if instance.material_id != NO_MATERIAL {
-        materials.packed_bounce_colour(instance.material_id)
+        materials.hit_material(instance.material_id)
     } else {
         meshes.bounce_colour(instance.mesh, materials)
     }

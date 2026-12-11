@@ -173,7 +173,7 @@ struct MaterialData {
     metallic_roughness: vec4<f32>,
     emissive: vec4<f32>,
     // A Layer per Channel: albedo, normal, metallic-roughness, occlusion;
-    // the emissive Channel's is extra.x.
+    // the emissive Channel's is extra.x. extra.yz is its packed Bounce colour.
     layers: vec4<u32>,
     extra: vec4<u32>,
 };
@@ -220,7 +220,9 @@ struct InstanceData {
 // last, with its LOD error; the box that holds its vertices, its lowest
 // corner, then its highest; and where its BLAS's triangles lie: LOD 0's
 // index stream from first_index of the index Arena, each counting from
-// first_vertex of the vertex Arena.
+// first_vertex of the vertex Arena; and, after that stream, its Primitive
+// table: per Primitive, in order, the BLAS triangle its run ends before and
+// its Material ID, none for a Mesh no ray traces.
 struct MeshData {
     lod_count: u32,
     first_meshlets: array<u32, MESH_MAX_LODS>,
@@ -233,6 +235,8 @@ struct MeshData {
     bounds_max: array<f32, 3>,
     first_vertex: u32,
     first_index: u32,
+    first_primitive: u32,
+    primitive_count: u32,
 }
 
 // The LOD an Instance draws of a Mesh's `lod_count`: the coarsest whose LOD

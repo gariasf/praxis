@@ -37,7 +37,7 @@ mod shader_tests;
 pub use acceleration_structures::{
     DYNAMIC_TLAS_CAPACITY, blas_bytes, compacted_blas_fraction, tlas_bytes,
 };
-pub use bounce_colour::{BounceColour, PackedBounceColour};
+pub use bounce_colour::BounceColour;
 pub use buffer_view_pass::BufferView;
 pub use instance::{InstanceData, NO_MATERIAL, NO_MESH};
 pub use prepare::{FrameData, FramePreparer};

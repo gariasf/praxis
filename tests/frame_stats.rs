@@ -68,13 +68,13 @@ fn capture_reports_the_pbr_sweep_frame_stats() {
     // slots in use, submits the static TLAS's build, which uploads their ten
     // entries, each as its backend's instance record, and streams the
     // Chunks: the sphere Mesh's bytes in the Arenas, which the cook's
-    // simplifier leaves a few apart between machines, its 228-byte Mesh
+    // simplifier leaves a few apart between machines, its 236-byte Mesh
     // table entry and ten 80-byte Materials.
     let entry_bytes = match context.backend() {
         wgpu::Backend::Metal => 72,
         _ => 64,
     };
-    let streamed_bytes = last.arena_bytes_in_use + 228 + 10 * 80;
+    let streamed_bytes = last.arena_bytes_in_use + 236 + 10 * 80;
     assert_eq!(
         frames[0].uploaded_bytes,
         10 * 128 + 144 + 32 + 5 * 48 + 4 + 10 * entry_bytes + streamed_bytes
@@ -157,7 +157,7 @@ fn capture_reports_the_pbr_sweep_frame_stats() {
     // Staging: three slots of the first frame's 1700 uploaded bytes rounded
     // up to 2048. The load's staging is gone.
     let staging = 3 * 2048;
-    // The scene and pass buffers: the Mesh table of 16,371 Meshes of 228
+    // The scene and pass buffers: the Mesh table of 16,371 Meshes of 236
     // bytes, 222 Materials of 80 bytes and 285 Far proxies' Materials
     // beside them, the camera and light uniforms, the
     // light buffer of 4,893 lights of 48 bytes, 488,448 Instances of 128
@@ -176,7 +176,7 @@ fn capture_reports_the_pbr_sweep_frame_stats() {
     // 48-byte placement and grid of a bit for each of 1,024² cells, the
     // bend pass's 4,096 bends of 20 bytes, and the sky pass's 80-byte uniform
     // and its 256 × 64, 32 × 32 and 192 × 108 tables of 8-byte texels.
-    let scene_and_pass_buffers = 16_371 * 228
+    let scene_and_pass_buffers = 16_371 * 236
         + (222 + 285) * 80
         + 144
         + 32
@@ -231,7 +231,8 @@ fn capture_reports_the_pbr_sweep_frame_stats() {
     // of 49 vertices of 28 bytes, less the one vertex at each pole that only
     // a dropped triangle used, which the cook's weld drops; and every LOD's
     // Meshlets as its Blob holds them, 20 bytes each, with a u32 per triangle
-    // and per Meshlet vertex.
+    // and per Meshlet vertex; and its one Primitive's 8-byte entry in its
+    // Primitive table.
     let sphere = CookedCache::new(COOKED_CACHE_DIRECTORY)
         .mesh(AssetId::new(
             AssetSource::Scene(ReferenceScene::PbrSweep.name()),
@@ -254,6 +255,7 @@ fn capture_reports_the_pbr_sweep_frame_stats() {
             + meshlets().count() as u64 * 20
             + meshlet_vertices as u64 * 4
             + meshlet_triangles as u64 * 4
+            + 8
     );
 
     let timed: Vec<&str> = last
@@ -365,9 +367,8 @@ fn capture_reports_the_pbr_sweep_frame_stats() {
 /// whose fetched triangle misses their point, of Probes disabled, and of
 /// lights past a Light grid cell's 31 and past a hit's 4; the Light grid's
 /// 16 × 8 × 16 cells a Cascade, each 128 bytes, its 31 lights and their count;
-/// 8 bytes of Bounce colour for each of the 488,448 Instance slots; and 64
-/// bytes for each of the 64 boxes of Interior volumes and 80 for each of their
-/// 64 Openings. Every frame holds house's two volumes and updates 2,048 Probes
+/// and 64 bytes for each of the 64 boxes of Interior volumes and 80 for each
+/// of their 64 Openings. Every frame holds house's two volumes and updates 2,048 Probes
 /// of one Cascade with those rays, timed: first each Cascade's cycle of 8 in
 /// turn, the finest's one longer, as its first traces the static
 /// TLAS before its first build, then of every 16 frames the finest's in 12, the
@@ -406,7 +407,6 @@ fn the_probes_switch_counts_four_cascades_and_each_frame_updates_as_many_probes_
         + 262_144 * 16
         + 4 * 4
         + 4 * 16 * 8 * 16 * (31 + 1) * 4
-        + 488_448 * 8
         + 64 * 64
         + 64 * 80;
     let bytes_of = |stats: &praxis::FrameStats, kind: GpuMemoryKind| {

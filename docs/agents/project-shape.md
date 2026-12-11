@@ -153,7 +153,7 @@ src/
                                  geometry, and the two render passes
                                  that blend the rays into the Probes;
                                  bounce_colour: what those
-                                 rays' hits read for each Instance slot;
+                                 rays' hits read for each Material;
                                  light_grid: the Light grid's cells and
                                  the fill, in the same compute pass,
                                  that lists each cell's point lights;
