@@ -8,7 +8,7 @@ pub struct LightUniform {
     pub point_light_count: u32,
     /// 1 on a frame whose sky pass runs, whose aerial perspective the lit
     /// pass applies, or 0.
-    pub sky: u32,
+    pub has_sky: u32,
     pub _pad: u32,
 }
 

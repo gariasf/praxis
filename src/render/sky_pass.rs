@@ -46,11 +46,12 @@ pub const TRANSMITTANCE_SIZE: [u32; 2] = [256, 64];
 pub const MULTIPLE_SCATTERING_SIZE: [u32; 2] = [32, 32];
 pub const SKY_VIEW_SIZE: [u32; 2] = [192, 108];
 /// The aerial perspective volume: texels across the view, by slices of
-/// distance from the camera [ref:hillaire-2020-aerial-perspective-volume].
+/// distance from the camera, the paper's
+/// [ref:hillaire-2020-aerial-perspective-volume].
 pub const AERIAL_PERSPECTIVE_SIZE: [u32; 3] = [32, 32, 32];
 /// The distance from the camera at which the aerial perspective volume's last
-/// slice ends; its slices are finer near the camera, by the square of their
-/// index.
+/// slice ends, the paper's; its slices are finer near the camera, by the
+/// square of their index, as Hillaire's code spaces them over 128 km.
 pub const AERIAL_PERSPECTIVE_RANGE_KM: f32 = 32.0;
 /// Steps along a ray of the transmittance table.
 pub const TRANSMITTANCE_SAMPLES: u32 = 64;
@@ -118,12 +119,14 @@ impl SkyPass {
             let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
             (texture, view)
         };
-        let flat = |[width, height]: [u32; 2]| [width, height, 1];
+        let one_layer = |[width, height]: [u32; 2]| [width, height, 1];
         let (transmittance, transmittance_view) =
-            table("Sky Transmittance", flat(TRANSMITTANCE_SIZE));
-        let (multiple_scattering, multiple_scattering_view) =
-            table("Sky Multiple Scattering", flat(MULTIPLE_SCATTERING_SIZE));
-        let (sky_view, sky_view_texture_view) = table("Sky View", flat(SKY_VIEW_SIZE));
+            table("Sky Transmittance", one_layer(TRANSMITTANCE_SIZE));
+        let (multiple_scattering, multiple_scattering_view) = table(
+            "Sky Multiple Scattering",
+            one_layer(MULTIPLE_SCATTERING_SIZE),
+        );
+        let (sky_view, sky_view_texture_view) = table("Sky View", one_layer(SKY_VIEW_SIZE));
         let (aerial_perspective, aerial_perspective_view) =
             table("Sky Aerial Perspective", AERIAL_PERSPECTIVE_SIZE);
         let uniform = memory.create_buffer(
@@ -480,8 +483,8 @@ mod tests {
         let camera = glam::dvec3(0.0, f64::from(PLANET_RADIUS_KM + camera_altitude_km), 0.0);
         let texel = |slice: u32| texels[((slice * height + row) * width + column) as usize];
         for slice in [7, 31] {
-            let unit = f64::from(slice + 1) / f64::from(slices);
-            let length = f64::from(AERIAL_PERSPECTIVE_RANGE_KM) * unit * unit;
+            let slice_end = f64::from(slice + 1) / f64::from(slices);
+            let length = f64::from(AERIAL_PERSPECTIVE_RANGE_KM) * slice_end * slice_end;
             let steps = 20_000;
             let step_length = length / f64::from(steps);
             let depth = (0..steps).fold([0.0; 3], |sum, step| {
@@ -490,12 +493,12 @@ mod tests {
                 std::array::from_fn(|channel| sum[channel] + extinction[channel] * step_length)
             });
             let expected = depth.iter().map(|depth| (-depth).exp()).sum::<f64>() / 3.0;
-            let held = texel(slice);
+            let air = texel(slice);
             assert!(
-                (f64::from(held[3]) - expected).abs() < 1e-3,
-                "slice {slice}, {length} km: {held:?}, expected {expected}"
+                (f64::from(air[3]) - expected).abs() < 1e-3,
+                "slice {slice}, {length} km: {air:?}, expected {expected}"
             );
-            assert!(held[2] > held[0], "slice {slice}: {held:?}");
+            assert!(air[2] > air[0], "slice {slice}: {air:?}");
         }
         let (near, far) = (texel(7), texel(31));
         assert!(

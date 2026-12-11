@@ -4668,6 +4668,51 @@ fn the_aerial_perspective_lookup_finds_each_slice_at_its_texels_centre() {
     }
 }
 
+/// The screen coordinates of a clip-space point are its own divided by w,
+/// 0 to 1 from the top left, so the centre of each of the aerial
+/// perspective volume's texels, whose ray the sky pass builds through clip
+/// (2u − 1, 1 − 2v), reads back at its own (u, v) at any depth and w: to
+/// 1e-6, a division and a fused multiply-add.
+#[test]
+fn the_aerial_perspective_volume_holds_a_points_ray_at_its_screen_coordinates() {
+    let Some(context) = gpu_context() else {
+        return;
+    };
+    let [width, height, _] = sky_pass::AERIAL_PERSPECTIVE_SIZE;
+    let centres: Vec<[f64; 2]> = [(0, 0), (5, 27), (16, 16), (31, 31)]
+        .map(|(column, row)| {
+            [
+                (f64::from(column) + 0.5) / f64::from(width),
+                (f64::from(row) + 0.5) / f64::from(height),
+            ]
+        })
+        .into();
+    let homogeneous_w = 2.5;
+    let inputs: Vec<[f32; 4]> = (centres.iter())
+        .map(|&[u, v]| {
+            [
+                ((2.0 * u - 1.0) * homogeneous_w) as f32,
+                ((1.0 - 2.0 * v) * homogeneous_w) as f32,
+                0.3,
+                homogeneous_w as f32,
+            ]
+        })
+        .collect();
+    let results = evaluate(
+        &context,
+        "vec4<f32>(sky_screen_uv(input), 0.0, 0.0)",
+        &inputs,
+    );
+    for (centre, result) in centres.into_iter().zip(results) {
+        for axis in 0..2 {
+            assert!(
+                (f64::from(result[axis]) - centre[axis]).abs() <= 1e-6,
+                "{centre:?}: {result:?}"
+            );
+        }
+    }
+}
+
 /// Through air that keeps the share T of a surface's light and scatters L
 /// relative to the sun above the atmosphere, a surface's luminance S reads
 /// S (1 − w + w T) + w L E for the share w of the air taken, E the luminous
@@ -4691,15 +4736,15 @@ fn the_air_between_keeps_its_share_of_a_surface_and_adds_its_own() {
         &[],
     );
     let solar_constant = f64::from(sky_pass::TOP_OF_ATMOSPHERE_ILLUMINANCE);
-    for ([surface, held], result) in cases.into_iter().zip(results) {
+    for ([surface, air], result) in cases.into_iter().zip(results) {
         let weight = f64::from(surface[3]);
-        let kept = 1.0 - weight + weight * f64::from(held[3]);
+        let kept = 1.0 - weight + weight * f64::from(air[3]);
         for channel in 0..3 {
             let expected = f64::from(surface[channel]) * kept
-                + weight * f64::from(held[channel]) * solar_constant;
+                + weight * f64::from(air[channel]) * solar_constant;
             assert!(
                 (f64::from(result[channel]) - expected).abs() <= 1e-6 * expected,
-                "{surface:?} through {held:?}: {result:?}, expected {expected}"
+                "{surface:?} through {air:?}: {result:?}, expected {expected}"
             );
         }
         if weight == 0.0 {

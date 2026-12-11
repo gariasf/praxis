@@ -186,7 +186,7 @@ struct LightUniform {
     directional_light_count: u32,
     point_light_count: u32,
     // 1 on a frame whose sky pass runs, or 0.
-    sky: u32,
+    has_sky: u32,
 }
 
 // A light as the light buffer holds it, directional lights first, then point

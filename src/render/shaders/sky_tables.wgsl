@@ -238,8 +238,8 @@ fn build_sky_view(@builtin(global_invocation_id) texel: vec3<u32>) {
 
 // For each of the volume's view rays across the target, the luminance the
 // air scatters toward the camera up to each slice's far end and the mean of
-// its transmittance there, from samples that grow with the slice: Hillaire's
-// camera volume [ref:hillaire-2020-aerial-perspective-volume].
+// its transmittance there [ref:hillaire-2020-aerial-perspective-volume],
+// from samples that grow with the slice. A ray stops at the ground.
 @compute @workgroup_size(SKY_TABLE_TILE_SIZE, SKY_TABLE_TILE_SIZE)
 fn build_aerial_perspective(@builtin(global_invocation_id) texel: vec3<u32>) {
     if any(texel >= SKY_AERIAL_PERSPECTIVE_SIZE) {

@@ -37,9 +37,8 @@ fn fs_sky(in: SkyVertexOutput) -> @location(0) vec4<f32> {
 // sees it through the air between them, from the aerial perspective volume;
 // unchanged on a frame without a sky, by a select, not a branch.
 fn sky_aerial_perspective(camera_relative_position: vec3<f32>, luminance: vec3<f32>) -> vec3<f32> {
-    let clip = camera.view_proj * vec4<f32>(camera_relative_position, 1.0);
-    let uv = vec2<f32>(0.5, -0.5) * clip.xy / clip.w + 0.5;
+    let uv = sky_screen_uv(camera.view_proj * vec4<f32>(camera_relative_position, 1.0));
     let depth_and_weight = sky_aerial_perspective_depth_and_weight(length(camera_relative_position) * 0.001);
-    let held = textureSampleLevel(aerial_perspective, sky_sampler, vec3<f32>(uv, depth_and_weight.x), 0.0);
-    return sky_through_air(luminance, held, select(0.0, depth_and_weight.y, light.sky != 0u));
+    let air = textureSampleLevel(aerial_perspective, sky_sampler, vec3<f32>(uv, depth_and_weight.x), 0.0);
+    return sky_through_air(luminance, air, select(0.0, depth_and_weight.y, light.has_sky != 0u));
 }
