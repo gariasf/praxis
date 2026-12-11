@@ -42,11 +42,37 @@ fn probe_texel(in: ProbeMapVertex, side_texels: u32) -> ProbeTexel {
     );
 }
 
+struct BlendedIrradiance {
+    @location(0) irradiance: vec4<f32>,
+    // Its change per spacing moved along the texel's direction.
+    @location(1) gradient: vec4<f32>,
+}
+
+// How the irradiance along `direction` changes per spacing the Probe moves along it, from `rays`, the ray of
+// each side of each edge: each border between two rays' cells moves, as the Probe does, at the rate the nearer of
+// their two hits sets, and the cell it moves into takes the other's radiance over the border's projected length
+// [ref:ward-heckbert-1992-translational-gradient]. A uniform field gives none.
+fn translational_gradient(direction: vec3<f32>, first_ray: u32) -> vec3<f32> {
+    var gradient = vec3<f32>(0.0);
+    for (var index = 0u; index < arrayLength(&probe_ray_edges); index++) {
+        let edge = probe_ray_edges[index];
+        let facing = dot(direction, edge.midpoint);
+        let first = probe_rays[first_ray + (edge.rays & 0xffffu)];
+        let second = probe_rays[first_ray + (edge.rays >> 16u)];
+        if facing <= 0.0 || first.w == NO_SAMPLE || second.w == NO_SAMPLE {
+            continue;
+        }
+        let nearer = max(min(abs(first.w), abs(second.w)), 1e-3);
+        gradient += (first.rgb - second.rgb) * (edge.length * -dot(direction, edge.across) * facing / nearer);
+    }
+    return gradient;
+}
+
 // Each ray weighs by its cosine to the texel's direction [ref:majercik-2019-ddgi-probe-update].
 @fragment
-fn blend_irradiance(in: ProbeMapVertex) -> @location(0) vec4<f32> {
+fn blend_irradiance(in: ProbeMapVertex) -> BlendedIrradiance {
     if in.state == PROBE_DISABLED {
-        return vec4<f32>(0.0, 0.0, 0.0, 1.0);
+        return BlendedIrradiance(vec4<f32>(0.0, 0.0, 0.0, 1.0), vec4<f32>(0.0, 0.0, 0.0, 1.0));
     }
     let texel = probe_texel(in, PROBE_IRRADIANCE_SIDE_TEXELS);
     var weighted = vec3<f32>(0.0);
@@ -62,7 +88,11 @@ fn blend_irradiance(in: ProbeMapVertex) -> @location(0) vec4<f32> {
         discard;
     }
     let irradiance = PI * PROBE_LIGHT_SCALE * weighted / max(weight_sum, 1e-30);
-    return vec4<f32>(min(irradiance, vec3<f32>(LARGEST_HALF)), texel.replaced);
+    let gradient = PROBE_LIGHT_SCALE * translational_gradient(texel.direction, texel.first_ray);
+    return BlendedIrradiance(
+        vec4<f32>(min(irradiance, vec3<f32>(LARGEST_HALF)), texel.replaced),
+        vec4<f32>(clamp(gradient, vec3<f32>(-LARGEST_HALF), vec3<f32>(LARGEST_HALF)), texel.replaced)
+    );
 }
 
 @fragment

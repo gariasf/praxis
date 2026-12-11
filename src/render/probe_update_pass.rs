@@ -127,9 +127,9 @@ pub struct ProbeUpdatePass {
     /// A `ProbeUpdateCounts`, which the GPU stats read back.
     counts: Counted<wgpu::Buffer>,
     /// Counted while the groups bind them.
-    _buffers: [Counted<wgpu::Buffer>; 3],
-    /// Each Cascade's irradiance and depth moments.
-    layer_views: [[wgpu::TextureView; 2]; CASCADE_COUNT],
+    _buffers: [Counted<wgpu::Buffer>; 4],
+    /// Each Cascade's irradiance, its gradient and depth moments.
+    layer_views: [[wgpu::TextureView; 3]; CASCADE_COUNT],
     uniform: ProbeUpdateUniform,
     cascade_uniforms: [ProbeCascade; CASCADE_COUNT],
     cascade_updates: [CascadeUpdates; CASCADE_COUNT],
@@ -197,6 +197,19 @@ impl ProbeUpdatePass {
             .expect("a buffer created mapped is mapped")
             .copy_from_slice(bytemuck::cast_slice(&directions));
         ray_directions.unmap();
+        let edges = probe_ray_edges(&directions);
+        let ray_edges = buffer(
+            "Probe Ray Edges",
+            size_of_val(edges.as_slice()) as u64,
+            wgpu::BufferUsages::STORAGE,
+            true,
+        );
+        ray_edges
+            .slice(..)
+            .get_mapped_range_mut()
+            .expect("a buffer created mapped is mapped")
+            .copy_from_slice(bytemuck::cast_slice(&edges));
+        ray_edges.unmap();
         let rays = buffer(
             "Probe Rays",
             u64::from(PROBE_RAYS_PER_FRAME) * size_of::<[f32; 4]>() as u64,
@@ -267,6 +280,7 @@ impl ProbeUpdatePass {
         );
 
         let irradiance_view = Cascades::layers(cascades.irradiance());
+        let irradiance_gradient_view = Cascades::layers(cascades.irradiance_gradient());
         let depth_moments_view = Cascades::layers(cascades.depth_moments());
         let sampled = wgpu::BindingResource::TextureView;
         let trace_layout = PROBE_TRACE_INPUTS.layout(device);
@@ -307,6 +321,10 @@ impl ProbeUpdatePass {
                 ("probe_rays", rays.as_entire_binding()),
                 ("probe_update_counts", counts.as_entire_binding()),
                 ("probe_irradiance", sampled(&irradiance_view)),
+                (
+                    "probe_irradiance_gradient",
+                    sampled(&irradiance_gradient_view),
+                ),
                 ("probe_depth_moments", sampled(&depth_moments_view)),
                 (
                     "probe_sampler",
@@ -324,7 +342,19 @@ impl ProbeUpdatePass {
             "Probe Blend Pipeline Layout",
             &[(&PROBE_BLEND_INPUTS, &blend_layout)],
         );
-        let blend_pipeline = |entry_point, format, write_mask| {
+        let blend_pipeline = |entry_point, format, write_mask, gradient_write_mask| {
+            let target = |write_mask| {
+                Some(wgpu::ColorTargetState {
+                    format,
+                    blend: (write_mask == wgpu::ColorWrites::ALL)
+                        .then_some(wgpu::BlendState::ALPHA_BLENDING),
+                    write_mask,
+                })
+            };
+            let targets: Vec<_> = std::iter::once(write_mask)
+                .chain(gradient_write_mask)
+                .map(target)
+                .collect();
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some(entry_point),
                 layout: Some(&blend_pipeline_layout),
@@ -337,12 +367,7 @@ impl ProbeUpdatePass {
                 fragment: Some(wgpu::FragmentState {
                     module: &blend_shader,
                     entry_point: Some(entry_point),
-                    targets: &[Some(wgpu::ColorTargetState {
-                        format,
-                        blend: (write_mask == wgpu::ColorWrites::ALL)
-                            .then_some(wgpu::BlendState::ALPHA_BLENDING),
-                        write_mask,
-                    })],
+                    targets: &targets,
                     compilation_options: wgpu::PipelineCompilationOptions::default(),
                 }),
                 primitive: wgpu::PrimitiveState::default(),
@@ -357,16 +382,19 @@ impl ProbeUpdatePass {
             "blend_irradiance",
             irradiance_format,
             wgpu::ColorWrites::ALL,
+            Some(wgpu::ColorWrites::ALL),
         );
         let belonging_pipeline = blend_pipeline(
             "write_belonging",
             irradiance_format,
             wgpu::ColorWrites::ALPHA,
+            Some(wgpu::ColorWrites::empty()),
         );
         let depth_moments_pipeline = blend_pipeline(
             "blend_depth_moments",
             cascades.depth_moments().format(),
             wgpu::ColorWrites::ALL,
+            None,
         );
         let blend_bind_group = PROBE_BLEND_INPUTS.bind_group(
             device,
@@ -379,10 +407,16 @@ impl ProbeUpdatePass {
                 ("camera", shared.camera.as_entire_binding()),
                 ("probe_cascades", cascades_buffer.as_entire_binding()),
                 ("interior_boxes", interior_boxes.as_entire_binding()),
+                ("probe_ray_edges", ray_edges.as_entire_binding()),
             ],
         );
         let layer_views = std::array::from_fn(|cascade| {
-            [cascades.irradiance(), cascades.depth_moments()].map(|texture| {
+            [
+                cascades.irradiance(),
+                cascades.irradiance_gradient(),
+                cascades.depth_moments(),
+            ]
+            .map(|texture| {
                 texture.create_view(&wgpu::TextureViewDescriptor {
                     dimension: Some(wgpu::TextureViewDimension::D2),
                     base_array_layer: cascade as u32,
@@ -409,7 +443,7 @@ impl ProbeUpdatePass {
             interior_boxes,
             interior_openings,
             counts,
-            _buffers: [ray_directions, rays, schedule],
+            _buffers: [ray_directions, ray_edges, rays, schedule],
             uniform: ProbeUpdateUniform::default(),
             cascade_uniforms: Default::default(),
             cascade_updates: CASCADE_SPACINGS_METRES.map(|spacing_metres| CascadeUpdates {
@@ -623,33 +657,39 @@ impl ProbeUpdatePass {
             pass.set_bind_group(PROBE_SCHEDULE_INPUTS.index, &self.schedule_bind_group, &[]);
             pass.dispatch_workgroups(PROBES_PER_FRAME / PROBE_TRACE_WORKGROUP_SIZE, 1, 1);
         }
-        let [irradiance_view, depth_moments_view] = &self.layer_views[self.updated_cascade];
+        let [irradiance_view, gradient_view, depth_moments_view] =
+            &self.layer_views[self.updated_cascade];
+        fn attachment(view: &wgpu::TextureView) -> Option<wgpu::RenderPassColorAttachment<'_>> {
+            Some(wgpu::RenderPassColorAttachment {
+                view,
+                resolve_target: None,
+                depth_slice: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Load,
+                    store: wgpu::StoreOp::Store,
+                },
+            })
+        }
+        let irradiance_attachments = [attachment(irradiance_view), attachment(gradient_view)];
+        let depth_moments_attachments = [attachment(depth_moments_view)];
         let blends = [
             (
-                irradiance_view,
+                &irradiance_attachments[..],
                 &self.irradiance_pipeline,
                 Some(&self.belonging_pipeline),
                 None,
             ),
             (
-                depth_moments_view,
+                &depth_moments_attachments[..],
                 &self.depth_moments_pipeline,
                 None,
                 blend_writes,
             ),
         ];
-        for (view, pipeline, belonging_pipeline, timestamp_writes) in blends {
+        for (color_attachments, pipeline, belonging_pipeline, timestamp_writes) in blends {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some(PROBE_UPDATE_PASS),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view,
-                    resolve_target: None,
-                    depth_slice: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Load,
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
+                color_attachments,
                 depth_stencil_attachment: None,
                 occlusion_query_set: None,
                 timestamp_writes,
@@ -700,6 +740,63 @@ fn probe_ray_directions() -> [[f32; 4]; PROBE_RAYS as usize] {
         let angle = golden_angle * ray as f64;
         [radius * angle.cos(), height, radius * angle.sin(), 0.0].map(|value| value as f32)
     })
+}
+
+/// The border two neighbouring rays' cells share on the sphere, as
+/// `probes.wgsl` declares it.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, bytemuck::Pod, bytemuck::Zeroable)]
+struct ProbeRayEdge {
+    midpoint: [f32; 3],
+    length: f32,
+    across: [f32; 3],
+    rays: u32,
+}
+
+/// The borders of the cells of `directions` on the sphere, each point's cell
+/// the directions nearer it than any other (a spherical Voronoi diagram).
+fn probe_ray_edges(directions: &[[f32; 4]]) -> Vec<ProbeRayEdge> {
+    use std::f64::consts::FRAC_PI_2;
+    let points: Vec<glam::DVec3> = directions
+        .iter()
+        .map(|[x, y, z, _]| glam::dvec3(f64::from(*x), f64::from(*y), f64::from(*z)))
+        .collect();
+    let mut edges = Vec::new();
+    for (first, &first_point) in points.iter().enumerate() {
+        for (second, &second_point) in points.iter().enumerate().skip(first + 1) {
+            if first_point.dot(second_point) < 0.5 {
+                continue;
+            }
+            // The great circle equally far from both, from its point between them.
+            let middle = (first_point + second_point).normalize();
+            let along = (first_point - second_point).normalize().cross(middle);
+            let (mut start, mut end) = (-FRAC_PI_2, FRAC_PI_2);
+            for (other, &other_point) in points.iter().enumerate() {
+                if other == first || other == second {
+                    continue;
+                }
+                let nearer = first_point - other_point;
+                let angle = nearer.dot(along).atan2(nearer.dot(middle));
+                start = start.max(angle - FRAC_PI_2);
+                end = end.min(angle + FRAC_PI_2);
+            }
+            if end - start <= 1e-9 {
+                continue;
+            }
+            let centre = (start + end) / 2.0;
+            let midpoint = middle * centre.cos() + along * centre.sin();
+            edges.push(ProbeRayEdge {
+                midpoint: midpoint.as_vec3().to_array(),
+                length: (end - start) as f32,
+                across: (second_point - first_point)
+                    .normalize()
+                    .as_vec3()
+                    .to_array(),
+                rays: first as u32 | (second as u32) << 16,
+            });
+        }
+    }
+    edges
 }
 
 #[cfg(test)]
@@ -1158,5 +1255,75 @@ mod tests {
         }
         let mean = directions.iter().sum::<glam::Vec3>() / PROBE_RAYS as f32;
         assert!(mean.length() < 1.0 / PROBE_RAYS as f32, "{mean}");
+    }
+
+    #[test]
+    fn ray_edges_tile_the_sphere() {
+        let edges = probe_ray_edges(&probe_ray_directions());
+        // A triangulation's dual: three edges a cell, each shared, less Euler's six.
+        assert!(
+            edges.len() <= 3 * PROBE_RAYS as usize - 6,
+            "{}",
+            edges.len()
+        );
+        assert!(
+            edges.len() >= 3 * PROBE_RAYS as usize - 6 - 8,
+            "{}",
+            edges.len()
+        );
+    }
+
+    /// A disc of unit radiance half a metre in radius, a metre away along each of 64
+    /// directions, the rest dark and far: irradiance facing it
+    /// π R² / (R² + D²), which grows by 2π R² D / (R² + D²)² a metre moved
+    /// toward it, the edges' gradient as `probe_blend.wgsl`'s
+    /// `translational_gradient` sums it.
+    #[test]
+    fn ray_edges_give_a_discs_translational_gradient() {
+        let directions = probe_ray_directions();
+        let edges = probe_ray_edges(&directions);
+        let ray = |index: u32| {
+            let [x, y, z, _] = directions[index as usize];
+            dvec3(f64::from(x), f64::from(y), f64::from(z))
+        };
+        let (radius, distance) = (0.5_f64, 1.0_f64);
+        let expected = std::f64::consts::TAU * radius * radius * distance
+            / (radius * radius + distance * distance).powi(2);
+        let toward_count = 64;
+        let mut sum = 0.0;
+        for toward_index in 0..toward_count {
+            let height = 1.0 - (2.0 * toward_index as f64 + 1.0) / toward_count as f64;
+            let angle = 2.399_963 * toward_index as f64 + 0.5;
+            let side = (1.0 - height * height).sqrt();
+            let toward = dvec3(side * angle.cos(), height, side * angle.sin());
+            let found = |index: u32| {
+                let facing = ray(index).dot(toward);
+                if facing * (radius * radius + distance * distance).sqrt() >= distance {
+                    (1.0, distance / facing)
+                } else {
+                    (0.0, 100.0)
+                }
+            };
+            let gradient: f64 = edges
+                .iter()
+                .map(|edge| {
+                    let midpoint = glam::Vec3::from(edge.midpoint).as_dvec3();
+                    let across = glam::Vec3::from(edge.across).as_dvec3();
+                    let facing = toward.dot(midpoint);
+                    let (first, second) = (found(edge.rays & 0xffff), found(edge.rays >> 16));
+                    if facing <= 0.0 {
+                        return 0.0;
+                    }
+                    (first.0 - second.0) * f64::from(edge.length) * -toward.dot(across) * facing
+                        / first.1.min(second.1)
+                })
+                .sum();
+            sum += gradient;
+        }
+        let mean = sum / toward_count as f64;
+        assert!(
+            (mean / expected - 1.0).abs() < 0.05,
+            "mean {mean} expected {expected}"
+        );
     }
 }

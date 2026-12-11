@@ -400,6 +400,7 @@ pub const PROBE_TRACE_INPUTS: BindGroupDefinition = BindGroupDefinition {
         storage("probe_rays", "array<vec4<f32>>"),
         storage("probe_update_counts", "ProbeUpdateCounts"),
         probe_texture("probe_irradiance", wgpu::ShaderStages::COMPUTE),
+        probe_texture("probe_irradiance_gradient", wgpu::ShaderStages::COMPUTE),
         probe_texture("probe_depth_moments", wgpu::ShaderStages::COMPUTE),
         filtering_sampler("probe_sampler", wgpu::ShaderStages::COMPUTE),
         interior_boxes(wgpu::ShaderStages::COMPUTE),
@@ -437,6 +438,11 @@ pub const PROBE_BLEND_INPUTS: BindGroupDefinition = BindGroupDefinition {
             wgpu::ShaderStages::VERTEX,
         ),
         interior_boxes(wgpu::ShaderStages::VERTEX),
+        read_only_storage(
+            "probe_ray_edges",
+            "array<ProbeRayEdge>",
+            wgpu::ShaderStages::FRAGMENT,
+        ),
     ],
 };
 

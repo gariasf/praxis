@@ -31,6 +31,16 @@ struct ProbeUpdateCounts {
     hit_lights_overflowed: atomic<u32>,
 }
 
+// The border two neighbouring rays' cells share on the sphere: the middle of its arc, its length in radians,
+// the unit direction across it from the first ray's cell to the second's, and the two rays, the first in the
+// low 16 bits.
+struct ProbeRayEdge {
+    midpoint: vec3<f32>,
+    length: f32,
+    across: vec3<f32>,
+    rays: u32,
+}
+
 const PROBE_EMPTY: u32 = 0u;
 // The first update that sampled its every ray.
 const PROBE_FILLING: u32 = 1u;

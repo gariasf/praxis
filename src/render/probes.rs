@@ -186,6 +186,8 @@ fn anchored_position(anchor: [i32; 3], offset: [f32; 3]) -> glam::DVec3 {
 /// `PROBE_DISABLED`. The irradiance's alpha is the belonging of its place.
 pub(crate) struct Cascades {
     irradiance: Counted<wgpu::Texture>,
+    /// Each irradiance texel's change per spacing along its direction.
+    irradiance_gradient: Counted<wgpu::Texture>,
     depth_moments: Counted<wgpu::Texture>,
     states: Counted<wgpu::Buffer>,
     sampler: wgpu::Sampler,
@@ -225,6 +227,12 @@ impl Cascades {
                 IRRADIANCE_FORMAT,
                 blended,
             ),
+            irradiance_gradient: texture(
+                "Probe Irradiance Gradient",
+                IRRADIANCE_SIDE_TEXELS,
+                IRRADIANCE_FORMAT,
+                blended,
+            ),
             depth_moments: texture(
                 "Probe Depth Moments",
                 DEPTH_MOMENTS_SIDE_TEXELS,
@@ -252,6 +260,10 @@ impl Cascades {
 
     pub(crate) fn irradiance(&self) -> &wgpu::Texture {
         &self.irradiance
+    }
+
+    pub(crate) fn irradiance_gradient(&self) -> &wgpu::Texture {
+        &self.irradiance_gradient
     }
 
     pub(crate) fn depth_moments(&self) -> &wgpu::Texture {
