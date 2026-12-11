@@ -2547,6 +2547,86 @@ fn a_probes_visibility_is_chebyshevs_one_tailed_bound_on_its_depth_moments() {
     }
 }
 
+/// A normal's step is one Probe along the grid axis of its largest component,
+/// x before y before z where two are as large, toward that component's sign,
+/// positive at 0.
+#[test]
+fn a_normals_step_is_one_probe_along_its_largest_axis_toward_its_sign() {
+    let Some(context) = gpu_context() else {
+        return;
+    };
+    let diagonal = std::f32::consts::FRAC_1_SQRT_2;
+    let normals: Vec<[f32; 4]> = [
+        [1.0, 0.0, 0.0],
+        [-1.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0],
+        [0.0, -1.0, 0.0],
+        [0.0, 0.0, 1.0],
+        [0.0, 0.0, -1.0],
+        [0.6, 0.8, 0.0],
+        [-0.8, 0.6, 0.0],
+        [0.3, -0.5, 0.81],
+        [diagonal, diagonal, 0.0],
+        [0.0, -diagonal, -diagonal],
+        [-diagonal, 0.0, diagonal],
+        [0.0, 0.0, 0.0],
+    ]
+    .iter()
+    .map(|&[x, y, z]| [x, y, z, 0.0])
+    .collect();
+    let results = evaluate(&context, "vec4<f32>(probe_step_along(input.xyz), 0.0)", &normals);
+
+    for (normal, result) in normals.iter().zip(results) {
+        let size = normal.map(f32::abs);
+        let axis = if size[0] >= size[1].max(size[2]) {
+            0
+        } else if size[1] >= size[2] {
+            1
+        } else {
+            2
+        };
+        let mut expected = [0.0; 4];
+        expected[axis] = if normal[axis] >= 0.0 { 1.0 } else { -1.0 };
+        // Exact: a choice among literals.
+        assert_eq!(result, expected, "normal {normal:?}");
+    }
+}
+
+/// A Probe's light carried s of the way toward the next Probe's is the line
+/// through them, h + s (n - h), before the first, between them and past the
+/// next, held at 0 where the line falls below it.
+#[test]
+fn a_probes_light_carried_toward_the_next_follows_their_line_and_holds_at_none() {
+    let Some(context) = gpu_context() else {
+        return;
+    };
+    let pairs = [[600.0, 400.0], [400.0, 600.0], [250.0, 250.0], [0.0, 120.0], [80.0, 0.0]];
+    let steps = [-1.5, -0.5, -0.25, 0.0, 0.3, 0.5, 1.0, 1.4];
+    let inputs: Vec<[f32; 4]> = pairs
+        .iter()
+        .flat_map(|&[held, next]| steps.map(|step| [held, next, step, 0.0]))
+        .collect();
+    let results = evaluate(
+        &context,
+        "vec4<f32>(probe_light_carried(vec3<f32>(input.x, 0.5 * input.x, 0.0), \
+         vec3<f32>(input.y, 0.5 * input.y, 0.0), input.z), 0.0)",
+        &inputs,
+    );
+
+    for (input, result) in inputs.iter().zip(results) {
+        let [held, next, step] = [input[0], input[1], input[2]].map(f64::from);
+        let line = |held: f64, next: f64| (held + step * (next - held)).max(0.0);
+        let case = format_args!("{held} lx carried {step} toward {next} lx");
+        let expected = [line(held, next), line(0.5 * held, 0.5 * next), 0.0];
+        for channel in 0..3 {
+            // WGSL floor about 2e-4 lx: a subtraction, a product and a sum of
+            // values up to about 1,500, each within half an f32 ULP of 1/16.
+            assert_close(result[channel], expected[channel], 2e-4, case);
+        }
+        assert_eq!(result[3], 0.0, "{case}");
+    }
+}
+
 /// A blend's cases, each Probe's field holding `irradiance`: a sample point's
 /// place in its cage, at its corners, centre and between; the surface's
 /// normal, along axes, a diagonal and an oblique one; and each Probe's depth

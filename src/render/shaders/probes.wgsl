@@ -135,6 +135,24 @@ fn probe_sample_bias(normal: vec3<f32>, view_direction: vec3<f32>) -> vec3<f32> 
     return (normal * 0.2 + view_direction * 0.8) * (0.75 * 0.3);
 }
 
+// One Probe along the grid axis nearest `normal`, toward where it points.
+fn probe_step_along(normal: vec3<f32>) -> vec3<f32> {
+    let size = abs(normal);
+    let axis = select(
+        select(vec3<f32>(0.0, 0.0, 1.0), vec3<f32>(0.0, 1.0, 0.0), size.y >= size.z),
+        vec3<f32>(1.0, 0.0, 0.0),
+        size.x >= max(size.y, size.z)
+    );
+    return axis * select(-1.0, 1.0, dot(axis, normal) >= 0.0);
+}
+
+// A Probe's light `held` adjusted by its translational gradient [ref:ward-heckbert-1992-translational-gradient],
+// the change to `next`, the light of the Probe one step on, over `steps` of a step: the line through both, past
+// either Probe too, held at none.
+fn probe_light_carried(held: vec3<f32>, next: vec3<f32>, steps: f32) -> vec3<f32> {
+    return max(held + steps * (next - held), vec3<f32>(0.0));
+}
+
 // `from_first` is in spacings from `first`, the cage's Probe below the point on every axis; `share` is how
 // much of the light there the cage's Cascade gives where its Probes have it all.
 struct ProbeCage {

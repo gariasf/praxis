@@ -37,7 +37,43 @@ fn hit_indirect_illuminance(from_camera: vec3<f32>, normal: vec3<f32>, direction
     let last = CASCADE_COUNT - 1u;
     let none_filled = any(probe_cascades[last].filled_first + 1u >= probe_cascades[last].filled_end);
     let outside = select(light.ambient_illuminance.rgb, vec3<f32>(0.0), none_filled);
+    hit_lookup_bias = probe_sample_bias(facing, -direction);
     return cascades_illuminance(from_camera, facing, -direction, outside);
+}
+
+// The bias `cascades_illuminance` adds to the hit, in spacings; set before each lookup at a hit.
+var<private> hit_lookup_bias: vec3<f32>;
+
+fn probe_light_at(cascade: u32, probe: vec3<u32>, normal: vec3<f32>) -> vec4<f32> {
+    let stored = stored_probe(probe, probe_cascades[cascade].scroll);
+    let coordinates = probe_map_coordinates(stored, normal, PROBE_IRRADIANCE_SIDE_TEXELS);
+    return textureSampleLevel(probe_irradiance, probe_sampler, coordinates, cascade, 0.0);
+}
+
+// A Probe's light along `normal`, carried to the hit along its change toward the next Probe the normal points
+// to, where that one is updated, enabled and of the same belonging, so a hit past the Probes nearest it does not
+// take their light, measured nearer what lights them, as its own.
+fn probe_irradiance_along(cascade: u32, cage: ProbeCage, corner: u32, normal: vec3<f32>) -> vec4<f32> {
+    let probe = cage.first + probe_cage_corner(corner);
+    let held = probe_light_at(cascade, probe, normal);
+    let step = probe_step_along(normal);
+    let next = vec3<i32>(probe) + vec3<i32>(step);
+    let filled = all(next >= vec3<i32>(probe_cascades[cascade].filled_first))
+        && all(next < vec3<i32>(probe_cascades[cascade].filled_end));
+    let next_probe = vec3<u32>(clamp(next, vec3<i32>(0), vec3<i32>(PROBE_COUNTS - 1u)));
+    let next_held = probe_light_at(cascade, next_probe, normal);
+    let next_stored = stored_probe(next_probe, probe_cascades[cascade].scroll);
+    let next_moments = textureSampleLevel(
+        probe_depth_moments,
+        probe_sampler,
+        probe_map_coordinates(next_stored, normal, PROBE_DEPTH_MOMENTS_SIDE_TEXELS),
+        cascade,
+        0.0
+    );
+    let usable = filled && next_moments.r >= 0.0 && round(next_held.a) == round(held.a);
+    let steps = dot(cage.from_first - hit_lookup_bias - vec3<f32>(probe_cage_corner(corner)), step);
+    let carried = probe_light_carried(held.rgb, next_held.rgb, steps);
+    return vec4<f32>(select(held.rgb, carried, usable), held.a);
 }
 
 // The cell that holds a point at `from_camera`, of the finest Cascade that has one.
