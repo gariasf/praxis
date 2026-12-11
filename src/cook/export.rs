@@ -1023,8 +1023,9 @@ mod tests {
     }
 
     /// Checks that each name `scene.json` uses is defined in it, and that
-    /// each file it names exists.
-    fn check_references(directory: &Path, scene: &Value) {
+    /// each file it names exists, a Texture's source file under `assets()`
+    /// only when `sources_fetched`.
+    fn check_references(directory: &Path, scene: &Value, sources_fetched: bool) {
         let exists = |file: &Value| {
             let file = file.as_str().unwrap();
             assert!(directory.join(file).exists(), "{file} is not written");
@@ -1046,7 +1047,10 @@ mod tests {
         }
         for material in materials.as_object().unwrap().values() {
             for texture in material["textures"].as_array().unwrap() {
-                exists(&texture["file"]);
+                let file = texture["file"].as_str().unwrap();
+                if sources_fetched || !Path::new(file).starts_with(assets()) {
+                    exists(&texture["file"]);
+                }
             }
         }
     }
@@ -1167,7 +1171,7 @@ mod tests {
             "materials": exported.materials,
             "renderables": [],
         });
-        check_references(&directory, &names);
+        check_references(&directory, &names, true);
         std::fs::remove_dir_all(&directory).ok();
     }
 
@@ -1192,7 +1196,7 @@ mod tests {
             let exported = read_scene(&directory);
             assert_eq!(exported["scene"], scene.name());
             assert!(!exported["renderables"].as_array().unwrap().is_empty());
-            check_references(&directory, &exported);
+            check_references(&directory, &exported, true);
             std::fs::remove_dir_all(&directory).ok();
         }
     }
@@ -1206,7 +1210,7 @@ mod tests {
             let directory = scratch(&format!("town-{frame}"));
             export_scene(ReferenceScene::Town, Some(frame), &assets(), &directory).unwrap();
             let scene = read_scene(&directory);
-            check_references(&directory, &scene);
+            check_references(&directory, &scene, assets().join("town").exists());
             std::fs::remove_dir_all(&directory).ok();
             scene
         };
@@ -1254,7 +1258,7 @@ mod tests {
             let directory = scratch(&format!("house-{frame}"));
             export_scene(ReferenceScene::House, Some(frame), &assets(), &directory).unwrap();
             let scene = read_scene(&directory);
-            check_references(&directory, &scene);
+            check_references(&directory, &scene, true);
             let what = |item: &str| format!("{item} at frame {frame}");
 
             let drawn_seconds = f64::from(frame + 1) / 60.0 - 1.0 / 64.0;
