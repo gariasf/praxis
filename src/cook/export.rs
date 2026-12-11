@@ -457,7 +457,7 @@ enum TextureFile {
         name: String,
         generate: ImageGenerator,
     },
-    /// An image file a glTF file names.
+    /// An image file a glTF file names, or a scene's fetched image.
     File(PathBuf),
     /// Image `image` held inside the glTF file at `path`.
     Embedded { path: PathBuf, image: usize },
@@ -503,15 +503,29 @@ impl Catalog {
         let guids = scene.source_files();
         if !guids.is_empty() {
             let manifest = read_manifest(assets, false)?;
-            for &guid in guids {
+            let source_path = |guid: u128| -> anyhow::Result<PathBuf> {
                 let entry = manifest
                     .iter()
                     .find(|entry| entry.guid().is_ok_and(|listed| listed == guid))
                     .with_context(|| format!("no manifest source has GUID {guid:032x}"))?;
-                let path = std::path::absolute(assets.join(&entry.path))?;
+                Ok(std::path::absolute(assets.join(&entry.path))?)
+            };
+            for &guid in guids {
+                let path = source_path(guid)?;
+                if !path
+                    .extension()
+                    .is_some_and(|extension| extension == "gltf" || extension == "glb")
+                {
+                    continue;
+                }
                 catalog
                     .add_gltf(guid, &path)
                     .with_context(|| format!("reading {}", path.display()))?;
+            }
+            for (name, channel, guid) in scene.fetched_textures() {
+                let file = TextureFile::File(source_path(guid)?);
+                let id = scene.texture_id(channel, &name);
+                catalog.textures.insert(id, (channel, file));
             }
         }
         Ok(catalog)

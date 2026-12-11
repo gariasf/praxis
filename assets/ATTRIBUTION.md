@@ -19,3 +19,12 @@ From [Khronos glTF-Sample-Assets](https://github.com/KhronosGroup/glTF-Sample-As
 Blue-noise textures: © 2016 Christoph Peters, CC0 1.0
 
 From Christoph Peters's [free blue-noise textures](https://momentsingraphics.de/BlueNoise.html), `Data/64_64/LDR_LLL1_0.png` of `FreeBlueNoiseTextures.zip`, unmodified: a 64² void-and-cluster mask, one channel repeated in red, green and blue. Licence: [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/legalcode), as the page and the generator's [repository](https://github.com/MomentsInGraphics/BlueNoise/blob/03147ffd50f97c500913cf84031b4cfa6648db78/LICENSE) state. Committed (7 KB). The tonemapping pass's dither reads its red channel, compiled into the binary from `src/render/dither_mask.bin`.
+
+## town/
+
+- White Stucco 02 by Dimitrios Savva, Poly Haven: CC0 1.0
+- Concrete Pavers 02 by Amal Kumar, Poly Haven: CC0 1.0
+- Asphalt 02 by Rob Tuytel, Poly Haven: CC0 1.0
+- Concrete Floor Worn 001 by Dimitrios Savva and Rico Cilliers, Poly Haven: CC0 1.0
+
+From [Poly Haven](https://polyhaven.com/textures), each set's 1k PNG albedo (`_diff`), OpenGL normal (`_nor_gl`) and occlusion-roughness-metallic (`_arm`) files, unmodified. Licence: [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/legalcode), as [Poly Haven's licence page](https://polyhaven.com/license) states. Fetched by `praxis fetch`, never committed.

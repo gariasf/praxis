@@ -28,9 +28,10 @@ use crate::transform::PreviousWorldTransform;
 #[derive(Clone, Copy)]
 enum TownMesh {
     Ground,
-    /// A unit cube on its base, scaled per Instance and drawn with its
-    /// Instance's Material: the blocks' slabs.
-    Box,
+    /// A block's slab, paved.
+    Sidewalk,
+    /// A park's slab, in grass.
+    Park,
     /// A building of `storeys` in `PLASTERS[plaster]`, its windows on its
     /// street fronts, +X and +Z.
     Building {
@@ -64,7 +65,8 @@ impl TownMesh {
     const fn name(self) -> &'static str {
         match self {
             TownMesh::Ground => "ground",
-            TownMesh::Box => "box",
+            TownMesh::Sidewalk => "sidewalk",
+            TownMesh::Park => "park",
             TownMesh::Building { storeys, plaster } => {
                 BUILDING_MESHES[(storeys - MIN_STOREYS) as usize][plaster]
             }
@@ -91,38 +93,13 @@ impl TownMesh {
     }
 }
 
-/// The Materials the box's Instances draw with; the other Meshes'
-/// Primitives name their own.
-#[derive(Clone, Copy)]
-enum BoxMaterial {
-    Concrete,
-    Grass,
-    Ochre,
-    Cream,
-    Rose,
-    Slate,
-}
-
-impl BoxMaterial {
-    /// The name it cooks under.
-    const fn name(self) -> &'static str {
-        match self {
-            BoxMaterial::Concrete => "concrete",
-            BoxMaterial::Grass => "grass",
-            BoxMaterial::Ochre => "ochre",
-            BoxMaterial::Cream => "cream",
-            BoxMaterial::Rose => "rose",
-            BoxMaterial::Slate => "slate",
-        }
-    }
-}
-
-/// The plasters the buildings are painted in.
-const PLASTERS: [BoxMaterial; 4] = [
-    BoxMaterial::Ochre,
-    BoxMaterial::Cream,
-    BoxMaterial::Rose,
-    BoxMaterial::Slate,
+/// The plasters the buildings are painted in: each one's Material and
+/// its mean albedo in linear sRGB, which tints the plaster Textures.
+const PLASTERS: [(&str, [f32; 3]); 4] = [
+    ("ochre plaster", [0.66, 0.45, 0.22]),
+    ("cream plaster", [0.78, 0.73, 0.60]),
+    ("rose plaster", [0.65, 0.36, 0.32]),
+    ("slate plaster", [0.32, 0.36, 0.41]),
 ];
 
 /// The building Meshes' names, by storeys over `MIN_STOREYS` and plaster.
@@ -303,11 +280,10 @@ enum Choice {
     Bird,
 }
 
-/// What the town places that does not move, as its Chunks hold it: its Mesh, its Material where it
-/// overrides the Mesh's, and its Transform.
+/// What the town places that does not move, as its Chunks hold it: its Mesh
+/// and its Transform.
 struct TownRenderable {
     mesh: TownMesh,
-    material: Option<BoxMaterial>,
     transform: Transform,
 }
 
@@ -315,28 +291,9 @@ impl TownRenderable {
     fn new(mesh: TownMesh, position: glam::DVec3, rotation: glam::Quat) -> Self {
         Self {
             mesh,
-            material: None,
             transform: Transform {
                 rotation,
                 ..Transform::from_translation(position)
-            },
-        }
-    }
-
-    /// The unit cube scaled to `size`, on `position`, turned by `rotation`.
-    fn cube(
-        material: BoxMaterial,
-        position: glam::DVec3,
-        rotation: glam::Quat,
-        size: glam::Vec3,
-    ) -> Self {
-        Self {
-            mesh: TownMesh::Box,
-            material: Some(material),
-            transform: Transform {
-                translation: position,
-                rotation,
-                scale: size,
             },
         }
     }
@@ -390,9 +347,7 @@ pub(crate) fn static_content() -> (Vec<CookedPlacement>, Vec<CookedLight>) {
         .into_iter()
         .map(|renderable| CookedPlacement {
             mesh: scene.mesh_id(renderable.mesh.name()),
-            material: renderable
-                .material
-                .map(|material| scene.material_id(material.name())),
+            material: None,
             translation: renderable.transform.translation,
             rotation: renderable.transform.rotation,
             scale: renderable.transform.scale,
@@ -454,17 +409,12 @@ impl Block {
     /// The block's slab, then its buildings or its park, then what stands
     /// along its sides.
     fn place(&self, placed: &mut Vec<TownRenderable>) {
-        let slab_side = 2.0 * BLOCK_HALF_SIDE as f32;
-        placed.push(TownRenderable::cube(
-            if self.park {
-                BoxMaterial::Grass
-            } else {
-                BoxMaterial::Concrete
-            },
-            self.centre,
-            glam::Quat::IDENTITY,
-            glam::vec3(slab_side, SIDEWALK_HEIGHT as f32, slab_side),
-        ));
+        let slab = if self.park {
+            TownMesh::Park
+        } else {
+            TownMesh::Sidewalk
+        };
+        placed.push(TownRenderable::new(slab, self.centre, glam::Quat::IDENTITY));
         if self.park {
             self.place_park(placed);
         } else {
@@ -874,9 +824,9 @@ pub(crate) fn camera_at(frame: u32) -> Camera {
 }
 
 #[cfg(feature = "cook")]
-pub(super) use generators::{bird, cuboid, merged};
+pub(crate) use generators::{SOURCE_FILES, fetched_textures, materials, meshes};
 #[cfg(feature = "cook")]
-pub(crate) use generators::{materials, meshes};
+pub(super) use generators::{bird, cuboid, merged};
 
 /// town's Materials and the Meshes they cook from, which only the cook
 /// reads.
@@ -887,22 +837,137 @@ mod generators {
     use glam::{Quat, Vec3, vec3};
 
     use super::{PLASTERS, TownMesh};
+    use crate::assets::MaterialChannel;
     use crate::cooked::CookedMaterial;
     use crate::scenes::world;
-    use crate::scenes::{Geometry, ScenePrimitive, ground_plane};
+    use crate::scenes::{Geometry, ReferenceScene, ScenePrimitive, ground_plane};
 
-    /// Every Material town's Meshes name or its boxes draw with: a base
-    /// colour in linear sRGB, metallic, roughness.
-    const MATERIALS: [(&str, [f32; 3], f32, f32); 18] = [
-        ("concrete", [0.42, 0.41, 0.39], 0.0, 0.85),
+    /// A CC0 PBR set of Poly Haven's, whose files `praxis fetch` fetches.
+    struct TextureSet {
+        /// The name its Textures cook under, one per Channel.
+        name: &'static str,
+        /// Its albedo, normal and metallic-roughness files' manifest GUIDs.
+        files: [u128; 3],
+        /// The surface its Textures span before they repeat, in metres.
+        metres: f32,
+        /// Its albedo file's mean in linear sRGB.
+        mean_albedo: [f32; 3],
+    }
+
+    /// The Channels of a `TextureSet`'s files, in order.
+    const SET_CHANNELS: [MaterialChannel; 3] = [
+        MaterialChannel::Albedo,
+        MaterialChannel::Normal,
+        MaterialChannel::MetallicRoughness,
+    ];
+
+    const PLASTER: TextureSet = TextureSet {
+        name: "plaster",
+        files: [
+            0xa11e6b03c5884c8caae685f044fc3686,
+            0x7465f756be1f489a80caf805d472b161,
+            0x3d7fc4f5306349a889d12c2d7cebcae3,
+        ],
+        metres: 1.8,
+        mean_albedo: [0.425, 0.420, 0.403],
+    };
+    const PAVING: TextureSet = TextureSet {
+        name: "paving",
+        files: [
+            0x94576b1b4acf4680bb8b6156e7f036f6,
+            0x0adafbe7c2904a589aec859d0c0cd482,
+            0xd8693dc792404d8e843064c675a82cca,
+        ],
+        metres: 2.0,
+        mean_albedo: [0.171, 0.119, 0.081],
+    };
+    const ASPHALT: TextureSet = TextureSet {
+        name: "asphalt",
+        files: [
+            0x7f4c20cf77154a4d827a3c49d63eaebd,
+            0x812d63f20f2b4521870c450f70b622d5,
+            0xaf33ce7eeba9446d8bd808ea640fa846,
+        ],
+        metres: 3.0,
+        mean_albedo: [0.112, 0.110, 0.098],
+    };
+    const ROOFING: TextureSet = TextureSet {
+        name: "roofing",
+        files: [
+            0xed21dc482c834f0b8ade9cf727c2c28e,
+            0x15f8c08bd7d7439fa15667d85ae1c5d5,
+            0x162f1e4184a542a69417c03efc1689cc,
+        ],
+        metres: 3.0,
+        mean_albedo: [0.093, 0.095, 0.090],
+    };
+    const TEXTURE_SETS: [&TextureSet; 4] = [&PLASTER, &PAVING, &ASPHALT, &ROOFING];
+
+    /// The manifest GUIDs of every file of `TEXTURE_SETS`.
+    pub(crate) const SOURCE_FILES: [u128; 3 * TEXTURE_SETS.len()] = {
+        let mut files = [0; 3 * TEXTURE_SETS.len()];
+        let mut index = 0;
+        while index < files.len() {
+            files[index] = TEXTURE_SETS[index / 3].files[index % 3];
+            index += 1;
+        }
+        files
+    };
+
+    /// The base colour of concrete, which paving and roofing average.
+    const CONCRETE: [f32; 3] = [0.42, 0.41, 0.39];
+
+    /// The textured Materials: the plasters, paving, asphalt and roofing,
+    /// each with the set it samples and the albedo it averages.
+    const TEXTURED_MATERIALS: [(&str, &TextureSet, [f32; 3]); 7] = [
+        (PLASTERS[0].0, &PLASTER, PLASTERS[0].1),
+        (PLASTERS[1].0, &PLASTER, PLASTERS[1].1),
+        (PLASTERS[2].0, &PLASTER, PLASTERS[2].1),
+        (PLASTERS[3].0, &PLASTER, PLASTERS[3].1),
+        ("paving", &PAVING, CONCRETE),
+        ("asphalt", &ASPHALT, [0.10, 0.10, 0.11]),
+        ("roofing", &ROOFING, CONCRETE),
+    ];
+
+    impl TextureSet {
+        /// A Material sampling the set's Textures, its base colour tinting
+        /// them to average `albedo`.
+        fn material(&self, albedo: [f32; 3]) -> CookedMaterial {
+            let [red, green, blue] =
+                std::array::from_fn(|channel| albedo[channel] / self.mean_albedo[channel]);
+            let [albedo, normal, metallic_roughness] = SET_CHANNELS
+                .map(|channel| Some(ReferenceScene::Town.texture_id(channel, self.name)));
+            CookedMaterial {
+                base_color: [red, green, blue, 1.0],
+                // Factors of 1 pass the metallic-roughness Texture through.
+                metallic: 1.0,
+                roughness: 1.0,
+                emissive: [0.0; 3],
+                normal_scale: 1.0,
+                textures: [albedo, normal, metallic_roughness, None, None],
+            }
+        }
+    }
+
+    /// The Textures town fetches, by name, with their Channel and the
+    /// manifest GUID of the file each cooks from.
+    pub(crate) fn fetched_textures() -> Vec<(String, MaterialChannel, u128)> {
+        TEXTURE_SETS
+            .iter()
+            .flat_map(|set| {
+                (SET_CHANNELS.into_iter().zip(set.files))
+                    .map(|(channel, guid)| (set.name.to_owned(), channel, guid))
+            })
+            .collect()
+    }
+
+    /// Every untextured Material town's Meshes name: a base colour in
+    /// linear sRGB, metallic, roughness.
+    const MATERIALS: [(&str, [f32; 3], f32, f32); 13] = [
         ("grass", [0.10, 0.26, 0.06], 0.0, 0.95),
-        ("ochre", [0.66, 0.45, 0.22], 0.0, 0.80),
-        ("cream", [0.78, 0.73, 0.60], 0.0, 0.80),
-        ("rose", [0.65, 0.36, 0.32], 0.0, 0.80),
         ("slate", [0.32, 0.36, 0.41], 0.0, 0.80),
         ("glass", [0.04, 0.05, 0.07], 0.0, 0.15),
         ("steel", [0.56, 0.57, 0.58], 1.0, 0.45),
-        ("asphalt", [0.10, 0.10, 0.11], 0.0, 0.90),
         ("paint", [0.80, 0.80, 0.77], 0.0, 0.50),
         ("wood", [0.30, 0.19, 0.10], 0.0, 0.80),
         ("bark", [0.20, 0.13, 0.08], 0.0, 0.90),
@@ -915,20 +980,23 @@ mod generators {
     ];
 
     pub(crate) fn materials() -> Vec<(String, CookedMaterial)> {
-        MATERIALS
-            .iter()
-            .map(|&(name, [red, green, blue], metallic, roughness)| {
-                let material = CookedMaterial {
-                    base_color: [red, green, blue, 1.0],
-                    metallic,
-                    roughness,
-                    emissive: [0.0; 3],
-                    normal_scale: 1.0,
-                    textures: [None; 5],
-                };
-                (name.to_owned(), material)
-            })
-            .collect()
+        let untextured =
+            MATERIALS
+                .iter()
+                .map(|&(name, [red, green, blue], metallic, roughness)| {
+                    let material = CookedMaterial {
+                        base_color: [red, green, blue, 1.0],
+                        metallic,
+                        roughness,
+                        emissive: [0.0; 3],
+                        normal_scale: 1.0,
+                        textures: [None; 5],
+                    };
+                    (name.to_owned(), material)
+                });
+        let textured = (TEXTURED_MATERIALS.iter())
+            .map(|&(name, set, albedo)| (name.to_owned(), set.material(albedo)));
+        untextured.chain(textured).collect()
     }
 
     pub(crate) fn meshes() -> Vec<(&'static str, Vec<ScenePrimitive>)> {
@@ -978,13 +1046,15 @@ mod generators {
                 TownMesh::Ground,
                 vec![of(
                     "asphalt",
-                    vec![ground_plane((super::GROUND_TILE_METRES / 2.0) as f32, 1.0)],
+                    // Whole repeats a tile, so the streets run on across tiles.
+                    vec![ground_plane(
+                        (super::GROUND_TILE_METRES / 2.0) as f32,
+                        (super::GROUND_TILE_METRES as f32 / ASPHALT.metres).round(),
+                    )],
                 )],
             ),
-            (
-                TownMesh::Box,
-                vec![(cuboid(vec3(-0.5, 0.0, -0.5), vec3(0.5, 1.0, 0.5)), None)],
-            ),
+            (TownMesh::Sidewalk, vec![of("paving", vec![block_slab()])]),
+            (TownMesh::Park, vec![of("grass", vec![block_slab()])]),
             (
                 TownMesh::AirConditioner,
                 vec![of(
@@ -1193,7 +1263,7 @@ mod generators {
                 (0..PLASTERS.len()).map(move |plaster| {
                     (
                         TownMesh::Building { storeys, plaster },
-                        building(storeys, PLASTERS[plaster].name()),
+                        building(storeys, PLASTERS[plaster].0),
                     )
                 })
             });
@@ -1204,15 +1274,14 @@ mod generators {
             .collect()
     }
 
-    /// A building of `storeys` about its base's centre: its walls, roof and
-    /// base in `plaster`, their UVs in `world::FACADE_METRES` as `world`'s
-    /// walls take them, and the windows of its street fronts, +X and +Z,
-    /// in glass.
+    /// A building of `storeys` about its base's centre: its walls and base
+    /// in `plaster`, its roof in roofing, each with UVs in its set's metres,
+    /// and the windows of its street fronts, +X and +Z, in glass.
     fn building(storeys: u32, plaster: &'static str) -> Vec<ScenePrimitive> {
         let half_side = super::BUILDING_HALF_SIDE as f32;
         let side = 2.0 * half_side;
         let height = (f64::from(storeys) * super::STOREY_HEIGHT) as f32;
-        let [side_uv, height_uv] = [side, height].map(|metres| metres / world::FACADE_METRES);
+        let [side_uv, height_uv] = [side, height].map(|metres| metres / PLASTER.metres);
         let mut walls = Geometry::default();
         for (corner, along) in [
             (vec3(-half_side, 0.0, half_side), Vec3::X * side),
@@ -1228,18 +1297,22 @@ mod generators {
                 [side_uv, -height_uv],
             );
         }
-        for (corner, second) in [
-            (vec3(-half_side, height, half_side), Vec3::NEG_Z * side),
-            (vec3(-half_side, 0.0, -half_side), Vec3::Z * side),
-        ] {
-            world::quad(
-                &mut walls,
-                corner,
-                Vec3::X * side,
-                second,
-                [side_uv, side_uv],
-            );
-        }
+        world::quad(
+            &mut walls,
+            vec3(-half_side, 0.0, -half_side),
+            Vec3::X * side,
+            Vec3::Z * side,
+            [side_uv, side_uv],
+        );
+        let mut roof = Geometry::default();
+        let roof_uv = side / ROOFING.metres;
+        world::quad(
+            &mut roof,
+            vec3(-half_side, height, half_side),
+            Vec3::X * side,
+            Vec3::NEG_Z * side,
+            [roof_uv, roof_uv],
+        );
         let window_size = super::WINDOW_SIZE;
         let [half_width, half_depth] = [window_size.x / 2.0, window_size.z / 2.0];
         let columns = super::WINDOW_COLUMNS as f32;
@@ -1267,7 +1340,35 @@ mod generators {
                 ));
             }
         }
-        vec![(walls, Some(plaster)), (merged(windows), Some("glass"))]
+        vec![
+            (walls, Some(plaster)),
+            (roof, Some("roofing")),
+            (merged(windows), Some("glass")),
+        ]
+    }
+
+    /// A block's slab on its base's centre, without its bottom, which lies
+    /// on the ground, its UVs in `PAVING`'s metres.
+    fn block_slab() -> Geometry {
+        let half_side = super::BLOCK_HALF_SIDE as f32;
+        let height = super::SIDEWALK_HEIGHT as f32;
+        let (across, along, up) = (
+            Vec3::X * 2.0 * half_side,
+            Vec3::Z * 2.0 * half_side,
+            Vec3::Y * height,
+        );
+        let mut geometry = Geometry::default();
+        for (corner, first, second) in [
+            (vec3(-half_side, height, half_side), across, -along),
+            (vec3(half_side, 0.0, half_side), -along, up),
+            (vec3(-half_side, 0.0, -half_side), along, up),
+            (vec3(-half_side, 0.0, half_side), across, up),
+            (vec3(half_side, 0.0, -half_side), -across, up),
+        ] {
+            let extent = [first, second].map(|edge| edge.length() / PAVING.metres);
+            world::quad(&mut geometry, corner, first, second, extent);
+        }
+        geometry
     }
 
     /// `geometry` raised by `height` along +Y.
@@ -1483,6 +1584,73 @@ mod generators {
             assert_eq!(
                 post_index_counts,
                 vec![post_index_count; post_index_counts.len()]
+            );
+        }
+
+        /// The facades, roofs, sidewalks and streets sample a fetched set's
+        /// albedo, normal and metallic-roughness Textures, its UVs spanning
+        /// the set once each `metres` along every edge of every quad.
+        #[test]
+        fn town_surfaces_sample_a_fetched_set_at_its_size_in_metres() {
+            let scene = ReferenceScene::Town;
+            let fetched: Vec<_> = (fetched_textures().into_iter())
+                .map(|(name, channel, _)| scene.texture_id(channel, &name))
+                .collect();
+            let materials = materials();
+            let mut surfaces = Vec::new();
+            for (mesh, primitives) in meshes() {
+                for (geometry, material) in primitives {
+                    let set = match material {
+                        Some(name) if name.ends_with(" plaster") => &PLASTER,
+                        Some("roofing") => &ROOFING,
+                        Some("paving") => &PAVING,
+                        Some("asphalt") => &ASPHALT,
+                        _ => continue,
+                    };
+                    surfaces.push((mesh, material, set.metres));
+                    let (_, sampled) = (materials.iter())
+                        .find(|(name, _)| Some(name.as_str()) == material)
+                        .unwrap();
+                    for channel in SET_CHANNELS {
+                        let texture = sampled.textures[channel as usize];
+                        assert!(
+                            texture.is_some_and(|texture| fetched.contains(&texture)),
+                            "{mesh}'s {material:?} samples no fetched {channel:?} Texture"
+                        );
+                    }
+                    let metres = if mesh == "ground" {
+                        super::super::GROUND_TILE_METRES as f32
+                            / (super::super::GROUND_TILE_METRES as f32 / set.metres).round()
+                    } else {
+                        set.metres
+                    };
+                    let edges = (geometry.indices.chunks(6))
+                        .flat_map(|quad| [(quad[0], quad[1]), (quad[0], quad[5])]);
+                    for (start, end) in edges {
+                        let [start, end] = [start, end].map(|index| index as usize);
+                        let edge_metres = (Vec3::from(geometry.positions[end])
+                            - Vec3::from(geometry.positions[start]))
+                        .length();
+                        let edge_uv = (glam::Vec2::from(geometry.uvs[end])
+                            - glam::Vec2::from(geometry.uvs[start]))
+                        .length();
+                        assert!(
+                            (edge_uv * metres - edge_metres).abs() < 1e-3,
+                            "{mesh}'s {material:?}: {edge_uv} UV over {edge_metres} m"
+                        );
+                    }
+                }
+            }
+            for surface in ["ground", "sidewalk", "building-3-ochre", "building-6-slate"] {
+                assert!(
+                    surfaces.iter().any(|(mesh, ..)| *mesh == surface),
+                    "{surface} has no textured surface"
+                );
+            }
+            assert!(
+                surfaces
+                    .iter()
+                    .any(|(_, material, _)| *material == Some("roofing"))
             );
         }
 
