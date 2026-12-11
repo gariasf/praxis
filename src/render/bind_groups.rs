@@ -345,8 +345,9 @@ pub const LIGHT_GRID_INPUTS: BindGroupDefinition = BindGroupDefinition {
 
 /// Group 3 of the Probe update's trace: the camera, the light uniform and
 /// the lights, which `FRAME` holds, the Instances, the Mesh table and the
-/// vertex Arena, which `SCENE_GEOMETRY` holds, each Instance slot's Bounce
-/// colour, the index Arena, which a hit's triangle is fetched from, the
+/// vertex Arena, which `SCENE_GEOMETRY` holds, the Material table, which a
+/// hit's Bounce colour is read from, the index Arena, which a hit's triangle
+/// and Primitive are fetched from, the
 /// Cascades, the Probe of each slot, its rays' directions, the Light grid's
 /// cells, which its fill writes, and what each ray found, which the blends
 /// read, with the counts of hits whose fetched triangle misses their point and
@@ -366,8 +367,8 @@ pub const PROBE_TRACE_INPUTS: BindGroupDefinition = BindGroupDefinition {
             wgpu::ShaderStages::COMPUTE,
         ),
         read_only_storage(
-            "bounce_colours",
-            "array<vec2<u32>>",
+            "materials",
+            "array<MaterialData>",
             wgpu::ShaderStages::COMPUTE,
         ),
         read_only_storage("meshes", "array<MeshData>", wgpu::ShaderStages::COMPUTE),

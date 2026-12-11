@@ -28,7 +28,7 @@ pub struct FrameStats {
     /// the light buffer, the bends, the Instances it wrote and the Instance
     /// slot count when it changed; with the Probes on, what their update
     /// writes: the Cascade it updates, the Cascades, the Interior volumes'
-    /// boxes and their Openings, and the Instances' Bounce colours; the
+    /// boxes and their Openings; the
     /// dynamic footprint's placement and grid while the dynamic TLAS holds
     /// entries; the instance records of the dynamic
     /// TLAS's build and of the static TLAS's build it submits; the bytes its

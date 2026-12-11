@@ -172,7 +172,7 @@ A frame's work that traces rays from a share of one Cascade's Probes, shades the
 _Avoid_: GI pass, relight
 
 **Bounce colour**:
-The one diffuse colour (the base colour less its metal's share, so none of a metal's) and emissive that a ray's hit reads for an Instance: the mean of its Mesh's Materials, each weighed by its Primitive's surface area, or of the Material its Renderable or Placement overrides them with; a Shadow proxy's is that of the Renderable it stands for.
+The one diffuse colour (the base colour less its metal's share, so none of a metal's) and emissive of a Material, which a ray's hit reads for the Primitive it hit, or for the Material its Instance's Renderable or Placement overrides the Mesh's with; a Shadow proxy's is that of the Renderable it stands for.
 _Avoid_: Albedo, average material
 
 **Light grid**:

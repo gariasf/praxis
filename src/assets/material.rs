@@ -9,7 +9,7 @@ use crate::assets::pools::{ENTRIES_FREED_PER_FRAME, Generations, PoolCapacities,
 use crate::cooked::{AssetId, CookedTexture, resident_tail_level, whole_block_level};
 use crate::gpu::{FLOOR_BINDING_ARRAY_ELEMENTS_PER_STAGE, FLOOR_TEXTURE_ARRAY_LAYERS};
 use crate::render::bind_groups::MATERIALS;
-use crate::render::{BounceColour, LoadStaging, PackedBounceColour};
+use crate::render::{BounceColour, LoadStaging};
 use crate::stats::gpu_memory::level_bytes;
 use crate::stats::{Counted, GpuMemory, GpuMemoryKind};
 
@@ -87,7 +87,7 @@ pub struct MaterialData {
     pub metallic_roughness: [f32; 4], // x=metallic, y=roughness, z=normal scale, w=pad
     pub emissive: [f32; 4],           // xyz=color, w=pad (unread)
     pub layers: [u32; 4],             // x=albedo, y=normal, z=MR, w=AO
-    pub extra: [u32; 4],              // x=emissive Layer, yzw=pad
+    pub extra: [u32; 4],              // x=emissive Layer, yz=packed Bounce colour, w=pad
 }
 
 /// The Bounce colour of a Material whose albedo, metallic and emissive
@@ -698,9 +698,8 @@ pub struct MaterialPool {
     materials: Vec<MaterialData>,
     /// The Asset ID `load` loaded each Material from, at its Handle's index.
     material_ids: Vec<Option<AssetId>>,
-    /// Each Material's Bounce colour, and as the GPU holds it, at its
-    /// Handle's index.
-    bounce_colours: Vec<(BounceColour, PackedBounceColour)>,
+    /// Each Material's Bounce colour, at its Handle's index.
+    bounce_colours: Vec<BounceColour>,
     /// The count each Material takes an entry of, at its Handle's index.
     material_uses: Vec<MaterialUse>,
     /// The entries each count holds, indexed by `MaterialUse`.
@@ -866,14 +865,14 @@ impl MaterialPool {
     fn insert_as(
         &mut self,
         staging: &mut LoadStaging,
-        data: MaterialData,
+        mut data: MaterialData,
         bounce_colour: BounceColour,
         material_use: MaterialUse,
     ) -> Option<MaterialHandle> {
         if self.refused_as_full(material_use) {
             return None;
         }
-        let bounce_colour = (bounce_colour, bounce_colour.packed());
+        data.extra[1..3].copy_from_slice(&bounce_colour.packed());
         let (index, generation) = self.generations.take();
         self.entries_taken[material_use as usize] += 1;
         let offset = u64::from(index) * std::mem::size_of::<MaterialData>() as u64;
@@ -931,15 +930,15 @@ impl MaterialPool {
     }
 
     /// `handle`'s Material's Bounce colour, or None when it was freed.
+    #[cfg(all(test, feature = "cook"))]
     pub fn bounce_colour(&self, handle: MaterialHandle) -> Option<BounceColour> {
         let live = self.generations.live(handle.index, handle.generation);
-        live.then(|| self.bounce_colours[handle.index as usize].0)
+        live.then(|| self.bounce_colours[handle.index as usize])
     }
 
-    /// The Bounce colour of the Material at `index` of the Material table.
-    pub fn packed_bounce_colour(&self, index: u32) -> PackedBounceColour {
-        let colours = self.bounce_colours.get(index as usize);
-        colours.map_or_else(Default::default, |&(_, packed)| packed)
+    /// The Material table, at each Material's Handle's index.
+    pub fn materials_buffer(&self) -> &wgpu::Buffer {
+        &self.materials_buffer
     }
 
     /// Releases `handle`'s index, which the next Material inserted takes, so

@@ -12,6 +12,21 @@ fn triangle_corner(first_vertex: u32, index: u32) -> vec3<f32> {
     return vec3<f32>(position[0], position[1], position[2]);
 }
 
+// The Material a hit on BLAS triangle `triangle` of `mesh` reads: `override_material`,
+// else that of the Primitive whose run holds the triangle, or NO_MATERIAL.
+fn hit_material(override_material: u32, mesh: u32, triangle: u32) -> u32 {
+    if override_material != NO_MATERIAL {
+        return override_material;
+    }
+    let first_entry = meshes[mesh].first_primitive;
+    for (var primitive = 0u; primitive < meshes[mesh].primitive_count; primitive++) {
+        if triangle < indices[first_entry + 2u * primitive] {
+            return indices[first_entry + 2u * primitive + 1u];
+        }
+    }
+    return NO_MATERIAL;
+}
+
 // The light the Probes held, the frame before
 // [ref:majercik-2019-ddgi-multiple-bounces], at a hit at `from_camera`
 // facing `normal`, met along `direction`. Past the Cascades it
@@ -133,7 +148,12 @@ fn trace_probe_rays(@builtin(global_invocation_id) invocation: vec3<u32>) {
     if distance(position, origin + direction * hit.t) > offset {
         atomicAdd(&probe_update_counts.hits_off_their_triangle, 1u);
     }
-    let colour = unpack_bounce_colour(bounce_colours[hit.instance_custom_data]);
+    let material = hit_material(instance.material_id, instance.mesh, hit.primitive_index);
+    var packed_colour = vec2<u32>(0u);
+    if material != NO_MATERIAL {
+        packed_colour = materials[material].extra.yz;
+    }
+    let colour = unpack_bounce_colour(packed_colour);
     let back_face = dot(normal, direction) > 0.0;
     let radiance = shade_hit(colour, position, select(normal, -normal, back_face), direction, hit.t, offset);
     let distance = min(hit.t / spacing_metres, PROBE_DEPTH_LIMIT_SPACINGS);
