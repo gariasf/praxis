@@ -33,7 +33,7 @@ use crate::transform::{PreviousWorldTransform, WorldTransform};
 
 /// The version of `scene.json`'s format, which a reader that does not know
 /// it refuses.
-pub const SCENE_FORMAT_VERSION: u32 = 1;
+pub const SCENE_FORMAT_VERSION: u32 = 2;
 
 /// Writes `scene` at `frame` of its camera path, or with none at the frame
 /// `praxis capture` writes, into `directory`: `scene.json`, and under it
@@ -113,7 +113,7 @@ pub fn export_scene(
         ev100: camera.ev100,
     };
     let environment = *world.resource::<Environment>();
-    let directional_lights = world
+    let directional_lights: Vec<_> = world
         .query::<(
             &WorldTransform,
             Option<&PreviousWorldTransform>,
@@ -210,15 +210,23 @@ pub fn export_scene(
             material,
         });
     }
+    // As prepare, which draws the sky only with a sun.
+    let environment = if environment.sky && !directional_lights.is_empty() {
+        EnvironmentEntry::Sky {
+            atmosphere: AtmosphereEntry::new(),
+        }
+    } else {
+        EnvironmentEntry::Uniform {
+            ambient_illuminance: environment.ambient_illuminance.to_array(),
+            background_luminance: environment.background_luminance.to_array(),
+        }
+    };
     let scene_file = SceneFile {
         version: SCENE_FORMAT_VERSION,
         scene: scene.name(),
         frame,
         camera,
-        environment: EnvironmentEntry {
-            ambient_illuminance: environment.ambient_illuminance.to_array(),
-            background_luminance: environment.background_luminance.to_array(),
-        },
+        environment,
         directional_lights,
         point_lights,
         meshes: exported.meshes,
@@ -294,11 +302,67 @@ struct CameraEntry {
 }
 
 #[derive(Serialize)]
-struct EnvironmentEntry {
-    /// Lux, from all around.
-    ambient_illuminance: [f32; 3],
-    /// cd/m².
-    background_luminance: [f32; 3],
+#[serde(untagged)]
+enum EnvironmentEntry {
+    Uniform {
+        /// Lux, from all around.
+        ambient_illuminance: [f32; 3],
+        /// cd/m².
+        background_luminance: [f32; 3],
+    },
+    /// The sky pass's atmosphere, lit by the first directional light, whose
+    /// illuminance is the sun's above it.
+    Sky { atmosphere: AtmosphereEntry },
+}
+
+/// The sky pass's atmosphere in metres: a planet whose top is World y = 0
+/// under the camera, and a medium of density falling with altitude in a
+/// shell to `top_radius` (ADR 0028).
+#[derive(Serialize)]
+struct AtmosphereEntry {
+    planet_radius: f32,
+    top_radius: f32,
+    /// Per metre at the ground, falling by e each `rayleigh_scale_height`.
+    rayleigh_scattering: [f32; 3],
+    rayleigh_scale_height: f32,
+    /// Per metre at the ground, falling by e each `mie_scale_height`.
+    mie_scattering: f32,
+    mie_extinction: f32,
+    mie_scale_height: f32,
+    /// Cornette and Shanks's g.
+    mie_asymmetry: f32,
+    /// Per metre at `ozone_centre`'s altitude, falling linearly to none
+    /// `ozone_half_width` above and below it.
+    ozone_absorption: [f32; 3],
+    ozone_centre: f32,
+    ozone_half_width: f32,
+    /// The planet's, Lambertian.
+    ground_albedo: f32,
+}
+
+impl AtmosphereEntry {
+    fn new() -> Self {
+        use crate::render::sky_pass::{
+            GROUND_ALBEDO, MIE_ASYMMETRY, MIE_EXTINCTION_PER_KM, MIE_SCALE_HEIGHT_KM,
+            MIE_SCATTERING_PER_KM, OZONE_ABSORPTION_PER_KM, OZONE_CENTRE_KM, OZONE_HALF_WIDTH_KM,
+            PLANET_RADIUS_KM, RAYLEIGH_SCALE_HEIGHT_KM, RAYLEIGH_SCATTERING_PER_KM, TOP_RADIUS_KM,
+        };
+        let per_metre = |per_km: [f32; 3]| per_km.map(|value| value / 1000.0);
+        Self {
+            planet_radius: PLANET_RADIUS_KM * 1000.0,
+            top_radius: TOP_RADIUS_KM * 1000.0,
+            rayleigh_scattering: per_metre(RAYLEIGH_SCATTERING_PER_KM),
+            rayleigh_scale_height: RAYLEIGH_SCALE_HEIGHT_KM * 1000.0,
+            mie_scattering: MIE_SCATTERING_PER_KM / 1000.0,
+            mie_extinction: MIE_EXTINCTION_PER_KM / 1000.0,
+            mie_scale_height: MIE_SCALE_HEIGHT_KM * 1000.0,
+            mie_asymmetry: MIE_ASYMMETRY,
+            ozone_absorption: per_metre(OZONE_ABSORPTION_PER_KM),
+            ozone_centre: OZONE_CENTRE_KM * 1000.0,
+            ozone_half_width: OZONE_HALF_WIDTH_KM * 1000.0,
+            ground_albedo: GROUND_ALBEDO,
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -1251,8 +1315,8 @@ mod tests {
         assert_eq!(birds, 10_000);
     }
 
-    /// house at each Golden frame: the sun, white, under a white sky light,
-    /// turned west half a degree a second from
+    /// house at each Golden frame: the sun, white, above the sky pass's
+    /// atmosphere, turned west half a degree a second from
     /// (-0.4, -0.6, -0.7), as drawn a Tick behind the frame's time; room
     /// A's door shut and its lamp dark at frame 59, the lamp lit behind the
     /// shut door at frame 180, and from frame 300 the door a quarter turn open
@@ -1292,11 +1356,56 @@ mod tests {
                 1e-6,
                 &what("sun colour"),
             );
+            assert_eq!(
+                suns[0]["illuminance"],
+                f64::from(crate::render::sky_pass::TOP_OF_ATMOSPHERE_ILLUMINANCE),
+                "{}",
+                what("sun above the atmosphere")
+            );
+            let environment = scene["environment"].as_object().unwrap();
+            assert_eq!(
+                environment.keys().collect::<Vec<_>>(),
+                ["atmosphere"],
+                "{}",
+                what("environment")
+            );
+            let atmosphere = &environment["atmosphere"];
+            for (field, metres) in [
+                ("planet_radius", 6_360_000.0),
+                ("top_radius", 6_460_000.0),
+                ("rayleigh_scale_height", 8_000.0),
+                ("mie_scale_height", 1_200.0),
+                ("ozone_centre", 25_000.0),
+                ("ozone_half_width", 15_000.0),
+            ] {
+                assert_near(
+                    &[atmosphere[field].as_f64().unwrap()],
+                    &[metres],
+                    1e-3,
+                    &what(field),
+                );
+            }
+            for (field, per_metre) in [
+                ("rayleigh_scattering", &[5.802e-6, 13.558e-6, 33.1e-6][..]),
+                ("mie_scattering", &[3.996e-6]),
+                ("mie_extinction", &[4.44e-6]),
+                ("ozone_absorption", &[0.650e-6, 1.881e-6, 0.085e-6]),
+            ] {
+                let value = &atmosphere[field];
+                let values = value.as_f64().map_or_else(|| floats(value), |one| vec![one]);
+                assert_near(&values, per_metre, 1e-11, &what(field));
+            }
             assert_near(
-                &floats(&scene["environment"]["ambient_illuminance"]),
-                &[10_000.0; 3],
-                0.01,
-                &what("sky light"),
+                &[atmosphere["mie_asymmetry"].as_f64().unwrap()],
+                &[0.8],
+                1e-6,
+                &what("Mie asymmetry"),
+            );
+            assert_near(
+                &[atmosphere["ground_albedo"].as_f64().unwrap()],
+                &[0.3],
+                1e-6,
+                &what("ground albedo"),
             );
 
             let doors: Vec<_> = (scene["renderables"].as_array().unwrap().iter())

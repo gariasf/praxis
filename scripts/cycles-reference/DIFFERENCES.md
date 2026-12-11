@@ -142,6 +142,41 @@ pavement and the feet of its walls brighter than Cycles'.
 
 ![Town from its orbit at frame 900: praxis brighter in the shaded street](differences/far-field-sky-light.png)
 
+## The sky against Cycles' atmosphere
+
+Tag: `deliberate until ADR 0028 is superseded`, but aerial perspective,
+`ticketed` #1322, and the Probes' misses, `ticketed` #1323.
+
+`town`, `world` and `house` stand under ADR 0028's atmosphere. Cycles renders
+it as a volume of the same medium between the sun, at its illuminance above
+the atmosphere, and an exact sphere of the planet, whose top is the ground
+under the camera, so every path takes the light the medium leaves it. praxis
+reads tables of the same medium instead, and they differ from it by
+construction:
+
+- **Multiple scattering.** praxis's sky takes the second and later orders
+  from Hillaire's table, as if each scattered the same in every direction;
+  Cycles traces each order through its phase functions.
+- **The sun at the ground.** praxis lights every surface by the sun as it
+  reaches a metre above the ground. Cycles' sun reaches each surface through
+  the air above it, so a roof or a hilltop takes a little more.
+- **The sky light.** praxis's sky light is the sky's illuminance on level
+  ground, the same from every direction, wherever a Probe's ray misses and
+  past the last Cascade. Cycles' sky is brighter toward the horizon and the
+  sun, and below the horizon is the planet's ground or the scene's own. A
+  surface facing the sun's side of the sky reads darker in praxis than in
+  Cycles, and one facing away reads brighter.
+- **Aerial perspective.** praxis hazes no surface. Cycles' volume dims each
+  surface and adds the light scattered into the ray along the air between
+  it and the camera, so `town`'s and `world`'s far blocks turn paler and
+  bluer.
+- **The sun's disc.** praxis draws it. Cycles' sun is a point, so its
+  shadows stay as hard as praxis's, and the camera sees no disc.
+- **The ground beneath the sky.** praxis's tables bounce light into the sky
+  off a planet of the atmosphere's ground albedo, 0.3, everywhere. Cycles'
+  does the same from the planet, but the scene's own ground lies over it
+  near the camera, with its own albedo.
+
 ## Highlights widened by specular antialiasing and Toksvig
 
 Tag: `deliberate until shading takes more than one sample per pixel`.
