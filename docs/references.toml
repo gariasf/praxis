@@ -6668,6 +6668,36 @@ section = "Blender v5.2.3, Cycles kernel, intern/cycles/kernel/integrator/init_f
 quote = '''/* In order to perform anti-aliasing during baking, we jitter the input barycentric coordinates [...] * (which are for the center of the texel) within the texel. [...] * However, the baking code currently doesn't support going to neighboring triangle, so if the [...] * For triangles that are smaller than a texel, this might take too many attempts, so eventually [...] * we just give up and don't jitter in that case.'''
 checked = 2026-11-21
 
+["blender-5.2.3-volume-octree-resolution"]
+url = "https://github.com/blender/blender/blob/v5.2.3/intern/cycles/bvh/octree.cpp#L215-L219"
+section = "Blender v5.2.3, Cycles, intern/cycles/bvh/octree.cpp, the octree's grid resolution, L215-L219, with VOLUME_OCTREE_MAX_DEPTH in intern/cycles/kernel/types.h L853-L854 (SPDX-License-Identifier: Apache-2.0)"
+quote = '''/* For heterogeneous volume, the grid resolution is 2^max_depth in each 3D dimension; [...] power_of_2(VOLUME_OCTREE_MAX_DEPTH); [...] /* Set the maximal resolution to be 128 (2^7) to limit traversing overhead. */ #define VOLUME_OCTREE_MAX_DEPTH 7'''
+checked = 2026-12-11
+
+["blender-5.2.3-volume-octree-bake"]
+url = "https://github.com/blender/blender/blob/v5.2.3/intern/cycles/kernel/bake/bake.h#L159-L190"
+section = "Blender v5.2.3, Cycles kernel, intern/cycles/kernel/bake/bake.h, the volume density bake: its ray, L159, and its samples, L188-L190 (SPDX-License-Identifier: Apache-2.0)"
+quote = '''ray.D = zero_float3(); [...] /* For heterogeneous volume, we take 16 samples per grid; * for homogeneous volume, only 1 sample is needed. */ const int num_samples = volume_is_homogeneous(kg, entry) ? 1 : 16;'''
+checked = 2026-12-11
+
+["blender-5.2.3-null-scattering-majorant"]
+url = "https://github.com/blender/blender/blob/v5.2.3/intern/cycles/kernel/integrator/shade_volume.h#L1438-L1448"
+section = "Blender v5.2.3, Cycles kernel, intern/cycles/kernel/integrator/shade_volume.h, the comment on a majorant below the extinction, L1438-L1448 (SPDX-License-Identifier: Apache-2.0)"
+quote = '''If we use another rate parameter sigma for distance sampling, the equation becomes [...] there is a scaling of majorant / sigma * exp(-(majorant - sigma) * t). * NOTE: this is not really unbiased, because the scaling is only applied when we sample an * event inside the segment, but in practice, if the majorant is reasonable, this doesn't * happen too often and shouldn't affect the result much. */'''
+checked = 2026-12-11
+
+["blender-5.2.3-volume-biased"]
+url = "https://github.com/blender/blender/blob/v5.2.3/intern/cycles/blender/addon/properties.py#L813-L818"
+section = "Blender v5.2.3, Cycles add-on, intern/cycles/blender/addon/properties.py, volume_biased, L813-L818 (SPDX-License-Identifier: Apache-2.0)"
+quote = '''description="Default volume rendering uses null scattering, which is unbiased and has less artifacts, " "but could be noisier. Biased option uses ray marching, with controls for steps size and max steps", default=False,'''
+checked = 2026-12-11
+
+["blender-5.2.3-draine-phase"]
+url = "https://github.com/blender/blender/blob/v5.2.3/intern/cycles/kernel/closure/volume_util.h#L79-L92"
+section = "Blender v5.2.3, Cycles kernel, intern/cycles/kernel/closure/volume_util.h, phase_draine, L79-L92 (SPDX-License-Identifier: Apache-2.0)"
+quote = '''ccl_device float phase_draine(const float cos_theta, const float g, float alpha) [...] const float fac = 1 + g2 - 2 * g * cos_theta; return ((1 - g2) * (1 + alpha * sqr(cos_theta))) / ((1 + (alpha * (1 + 2 * g2)) * (1 / 3.0f)) * M_4PI_F * fac * sqrtf(fac));'''
+checked = 2026-12-11
+
 ["cignoni-1999-resampling-detail-textures"]
 url = "https://web.archive.org/web/20231202143542/https://irinsubria.uninsubria.it/bitstream/11383/10484/1/preserving2.pdf#page=4"
 section = "Cignoni, Montani, Rocchini, Scopigno and Tarini, Preserving attribute values on simplified meshes by resampling detail textures, The Visual Computer 15 (1999) pp. 519-539, §3.1 Sampling texture patches, pp. 522-523 (PDF pp. 4-5)"

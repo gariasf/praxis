@@ -41,8 +41,8 @@ DEFAULT_SAMPLES = 512
 # Off house's highest base colour, 0.65, light keeps under 1/10,000 of itself.
 DIFFUSE_BOUNCES = 24
 VOLUME_BOUNCES = 32
-# Draine's phase function with α = 1 is Cornette and Shanks's, which the
-# sky's tables scatter by (sky_mie_phase).
+# Draine's phase function [ref:blender-5.2.3-draine-phase] with α = 1 is
+# Cornette and Shanks's, which the sky's tables scatter by (sky_mie_phase).
 DRAINE_ALPHA = 1.0
 # The atmosphere's shell is an icosphere whose faces sit at most 1.84 km
 # inside its top radius, where the density is e^-12.3 of the ground's.
@@ -186,14 +186,16 @@ def atmosphere_material(atmosphere, centre):
     `centre`: each component's coefficients times its density at the
     shading point's altitude, held at the ground's below it.
 
-    Cycles renders it by null scattering, unbiased against a majorant baked
-    into a per-object octree from 16 shader evaluations per cell. Cells of
-    this atmosphere are ~100 km, so those samples would miss the dense
-    bottom of a cell and bake a majorant below the density there, which
-    Cycles meets with a biased correction. The bake shades with a zero ray
-    direction, so the material adds, only there, an extinction of the
-    densest anywhere at a random half of the samples: every cell bakes a
-    maximum at or above its density."""
+    Cycles bakes each volume's majorant on a grid of 128 cells a side
+    [ref:blender-5.2.3-volume-octree-resolution], from 16 shader evaluations
+    per cell whose ray direction is zero
+    [ref:blender-5.2.3-volume-octree-bake]. This atmosphere's cells are
+    ~100 km, so those samples would miss a cell's dense bottom and bake a
+    majorant under its density, which Cycles corrects with bias
+    [ref:blender-5.2.3-null-scattering-majorant]. The material adds, at zero
+    ray direction alone, an extinction of the densest anywhere at a random
+    half of the samples, so every cell bakes a maximum at or above its
+    density."""
     material = bpy.data.materials.new("atmosphere")
     nodes, links = material.node_tree.nodes, material.node_tree.links
     nodes.clear()
@@ -320,8 +322,7 @@ def sky(scene, atmosphere, ground_z):
     # Past the far side of the atmosphere, so no camera ray stops in it.
     scene.camera.data.clip_end = 2.0 * atmosphere["top_radius"]
     cycles = scene.cycles
-    # Null scattering, unbiased; ray marching's step rate and count go
-    # unused.
+    # Null scattering, not ray marching [ref:blender-5.2.3-volume-biased].
     cycles.volume_biased = False
     cycles.volume_bounces = VOLUME_BOUNCES
     # A scene of direct light only stays so: the sun through the volume.
