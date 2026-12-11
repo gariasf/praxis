@@ -40,13 +40,12 @@ GLTF_TO_BLENDER = Matrix.Rotation(math.pi / 2.0, 4, "X")
 DEFAULT_SAMPLES = 512
 # Off house's highest base colour, 0.65, light keeps under 1/10,000 of itself.
 DIFFUSE_BOUNCES = 24
-# Under a sun on the horizon, the sky's mean radiance gains 26% from 0 to 2
-# volume bounces, 1% from 2 to 4, 0.07% from 4 to 8 and under 0.005% past 8.
 VOLUME_BOUNCES = 32
-# Cornette and Shanks's phase function is Draine's with α = 1.
+# Draine's phase function with α = 1 is Cornette and Shanks's, which the
+# sky's tables scatter by (sky_mie_phase).
 DRAINE_ALPHA = 1.0
-# The atmosphere's shell: an icosphere whose 20,480 faces sit at most 1.84 km
-# inside its vertices, where the density is e^-12.3 of the ground's.
+# The atmosphere's shell is an icosphere whose faces sit at most 1.84 km
+# inside its top radius, where the density is e^-12.3 of the ground's.
 ATMOSPHERE_SUBDIVISIONS = 6
 # praxis's roughness floor, read from the shader that holds it.
 SHADING_WGSL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../src/render/shaders/shading.wgsl")
@@ -212,7 +211,7 @@ def atmosphere_material(atmosphere, centre):
             connect(socket, value)
         return node.outputs[0]
 
-    def scaled(vector, factor):
+    def scaled_vector(vector, factor):
         node = nodes.new("ShaderNodeVectorMath")
         node.operation = "SCALE"
         node.inputs[0].default_value = vector
@@ -251,15 +250,15 @@ def atmosphere_material(atmosphere, centre):
 
     zero = (0.0, 0.0, 0.0)
     mie_absorption = atmosphere["mie_extinction"] - atmosphere["mie_scattering"]
-    rayleigh = coefficients("RAYLEIGH", scaled(atmosphere["rayleigh_scattering"], rayleigh_density), zero)
+    rayleigh = coefficients("RAYLEIGH", scaled_vector(atmosphere["rayleigh_scattering"], rayleigh_density), zero)
     mie = coefficients(
         "DRAINE",
-        scaled((atmosphere["mie_scattering"],) * 3, mie_density),
-        scaled((mie_absorption,) * 3, mie_density),
+        scaled_vector((atmosphere["mie_scattering"],) * 3, mie_density),
+        scaled_vector((mie_absorption,) * 3, mie_density),
     )
     mie.inputs["Anisotropy"].default_value = atmosphere["mie_asymmetry"]
     mie.inputs["Alpha"].default_value = DRAINE_ALPHA
-    ozone = coefficients("HENYEY_GREENSTEIN", zero, scaled(atmosphere["ozone_absorption"], ozone_density))
+    ozone = coefficients("HENYEY_GREENSTEIN", zero, scaled_vector(atmosphere["ozone_absorption"], ozone_density))
 
     # Each density is at most 1, so no extinction anywhere passes this.
     densest = atmosphere["mie_extinction"] + max(
@@ -267,15 +266,15 @@ def atmosphere_material(atmosphere, centre):
         for rayleigh_scattering, ozone_absorption in zip(atmosphere["rayleigh_scattering"], atmosphere["ozone_absorption"])
     )
     # Only the octree's bake shades with a zero ray direction.
-    incoming = nodes.new("ShaderNodeVectorMath")
-    incoming.operation = "LENGTH"
-    links.new(geometry.outputs["Incoming"], incoming.inputs[0])
-    baking = math_node("LESS_THAN", incoming.outputs["Value"], 0.5)
+    incoming_length = nodes.new("ShaderNodeVectorMath")
+    incoming_length.operation = "LENGTH"
+    links.new(geometry.outputs["Incoming"], incoming_length.inputs[0])
+    baking = math_node("LESS_THAN", incoming_length.outputs["Value"], 0.5)
     noise = nodes.new("ShaderNodeTexWhiteNoise")
     noise.noise_dimensions = "3D"
     links.new(geometry.outputs["Position"], noise.inputs["Vector"])
-    half = math_node("GREATER_THAN", noise.outputs["Value"], 0.5)
-    majorant = coefficients("HENYEY_GREENSTEIN", zero, scaled((densest,) * 3, math_node("MULTIPLY", baking, half)))
+    sampled_half = math_node("GREATER_THAN", noise.outputs["Value"], 0.5)
+    majorant = coefficients("HENYEY_GREENSTEIN", zero, scaled_vector((densest,) * 3, math_node("MULTIPLY", baking, sampled_half)))
 
     def added(first, second):
         node = nodes.new("ShaderNodeAddShader")
@@ -296,10 +295,10 @@ def sky(scene, atmosphere, ground_z):
     crosses on every path to the ground."""
     world(scene, (0.0, 0.0, 0.0), (0.0, 0.0, 0.0))
     centre = planet_centre(ground_z, atmosphere["planet_radius"])
-    cloud = bpy.data.pointclouds.new("planet")
-    cloud.resize(1)
-    cloud.attributes["position"].data[0].vector = (0.0, 0.0, 0.0)
-    radius = cloud.attributes.get("radius") or cloud.attributes.new("radius", "FLOAT", "POINT")
+    planet_points = bpy.data.pointclouds.new("planet")
+    planet_points.resize(1)
+    planet_points.attributes["position"].data[0].vector = (0.0, 0.0, 0.0)
+    radius = planet_points.attributes.get("radius") or planet_points.attributes.new("radius", "FLOAT", "POINT")
     radius.data[0].value = atmosphere["planet_radius"]
     ground = bpy.data.materials.new("planet")
     nodes = ground.node_tree.nodes
@@ -307,8 +306,8 @@ def sky(scene, atmosphere, ground_z):
     diffuse = nodes.new("ShaderNodeBsdfDiffuse")
     diffuse.inputs["Color"].default_value = (*(atmosphere["ground_albedo"],) * 3, 1.0)
     ground.node_tree.links.new(diffuse.outputs[0], nodes.new("ShaderNodeOutputMaterial").inputs["Surface"])
-    cloud.materials.append(ground)
-    link(scene, "planet", cloud).location = centre
+    planet_points.materials.append(ground)
+    link(scene, "planet", planet_points).location = centre
 
     mesh = bpy.data.meshes.new("atmosphere")
     shell = bmesh.new()
@@ -513,7 +512,7 @@ class MaterialBuilder:
             links.new(encoded.outputs[0], normal_map.inputs["Color"])
             links.new(normal_map.outputs[0], bsdf.inputs["Normal"])
         # The occlusion texture goes unused: Cycles' rays find what hides the
-        # ambient, which the texture approximates.
+        # world's light, which the texture approximates.
         emissive = sampled("emissive", "sRGB") if "emissive" in textures else None
         scaled(bsdf.inputs["Emission Color"], entry["emissive"], emissive)
         bsdf.inputs["Emission Strength"].default_value = self.exposure

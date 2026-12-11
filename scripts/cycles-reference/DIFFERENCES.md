@@ -27,14 +27,14 @@ Tag: `deliberate until ADR 0020's glossy reflections land`.
 praxis's indirect light, the Probes' and past the last Cascade the sky's,
 reflects E/π times the base colour from every surface, an
 ideal Lambertian surface's response, standing for the whole BRDF's. Cycles
-integrates the BSDF itself over its uniform world, and single-scatter GGX
+integrates the BSDF itself over its world, uniform or the sky, and single-scatter GGX
 loses light to masking that grows with roughness and towards grazing, while
 Fresnel moves light between the diffuse and specular lobes. Shows as praxis
 a few 8-bit steps brighter wherever only indirect light lights a surface, most
 on rough metals and towards rims (`pbr-sweep`, `orrery`, `shadows`).
 
-The response has no specular lobe either: Cycles reflects its uniform world
-off every surface, most at grazing angles, where praxis's indirect light adds
+The response has no specular lobe either: Cycles reflects its world, uniform
+or the sky, off every surface, most at grazing angles, where praxis's indirect light adds
 nothing. Shows as Cycles the brighter one, the opposite sign to the rough
 metals above: in a band inside the silhouette of a smooth metal
 (`pbr-sweep`), and across car paint seen at a low angle and window glass
@@ -132,13 +132,14 @@ at (670, 1095), against 38 under the constant ambient and Cycles' 14.
 Tag: `deliberate until ADR 0020's far field is superseded`.
 
 Past the last Cascade, 336 m from the camera along X and Z and 144 m along
-Y, a surface takes the sky light alone: the scene's ambient illuminance at
-full strength, darkened only by a Material's occlusion texture, whatever hides
-the sky from it. Cycles' uniform world is blocked by what lies between. Shows
-on `town` from its orbit, 260 m over the town and 480 m from its middle,
-where every surface lies past the last Cascade and the frames read within an
-8-bit step of their captures under the constant ambient: a street's shaded
-pavement and the feet of its walls brighter than Cycles'.
+Y, a surface takes the sky light alone: the scene's ambient illuminance, or
+under the sky its illuminance on level ground, at full strength, darkened
+only by a Material's occlusion texture, whatever hides the sky from it.
+Cycles' sky is blocked by what lies between. Shows on `town` from its orbit,
+260 m over the town and 480 m from its middle, where every surface lies past
+the last Cascade and the frames read within an 8-bit step of their captures
+under the sky light alone: a street's shaded pavement and the feet of its
+walls brighter than Cycles'.
 
 ![Town from its orbit at frame 900: praxis brighter in the shaded street](differences/far-field-sky-light.png)
 
@@ -162,7 +163,7 @@ construction:
   the air above it, so a roof or a hilltop takes a little more.
 - **The sky light.** praxis's sky light is the sky's illuminance on level
   ground, the same from every direction, wherever a Probe's ray misses and
-  past the last Cascade. Cycles' sky is brighter toward the horizon and the
+  past the last Cascade (see above). Cycles' sky is brighter toward the horizon and the
   sun, and below the horizon is the planet's ground or the scene's own. A
   surface facing the sun's side of the sky reads darker in praxis than in
   Cycles, and one facing away reads brighter.

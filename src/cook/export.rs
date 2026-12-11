@@ -347,19 +347,20 @@ impl AtmosphereEntry {
             MIE_SCATTERING_PER_KM, OZONE_ABSORPTION_PER_KM, OZONE_CENTRE_KM, OZONE_HALF_WIDTH_KM,
             PLANET_RADIUS_KM, RAYLEIGH_SCALE_HEIGHT_KM, RAYLEIGH_SCATTERING_PER_KM, TOP_RADIUS_KM,
         };
-        let per_metre = |per_km: [f32; 3]| per_km.map(|value| value / 1000.0);
+        let metres = |kilometres: f32| kilometres * 1000.0;
+        let per_metre = |per_kilometre: f32| per_kilometre / 1000.0;
         Self {
-            planet_radius: PLANET_RADIUS_KM * 1000.0,
-            top_radius: TOP_RADIUS_KM * 1000.0,
-            rayleigh_scattering: per_metre(RAYLEIGH_SCATTERING_PER_KM),
-            rayleigh_scale_height: RAYLEIGH_SCALE_HEIGHT_KM * 1000.0,
-            mie_scattering: MIE_SCATTERING_PER_KM / 1000.0,
-            mie_extinction: MIE_EXTINCTION_PER_KM / 1000.0,
-            mie_scale_height: MIE_SCALE_HEIGHT_KM * 1000.0,
+            planet_radius: metres(PLANET_RADIUS_KM),
+            top_radius: metres(TOP_RADIUS_KM),
+            rayleigh_scattering: RAYLEIGH_SCATTERING_PER_KM.map(per_metre),
+            rayleigh_scale_height: metres(RAYLEIGH_SCALE_HEIGHT_KM),
+            mie_scattering: per_metre(MIE_SCATTERING_PER_KM),
+            mie_extinction: per_metre(MIE_EXTINCTION_PER_KM),
+            mie_scale_height: metres(MIE_SCALE_HEIGHT_KM),
             mie_asymmetry: MIE_ASYMMETRY,
-            ozone_absorption: per_metre(OZONE_ABSORPTION_PER_KM),
-            ozone_centre: OZONE_CENTRE_KM * 1000.0,
-            ozone_half_width: OZONE_HALF_WIDTH_KM * 1000.0,
+            ozone_absorption: OZONE_ABSORPTION_PER_KM.map(per_metre),
+            ozone_centre: metres(OZONE_CENTRE_KM),
+            ozone_half_width: metres(OZONE_HALF_WIDTH_KM),
             ground_albedo: GROUND_ALBEDO,
         }
     }
