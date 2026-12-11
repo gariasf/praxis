@@ -431,8 +431,8 @@
     "frames": 120
   },
   "frames_until_traced": 3,
-  "aliasing_rmse": 11952,
-  "aliasing_p99": 55466,
+  "aliasing_rmse": 13564,
+  "aliasing_p99": 63091,
   "provenance": {
     "source_hash": "a4593e0f320bffc0c2af113ae095571344f99a51",
     "commit": "5d97f6ea25298c1b1b188b21846105dae88c53b3",
