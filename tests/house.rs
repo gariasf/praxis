@@ -170,8 +170,9 @@ const HOUSE_CENTRE: DVec3 = DVec3::new(32.0, 0.0, 32.0);
 /// volume, whose walls are thinner than a spacing (ADR 0020). The open Probe's
 /// depth moments put the yard 1.5 m below it, within 10%: a cos¹⁶ lobe reads a
 /// plane at about 17/16 of its distance. The Probes disabled are those under
-/// the yard, in room B's crate and in the yard's; either just under the house,
-/// whose blocks' undersides lie in the yard's plane.
+/// the yard, or either just under the house, whose blocks' undersides lie in
+/// the yard's plane; those in room B's crate and in the yard's move out of
+/// them and sample.
 #[test]
 fn a_probe_holds_the_sky_from_above_in_the_open_and_less_under_the_roof() {
     let context = match pollster::block_on(GpuContext::headless()) {
@@ -259,9 +260,7 @@ fn a_probe_holds_the_sky_from_above_in_the_open_and_less_under_the_roof() {
         let point = first + DVec3::from_array(place);
         let within = |least: DVec3, most: DVec3| least.max(point) == most.min(point);
         let either = within(dvec3(-4.25, -2.0, -2.21), dvec3(4.25, 0.0, 2.21));
-        let inside = point.y < 0.0
-            || within(dvec3(0.25, 0.05, 1.25), dvec3(0.75, 0.55, 1.75))
-            || within(dvec3(-3.6, 0.0, 6.1), dvec3(-2.8, 0.8, 6.9));
+        let inside = point.y < 0.0;
         let disabled = moments[0][0] < 0.0;
         assert!(
             disabled == inside || either,

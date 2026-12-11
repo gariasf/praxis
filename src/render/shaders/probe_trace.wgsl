@@ -126,18 +126,21 @@ fn trace_probe_rays(@builtin(global_invocation_id) invocation: vec3<u32>) {
     let cascade = index / PROBE_COUNT;
     let spacing_metres = probe_cascades[cascade].spacing_metres;
     let probe = probe_stored_at(probe_at(index), probe_cascades[cascade].scroll);
+    let filled = probe_filled(probe, probe_cascades[cascade].filled_first, probe_cascades[cascade].filled_end);
+    let moved = probe_moved_by(select(0u, probe_states[index], filled));
     let origin = camera_relative_position(
         probe_cascades[cascade].anchor,
         probe_cascades[cascade].offset,
         camera.tlas_anchor,
         vec3<f32>(0.0),
-        probe_offset(probe) * spacing_metres
+        (probe_offset(probe) + moved) * spacing_metres
     );
     let direction = probe_ray_directions[ray].xyz;
-    let hit = first_intersection(0u, 0xffu, origin, direction, 0.0, UNBOUNDED_RAY_DISTANCE);
+    let scene_hit = scene_intersection(0u, 0xffu, origin, direction, 0.0, UNBOUNDED_RAY_DISTANCE);
+    let hit = scene_hit.intersection;
     let result_index = slot * PROBE_RAYS + ray;
     if hit.kind == RAY_QUERY_INTERSECTION_NONE {
-        probe_rays[result_index] = vec4<f32>(light.ambient_illuminance.rgb / PI, PROBE_DEPTH_LIMIT_SPACINGS);
+        probe_rays[result_index] = vec4<f32>(light.ambient_illuminance.rgb / PI, PROBE_MISS);
         return;
     }
     // A TLAS entry's custom data is its Instance's slot.
@@ -171,6 +174,7 @@ fn trace_probe_rays(@builtin(global_invocation_id) invocation: vec3<u32>) {
     let colour = unpack_bounce_colour(packed_colour);
     let back_face = dot(normal, direction) > 0.0;
     let radiance = shade_hit(colour, position, select(normal, -normal, back_face), direction, hit.t, offset);
-    let distance = min(hit.t / spacing_metres, PROBE_DEPTH_LIMIT_SPACINGS);
-    probe_rays[result_index] = vec4<f32>(radiance, select(distance, -distance, back_face));
+    let signed_distance = select(hit.t, -hit.t, back_face) / spacing_metres;
+    let marked = (bitcast<u32>(signed_distance) & ~1u) | u32(scene_hit.dynamic);
+    probe_rays[result_index] = vec4<f32>(radiance, bitcast<f32>(marked));
 }

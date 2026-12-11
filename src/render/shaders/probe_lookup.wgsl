@@ -54,6 +54,16 @@ fn cascades_illuminance(
 // What a surface facing `normal` takes from the Probes of `cage`, of `cascade`, by their belonging, each Probe's
 // light as the module's `probe_irradiance_along` reads it.
 fn probe_illuminance(cascade: u32, cage: ProbeCage, belongings: BelongingBlend, normal: vec3<f32>) -> CageLight {
+    let moved = array<vec3<f32>, 8>(
+        probe_moved_at(cascade, cage, 0u),
+        probe_moved_at(cascade, cage, 1u),
+        probe_moved_at(cascade, cage, 2u),
+        probe_moved_at(cascade, cage, 3u),
+        probe_moved_at(cascade, cage, 4u),
+        probe_moved_at(cascade, cage, 5u),
+        probe_moved_at(cascade, cage, 6u),
+        probe_moved_at(cascade, cage, 7u)
+    );
     let stored = array<vec4<f32>, 8>(
         probe_irradiance_along(cascade, cage, 0u, normal),
         probe_irradiance_along(cascade, cage, 1u, normal),
@@ -65,14 +75,14 @@ fn probe_illuminance(cascade: u32, cage: ProbeCage, belongings: BelongingBlend, 
         probe_irradiance_along(cascade, cage, 7u, normal)
     );
     let moments = array<vec2<f32>, 8>(
-        probe_moments_toward(cascade, cage, 0u),
-        probe_moments_toward(cascade, cage, 1u),
-        probe_moments_toward(cascade, cage, 2u),
-        probe_moments_toward(cascade, cage, 3u),
-        probe_moments_toward(cascade, cage, 4u),
-        probe_moments_toward(cascade, cage, 5u),
-        probe_moments_toward(cascade, cage, 6u),
-        probe_moments_toward(cascade, cage, 7u)
+        probe_moments_toward(cascade, cage, 0u, moved[0]),
+        probe_moments_toward(cascade, cage, 1u, moved[1]),
+        probe_moments_toward(cascade, cage, 2u, moved[2]),
+        probe_moments_toward(cascade, cage, 3u, moved[3]),
+        probe_moments_toward(cascade, cage, 4u, moved[4]),
+        probe_moments_toward(cascade, cage, 5u, moved[5]),
+        probe_moments_toward(cascade, cage, 6u, moved[6]),
+        probe_moments_toward(cascade, cage, 7u, moved[7])
     );
     let held = array<u32, 8>(
         u32(round(stored[0].a)),
@@ -99,14 +109,20 @@ fn probe_illuminance(cascade: u32, cage: ProbeCage, belongings: BelongingBlend, 
         stored[4].rgb, stored[5].rgb, stored[6].rgb, stored[7].rgb
     );
     return CageLight(
-        probe_blend(cage.from_first, normal, moments, shares, irradiance) / PROBE_LIGHT_SCALE,
+        probe_blend(cage.from_first, normal, moments, shares, irradiance, moved) / PROBE_LIGHT_SCALE,
         usable_share(belongings, held, moments)
     );
 }
 
+// Where the optimizer moved a corner's Probe from its grid point, in spacings.
+fn probe_moved_at(cascade: u32, cage: ProbeCage, corner: u32) -> vec3<f32> {
+    let stored = stored_probe(cage.first + probe_cage_corner(corner), probe_cascades[cascade].scroll);
+    return probe_moved_by(probe_states[probe_index_of(cascade, stored)]);
+}
+
 // At the Probe itself the point lies within any depth, so any texel serves.
-fn probe_moments_toward(cascade: u32, cage: ProbeCage, corner: u32) -> vec2<f32> {
-    let from_probe = cage.from_first - vec3<f32>(probe_cage_corner(corner));
+fn probe_moments_toward(cascade: u32, cage: ProbeCage, corner: u32, moved: vec3<f32>) -> vec2<f32> {
+    let from_probe = cage.from_first - vec3<f32>(probe_cage_corner(corner)) - moved;
     let length_squared = dot(from_probe, from_probe);
     let direction = select(vec3<f32>(0.0, 0.0, 1.0), from_probe * inverseSqrt(length_squared), length_squared > 0.0);
     let stored = stored_probe(cage.first + probe_cage_corner(corner), probe_cascades[cascade].scroll);
