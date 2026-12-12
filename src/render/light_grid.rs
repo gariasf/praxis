@@ -133,7 +133,7 @@ mod tests {
         with_volumes: bool,
     ) -> ([Vec<u8>; 2], [f64; 2]) {
         let house = ReferenceScene::House;
-        let (mut state, target) = house_state(context, (64, 36));
+        let (mut state, target) = house_state(context, (64, 36), true);
         let world = &mut state.simulation.world;
         let mut query = world.query_filtered::<Entity, With<InteriorVolume>>();
         let volumes: Vec<Entity> = query.iter(world).collect();

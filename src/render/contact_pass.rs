@@ -1,8 +1,10 @@
 //! The contact pass: a compute pass after both culling phases' depth that
-//! writes the visibility of a pixel's nearest surface to geometry nearby, at
-//! one pixel in each `CONTACT_STRIDE` × `CONTACT_STRIDE`. It is complete each
+//! writes, at every pixel, the visibility of its nearest surface to geometry
+//! nearby, which the lit pass scales indirect light by. It is complete each
 //! frame, with no history (ADR 0008): XeGTAO's spatial form
-//! [ref:xegtao-a5b1686-spatial-only] on a depth chain of its own.
+//! [ref:xegtao-a5b1686-spatial-only] on a depth chain of its own, at one
+//! pixel in each `CONTACT_STRIDE` × `CONTACT_STRIDE`, filtered over depth and
+//! normals across rows, then down columns, back to every pixel.
 
 use crate::render::bind_groups::{
     CONTACT_BUILD, CONTACT_DISPATCH_BINDINGS, compute_pipeline, pipeline_layout,
@@ -36,20 +38,25 @@ const CONTACT_TILE_SIZE: u32 = 8;
 const CONTACT_PREFILTER_TILE_SIZE: u32 = 2 * CONTACT_TILE_SIZE;
 
 /// The entry point of each dispatch, in the order the pass records them.
-const CONTACT_ENTRY_POINTS: [&str; 2] = ["prefilter_depths", "horizon_contact"];
+const CONTACT_ENTRY_POINTS: [&str; 4] = [
+    "prefilter_depths",
+    "horizon_contact",
+    "filter_across",
+    "filter_down",
+];
 
 /// The pass's pipelines and the layouts of their groups 3, a dispatch each,
 /// and the camera it binds.
 pub struct ContactPass {
-    pipelines: [wgpu::ComputePipeline; 2],
-    layouts: [wgpu::BindGroupLayout; 2],
+    pipelines: [wgpu::ComputePipeline; 4],
+    layouts: [wgpu::BindGroupLayout; 4],
     camera: wgpu::Buffer,
 }
 
 /// The pass's bind groups over the render targets, a dispatch each, and
 /// the targets' size.
 pub struct ContactTargetGroups {
-    groups: [wgpu::BindGroup; 2],
+    groups: [wgpu::BindGroup; 4],
     size: (u32, u32),
 }
 
@@ -89,7 +96,11 @@ impl ContactPass {
                 "contact_depth_level_1" => view(&levels[1]),
                 "contact_depth_level_2" => view(&levels[2]),
                 "contact_depth_level_3" => view(&levels[3]),
-                "contact_raw_written" => view(render_targets.contact_raw()),
+                "contact_raw_written" | "contact_raw" => view(render_targets.contact_raw()),
+                "contact_across_written" | "contact_across" => {
+                    view(render_targets.contact_across())
+                }
+                "contact_written" => view(render_targets.contact()),
                 _ => unreachable!("{name} is a binding of CONTACT_BUILD"),
             }
         };
@@ -101,7 +112,7 @@ impl ContactPass {
                 names.iter().map(|&name| (name, resource(name))),
             )
         });
-        let size = render_targets.depth().texture().size();
+        let size = render_targets.contact().texture().size();
         ContactTargetGroups {
             groups,
             size: (size.width, size.height),
@@ -131,6 +142,8 @@ impl ContactPass {
                 height.div_ceil(CONTACT_PREFILTER_TILE_SIZE),
             ),
             (tiles(lattice_width), tiles(lattice_height)),
+            (tiles(width), tiles(lattice_height)),
+            (tiles(width), tiles(height)),
         ];
         let dispatches = self.pipelines.iter().zip(&target_groups.groups);
         for ((pipeline, group), (columns, rows)) in dispatches.zip(workgroups) {

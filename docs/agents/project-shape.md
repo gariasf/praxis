@@ -143,7 +143,7 @@ src/
                                  per sample; contact_pass: the compute
                                  pass that finds, from the depth target
                                  and surface normals, the contact term
-                                 at one pixel in each 2×2;
+                                 the lit pass scales indirect light by;
                                  depth_pyramid_pass: the compute pass
                                  that reduces the pre-pass's depth into
                                  the depth pyramid, ADR 0019's Hi-Z

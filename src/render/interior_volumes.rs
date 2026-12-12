@@ -190,11 +190,18 @@ pub(crate) mod tests {
     const SILL_Y: f64 = 0.95;
     const WALL_Z: f64 = 2.1;
 
-    pub(crate) fn house_state(context: &GpuContext, size: (u32, u32)) -> (State, wgpu::Texture) {
+    /// `house` with the Probes on, and shadow rays, which the contact term
+    /// runs with, as `shadow_rays`.
+    pub(crate) fn house_state(
+        context: &GpuContext,
+        size: (u32, u32),
+        shadow_rays: bool,
+    ) -> (State, wgpu::Texture) {
         let (width, height) = size;
         let switches = RenderSwitches {
             probes: true,
             wait_for_static_tlas: true,
+            shadow_rays,
             ..RenderSwitches::default()
         };
         let house = ReferenceScene::House;
@@ -261,7 +268,7 @@ pub(crate) mod tests {
     /// its door still shut, with or without `house`'s Interior volumes.
     fn probes_before_the_lamp(context: &GpuContext, with_volumes: bool) -> ProbeCapture {
         let house = ReferenceScene::House;
-        let (mut state, target) = house_state(context, (64, 36));
+        let (mut state, target) = house_state(context, (64, 36), true);
         let world = &mut state.simulation.world;
         let mut query = world.query_filtered::<Entity, With<InteriorVolume>>();
         let volumes: Vec<Entity> = query.iter(world).collect();
@@ -283,8 +290,8 @@ pub(crate) mod tests {
     }
 
     /// The rows' levels of a frame seen from each view's first point, looking at
-    /// its second, both from the house's centre, with no sun so all light is the
-    /// Probes'.
+    /// its second, both from the house's centre, with no sun and no shadow rays,
+    /// so all light is the Probes' and no contact term darkens it.
     fn rows_seen<const VIEWS: usize>(
         context: &GpuContext,
         with_openings: bool,
@@ -293,7 +300,7 @@ pub(crate) mod tests {
     ) -> [Vec<f64>; VIEWS] {
         let house = ReferenceScene::House;
         let (width, height) = VIEW_SIZE;
-        let (mut state, target) = house_state(context, VIEW_SIZE);
+        let (mut state, target) = house_state(context, VIEW_SIZE, false);
         let world = &mut state.simulation.world;
         let mut suns = world.query_filtered::<Entity, With<DirectionalLight>>();
         let sun = suns.single(world).expect("one sun");

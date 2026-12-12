@@ -356,6 +356,10 @@ impl MainPass {
                     "aerial_perspective",
                     wgpu::BindingResource::TextureView(&self.sky.aerial_perspective),
                 ),
+                (
+                    "contact",
+                    wgpu::BindingResource::TextureView(render_targets.contact()),
+                ),
             ]
             .into_iter()
             .chain(probes),

@@ -147,6 +147,10 @@ _Avoid_: Shadow map, shadow buffer, visibility buffer
 Two normals per sample of the depth target, its triangle's own and the one interpolated over the triangle, which the depth passes write with shadow rays on and the shadow mask and contact passes read. Where they disagree near a light's terminator, the triangle can turn from a light the interpolated normal faces.
 _Avoid_: G-buffer, normal buffer
 
+**Contact term**:
+The share of indirect light that reaches a pixel's nearest surface past geometry within the finest Cascade's spacing, found each frame from the depth target and the Surface normals (Temporal class a), by which the lit pass scales indirect light; direct light keeps its traced shadows. It darkens what the Probes, spaced wider, cannot: under a ball, at a wall's foot.
+_Avoid_: SSAO, ambient occlusion buffer
+
 **Meshlet**:
 A small group of one Primitive's triangles in one LOD, bounded in vertex and triangle count, that the GPU draws as a unit; culling tests the Instance's Mesh bounds, not the Meshlet's (ADR 0019).
 _Avoid_: Cluster, chunk
