@@ -117,7 +117,7 @@ dl.reading dd { margin: 0 0 4px; color: var(--ink-soft); font-size: 16px; }
   <div class="eyebrow">Praxis &middot; the frame &middot; <code>src/render/contact_pass.rs</code></div>
   <h1>The contact pass</h1>
   <p class="definition">A compute pass that finds, at one pixel in each 2&times;2, how much of the indirect light reaching the pixel's nearest surface gets past the geometry within the finest <span class="concept" data-term="Cascade" data-tip="One camera-centred grid of Probes at one spacing. It follows the camera in whole spacings, and a Probe keeps its place in the Game world for as long as the Cascade holds it. Cascades nest, each coarser and wider than the one inside it: a point takes the finest that holds it, whose light gives way to the next one's near its edge and where its Cage has no usable Probe, and past the last the sky's.">Cascade</span>'s spacing, by XeGTAO's horizon search over a depth chain of its own, and filters that <span class="concept" data-term="Contact term" data-tip="The share of indirect light that reaches a pixel's nearest surface past geometry within the finest Cascade's spacing, found each frame from the depth target and the Surface normals (Temporal class a), by which the lit pass scales indirect light; direct light keeps its traced shadows. It darkens what the Probes, spaced wider, cannot: under a ball, at a wall's foot.">contact term</span> back to every pixel over depth and normals, for the lit pass to scale indirect light by.</p>
-  <p class="describes"><b>Describes</b> <code>main</code> at 495e9ec2 (2026-12-11) with the pass added on it. A change to the pass rewrites this page and moves the commit; nothing is appended. <b>Read first:</b> <a href="shadow-mask.html#surface">The shadow mask pass</a> for a pixel's nearest sample and the surface rebuilt from it, <a href="depth-prepass.html#normals">The depth pre-pass</a> for the surface normals it reads, <a href="probe-lookup.html">The probe lookup</a> for the indirect light it scales, <a href="lit-pass.html#output">The lit pass</a> for where it is applied.</p>
+  <p class="describes"><b>Describes</b> <code>main</code> at fab68ea3 (2026-12-12) with the pass added on it. A change to the pass rewrites this page and moves the commit; nothing is appended. <b>Read first:</b> <a href="shadow-mask.html#surface">The shadow mask pass</a> for a pixel's nearest sample and the surface rebuilt from it, <a href="depth-prepass.html#normals">The depth pre-pass</a> for the surface normals it reads, <a href="probe-lookup.html">The probe lookup</a> for the indirect light it scales, <a href="lit-pass.html#output">The lit pass</a> for where it is applied.</p>
   <aside class="interface" aria-labelledby="interface">
     <h2 id="interface">Interface</h2>
     <dl>
@@ -341,7 +341,10 @@ textureStore(contact_written, pixel, vec4&lt;f32&gt;(min(sum.x / sum.y, 1.0), 0.
 if SHADOW_RAYS {
     indirect *= multi_bounce(textureLoad(contact, vec2&lt;u32&gt;(in.clip_position.xy), 0).r, surface.base_color);
 }
-let luminance = ambient_luminance(surface, indirect) + outgoing_luminance + surface.emissive;</code></pre>
+let luminance = sky_aerial_perspective(
+    in.camera_relative_position,
+    ambient_luminance(surface, indirect) + outgoing_luminance + surface.emissive
+);</code></pre>
   <p class="code-source"><code>lit</code>, <code>src/render/shaders/main.wgsl</code>.</p>
 <pre class="code"><code><span class="comment">// The contact term's visibility with the light interreflections give back,
 // GTAO's fit in visibility and albedo [ref:jimenez-2016-gtao-multibounce],
