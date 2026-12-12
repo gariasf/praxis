@@ -155,8 +155,8 @@ walls brighter than Cycles'.
 
 ## The sky against Cycles' atmosphere
 
-Tag: `deliberate until ADR 0028 is superseded`, but aerial perspective,
-`ticketed` #1322, and the Probes' misses, `ticketed` #1323.
+Tag: `deliberate until ADR 0028 is superseded`, but the Probes' misses,
+`ticketed` #1323.
 
 `town`, `world` and `house` stand under ADR 0028's atmosphere. Cycles renders
 it as a volume of the same medium between the sun, at its illuminance above
@@ -177,10 +177,14 @@ construction:
   sun, and below the horizon is the planet's ground or the scene's own. A
   surface facing the sun's side of the sky reads darker in praxis than in
   Cycles, and one facing away reads brighter.
-- **Aerial perspective.** praxis hazes no surface. Cycles' volume dims each
-  surface and adds the light scattered into the ray along the air between
-  it and the camera, so `town`'s and `world`'s far blocks turn paler and
-  bluer.
+- **Aerial perspective.** Both dim each surface and add the light the air
+  between it and the camera scatters toward it. praxis reads that from a
+  volume of 32 × 32 texels across the view by 32 slices of distance out to
+  32 km, and dims every channel by the same mean transmittance. Its air takes
+  the sun wherever the planet does not shade it, so a building's shadow
+  leaves the air in front of it lit. Cycles traces the medium along each ray,
+  dims each channel by its own transmittance, and shades the air with the
+  scene.
 - **The sun's disc.** praxis draws it. Cycles' sun is a point, so its
   shadows stay as hard as praxis's, and the camera sees no disc.
 - **The ground beneath the sky.** praxis's tables bounce light into the sky
