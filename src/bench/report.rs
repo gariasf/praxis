@@ -672,6 +672,7 @@ The Budget column bounds CPU frame at its median, p95 and p99 (its maximum answe
 | `probes_updated` | 0 | 0 | +0 | — | — |
 | `probe_rays_traced` | 0 | 0 | +0 | — | — |
 | `probe_hit_lights_overflowed` | 0 | 0 | +0 | — | — |
+| `small_static_instances_left_out` | 0 | 0 | +0 | — | — |
 "
         );
     }
