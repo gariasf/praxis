@@ -313,13 +313,14 @@ fn mismatch(
 /// none of 12,008 draws on fresh devices did. With the floating-point sums,
 /// products, quotients and dot products of the pass's shader decorated
 /// `NoContraction`, none of 576 `State`s did, beside 17 of 576 without it.
-/// Vulkan leaves that rounding to the implementation, which may rearrange
-/// floating-point operations unless they carry the decoration (Vulkan
-/// specification, appendix SPIR-V Environment, Evaluation of Expressions
+/// Vulkan lets an implementation rearrange floating-point operations unless
+/// they carry the decoration (Vulkan specification, appendix SPIR-V
+/// Environment, Evaluation of Expressions
 /// [ref:vulkan-spirv-evaluation-of-expressions]), and naga writes it for no
-/// WGSL. Under DX12, none of 96 captures on shared devices differed. Here it
-/// would make two captures differ by which of them it hit, whatever culling
-/// and the Froxel lists do.
+/// WGSL, so the engine cannot hold the driver to one rounding. Under DX12,
+/// none of 96 captures on shared devices differed. Here it would make two
+/// captures differ by which of them it hit, whatever culling and the Froxel
+/// lists do.
 fn fresh_context() -> GpuContext {
     pollster::block_on(GpuContext::headless())
         .unwrap_or_else(|error| panic!("headless GPU context failed: {error:#}"))
