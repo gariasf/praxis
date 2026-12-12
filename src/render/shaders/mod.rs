@@ -19,8 +19,9 @@ use crate::render::bind_groups::BLAS_REFIT_MARKERS;
 use crate::render::bind_groups::{
     BENDS, BUFFER_VIEW_INPUT, BindGroupDefinition, DEPTH_PYRAMID_LEVEL, DYNAMIC_TLAS_MARKERS,
     FRAME, FRAME_DRAW, FROXEL_LISTS, LIGHT_COUNT_INPUT, LIGHT_GRID_INPUTS, MAIN_PASS_INPUTS,
-    MATERIALS, PROBE_BLEND_INPUTS, PROBE_SCHEDULE_INPUTS, PROBE_TRACE_INPUTS, PROBE_VIEW_INPUTS,
-    RAY_SCENE, SCENE_GEOMETRY, SHADOW_MASK_BUILD, SKY_TABLES, TONEMAPPING_INPUT,
+    MATERIALS, PROBE_BLEND_INPUTS, PROBE_GRADIENT_INPUTS, PROBE_SCHEDULE_INPUTS,
+    PROBE_TRACE_INPUTS, PROBE_VIEW_INPUTS, RAY_SCENE, SCENE_GEOMETRY, SHADOW_MASK_BUILD,
+    SKY_TABLES, TONEMAPPING_INPUT,
 };
 use crate::render::culling_pass::{MAX_WORKGROUPS_PER_DIMENSION, SCAN_BLOCK_SIZE, SLOT_LOD_SHIFT};
 use crate::render::depth_pyramid_pass::DEPTH_PYRAMID_TILE_SIZE;
@@ -35,7 +36,8 @@ use crate::render::light_grid::{
     HIT_POINT_LIGHTS, LIGHT_GRID_BLOCK_SIDE, LIGHT_GRID_CELL_LIGHTS, LIGHT_GRID_CELL_SPACINGS,
 };
 use crate::render::probe_update_pass::{
-    PROBE_HYSTERESIS_PER_UPDATE, PROBE_RAYS, PROBE_TRACE_WORKGROUP_SIZE, PROBES_PER_FRAME,
+    PROBE_HYSTERESIS_PER_UPDATE, PROBE_RAY_EDGES, PROBE_RAYS, PROBE_TEXEL_EDGES,
+    PROBE_TRACE_WORKGROUP_SIZE, PROBES_PER_FRAME,
 };
 use crate::render::probe_view_pass::{
     PROBE_SPHERE_RADIUS_METRES, PROBE_SPHERE_RINGS, PROBE_SPHERE_SEGMENTS,
@@ -265,6 +267,15 @@ pub const PROBE_TRACE: ShaderModule = ShaderModule {
     instance_capacity: None,
 };
 
+/// The sum of the Probe update's irradiance gradients.
+pub const PROBE_GRADIENT: ShaderModule = ShaderModule {
+    name: "probe_gradient",
+    enables: &[],
+    bind_groups: &[&PROBE_GRADIENT_INPUTS],
+    parts: &[COMMON, HDR, PROBES, part!("probe_gradient.wgsl")],
+    instance_capacity: None,
+};
+
 /// The Probe update's blends.
 pub const PROBE_BLEND: ShaderModule = ShaderModule {
     name: "probe_blend",
@@ -413,7 +424,7 @@ pub const QUERIES_UNTRACKED: [ShaderModule; 2] = [SHADOW_MASK, PROBE_TRACE];
 /// Every module, the culling pass's with the checked-in Instance capacity,
 /// which `shader_tests` validates.
 #[cfg(test)]
-pub fn modules() -> [ShaderModule; 19] {
+pub fn modules() -> [ShaderModule; 20] {
     [
         SHARED,
         MAIN,
@@ -422,6 +433,7 @@ pub fn modules() -> [ShaderModule; 19] {
         PROBE_SCHEDULE,
         LIGHT_GRID_FILL,
         PROBE_TRACE,
+        PROBE_GRADIENT,
         PROBE_BLEND,
         PROBE_VIEW,
         CULLING.with_instance_capacity(RenderCapacities::checked_in().instances),
@@ -599,6 +611,8 @@ impl ShaderModule {
              const PROBE_MAP_GRID: vec2<u32> = vec2<u32>({}u, {}u);\n\
              const PROBE_LIGHT_SCALE: f32 = {PROBE_LIGHT_SCALE:?};\n\
              const PROBE_RAYS: u32 = {PROBE_RAYS}u;\n\
+             const PROBE_RAY_EDGES: u32 = {PROBE_RAY_EDGES}u;\n\
+             const PROBE_TEXEL_EDGES: u32 = {PROBE_TEXEL_EDGES}u;\n\
              const PROBES_PER_FRAME: u32 = {PROBES_PER_FRAME}u;\n\
              const PROBE_HYSTERESIS_PER_UPDATE: f32 = {PROBE_HYSTERESIS_PER_UPDATE:?};\n\
              const PROBE_TRACE_WORKGROUP_SIZE: u32 = {PROBE_TRACE_WORKGROUP_SIZE}u;\n\

@@ -402,6 +402,10 @@ fn the_probes_switch_counts_four_cascades_and_each_frame_updates_as_many_probes_
     let ((_, off), (held_pixels, on)) = (captured(false), captured(true));
     let (last_off, last_on) = (off.last().unwrap(), on.last().unwrap());
     let probes_bytes = 4 * 34_406_400
+        + 4 * 13_107_200
+        + 378 * 32
+        + 197 * 64 * 4
+        + 2_048 * 64 * 16
         + 8
         + 4 * 128
         + 128 * 16

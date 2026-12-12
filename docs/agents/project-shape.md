@@ -149,9 +149,11 @@ src/
                                  probe_update_pass: with the probes
                                  Render switch, the compute pass that
                                  schedules the frame's Probes, traces
-                                 their rays and disables those inside
-                                 geometry, and the two render passes
-                                 that blend the rays into the Probes;
+                                 their rays, sums each irradiance
+                                 texel's translational gradient and
+                                 disables the Probes inside geometry,
+                                 and the two render passes that blend
+                                 the rays into the Probes;
                                  bounce_colour: what those
                                  rays' hits read for each Material;
                                  light_grid: the Light grid's cells and

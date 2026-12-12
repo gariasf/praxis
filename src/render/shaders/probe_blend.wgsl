@@ -1,5 +1,7 @@
 struct ProbeTexel {
     first_ray: u32,
+    // Of the texel it duplicates, row by row through its map.
+    map_index: u32,
     direction: vec3<f32>,
     // The share of what the texel holds that the update replaces.
     replaced: f32,
@@ -35,18 +37,26 @@ fn vs_probe_map(@builtin(vertex_index) vertex: u32, @builtin(instance_index) slo
 // A gutter texel blends as the texel it duplicates, so it holds the same bits.
 fn probe_texel(in: ProbeMapVertex, side_texels: u32) -> ProbeTexel {
     let map_texel = vec2<i32>(vec2<u32>(in.position.xy) % (side_texels + 2u)) - 1;
+    let folded = vec2<u32>(probe_map_folded(map_texel, i32(side_texels)));
     return ProbeTexel(
         in.first_ray,
-        probe_map_direction(vec2<u32>(probe_map_folded(map_texel, i32(side_texels))), side_texels),
+        folded.y * side_texels + folded.x,
+        probe_map_direction(folded, side_texels),
         select(1.0, 1.0 - PROBE_HYSTERESIS_PER_UPDATE, in.state == PROBE_FILLED)
     );
 }
 
+struct BlendedIrradiance {
+    @location(0) irradiance: vec4<f32>,
+    // Its change per spacing moved along the texel's direction.
+    @location(1) gradient: vec4<f32>,
+}
+
 // Each ray weighs by its cosine to the texel's direction [ref:majercik-2019-ddgi-probe-update].
 @fragment
-fn blend_irradiance(in: ProbeMapVertex) -> @location(0) vec4<f32> {
+fn blend_irradiance(in: ProbeMapVertex) -> BlendedIrradiance {
     if in.state == PROBE_DISABLED {
-        return vec4<f32>(0.0, 0.0, 0.0, 1.0);
+        return BlendedIrradiance(vec4<f32>(0.0, 0.0, 0.0, 1.0), vec4<f32>(0.0, 0.0, 0.0, 1.0));
     }
     let texel = probe_texel(in, PROBE_IRRADIANCE_SIDE_TEXELS);
     var weighted = vec3<f32>(0.0);
@@ -62,7 +72,11 @@ fn blend_irradiance(in: ProbeMapVertex) -> @location(0) vec4<f32> {
         discard;
     }
     let irradiance = PI * PROBE_LIGHT_SCALE * weighted / max(weight_sum, 1e-30);
-    return vec4<f32>(min(irradiance, vec3<f32>(LARGEST_HALF)), texel.replaced);
+    let gradient = probe_texel_gradients[texel.first_ray / PROBE_RAYS * PROBE_IRRADIANCE_TEXELS + texel.map_index].rgb;
+    return BlendedIrradiance(
+        vec4<f32>(min(irradiance, vec3<f32>(LARGEST_HALF)), texel.replaced),
+        vec4<f32>(clamp(gradient, vec3<f32>(-LARGEST_HALF), vec3<f32>(LARGEST_HALF)), texel.replaced)
+    );
 }
 
 @fragment
