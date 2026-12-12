@@ -238,7 +238,8 @@ fn tlas_entry_upload_bytes(backend: wgpu::Backend) -> u64 {
 }
 
 /// The static TLAS (ADR 0020): each static Instance in an entry of its own,
-/// tagged with its slot, in a frame whose origin is the corner of an Anchor:
+/// but those small for their distance from the camera (`Judged`), tagged
+/// with its slot, in a frame whose origin is the corner of an Anchor:
 /// the camera's when the first static Instance took an entry, or when a
 /// build last re-anchored it (ADR 0014). Two TLASes hold it: rays
 /// trace the bound one while a worker thread brings the spare up to date
