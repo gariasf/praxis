@@ -2165,6 +2165,12 @@ fn the_rays_edges_give_a_discs_translational_gradient() {
         &[[0.0; 4]],
     );
     assert_eq!(zero, [[0.0; 4]]);
+    let far = evaluate(
+        &context,
+        "vec4<f32>(probe_edge_term(vec4<f32>(1.0, 1.0, 1.0, PROBE_MISS), vec4<f32>(0.0, 0.0, 0.0, -5.0), 0.2), 0.0)",
+        &[[0.0; 4]],
+    );
+    assert_eq!(far, [[0.1, 0.1, 0.1, 0.0]]);
     let behind = ProbeRayEdge {
         midpoint: [0.0, 1.0, 0.0],
         across: [1.0, 0.0, 0.0],

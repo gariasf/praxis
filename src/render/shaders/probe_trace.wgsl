@@ -44,14 +44,15 @@ fn hit_indirect_illuminance(from_camera: vec3<f32>, normal: vec3<f32>, direction
 // The bias `cascades_illuminance` adds to the hit, in spacings; set before each lookup at a hit.
 var<private> hit_lookup_bias: vec3<f32>;
 
-// A Probe's light along `normal`, carried to the hit along `normal` by the Probe's translational gradient
-// [ref:ward-heckbert-1992-gradient-interpolation].
+// A Probe's light along `normal`, carried to the hit along `normal` from where the optimizer moved the Probe by its
+// translational gradient [ref:ward-heckbert-1992-gradient-interpolation].
 fn probe_irradiance_along(cascade: u32, cage: ProbeCage, corner: u32, normal: vec3<f32>) -> vec4<f32> {
     let stored = stored_probe(cage.first + probe_cage_corner(corner), probe_cascades[cascade].scroll);
     let coordinates = probe_map_coordinates(stored, normal, PROBE_IRRADIANCE_SIDE_TEXELS);
     let held = textureSampleLevel(probe_irradiance, probe_sampler, coordinates, cascade, 0.0);
     let gradient = textureSampleLevel(probe_irradiance_gradient, probe_sampler, coordinates, cascade, 0.0).rgb;
-    let steps = probe_carry_steps(cage.from_first, hit_lookup_bias, corner, normal);
+    let moved = probe_moved_by(probe_states[probe_index_of(cascade, stored)]);
+    let steps = probe_carry_steps(cage.from_first - moved, hit_lookup_bias, corner, normal);
     return vec4<f32>(probe_light_carried(held.rgb, gradient, steps), held.a);
 }
 
