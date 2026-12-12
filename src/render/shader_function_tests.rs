@@ -2900,8 +2900,9 @@ fn blend(
 /// surface of normal `normal`, the Probe holding depth moments `moments`
 /// toward the point: its trilinear weight, plus 1e-5, times the square of a
 /// wrap of its height over the surface's plane, in spacings, times its
-/// visibility, held at 1e-6 or more and crushed below 0.2 to w³ / 0.2². A
-/// disabled Probe's is none.
+/// visibility, Chebyshev's bound cubed as DDGI's code does (Majercik et al.
+/// 2019 [ref:majercik-2019-ddgi-chebyshev-contrast]), held at 1e-6 or more
+/// and crushed below 0.2 to w³ / 0.2². A disabled Probe's is none.
 fn reference_probe_weight(
     corner: [f64; 3],
     from_first: glam::DVec3,
@@ -2920,7 +2921,7 @@ fn reference_probe_weight(
     let visibility = if distance <= mean {
         1.0
     } else {
-        variance / (variance + (distance - mean).powi(2))
+        (variance / (variance + (distance - mean).powi(2))).powi(3)
     };
     let seen = (wrap * wrap * visibility).max(1e-6);
     let crushed = if seen < 0.2 {
@@ -2934,8 +2935,8 @@ fn reference_probe_weight(
 /// Each Probe of a cage takes Snowdrop's weight times its share over the
 /// eight's sum, so the weights sum to one wherever the point lies, whatever
 /// its normal and whether or not any Probe sees it. Each weight is read as the blend of a
-/// field lit at that Probe alone. The weights land within 3.2e-7 of their
-/// f64 reference on the M4 Pro, and their sum as near one.
+/// field lit at that Probe alone. The weights land within 1e-6 of their
+/// f64 reference, and their sum as near one.
 #[test]
 fn a_cages_weights_are_snowdrops_over_their_sum_and_sum_to_one() {
     let Some(context) = gpu_context() else {
@@ -2968,11 +2969,12 @@ fn a_cages_weights_are_snowdrops_over_their_sum_and_sum_to_one() {
             })
             .collect();
         let reference_sum: f64 = references.iter().sum();
-        // WGSL floors, by a linear worst case: a weight's, about 60u relative
-        // near the crush, where what it has seen carries about 17u and is
-        // cubed, so up to 1.8e-6 on a weight near a half, over this, and 10u
-        // to 20u away from it, 6e-7 on such a weight; the sum's, the eight's γ₇
-        // and a 2.5 ULP division, about 12u, 7.2e-7.
+        // WGSL floors, by a linear worst case: a weight's, about 90u relative
+        // near the crush, where what it has seen carries about 27u, the
+        // bound's cube included, and is cubed, so up to 2.7e-6 on a weight
+        // near a half, over this, and 20u to 30u away from it, 9e-7 on such a
+        // weight; the sum's, the eight's γ₇ and a 2.5 ULP division, about 12u,
+        // 7.2e-7.
         let mut sum = 0.0;
         for (probe, reference) in references.iter().enumerate() {
             let weight = weights_by_probe[probe][index][0];
@@ -3025,6 +3027,82 @@ fn a_cage_of_disabled_probes_lights_nothing() {
     let results = blend(&context, &cases, [1.0; 8], ["inputs[6].xyz"; 8]);
     // WGSL floor 0: every weight is a `select` of 0, and 0 over 1e-30 is 0.
     assert_eq!(results, vec![[0.0; 4]; cases.len()]);
+}
+
+/// A wall over a table, lit by the Probe above the table and not by the dark
+/// one under it, keeps its light within 1% wherever the moments of the one
+/// under it, whose rays hit the table's underside and the wall past its back
+/// edge, spread from 0.08 to 0.13 spacings about a mean of 0.34 to 0.37, the
+/// range `house`'s Probe under room A's table holds toward the wall above it.
+#[test]
+fn an_occluded_probe_barely_moves_the_light_of_a_point_it_cannot_see() {
+    let Some(context) = gpu_context() else {
+        return;
+    };
+    let (under_table, over_table) = ([0.27; 3], [1.0; 3]);
+    let place = [0.09, 0.43, 0.30, 0.0];
+    let normal = [0.0, 0.0, -1.0, 0.0];
+    let over_table_moments = [0.79, 0.79 * 0.79 + 0.1 * 0.1];
+    let mut cases = Vec::new();
+    for mean in [0.34f32, 0.355, 0.37] {
+        for spread in [0.08f32, 0.1, 0.13] {
+            let under_table_moments = [mean, mean * mean + spread * spread];
+            cases.push([
+                place,
+                normal,
+                [under_table_moments[0], under_table_moments[1], 0.0, 0.0],
+                [over_table_moments[0], over_table_moments[1], 0.0, 0.0],
+                [0.0; 4],
+                [0.0; 4],
+                [0.0; 4],
+            ]);
+        }
+    }
+    let shares = [1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0];
+    let colour = |[red, green, blue]: [f32; 3]| format!("vec3<f32>({red:?}, {green:?}, {blue:?})");
+    let irradiance: [String; 8] = std::array::from_fn(|probe| match probe {
+        0 => colour(under_table),
+        2 => colour(over_table),
+        _ => colour([0.0; 3]),
+    });
+    let results = blend(
+        &context,
+        &cases,
+        shares,
+        irradiance.each_ref().map(String::as_str),
+    );
+
+    let reds: Vec<f32> = results.iter().map(|result| result[0]).collect();
+    let [darkest, brightest] =
+        [f32::min, f32::max].map(|pick| reds.iter().copied().reduce(pick).unwrap());
+    assert!(
+        brightest / darkest - 1.0 < 0.01,
+        "the wall's light runs from {darkest} to {brightest}: {reds:?}"
+    );
+    for (case, red) in cases.iter().zip(&reds) {
+        let from_first = glam::Vec4::from(case[0]).truncate().as_dvec3();
+        let normal = glam::Vec4::from(case[1]).truncate().as_dvec3();
+        let [under_weight, over_weight] = [([0.0, 0.0, 0.0], case[2]), ([0.0, 1.0, 0.0], case[3])]
+            .map(|(corner, pair)| {
+                reference_probe_weight(
+                    corner,
+                    from_first,
+                    normal,
+                    [pair[0], pair[1]].map(f64::from),
+                )
+            });
+        let expected = (under_weight * f64::from(under_table[0])
+            + over_weight * f64::from(over_table[0]))
+            / (under_weight + over_weight);
+        // WGSL floor about 20u, as a uniform field's: the weights' own errors
+        // move the light only by the dark Probe's share of it, under 1e-3.
+        assert_close(
+            *red,
+            expected,
+            RELATIVE_TOLERANCE * expected,
+            format_args!("moments {:?}", case[2]),
+        );
+    }
 }
 
 /// Over a quarter of its sampled rays on back faces disable a Probe, whatever
