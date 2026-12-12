@@ -839,6 +839,7 @@ pub(crate) mod tests {
     use super::*;
     use crate::capture::{FrameWait, ProbeHold, ReadBack, render_frames};
     use crate::gpu::GpuContext;
+    use crate::render::contact_pass::CONTACT_PASS;
     use crate::render::main_pass::{DEPTH_PREPASS, PHASE_TWO_DEPTH_PASS};
     use crate::render::probe_update_pass::PROBE_UPDATE_PASS;
     use crate::render::shadow_mask_pass::SHADOW_MASK_PASS;
@@ -872,8 +873,8 @@ pub(crate) mod tests {
         };
 
         /// The log of its passes, marked as `render` marks them with the
-        /// Probes on and no sky, phase two's depth pass and the shadow mask
-        /// pass among them if `shadow_rays`.
+        /// Probes on and no sky, phase two's depth pass, the shadow mask pass
+        /// and the contact pass among them if `shadow_rays`.
         pub(crate) fn log(self, shadow_rays: bool) -> PassLog {
             let mut log = PassLog::default();
             if !matches!(self.bending, Bending::Unbent) {
@@ -894,7 +895,7 @@ pub(crate) mod tests {
                 LIT_PASS,
                 TONEMAPPING_PASS,
             ];
-            let shadow_ray_passes = [PHASE_TWO_DEPTH_PASS, SHADOW_MASK_PASS];
+            let shadow_ray_passes = [PHASE_TWO_DEPTH_PASS, SHADOW_MASK_PASS, CONTACT_PASS];
             let first_pass = pass_position(CullingPhase::One.slots_label());
             for (position, pass) in TIMED_PASSES.iter().enumerate().skip(first_pass) {
                 if *pass != SKY_PASS && (shadow_rays || !shadow_ray_passes.contains(pass)) {
@@ -955,16 +956,16 @@ pub(crate) mod tests {
         assert_eq!(times.gate_time, microseconds(gate_microseconds), "{kind}");
         let lit_pass_wait = microseconds(lit_pass_wait_microseconds);
         assert_eq!(times.lit_pass_wait, lit_pass_wait, "{kind}");
-        assert_eq!(times.last_pass_end, 1354, "{kind}");
+        assert_eq!(times.last_pass_end, 1364, "{kind}");
     }
 
     #[test]
     fn a_frame_that_neither_builds_nor_bends_spans_its_last_submission() {
         let frame = RecordedFrame::STILL;
-        let with_shadow_rays = [0, 0, 0, 4, 4, 4, 4, 4, 4, 4, 4, 4, 0, 4, 4, 4];
-        assert_spread_frame(frame, true, with_shadow_rays, 124, 104, 16);
-        let without_shadow_rays = [0, 0, 0, 4, 4, 4, 4, 4, 4, 4, 0, 0, 0, 4, 4, 4];
-        assert_spread_frame(frame, false, without_shadow_rays, 124, 104, 36);
+        let with_shadow_rays = [0, 0, 0, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 0, 4, 4, 4];
+        assert_spread_frame(frame, true, with_shadow_rays, 134, 114, 16);
+        let without_shadow_rays = [0, 0, 0, 4, 4, 4, 4, 4, 4, 4, 0, 0, 0, 0, 4, 4, 4];
+        assert_spread_frame(frame, false, without_shadow_rays, 134, 114, 46);
     }
 
     #[test]
@@ -973,10 +974,10 @@ pub(crate) mod tests {
             built: true,
             ..RecordedFrame::STILL
         };
-        let with_shadow_rays = [3, 0, 0, 4, 4, 4, 4, 4, 4, 4, 4, 4, 0, 4, 4, 4];
-        assert_spread_frame(frame, true, with_shadow_rays, 127, 104, 16);
-        let without_shadow_rays = [3, 0, 0, 4, 4, 4, 4, 4, 4, 4, 0, 0, 0, 4, 4, 4];
-        assert_spread_frame(frame, false, without_shadow_rays, 127, 104, 36);
+        let with_shadow_rays = [3, 0, 0, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 0, 4, 4, 4];
+        assert_spread_frame(frame, true, with_shadow_rays, 137, 114, 16);
+        let without_shadow_rays = [3, 0, 0, 4, 4, 4, 4, 4, 4, 4, 0, 0, 0, 0, 4, 4, 4];
+        assert_spread_frame(frame, false, without_shadow_rays, 137, 114, 46);
     }
 
     /// A bent frame whose refit is absent and whose build is not bracketed,
@@ -992,10 +993,10 @@ pub(crate) mod tests {
             (untimed_refit, true),
         ] {
             let frame = RecordedFrame { bending, built };
-            let with_shadow_rays = [0, 4, 0, 4, 4, 4, 4, 4, 4, 4, 4, 4, 0, 4, 4, 4];
-            assert_spread_frame(frame, true, with_shadow_rays, 244, 104, 16);
-            let without_shadow_rays = [0, 4, 0, 4, 4, 4, 4, 4, 4, 4, 0, 0, 0, 4, 4, 4];
-            assert_spread_frame(frame, false, without_shadow_rays, 244, 104, 36);
+            let with_shadow_rays = [0, 4, 0, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 0, 4, 4, 4];
+            assert_spread_frame(frame, true, with_shadow_rays, 254, 114, 16);
+            let without_shadow_rays = [0, 4, 0, 4, 4, 4, 4, 4, 4, 4, 0, 0, 0, 0, 4, 4, 4];
+            assert_spread_frame(frame, false, without_shadow_rays, 254, 114, 46);
         }
     }
 
@@ -1005,10 +1006,10 @@ pub(crate) mod tests {
             bending: Bending::InFrame,
             built: true,
         };
-        let with_shadow_rays = [3, 4, 0, 4, 4, 4, 4, 4, 4, 4, 4, 4, 0, 4, 4, 4];
-        assert_spread_frame(frame, true, with_shadow_rays, 247, 104, 16);
-        let without_shadow_rays = [3, 4, 0, 4, 4, 4, 4, 4, 4, 4, 0, 0, 0, 4, 4, 4];
-        assert_spread_frame(frame, false, without_shadow_rays, 247, 104, 36);
+        let with_shadow_rays = [3, 4, 0, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 0, 4, 4, 4];
+        assert_spread_frame(frame, true, with_shadow_rays, 257, 114, 16);
+        let without_shadow_rays = [3, 4, 0, 4, 4, 4, 4, 4, 4, 4, 0, 0, 0, 0, 4, 4, 4];
+        assert_spread_frame(frame, false, without_shadow_rays, 257, 114, 46);
     }
 
     /// No Moving Instance, so no build, beside a timed refit of a bent Mesh.
@@ -1018,10 +1019,10 @@ pub(crate) mod tests {
             bending: Bending::Submitted { refit_timed: true },
             built: false,
         };
-        let with_shadow_rays = [0, 4, 7, 4, 4, 4, 4, 4, 4, 4, 4, 4, 0, 4, 4, 4];
-        assert_spread_frame(frame, true, with_shadow_rays, 135, 104, 16);
-        let without_shadow_rays = [0, 4, 7, 4, 4, 4, 4, 4, 4, 4, 0, 0, 0, 4, 4, 4];
-        assert_spread_frame(frame, false, without_shadow_rays, 135, 104, 36);
+        let with_shadow_rays = [0, 4, 7, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 0, 4, 4, 4];
+        assert_spread_frame(frame, true, with_shadow_rays, 145, 114, 16);
+        let without_shadow_rays = [0, 4, 7, 4, 4, 4, 4, 4, 4, 4, 0, 0, 0, 0, 4, 4, 4];
+        assert_spread_frame(frame, false, without_shadow_rays, 145, 114, 46);
     }
 
     #[test]
@@ -1030,10 +1031,10 @@ pub(crate) mod tests {
             bending: Bending::Submitted { refit_timed: true },
             built: true,
         };
-        let with_shadow_rays = [3, 4, 7, 4, 4, 4, 4, 4, 4, 4, 4, 4, 0, 4, 4, 4];
-        assert_spread_frame(frame, true, with_shadow_rays, 138, 104, 16);
-        let without_shadow_rays = [3, 4, 7, 4, 4, 4, 4, 4, 4, 4, 0, 0, 0, 4, 4, 4];
-        assert_spread_frame(frame, false, without_shadow_rays, 138, 104, 36);
+        let with_shadow_rays = [3, 4, 7, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 0, 4, 4, 4];
+        assert_spread_frame(frame, true, with_shadow_rays, 148, 114, 16);
+        let without_shadow_rays = [3, 4, 7, 4, 4, 4, 4, 4, 4, 4, 0, 0, 0, 0, 4, 4, 4];
+        assert_spread_frame(frame, false, without_shadow_rays, 148, 114, 46);
     }
 
     #[test]

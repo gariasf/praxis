@@ -17,11 +17,14 @@ use crate::render::bend_pass::BEND_WORKGROUP_SIZE;
 #[cfg(any(test, target_vendor = "apple"))]
 use crate::render::bind_groups::BLAS_REFIT_MARKERS;
 use crate::render::bind_groups::{
-    BENDS, BUFFER_VIEW_INPUT, BindGroupDefinition, DEPTH_PYRAMID_LEVEL, DYNAMIC_TLAS_MARKERS,
-    FRAME, FRAME_DRAW, FROXEL_LISTS, LIGHT_COUNT_INPUT, LIGHT_GRID_INPUTS, MAIN_PASS_INPUTS,
-    MATERIALS, PROBE_BLEND_INPUTS, PROBE_GRADIENT_INPUTS, PROBE_SCHEDULE_INPUTS,
+    BENDS, BUFFER_VIEW_INPUT, BindGroupDefinition, CONTACT_BUILD, DEPTH_PYRAMID_LEVEL,
+    DYNAMIC_TLAS_MARKERS, FRAME, FRAME_DRAW, FROXEL_LISTS, LIGHT_COUNT_INPUT, LIGHT_GRID_INPUTS,
+    MAIN_PASS_INPUTS, MATERIALS, PROBE_BLEND_INPUTS, PROBE_GRADIENT_INPUTS, PROBE_SCHEDULE_INPUTS,
     PROBE_TRACE_INPUTS, PROBE_VIEW_INPUTS, RAY_SCENE, SCENE_GEOMETRY, SHADOW_MASK_BUILD,
     SKY_TABLES, TONEMAPPING_INPUT,
+};
+use crate::render::contact_pass::{
+    CONTACT_RADIUS_MULTIPLIER, CONTACT_REACH_METRES, CONTACT_STRIDE,
 };
 use crate::render::culling_pass::{MAX_WORKGROUPS_PER_DIMENSION, SCAN_BLOCK_SIZE, SLOT_LOD_SHIFT};
 use crate::render::depth_pyramid_pass::DEPTH_PYRAMID_TILE_SIZE;
@@ -61,7 +64,7 @@ use crate::render::sky_pass::{
     SUN_ANGULAR_RADIUS, TOP_OF_ATMOSPHERE_ILLUMINANCE, TOP_RADIUS_KM, TRANSMITTANCE_SAMPLES,
     TRANSMITTANCE_SIZE,
 };
-use crate::render::targets::{LUMINANCE_COEFFICIENTS, SAMPLE_COUNT};
+use crate::render::targets::{CONTACT_DEPTH_LEVELS, LUMINANCE_COEFFICIENTS, SAMPLE_COUNT};
 use crate::render::tonemapping_pass::DITHER_MASK_SIDE;
 
 /// Every sample of a pixel, a bit each, as WGSL declares `ALL_SAMPLES`.
@@ -101,6 +104,9 @@ const COMMON: Part = part!("common.wgsl");
 
 /// The shading terms.
 const SHADING: Part = part!("shading.wgsl");
+
+/// The contact term's packing.
+const CONTACT_TERM: Part = part!("contact_term.wgsl");
 
 /// The Froxel grid: its slices, and where a Froxel's list starts.
 const FROXEL_GRID: Part = part!("froxel_grid.wgsl");
@@ -226,6 +232,15 @@ pub const SHADOW_MASK: ShaderModule = ShaderModule {
         RAY_SCENE_TRACING,
         part!("shadow_mask.wgsl"),
     ],
+    instance_capacity: None,
+};
+
+/// The contact pass.
+pub const CONTACT: ShaderModule = ShaderModule {
+    name: "contact",
+    enables: &[],
+    bind_groups: &[&CONTACT_BUILD],
+    parts: &[COMMON, CONTACT_TERM, part!("contact.wgsl")],
     instance_capacity: None,
 };
 
@@ -425,12 +440,13 @@ pub const QUERIES_UNTRACKED: [ShaderModule; 2] = [SHADOW_MASK, PROBE_TRACE];
 /// Every module, the culling pass's with the checked-in Instance capacity,
 /// which `shader_tests` validates.
 #[cfg(test)]
-pub fn modules() -> [ShaderModule; 20] {
+pub fn modules() -> [ShaderModule; 21] {
     [
         SHARED,
         MAIN,
         MAIN_WITH_PROBES,
         SHADOW_MASK,
+        CONTACT,
         PROBE_SCHEDULE,
         LIGHT_GRID_FILL,
         PROBE_TRACE,
@@ -597,6 +613,10 @@ impl ShaderModule {
              const SHADOW_MASK_LIGHTS: u32 = {SHADOW_MASK_LIGHTS}u;\n\
              const SHADOW_EDGE_LIGHTS: u32 = {SHADOW_EDGE_LIGHTS}u;\n\
              const SAMPLE_COUNT: u32 = {SAMPLE_COUNT}u;\n\
+             const CONTACT_REACH_METRES: f32 = {CONTACT_REACH_METRES:?};\n\
+             const CONTACT_RADIUS_MULTIPLIER: f32 = {CONTACT_RADIUS_MULTIPLIER:?};\n\
+             const CONTACT_STRIDE: u32 = {CONTACT_STRIDE}u;\n\
+             const CONTACT_DEPTH_LEVELS: u32 = {CONTACT_DEPTH_LEVELS}u;\n\
              const ALL_SAMPLES: u32 = {ALL_SAMPLES}u;\n\
              const SLICES_PER_CLASS: u32 = {SLICES_PER_CLASS}u;\n\
              const NARROWEST_SHADOW_CLASS_BOUNDS_PER_METRE: f32 = {NARROWEST_SHADOW_CLASS_BOUNDS_PER_METRE:?};\n\

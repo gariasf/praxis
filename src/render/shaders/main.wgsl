@@ -41,7 +41,7 @@ fn vs_depth_normals(@builtin(vertex_index) packed_index: u32) -> DepthNormalsOut
     );
 }
 
-// The surface normals the shadow mask pass reads (SURFACE_NORMALS_FORMAT,
+// The surface normals the shadow mask and contact passes read (SURFACE_NORMALS_FORMAT,
 // src/render/targets.rs): the triangle's own normal, facing the camera, from
 // the position's screen-space derivatives, both in the triangle's plane, and
 // the normal interpolated over it. A triangle seen edge-on, whose derivatives

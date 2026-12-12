@@ -9,6 +9,7 @@ use crate::render::bend_pass::{BEND_CAPACITY, BEND_PASS, BendData, BendPass};
 use crate::render::bind_groups::{FRAME, MATERIALS, SCENE_GEOMETRY};
 use crate::render::blas_refit::BLAS_REFIT_PASS;
 use crate::render::buffer_view_pass::{BufferView, BufferViewPass, BufferViewTargetGroups};
+use crate::render::contact_pass::{CONTACT_PASS, ContactPass, ContactTargetGroups};
 use crate::render::culling_pass::{
     CullingPass, CullingPhase, CullingTargetGroups, DrawCapacity, SCAN_BLOCK_SIZE,
 };
@@ -43,11 +44,11 @@ use crate::stats::{
 /// the start of the marker after it in frames that build it.
 /// The bend pass runs in frames that bend Meshes, and the BLAS refit, timed
 /// from the end of the bend pass to the start of the marker after it, in
-/// those frames with the crowd's refit form; phase two's depth pass and the
-/// shadow mask pass only with shadow rays on, the Probe update only with
-/// the Probes on, and the sky pass only in frames with a sky. The rebuild
-/// form, an oracle, times neither its rebuild nor its build.
-pub(crate) const TIMED_PASSES: [&str; 16] = [
+/// those frames with the crowd's refit form; phase two's depth pass, the
+/// shadow mask pass and the contact pass only with shadow rays on, the Probe
+/// update only with the Probes on, and the sky pass only in frames with a
+/// sky. The rebuild form, an oracle, times neither its rebuild nor its build.
+pub(crate) const TIMED_PASSES: [&str; 17] = [
     DYNAMIC_TLAS_BUILD,
     BEND_PASS,
     BLAS_REFIT_PASS,
@@ -60,6 +61,7 @@ pub(crate) const TIMED_PASSES: [&str; 16] = [
     CullingPhase::Two.triangles_label(),
     PHASE_TWO_DEPTH_PASS,
     SHADOW_MASK_PASS,
+    CONTACT_PASS,
     SKY_PASS,
     LIT_PASS,
     TONEMAPPING_PASS,
@@ -407,8 +409,9 @@ pub struct Renderer {
     culling_pass: CullingPass,
     main_pass: MainPass,
     shadow_mask_pass: ShadowMaskPass,
-    /// Whether the frame traces shadow rays, which the shadow mask pass and
-    /// phase two's depth pass run for.
+    contact_pass: ContactPass,
+    /// Whether the frame traces shadow rays, which the shadow mask pass,
+    /// the contact pass and phase two's depth pass run for.
     shadow_rays: bool,
     depth_pyramid_pass: DepthPyramidPass,
     tonemapping_pass: TonemappingPass,
@@ -468,6 +471,7 @@ struct BoundTargets {
     depth_pyramid: DepthPyramidTargetGroups,
     main: MainTargetGroups,
     shadow_mask: ShadowMaskTargetGroups,
+    contact: ContactTargetGroups,
     tonemapping: TonemappingTargetGroups,
     /// With the `count_point_lights` Render switch on.
     light_count: Option<LightCountTargetGroups>,
@@ -488,6 +492,7 @@ impl BoundTargets {
         depth_pyramid_pass: &DepthPyramidPass,
         main_pass: &MainPass,
         shadow_mask_pass: &ShadowMaskPass,
+        contact_pass: &ContactPass,
         tonemapping_pass: &TonemappingPass,
         light_count_pass: Option<&LightCountPass>,
         buffer_view_pass: Option<&BufferViewPass>,
@@ -501,6 +506,7 @@ impl BoundTargets {
             depth_pyramid: depth_pyramid_pass.target_groups(device, &render_targets),
             main: main_pass.target_groups(device, &render_targets),
             shadow_mask: shadow_mask_pass.target_groups(device, &render_targets),
+            contact: contact_pass.target_groups(device, &render_targets),
             tonemapping: tonemapping_pass.target_groups(device, &render_targets),
             light_count: light_count_pass.map(|pass| pass.target_groups(device, &render_targets)),
             buffer_view: buffer_view_pass.map(|pass| pass.target_groups(device, &render_targets)),
@@ -684,6 +690,7 @@ impl Renderer {
             &culling_pass,
             switches,
         );
+        let contact_pass = ContactPass::new(&device, &shared_buffers);
         let depth_pyramid_pass = DepthPyramidPass::new(&device);
         let tonemapping_pass =
             TonemappingPass::new(&device, &memory, target_format, &mut load_staging);
@@ -697,6 +704,7 @@ impl Renderer {
             &depth_pyramid_pass,
             &main_pass,
             &shadow_mask_pass,
+            &contact_pass,
             &tonemapping_pass,
             light_count_pass.as_ref(),
             buffer_view_pass.as_ref(),
@@ -714,6 +722,7 @@ impl Renderer {
             culling_pass,
             main_pass,
             shadow_mask_pass,
+            contact_pass,
             shadow_rays: switches.shadow_rays,
             depth_pyramid_pass,
             tonemapping_pass,
@@ -750,6 +759,7 @@ impl Renderer {
             &self.depth_pyramid_pass,
             &self.main_pass,
             &self.shadow_mask_pass,
+            &self.contact_pass,
             &self.tonemapping_pass,
             self.light_count_pass.as_ref(),
             self.buffer_view_pass.as_ref(),
@@ -1028,6 +1038,8 @@ impl Renderer {
                 self.ray_scene.bind_group(),
                 &mut timestamps,
             );
+            self.contact_pass
+                .record(&mut encoder, &self.bound_targets.contact, &mut timestamps);
         }
         // Here, not at the frame's start: rewriting the tables waits for the
         // frame before's lit pass, which reads them.
