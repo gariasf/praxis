@@ -156,7 +156,7 @@ How a lighting term reaches its value over time: (a) complete each frame; (b) co
 _Avoid_: Temporal stability, temporal tier
 
 **Probe**:
-A point of a Cascade that holds the indirect light arriving there from every direction and how far the surfaces around it lie, refreshed from rays over frames (Temporal class b). One whose own rays put it inside geometry is disabled: it lights nothing, and the Probe update passes it over but to find that it has left.
+A point of a Cascade that holds the indirect light arriving there from every direction, that light's translational gradient (how it changes as the Probe moves along each direction) and how far the surfaces around it lie, refreshed from rays over frames (Temporal class b). One whose own rays put it inside geometry is disabled: it lights nothing, and the Probe update passes it over but to find that it has left.
 _Avoid_: Light probe, irradiance volume, GI probe; a patch that measures is not a probe in code or docs
 
 **Cascade**:
@@ -164,7 +164,7 @@ One camera-centred grid of Probes at one spacing. It follows the camera in whole
 _Avoid_: Clipmap level, volume, shadow cascade
 
 **Cage**:
-The eight Probes of a Cascade around a shaded point or a ray's hit: the lit pass and the Probe update blend the light of those usable there, not disabled and of the point's own belonging or, near an Opening, of the one past it, by weights that sum to one, and the next Cascade gives the share of a belonging none of them is of.
+The eight Probes of a Cascade around a shaded point or a ray's hit: the lit pass and the Probe update blend the light of those usable there, not disabled and of the point's own belonging or, near an Opening, of the one past it, by weights that sum to one, and the next Cascade gives the share of a belonging none of them is of. At a ray's hit each Probe's light is first carried to the hit along its normal by its translational gradient.
 _Avoid_: Cell, neighbourhood
 
 **Probe update**:

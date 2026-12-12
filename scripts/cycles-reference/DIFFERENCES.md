@@ -95,13 +95,21 @@ over at (1.5, 0.5, 1.5) and 0.27 EV over at (2.5, 0.5, 1.5). A set turned
 each update would average that away, and flickers at the Probes'
 hysteresis (`docs/performance.md`, Measurements behind the code).
 
-The later bounces return more than Cycles': with the sun the only light,
-the turned sets' mean holds 22 to 42% more than Cycles' past the first
-bounce at x 1.5 and 2.5, z 1.5, at the three heights the Probes stand at,
-where its first bounce is within 0.16 EV of Cycles'. A ray's hit takes the
-Probes' light, which, as on the wall above, is the light found up to half
-a metre from it, more than its own where surfaces meet. With all the
-light, room B's Probes read from 0.10 to 0.59 EV over Cycles on the turned
+The later bounces return what Cycles' do, within 0.2 EV: with the sun the
+only light, at x 1.5 and 2.5, z 1.5, at the three heights the Probes stand
+at, the turned sets' mean holds from 0.03 EV under to 0.19 EV over Cycles'
+past the first bounce, 0.04 EV over on the mean, where its first bounce is
+within 0.16 EV of Cycles'. The most is at (2.5, 2.5, 1.5), near the window,
+where the gradient's 128 cells read a near, wide source's rim nearer than
+it is. Cycles' sun was set to praxis's light at the ground
+(`CARD_SUN_RGB=0.902405,0.788923,0.635391` for `house`'s frame 1320), before
+the export's atmosphere (below); the figures are not measured again under
+it. A ray's hit takes the Probes' light carried to it by each Probe's
+translational gradient (since 2026-12-12, #1383). Before, it took their
+light as it stood, found up to half a metre from the hit, as on the wall
+above, and more than its own where surfaces meet: the same mean held 0.30
+to 0.51 EV over Cycles', and with all the light room B's Probes read from
+0.10 to 0.59 EV over Cycles on the turned
 sets' mean, 0.29 EV over on the mean of 21 places, and most where later
 bounces carry all the light: 0.59 EV at (3.5, 0.5, 1.5), 9 cm from the
 ball, where no sunlit surface is in view. With the finest Cascade's

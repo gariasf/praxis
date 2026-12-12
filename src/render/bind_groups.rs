@@ -400,6 +400,7 @@ pub const PROBE_TRACE_INPUTS: BindGroupDefinition = BindGroupDefinition {
         storage("probe_rays", "array<vec4<f32>>"),
         storage("probe_update_counts", "ProbeUpdateCounts"),
         probe_texture("probe_irradiance", wgpu::ShaderStages::COMPUTE),
+        probe_texture("probe_irradiance_gradient", wgpu::ShaderStages::COMPUTE),
         probe_texture("probe_depth_moments", wgpu::ShaderStages::COMPUTE),
         filtering_sampler("probe_sampler", wgpu::ShaderStages::COMPUTE),
         interior_boxes(wgpu::ShaderStages::COMPUTE),
@@ -407,10 +408,40 @@ pub const PROBE_TRACE_INPUTS: BindGroupDefinition = BindGroupDefinition {
     ],
 };
 
+/// Group 3 of the sum of the Probe update's irradiance gradients: what each
+/// ray found, which the trace writes, the borders of the rays' cells, each
+/// texel's weighted borders, and each slot's texels' gradients, which the
+/// irradiance blend reads.
+pub const PROBE_GRADIENT_INPUTS: BindGroupDefinition = BindGroupDefinition {
+    index: 3,
+    label: "Probe Gradient Bind Group",
+    bindings: &[
+        Binding {
+            writer: Writer::Gpu,
+            ..read_only_storage(
+                "probe_rays",
+                "array<vec4<f32>>",
+                wgpu::ShaderStages::COMPUTE,
+            )
+        },
+        uniform(
+            "probe_ray_edges",
+            "array<ProbeRayEdge, PROBE_RAY_EDGES>",
+            wgpu::ShaderStages::COMPUTE,
+        ),
+        read_only_storage(
+            "probe_texel_edges",
+            "array<u32>",
+            wgpu::ShaderStages::COMPUTE,
+        ),
+        storage("probe_texel_gradients", "array<vec4<f32>>"),
+    ],
+};
+
 /// Group 3 of the Probe update's blends: the rays' directions, what each
 /// ray found, which the trace writes, the Probe of each slot, the Probes'
-/// states, the camera, the Cascades and the boxes of the frame's
-/// Interior volumes.
+/// states, the camera, the Cascades, the boxes of the frame's Interior
+/// volumes, and each slot's texels' gradients.
 pub const PROBE_BLEND_INPUTS: BindGroupDefinition = BindGroupDefinition {
     index: 3,
     label: "Probe Blend Bind Group",
@@ -437,6 +468,14 @@ pub const PROBE_BLEND_INPUTS: BindGroupDefinition = BindGroupDefinition {
             wgpu::ShaderStages::VERTEX,
         ),
         interior_boxes(wgpu::ShaderStages::VERTEX),
+        Binding {
+            writer: Writer::Gpu,
+            ..read_only_storage(
+                "probe_texel_gradients",
+                "array<vec4<f32>>",
+                wgpu::ShaderStages::FRAGMENT,
+            )
+        },
     ],
 };
 

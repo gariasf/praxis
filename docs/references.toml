@@ -14824,3 +14824,15 @@ url = "https://github.com/gfx-rs/wgpu/blob/v31.0.1/CHANGELOG.md#L285"
 section = "wgpu CHANGELOG at v31.0.1, v31.0.0, Added/New Features, Metal"
 quote = '''Metal now runs fixed-count multi-draws of 512 or more draws through GPU-generated indirect command buffers, instead of one indirect draw per command on the CPU.'''
 checked = 2026-12-08
+
+["ward-heckbert-1992-translational-gradient"]
+url = "https://radsite.lbl.gov/radiance/papers/erw92/paper.pdf#page=5"
+section = "Ward and Heckbert, Irradiance Gradients, Third Eurographics Workshop on Rendering, 1992, §3.2 The Translational Gradient"
+quote = '''In fact, it is always the distance to the closer surface that determines the rate of change in occlusion, since the relative motion of a foreground surface is greater than that of a background surface.'''
+checked = 2026-12-11
+
+["ward-heckbert-1992-gradient-interpolation"]
+url = "https://radsite.lbl.gov/radiance/papers/erw92/paper.pdf#page=7"
+section = "Ward and Heckbert, Irradiance Gradients, Third Eurographics Workshop on Rendering, 1992, §3.3 Applying Gradients to Interpolation, Equation (5)"
+quote = '''The method we have chosen uses the same weighted average and even the same weights as the original method, but with the irradiance values adjusted by their corresponding rotational and translational gradients.'''
+checked = 2026-12-11
