@@ -216,8 +216,8 @@ pub fn capture_frames(
 /// The pixels of `frames`, Golden frames of `scene` in ascending order,
 /// moved with its camera by `shift`, as `switches` set: its first Golden
 /// frame as `capture` renders it, drawing every frame, then the later ones
-/// together as `capture_frames` does, since the Chunks a frame requests
-/// depend on the route to it. Each run takes a device of its own, as every
+/// together as `capture_frames` does, since the Chunks a frame requests,
+/// and where its moved Probes rest, depend on the route to it. Each run takes a device of its own, as every
 /// capture the Goldens test compares does.
 pub fn golden_captures(
     scene: ReferenceScene,
