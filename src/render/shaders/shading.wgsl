@@ -265,3 +265,13 @@ fn point_light_luminance(
 fn ambient_luminance(surface: Surface, illuminance: vec3<f32>) -> vec3<f32> {
     return illuminance * surface.base_color / PI * surface.occlusion;
 }
+
+// The contact term's visibility with the light interreflections give back,
+// GTAO's fit in visibility and albedo [ref:jimenez-2016-gtao-multibounce],
+// never darker than the visibility itself.
+fn multi_bounce(visibility: f32, albedo: vec3<f32>) -> vec3<f32> {
+    let cubic = 2.0404 * albedo - 0.3324;
+    let quadratic = -4.7951 * albedo + 0.6417;
+    let linear = 2.7552 * albedo + 0.6903;
+    return max(vec3<f32>(visibility), ((visibility * cubic + quadratic) * visibility + linear) * visibility);
+}

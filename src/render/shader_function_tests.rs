@@ -678,6 +678,81 @@ fn ambient_luminance_is_the_base_colour_over_pi_darkened_by_occlusion() {
     }
 }
 
+/// GTAO's multi-bounce fit, eq. (33) [ref:jimenez-2016-gtao-multibounce],
+/// ((a x − b) x + c) x in f64 with its coefficients as printed, floored at
+/// the visibility x: unoccluded light is kept within the fit's error, and
+/// interreflections give back more at a higher albedo.
+#[test]
+fn multi_bounce_follows_gtaos_fit_and_never_darkens_below_the_visibility() {
+    let Some(context) = gpu_context() else {
+        return;
+    };
+    let visibilities = [0.0, 0.03, 0.1, 0.25, 0.5, 0.75, 0.9, 1.0];
+    let inputs = visibilities.map(|visibility| [visibility, 0.0, 0.5, 1.0]);
+    let results = evaluate(
+        &context,
+        "vec4<f32>(multi_bounce(input.x, input.yzw), 0.0)",
+        &inputs,
+    );
+
+    for (visibility, result) in visibilities.into_iter().zip(results) {
+        let visibility = f64::from(visibility);
+        for (channel, albedo) in [0.0, 0.5, 1.0].into_iter().enumerate() {
+            let cubic = 2.0404 * albedo - 0.3324;
+            let quadratic = 4.7951 * albedo - 0.6417;
+            let linear = 2.7552 * albedo + 0.6903;
+            let fit = ((cubic * visibility - quadratic) * visibility + linear) * visibility;
+            let expected = fit.max(visibility);
+            let case = format_args!("visibility {visibility}, albedo {albedo}");
+            assert_close(result[channel], expected, MULTI_BOUNCE_TOLERANCE, case);
+            if visibility == 1.0 {
+                assert!((expected - 1.0).abs() < 1e-3, "{case} is {expected}");
+            }
+        }
+        assert!(result[0] <= result[1] && result[1] <= result[2]);
+    }
+}
+
+/// Results land within 1e-6 of theirs on the M4 Pro: about 8 roundings of
+/// terms at most 4.8.
+const MULTI_BOUNCE_TOLERANCE: f64 = 4e-6;
+
+/// A contact filter tap's weight, in f64: max(0, 1 − d / t) for a tap d from
+/// the centre's plane under a tolerance t, times the normals' agreement,
+/// clamped to [0, 1], to the 8th power.
+#[test]
+fn contact_tap_weight_falls_with_plane_distance_and_normal_disagreement() {
+    let Some(context) = gpu_context() else {
+        return;
+    };
+    let cases: [[f32; 3]; 9] = [
+        [0.0, 1.0, 1.0],
+        [0.5, 1.0, 1.0],
+        [1.0, 1.0, 1.0],
+        [2.0, 1.0, 1.0],
+        [0.0, 1.0, 0.5],
+        [0.0, 1.0, -0.3],
+        [0.0, 1.0, 1.2],
+        [0.25, 0.5, 0.9],
+        [0.003, 0.011, 0.99],
+    ];
+    let inputs =
+        cases.map(|[distance, tolerance, agreement]| [distance, tolerance, agreement, 0.0]);
+    let results = evaluate(
+        &context,
+        "vec4<f32>(contact_tap_weight(input.x, input.y, input.z))",
+        &inputs,
+    );
+
+    for ([distance, tolerance, agreement], result) in cases.into_iter().zip(results) {
+        let plane = (1.0 - f64::from(distance) / f64::from(tolerance)).clamp(0.0, 1.0);
+        let expected = plane * f64::from(agreement).clamp(0.0, 1.0).powi(8);
+        let case =
+            format_args!("distance {distance}, tolerance {tolerance}, agreement {agreement}");
+        assert_close(result[0], expected, TOLERANCE.into(), case);
+    }
+}
+
 /// Rec. 709's relative luminance weighs each linear primary by ITU-R BT.709-6's
 /// coefficients [ref:bt709-6-luma], which sum to 1, so white's is 1.
 #[test]

@@ -105,7 +105,7 @@ const COMMON: Part = part!("common.wgsl");
 /// The shading terms.
 const SHADING: Part = part!("shading.wgsl");
 
-/// The contact term's packing.
+/// The contact term's packing and its filter's tap weight.
 const CONTACT_TERM: Part = part!("contact_term.wgsl");
 
 /// The Froxel grid: its slices, and where a Froxel's list starts.
@@ -420,6 +420,7 @@ pub const SHARED: ShaderModule = ShaderModule {
         HDR,
         GT7,
         DISPLAY,
+        CONTACT_TERM,
         PROBES,
         INTERIOR_VOLUMES,
         LIGHT_GRID,

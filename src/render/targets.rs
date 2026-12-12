@@ -52,9 +52,13 @@ pub const CONTACT_DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::R32Fl
 /// as one stage writes, the Capability floor's 4 storage textures.
 pub const CONTACT_DEPTH_LEVELS: u32 = 4;
 
-/// The contact term's format: the depth of the pixel it was found at, then
-/// its visibility and normal packed (`pack_term`, contact_term.wgsl).
+/// The contact term's format before it is filtered down columns: the depth
+/// of the pixel it was found at, then its visibility and normal packed
+/// (`pack_term`, contact_term.wgsl).
 pub const CONTACT_RAW_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rg32Uint;
+
+/// The filtered contact term's format: a visibility per pixel.
+pub const CONTACT_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::R32Float;
 
 /// The formats of the multisampled targets the main pass draws into: depth,
 /// the HDR colour and the surface normals. The Capability floor checks 4x
@@ -118,6 +122,12 @@ pub struct RenderTargets {
     /// The contact term found at one pixel in each `CONTACT_STRIDE` ×
     /// `CONTACT_STRIDE`, a texel per such pixel.
     contact_raw: Counted<wgpu::TextureView>,
+    /// The contact term filtered across rows, at every pixel of the rows
+    /// that hold one.
+    contact_across: Counted<wgpu::TextureView>,
+    /// The contact term filtered down columns, at every pixel, which the lit
+    /// pass reads.
+    contact: Counted<wgpu::TextureView>,
 }
 
 impl RenderTargets {
@@ -230,25 +240,32 @@ impl RenderTargets {
                 texture_binding_view_dimension: None,
             },
         );
-        let contact_raw = memory.create_texture(
-            device,
-            GpuMemoryKind::RenderTargets,
-            &wgpu::TextureDescriptor {
-                label: Some("Contact Raw"),
-                size: wgpu::Extent3d {
-                    width: width.div_ceil(CONTACT_STRIDE),
-                    height: height.div_ceil(CONTACT_STRIDE),
-                    depth_or_array_layers: 1,
-                },
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format: CONTACT_RAW_FORMAT,
-                usage: wgpu::TextureUsages::STORAGE_BINDING,
-                view_formats: &[],
-                texture_binding_view_dimension: None,
-            },
-        );
+        let contact_target = |label, format, target_width, target_height| {
+            memory
+                .create_texture(
+                    device,
+                    GpuMemoryKind::RenderTargets,
+                    &wgpu::TextureDescriptor {
+                        label: Some(label),
+                        size: wgpu::Extent3d {
+                            width: target_width,
+                            height: target_height,
+                            depth_or_array_layers: 1,
+                        },
+                        mip_level_count: 1,
+                        sample_count: 1,
+                        dimension: wgpu::TextureDimension::D2,
+                        format,
+                        usage: wgpu::TextureUsages::STORAGE_BINDING
+                            | wgpu::TextureUsages::TEXTURE_BINDING,
+                        view_formats: &[],
+                        texture_binding_view_dimension: None,
+                    },
+                )
+                .map(|texture| texture.create_view(&wgpu::TextureViewDescriptor::default()))
+        };
+        let lattice_width = width.div_ceil(CONTACT_STRIDE);
+        let lattice_height = height.div_ceil(CONTACT_STRIDE);
         RenderTargets {
             contact_depth_levels: (0..CONTACT_DEPTH_LEVELS)
                 .map(|level| {
@@ -261,8 +278,19 @@ impl RenderTargets {
                 .collect(),
             contact_depths: contact_depths
                 .map(|texture| texture.create_view(&wgpu::TextureViewDescriptor::default())),
-            contact_raw: contact_raw
-                .map(|texture| texture.create_view(&wgpu::TextureViewDescriptor::default())),
+            contact_raw: contact_target(
+                "Contact Raw",
+                CONTACT_RAW_FORMAT,
+                lattice_width,
+                lattice_height,
+            ),
+            contact_across: contact_target(
+                "Contact Across",
+                CONTACT_RAW_FORMAT,
+                width,
+                lattice_height,
+            ),
+            contact: contact_target("Contact", CONTACT_FORMAT, width, height),
             // Bound by the depth pyramid, shadow mask, contact, light count
             // and buffer view passes.
             depth: target(
@@ -346,6 +374,16 @@ impl RenderTargets {
     /// `CONTACT_STRIDE`.
     pub fn contact_raw(&self) -> &wgpu::TextureView {
         &self.contact_raw
+    }
+
+    /// The contact term filtered across rows.
+    pub fn contact_across(&self) -> &wgpu::TextureView {
+        &self.contact_across
+    }
+
+    /// The filtered contact term, which the lit pass reads.
+    pub fn contact(&self) -> &wgpu::TextureView {
+        &self.contact
     }
 
     /// The surface normals as a depth pass writes them: cleared where
