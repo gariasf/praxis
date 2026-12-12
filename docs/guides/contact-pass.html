@@ -149,10 +149,10 @@ dl.reading dd { margin: 0 0 4px; color: var(--ink-soft); font-size: 16px; }
 <section class="part prose" id="frame">
   <div class="part-mark">1 &middot; <code>src/render/renderer.rs</code></div>
   <h2>Where it sits in the frame</h2>
-  <p class="key-idea">The term is found from what the depth target holds once every Instance the lit pass will shade is in it, so the pass runs after phase two's depth pass, beside the shadow mask pass that needs the same, and just before the lit pass that reads it. Nothing it finds is read in a later frame.</p>
+  <p class="key-idea">The term is found from what the depth target holds once every Instance the lit pass will shade is in it, so the pass runs after phase two's depth pass, beside the shadow mask pass that needs the same, and before the sky pass and the lit pass that reads it. Nothing it finds is read in a later frame.</p>
   <p class="order-label">The frame's passes with shadow rays and the Probes on, as Praxis ships, in the order the GPU receives them</p>
   <ol class="pass-order">
-    <li>dynamic TLAS build</li><li>bend pass</li><li>culling, phase one</li><li>Froxel pass</li><li>depth pre-pass</li><li>depth pyramid pass</li><li>culling, phase two</li><li class="warm">phase two's depth pass</li><li>shadow mask pass</li><li class="focus">contact pass</li><li class="warm">lit pass</li><li>tonemapping pass</li><li>Probe update</li>
+    <li>dynamic TLAS build</li><li>bend pass</li><li>culling, phase one</li><li>Froxel pass</li><li>depth pre-pass</li><li>depth pyramid pass</li><li>culling, phase two</li><li class="warm">phase two's depth pass</li><li>shadow mask pass</li><li class="focus">contact pass</li><li>sky pass</li><li class="warm">lit pass</li><li>tonemapping pass</li><li>Probe update</li>
   </ol>
   <p>The Renderer records the pass inside the same <code>shadow_rays</code> branch as phase two's depth pass and the shadow mask pass, so all three run or none does. The pass begins one compute pass under its label, <code>contact_pass</code>, which turns the frame's timestamps into its own writes, then records its four dispatches, each with its pipeline and its group 3:</p>
 <pre class="code"><code>let (width, height) = target_groups.size;
