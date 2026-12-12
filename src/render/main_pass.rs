@@ -180,7 +180,7 @@ impl MainPass {
             write_mask: wgpu::ColorWrites::ALL,
         })];
         // With shadow rays on, the depth passes write each sample's surface
-        // normals beside its depth, for the shadow mask pass.
+        // normals beside its depth, for the shadow mask and contact passes.
         let depth_prepass_pipeline = if switches.shadow_rays {
             depth_pipeline(
                 "Depth Pre-pass Pipeline",
@@ -368,7 +368,8 @@ impl MainPass {
     /// `timestamps`: it draws the phase's draw into the depth target,
     /// and with shadow rays on into the surface normals. Phase one's, the
     /// depth pre-pass, clears them; phase two's, recorded only with shadow
-    /// rays on, loads them and stores them for the shadow mask pass. It
+    /// rays on, loads them and stores them for the shadow mask and contact
+    /// passes. It
     /// draws the phase's Thin Primitives and small Instances after.
     pub fn record_depth_pass(
         &self,

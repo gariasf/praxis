@@ -138,8 +138,10 @@ fn capture_reports_the_pbr_sweep_frame_stats() {
     // two surfaces, a u32 a pixel of the samples that show the second, the
     // list of second surfaces, a u32 a pixel after its count, the
     // directional verdicts, a u32 a pixel, the list of shadow edges, as the
-    // second surfaces', and the surface normals' 4 bytes at each of 4
-    // samples a pixel.
+    // second surfaces', the surface normals' 4 bytes at each of 4
+    // samples a pixel, and the contact term's: its R32Float depth chain of
+    // 4 levels from 160×90 (160×90, 80×45, 40×22, 20×11) and two u32s at
+    // each of 80×45.
     let multisampled_color = match context.backend() {
         wgpu::Backend::Metal => 0,
         _ => 160 * 90 * 4 * 8,
@@ -153,7 +155,9 @@ fn capture_reports_the_pbr_sweep_frame_stats() {
         + (160 * 90 + 1) * 4
         + 160 * 90 * 4
         + (160 * 90 + 1) * 4
-        + 160 * 90 * 4 * 4;
+        + 160 * 90 * 4 * 4
+        + (14_400 + 3600 + 880 + 220) * 4
+        + 80 * 45 * 8;
     // Staging: three slots of the first frame's 1700 uploaded bytes rounded
     // up to 2048. The load's staging is gone.
     let staging = 3 * 2048;
@@ -316,6 +320,7 @@ fn capture_reports_the_pbr_sweep_frame_stats() {
                 "culling_phase_two_triangles",
                 "phase_two_depth_pass",
                 "shadow_mask_pass",
+                "contact_pass",
                 "sky_pass",
                 "lit_pass",
                 "tonemapping_pass",

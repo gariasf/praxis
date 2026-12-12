@@ -4,6 +4,7 @@ pub mod bind_groups;
 pub mod blas_refit;
 pub mod bounce_colour;
 pub mod buffer_view_pass;
+pub mod contact_pass;
 pub mod culling_pass;
 pub mod depth_pyramid_pass;
 pub mod froxel_pass;
