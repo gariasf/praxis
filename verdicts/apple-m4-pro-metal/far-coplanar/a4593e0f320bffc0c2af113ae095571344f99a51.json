@@ -1,0 +1,17 @@
+{
+  "scene": "far-coplanar",
+  "metric": "cpu_frame_microseconds",
+  "shift": 0.7270993256052461,
+  "suspect": {
+    "commit": "ae4720c3b67f4a33a1459f220ec07a3e5e03f686",
+    "source_hash": "a4593e0f320bffc0c2af113ae095571344f99a51"
+  },
+  "predecessor": {
+    "commit": "749a087c79a4d5d29f60babac21770bbbf039bd8",
+    "source_hash": "e517e8022ef2a0d4703c3ce1a1cd5bd6f75dc7c9"
+  },
+  "state": "cleared",
+  "good": "749a087c79a4d5d29f60babac21770bbbf039bd8",
+  "bad": "ae4720c3b67f4a33a1459f220ec07a3e5e03f686",
+  "pinned": null
+}
