@@ -310,9 +310,10 @@ fn mismatch(
 /// Drawing two frames of `town` 16 times each in every `State`, 15 of 480
 /// `State`s on shared devices gave a frame two shadow masks from the same
 /// depths, normals and uniforms, none of them its device's first `State`;
-/// none of 12,008 draws on fresh devices did. With the floating-point sums,
-/// products, quotients and dot products of the pass's shader decorated
-/// `NoContraction`, none of 576 `State`s did, beside 17 of 576 without it.
+/// none of 72,010 draws on six fresh devices did, the longest-lived drawing
+/// for 11 minutes. With the floating-point sums, products, quotients and dot
+/// products of the pass's shader decorated `NoContraction`, none of 576
+/// `State`s did, beside 17 of 576 without it.
 /// Vulkan lets an implementation rearrange floating-point operations unless
 /// they carry the decoration (Vulkan specification, appendix SPIR-V
 /// Environment, Evaluation of Expressions
