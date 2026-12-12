@@ -41,6 +41,12 @@ section = "Vulkan specification, appendix SPIR-V Environment, table Precision of
 quote = '''exp(x), exp2(x): 3 + 2 × |x| ULP. [...] log(), log2(): 3 ULP outside the range [0.5, 2.0]. Absolute error < 2⁻²¹ inside the range [0.5, 2.0]. [...] pow(x, y): Inherited from exp2(y × log2(x)). sqrt(): Inherited from 1.0 / inversesqrt(). inversesqrt(): 2 ULP.'''
 checked = 2026-11-05
 
+["vulkan-spirv-evaluation-of-expressions"]
+url = "https://github.com/KhronosGroup/Vulkan-Docs/blob/8c9361ba8180c1f4164c0bf79de2f6e817770b0d/appendices/spirvenv.adoc#spirvenv-evaluation-expressions"
+section = "Vulkan specification, appendix SPIR-V Environment, Precision and Operation of SPIR-V Instructions, Evaluation of Expressions"
+quote = '''Implementations may rearrange floating-point operations using any of the mathematical properties governing the expressions in precise arithmetic, even where the floating- point operations do not share these properties. This includes, but is not limited to associativity and distributivity, and may involve a different number of rounding steps than would occur if the operations were not rearranged. [...] This rearrangement can be prevented for particular operations by using the NoContraction decoration.'''
+checked = 2026-12-12
+
 ["vulkan-vendor-id-mesa"]
 url = "https://github.com/KhronosGroup/Vulkan-Docs/blob/a8b088a3fae12c8575407ea90c7c09bd653db923/xml/vk.xml"
 section = "Vulkan registry, enums VkVendorId"
