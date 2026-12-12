@@ -2935,8 +2935,8 @@ fn reference_probe_weight(
 /// Each Probe of a cage takes Snowdrop's weight times its share over the
 /// eight's sum, so the weights sum to one wherever the point lies, whatever
 /// its normal and whether or not any Probe sees it. Each weight is read as the blend of a
-/// field lit at that Probe alone. The weights land within 3.2e-7 of their
-/// f64 reference on the M4 Pro, and their sum as near one.
+/// field lit at that Probe alone. The weights land within 1e-6 of their
+/// f64 reference, and their sum as near one.
 #[test]
 fn a_cages_weights_are_snowdrops_over_their_sum_and_sum_to_one() {
     let Some(context) = gpu_context() else {
@@ -2969,11 +2969,12 @@ fn a_cages_weights_are_snowdrops_over_their_sum_and_sum_to_one() {
             })
             .collect();
         let reference_sum: f64 = references.iter().sum();
-        // WGSL floors, by a linear worst case: a weight's, about 60u relative
-        // near the crush, where what it has seen carries about 17u and is
-        // cubed, so up to 1.8e-6 on a weight near a half, over this, and 10u
-        // to 20u away from it, 6e-7 on such a weight; the sum's, the eight's γ₇
-        // and a 2.5 ULP division, about 12u, 7.2e-7.
+        // WGSL floors, by a linear worst case: a weight's, about 90u relative
+        // near the crush, where what it has seen carries about 27u, the
+        // bound's cube included, and is cubed, so up to 2.7e-6 on a weight
+        // near a half, over this, and 20u to 30u away from it, 9e-7 on such a
+        // weight; the sum's, the eight's γ₇ and a 2.5 ULP division, about 12u,
+        // 7.2e-7.
         let mut sum = 0.0;
         for (probe, reference) in references.iter().enumerate() {
             let weight = weights_by_probe[probe][index][0];

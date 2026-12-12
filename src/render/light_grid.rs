@@ -175,8 +175,7 @@ mod tests {
 
     /// Twice the lamp gives room A's Probes twice the light, to 1 in 1,000, and
     /// changes what room B's hold by at most 1/1,024 of its change in room A,
-    /// with the Interior volumes and without them: the visibility weight alone
-    /// keeps the light from crossing the wall the rooms share.
+    /// with the Interior volumes and without them.
     #[test]
     fn room_as_lamp_lights_room_as_probes_in_proportion_and_leaves_room_bs() {
         let Some(context) = gpu_context() else {
