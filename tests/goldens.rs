@@ -301,15 +301,27 @@ fn mismatch(
     ))
 }
 
-/// A device of its own for one capture, so every capture starts from the
-/// same device history. On the RTX 2070 SUPER under Vulkan, a device that
-/// has run several earlier `State`s sometimes gives a pixel's shadow ray the
-/// other verdict for a whole `State`: `town`'s pixel (564, 215) at frame 1500
-/// turns from shadowed to lit. It never did in 368 captures on fresh devices;
-/// on one device, 2 of 24 captures did, the 10th and 15th `State`s; under
-/// DX12, none of 96 on shared devices did. The engine still does this on a
-/// long-lived device. Here it would make two captures differ by which of
-/// them it hit, whatever culling and the Froxel lists do.
+/// A device of its own for one capture, so no capture runs pipelines its
+/// device has built before. On the RTX 2070 SUPER under Vulkan, a device that
+/// builds the shadow mask pass's pipelines again, from the same shader,
+/// sometimes evaluates their floating-point expressions with other rounding
+/// for some of the draws that follow: a comparison within that rounding of
+/// its threshold goes the other way, and a few pixels of the frame with it.
+/// Drawing two frames of `town` 16 times each in every `State`, 15 of 480
+/// `State`s on shared devices gave a frame two shadow masks from the same
+/// depths, normals and uniforms, none of them its device's first `State`;
+/// none of 72,010 draws on six fresh devices did, the longest-lived drawing
+/// for 11 minutes. With the floating-point sums, products, quotients and dot
+/// products of the pass's shader decorated `NoContraction`, none of 576
+/// `State`s did, beside 17 of 576 without it.
+/// Vulkan lets an implementation rearrange floating-point operations unless
+/// they carry the decoration (Vulkan specification, appendix SPIR-V
+/// Environment, Evaluation of Expressions
+/// [ref:vulkan-spirv-evaluation-of-expressions]), and naga writes it for no
+/// WGSL, so the engine cannot hold the driver to one rounding. Under DX12,
+/// none of 96 captures on shared devices differed. Here it would make two
+/// captures differ by which of them it hit, whatever culling and the Froxel
+/// lists do.
 fn fresh_context() -> GpuContext {
     pollster::block_on(GpuContext::headless())
         .unwrap_or_else(|error| panic!("headless GPU context failed: {error:#}"))
