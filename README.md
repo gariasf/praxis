@@ -115,7 +115,7 @@ Test scenes, each one benched. Images are the Metal goldens, 640×360.
 | <img src="tests/goldens/metal/texture-wall.png" width="320" alt="texture-wall"> | **texture-wall**: 10,000 resident textures sampled by 100 quads. |
 | <img src="tests/goldens/metal/shadows.png" width="320" alt="shadows"> | **shadows**: sphere over a plane, sun and point light; ray-traced shadow against the analytic one. |
 | <img src="tests/goldens/metal/crowd.png" width="320" alt="crowd"> | **crowd**: 100 figures bent on the GPU every frame, a stand-in for skinning, with shadows from per-bone proxies. |
-| <img src="tests/goldens/metal/town.png" width="320" alt="town"> | **town**: the scene at the top, here as its golden; the top image is the same view at 2560×1440. |
+| <img src="tests/goldens/metal/town.png" width="320" alt="town"> | **town**: a procedural 1 km town, ~205,000 instances, 1,024 street lamps, ray-traced shadows and probe-lit global illumination. |
 | <img src="tests/goldens/metal/world.png" width="320" alt="world"> | **world**: a streamed 40 × 40-Chunk Game world, flown into at 50 m/s; past the 256 m Load radius each Chunk draws as its Far proxy, out to 2 km. |
 | <img src="tests/goldens/metal/house-frame-180.png" width="320" alt="house"> | **house**: two rooms sharing a thin wall, one with a door and a lamp, one with a window, in a yard with a freestanding wall; on scripted Ticks its lamp comes on, its door opens and its turning sun steps, and its exposure is keyed down from the yard's to the rooms'. Shown lit by its lamp, before its door opens. |
 
