@@ -11,8 +11,8 @@
 //! Primitives' and small Instances' through a pipeline of their own, whose
 //! depth passes write which samples a fragment keeps (ADR 0027), so no other
 //! geometry pays for a written sample mask. On a frame with a sky, the lit
-//! pass draws it after the surfaces, where depth is still cleared
-//! (ADR 0028).
+//! pass hazes each surface by the air between it and the camera and draws
+//! the sky after the surfaces, where depth is still cleared (ADR 0028).
 
 use crate::render::bind_groups::{
     BindGroupDefinition, MAIN_PASS_INPUTS, MAIN_PASS_INPUTS_WITHOUT_PROBES, pipeline_layout,
@@ -70,12 +70,13 @@ pub struct MainPass {
     sky: SkyInputs,
 }
 
-/// What the sky's draw reads of the sky pass: its uniform, its
-/// transmittance and sky-view tables, and their sampler.
+/// What the lit pass reads of the sky pass: its uniform, its transmittance
+/// and sky-view tables, its aerial perspective volume, and their sampler.
 struct SkyInputs {
     uniform: wgpu::Buffer,
     transmittance: wgpu::TextureView,
     sky_view: wgpu::TextureView,
+    aerial_perspective: wgpu::TextureView,
     sampler: wgpu::Sampler,
 }
 
@@ -291,6 +292,7 @@ impl MainPass {
                 uniform: sky_pass.uniform().clone(),
                 transmittance: sky_pass.transmittance().clone(),
                 sky_view: sky_pass.sky_view().clone(),
+                aerial_perspective: sky_pass.aerial_perspective().clone(),
                 sampler: sky_pass.sampler().clone(),
             },
         }
@@ -349,6 +351,10 @@ impl MainPass {
                 (
                     "sky_sampler",
                     wgpu::BindingResource::Sampler(&self.sky.sampler),
+                ),
+                (
+                    "aerial_perspective",
+                    wgpu::BindingResource::TextureView(&self.sky.aerial_perspective),
                 ),
             ]
             .into_iter()

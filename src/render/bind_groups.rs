@@ -551,12 +551,21 @@ pub const MAIN_PASS_INPUTS: BindGroupDefinition = BindGroupDefinition {
         sky_table("sky_transmittance", wgpu::ShaderStages::FRAGMENT),
         sky_table("sky_view", wgpu::ShaderStages::FRAGMENT),
         filtering_sampler("sky_sampler", wgpu::ShaderStages::FRAGMENT),
+        Binding {
+            wgsl_type: "texture_3d<f32>",
+            binding_type: wgpu::BindingType::Texture {
+                sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                view_dimension: wgpu::TextureViewDimension::D3,
+                multisampled: false,
+            },
+            ..sky_table("aerial_perspective", wgpu::ShaderStages::FRAGMENT)
+        },
     ],
 };
 
 /// The bindings of `MAIN_PASS_INPUTS` that a lit pass without the Probes
 /// reads.
-pub const MAIN_PASS_INPUTS_WITHOUT_PROBES: [&str; 7] = [
+pub const MAIN_PASS_INPUTS_WITHOUT_PROBES: [&str; 8] = [
     "meshlet_records",
     "shadow_mask",
     "shadow_mask_samples",
@@ -564,6 +573,7 @@ pub const MAIN_PASS_INPUTS_WITHOUT_PROBES: [&str; 7] = [
     "sky_transmittance",
     "sky_view",
     "sky_sampler",
+    "aerial_perspective",
 ];
 
 /// Group 3 of the sky pass, each stage's group holding only the bindings it
@@ -581,6 +591,15 @@ pub const SKY_TABLES: BindGroupDefinition = BindGroupDefinition {
         written_sky_table("transmittance_out"),
         written_sky_table("multiple_scattering_out"),
         written_sky_table("sky_view_out"),
+        Binding {
+            wgsl_type: "texture_storage_3d<rgba16float, write>",
+            binding_type: wgpu::BindingType::StorageTexture {
+                access: wgpu::StorageTextureAccess::WriteOnly,
+                format: wgpu::TextureFormat::Rgba16Float,
+                view_dimension: wgpu::TextureViewDimension::D3,
+            },
+            ..written_sky_table("aerial_perspective_out")
+        },
         storage("sky_lighting_out", "array<vec4<f32>, 2>"),
     ],
 };

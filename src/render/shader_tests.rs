@@ -430,6 +430,7 @@ fn structs_shared_with_the_cpu_match_their_rust_twins() {
             ambient_illuminance,
             directional_light_count,
             point_light_count,
+            has_sky,
             _pad,
         }),
         twin!(SkyUniform {

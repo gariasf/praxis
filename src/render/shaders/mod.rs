@@ -54,11 +54,12 @@ use crate::render::shadow_mask_pass::{
     SAMPLE_OFFSETS, SHADOW_EDGE_LIGHTS, SHADOW_MASK_LIGHTS, SHADOW_MASK_TILE_SIZE,
 };
 use crate::render::sky_pass::{
-    GROUND_ALBEDO, MIE_ASYMMETRY, MIE_EXTINCTION_PER_KM, MIE_SCALE_HEIGHT_KM,
-    MIE_SCATTERING_PER_KM, MULTIPLE_SCATTERING_SIZE, OZONE_ABSORPTION_PER_KM, OZONE_CENTRE_KM,
-    OZONE_HALF_WIDTH_KM, PLANET_RADIUS_KM, RAYLEIGH_SCALE_HEIGHT_KM, RAYLEIGH_SCATTERING_PER_KM,
-    SKY_TABLE_TILE_SIZE, SKY_VIEW_SIZE, SUN_ANGULAR_RADIUS, TOP_OF_ATMOSPHERE_ILLUMINANCE,
-    TOP_RADIUS_KM, TRANSMITTANCE_SAMPLES, TRANSMITTANCE_SIZE,
+    AERIAL_PERSPECTIVE_RANGE_KM, AERIAL_PERSPECTIVE_SIZE, GROUND_ALBEDO, MIE_ASYMMETRY,
+    MIE_EXTINCTION_PER_KM, MIE_SCALE_HEIGHT_KM, MIE_SCATTERING_PER_KM, MULTIPLE_SCATTERING_SIZE,
+    OZONE_ABSORPTION_PER_KM, OZONE_CENTRE_KM, OZONE_HALF_WIDTH_KM, PLANET_RADIUS_KM,
+    RAYLEIGH_SCALE_HEIGHT_KM, RAYLEIGH_SCATTERING_PER_KM, SKY_TABLE_TILE_SIZE, SKY_VIEW_SIZE,
+    SUN_ANGULAR_RADIUS, TOP_OF_ATMOSPHERE_ILLUMINANCE, TOP_RADIUS_KM, TRANSMITTANCE_SAMPLES,
+    TRANSMITTANCE_SIZE,
 };
 use crate::render::targets::{LUMINANCE_COEFFICIENTS, SAMPLE_COUNT};
 use crate::render::tonemapping_pass::DITHER_MASK_SIDE;
@@ -144,7 +145,7 @@ const FULL_SCREEN: Part = part!("full_screen.wgsl");
 /// and its tables' coordinates.
 const ATMOSPHERE: Part = part!("atmosphere.wgsl");
 
-/// The transmittance table's read.
+/// The sky's uniform, the transmittance table's read and a view ray.
 const SKY_LOOKUP: Part = part!("sky_lookup.wgsl");
 
 /// A WGSL module: the extensions it enables, the bind groups whose bindings
@@ -643,7 +644,9 @@ impl ShaderModule {
              const SKY_TABLE_TILE_SIZE: u32 = {SKY_TABLE_TILE_SIZE}u;\n\
              const SKY_TRANSMITTANCE_SIZE: vec2<u32> = vec2<u32>({}u, {}u);\n\
              const SKY_MULTIPLE_SCATTERING_SIZE: vec2<u32> = vec2<u32>({}u, {}u);\n\
-             const SKY_VIEW_SIZE: vec2<u32> = vec2<u32>({}u, {}u);\n",
+             const SKY_VIEW_SIZE: vec2<u32> = vec2<u32>({}u, {}u);\n\
+             const SKY_AERIAL_PERSPECTIVE_SIZE: vec3<u32> = vec3<u32>({}u, {}u, {}u);\n\
+             const SKY_AERIAL_PERSPECTIVE_RANGE_KM: f32 = {AERIAL_PERSPECTIVE_RANGE_KM:?};\n",
             ANCHOR_CELL_SIZE as f32,
             MESHLET_MAX_VERTICES.ilog2(),
             LUMINANCE_COEFFICIENTS[0],
@@ -669,6 +672,9 @@ impl ShaderModule {
             MULTIPLE_SCATTERING_SIZE[1],
             SKY_VIEW_SIZE[0],
             SKY_VIEW_SIZE[1],
+            AERIAL_PERSPECTIVE_SIZE[0],
+            AERIAL_PERSPECTIVE_SIZE[1],
+            AERIAL_PERSPECTIVE_SIZE[2],
         ));
         let sample_offsets: Vec<String> = SAMPLE_OFFSETS
             .iter()

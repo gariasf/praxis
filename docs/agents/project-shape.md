@@ -132,8 +132,9 @@ src/
                                  and the lit pass that draw it, their
                                  pipelines and recording, the lit pass
                                  reading the Probes with the probes
-                                 Render switch and drawing the sky where
-                                 no surface was;
+                                 Render switch, hazing each surface from
+                                 the aerial perspective volume and
+                                 drawing the sky where no surface was;
                                  shadow_mask_pass: the compute
                                  pass that traces each pixel's shadow
                                  rays from the depth target into the

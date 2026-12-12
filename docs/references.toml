@@ -7448,8 +7448,8 @@ checked = 2026-11-15
 ["hillaire-2020-aerial-perspective-volume"]
 url = "https://sebh.github.io/publications/egsr2020.pdf#page=4"
 section = "Hillaire 2020 (doi 10.1111/cgf.14050), section 5.4 Aerial Perspective LUT"
-quote = '''we evaluate in-scattering and transmittance towards the camera in a volume texture fit to the view camera frustum [...] The default resolution used in our case is 32 × 32 over the screen and 32 depth slices over a depth range of 32 kilometers, which is enough for most applications and games. [...] For transparent elements in a forward-rendering pipeline, we apply aerial perspective at the per-vertex level.'''
-checked = 2026-11-15
+quote = '''we evaluate in-scattering and transmittance towards the camera in a volume texture fit to the view camera frustum [...] In-scattering is stored in the RGB channels while the transmittance is stored in the A channel, as the mean of the wavelength dependent RGB transmittance. The default resolution used in our case is 32 × 32 over the screen and 32 depth slices over a depth range of 32 kilometers, which is enough for most applications and games. [...] For transparent elements in a forward-rendering pipeline, we apply aerial perspective at the per-vertex level.'''
+checked = 2026-12-11
 
 ["hillaire-2020-volumetric-shadows-reprojection"]
 url = "https://sebh.github.io/publications/egsr2020.pdf#page=9"
