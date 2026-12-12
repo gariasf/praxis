@@ -51,7 +51,8 @@ fn cascades_illuminance(
     return blend_outside(blend, outside);
 }
 
-// What a surface facing `normal` takes from the Probes of `cage`, of `cascade`, by their belonging.
+// What a surface facing `normal` takes from the Probes of `cage`, of `cascade`, by their belonging, each Probe's
+// light as the module's `probe_irradiance_along` reads it.
 fn probe_illuminance(cascade: u32, cage: ProbeCage, belongings: BelongingBlend, normal: vec3<f32>) -> CageLight {
     let stored = array<vec4<f32>, 8>(
         probe_irradiance_along(cascade, cage, 0u, normal),
@@ -111,10 +112,4 @@ fn probe_moments_toward(cascade: u32, cage: ProbeCage, corner: u32) -> vec2<f32>
     let stored = stored_probe(cage.first + probe_cage_corner(corner), probe_cascades[cascade].scroll);
     let coordinates = probe_map_coordinates(stored, direction, PROBE_DEPTH_MOMENTS_SIDE_TEXELS);
     return textureSampleLevel(probe_depth_moments, probe_sampler, coordinates, cascade, 0.0).rg;
-}
-
-fn probe_irradiance_along(cascade: u32, cage: ProbeCage, corner: u32, normal: vec3<f32>) -> vec4<f32> {
-    let stored = stored_probe(cage.first + probe_cage_corner(corner), probe_cascades[cascade].scroll);
-    let coordinates = probe_map_coordinates(stored, normal, PROBE_IRRADIANCE_SIDE_TEXELS);
-    return textureSampleLevel(probe_irradiance, probe_sampler, coordinates, cascade, 0.0);
 }

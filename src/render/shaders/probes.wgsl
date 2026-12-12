@@ -31,6 +31,43 @@ struct ProbeUpdateCounts {
     hit_lights_overflowed: atomic<u32>,
 }
 
+// The texels of a Probe's irradiance map, gutters left out.
+const PROBE_IRRADIANCE_TEXELS: u32 = PROBE_IRRADIANCE_SIDE_TEXELS * PROBE_IRRADIANCE_SIDE_TEXELS;
+
+// The border two neighbouring rays' cells share on the sphere: the middle of its arc, its length in radians,
+// the unit direction across it from the first ray's cell to the second's, and the two rays, the first in the
+// low 16 bits.
+struct ProbeRayEdge {
+    midpoint: vec3<f32>,
+    length: f32,
+    across: vec3<f32>,
+    rays: u32,
+}
+
+// What an edge's border carries across it per spacing the Probe moves, per unit of its weight in a texel's
+// gradient: each border moves at the rate the nearer of its two rays' hits sets, and the cell it moves into takes
+// the other's radiance over its length [ref:ward-heckbert-1992-translational-gradient]. `first` and `second` are
+// what the edge's rays found; a ray that found no sample carries none.
+fn probe_edge_term(first: vec4<f32>, second: vec4<f32>, length: f32) -> vec3<f32> {
+    if first.w == NO_SAMPLE || second.w == NO_SAMPLE {
+        return vec3<f32>(0.0);
+    }
+    let nearer = max(min(abs(first.w), abs(second.w)), 1e-3);
+    return (first.rgb - second.rgb) * (length / nearer);
+}
+
+// How many spacings a point `from_first` spacings from its cage's first Probe, as the lookup reads it `bias` off
+// it, lies past the cage's `corner` along `normal`.
+fn probe_carry_steps(from_first: vec3<f32>, bias: vec3<f32>, corner: u32, normal: vec3<f32>) -> f32 {
+    return dot(from_first - bias - vec3<f32>(probe_cage_corner(corner)), normal);
+}
+
+// A Probe's light `held`, carried `steps` spacings along its direction by its translational `gradient`, never
+// below none.
+fn probe_light_carried(held: vec3<f32>, gradient: vec3<f32>, steps: f32) -> vec3<f32> {
+    return max(held + steps * gradient, vec3<f32>(0.0));
+}
+
 const PROBE_EMPTY: u32 = 0u;
 // The first update that sampled its every ray.
 const PROBE_FILLING: u32 = 1u;

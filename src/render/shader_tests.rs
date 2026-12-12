@@ -22,7 +22,7 @@ use crate::render::bind_groups::{
     BindGroupDefinition, Binding, Writer, read_only_storage, uniform,
 };
 use crate::render::interior_volumes::{InteriorBox, InteriorOpeningData};
-use crate::render::probe_update_pass::{ProbeCascade, ProbeUpdateUniform};
+use crate::render::probe_update_pass::{ProbeCascade, ProbeRayEdge, ProbeUpdateUniform};
 use crate::render::shaders::{
     LOOPS_UNBOUNDED, Part, QUERIES_UNTRACKED, SHADOW_MASK, ShaderModule, modules,
 };
@@ -515,6 +515,12 @@ fn structs_shared_with_the_cpu_match_their_rust_twins() {
         twin!(ProbeUpdateUniform {
             updated_cascade,
             cycle,
+        }),
+        twin!(ProbeRayEdge {
+            midpoint,
+            length,
+            across,
+            rays,
         }),
         twin!(InteriorBox {
             to_box,

@@ -1,10 +1,21 @@
 // Exposed colour as the lit pass stores it in the HDR target and the
-// tonemapping pass reads it back (ADR 0023).
+// tonemapping pass reads it back (ADR 0023), and colour packed as fp16.
 
 // fp16's largest finite value, as WGSL gives it [ref:wgsl-f16-largest].
 // Exposed colour is clamped to it, so no backend stores infinity, which
 // Vulkan allows on overflow [ref:vulkan-fp-conversion] (ADR 0023).
 const LARGEST_HALF: f32 = 65504.0;
+
+// `color` as two fp16 pairs, red and green, then blue, clamped to fp16's
+// range, as an infinite channel times a zero weight is not a number.
+fn packed_half3(color: vec3<f32>) -> vec2<u32> {
+    let clamped = clamp(color, vec3<f32>(-LARGEST_HALF), vec3<f32>(LARGEST_HALF));
+    return vec2<u32>(pack2x16float(clamped.rg), pack2x16float(vec2<f32>(clamped.b, 0.0)));
+}
+
+fn unpacked_half3(packed: vec2<u32>) -> vec3<f32> {
+    return vec3<f32>(unpack2x16float(packed.x), unpack2x16float(packed.y).x);
+}
 
 // The relative luminance of a linear colour in Rec. 709's primaries, the
 // scene's, from LUMINANCE_COEFFICIENTS, ITU-R BT.709-6's, which is declared

@@ -12,7 +12,10 @@ use crate::cooked::CookedVertex;
 use crate::gpu::GpuContext;
 use crate::render::BounceColour;
 use crate::render::instance::{ANCHOR_CELL_SIZE, anchor_and_offset};
-use crate::render::probe_update_pass::PROBE_RAYS;
+use crate::render::probe_update_pass::{
+    PROBE_RAYS, ProbeRayEdge, probe_edge_weight, probe_map_direction, probe_ray_directions,
+    probe_ray_edges,
+};
 use crate::render::shaders;
 use crate::render::sky_pass;
 use crate::scenes::TEXTURE_WALL_TEXTURES;
@@ -2084,6 +2087,206 @@ fn a_probes_texel_facing_a_texels_direction_is_that_texel_in_the_probes_map() {
                 "Probe {across}, {level}, {deep}: texel {column}, {row} of {side}"
             );
         }
+    }
+}
+
+/// A disc of unit radiance 0.5 spacings in radius, a spacing away along
+/// each irradiance texel's direction, the rest dark and far: the irradiance facing it,
+/// π R² / (R² + D²), grows by 2π R² D / (R² + D²)² per spacing moved toward
+/// it. The rays' edges, each term weighted for the direction toward the
+/// disc, sum to that on the mean within 5%. A field the same along both of
+/// an edge's rays carries none across it, nor does a ray that found no
+/// sample, and an edge behind the direction adds none.
+#[test]
+fn the_rays_edges_give_a_discs_translational_gradient() {
+    let Some(context) = gpu_context() else {
+        return;
+    };
+    let directions = probe_ray_directions();
+    let edges = probe_ray_edges(&directions);
+    let (radius, distance) = (0.5_f64, 1.0_f64);
+    let side = crate::render::probes::IRRADIANCE_SIDE_TEXELS;
+    let towards: Vec<glam::DVec3> = (0..side * side)
+        .map(|texel| probe_map_direction([texel % side, texel / side]).as_dvec3())
+        .collect();
+    let found = |toward: glam::DVec3, ray: u32| {
+        let [x, y, z, _] = directions[ray as usize];
+        let facing = glam::dvec3(f64::from(x), f64::from(y), f64::from(z)).dot(toward);
+        if facing * (radius * radius + distance * distance).sqrt() >= distance {
+            [1.0, 1.0, 1.0, (distance / facing) as f32]
+        } else {
+            [0.0, 0.0, 0.0, 100.0]
+        }
+    };
+    let cases: Vec<[[f32; 4]; 3]> = towards
+        .iter()
+        .flat_map(|&toward| {
+            edges.iter().map(move |edge| {
+                [
+                    found(toward, edge.rays & 0xffff),
+                    found(toward, edge.rays >> 16),
+                    [edge.length, 0.0, 0.0, 0.0],
+                ]
+            })
+        })
+        .collect();
+    let results = evaluate_cases::<3>(
+        &context,
+        "vec4<f32>(probe_edge_term(inputs[0], inputs[1], inputs[2].x), 0.0)",
+        &cases,
+        &[],
+    );
+    let expected = std::f64::consts::TAU * radius * radius * distance
+        / (radius * radius + distance * distance).powi(2);
+    let mean = results
+        .chunks(edges.len())
+        .zip(&towards)
+        .map(|(terms, toward)| {
+            terms
+                .iter()
+                .zip(&edges)
+                .map(|(term, edge)| {
+                    f64::from(probe_edge_weight(toward.as_vec3(), edge)) * f64::from(term[0])
+                })
+                .sum::<f64>()
+        })
+        .sum::<f64>()
+        / towards.len() as f64;
+    assert!(
+        (mean / expected - 1.0).abs() < 0.05,
+        "mean {mean}, expected {expected}"
+    );
+
+    let zero = evaluate(
+        &context,
+        "vec4<f32>(probe_edge_term(vec4<f32>(0.3), vec4<f32>(0.3), 0.2), 0.0) \
+         + vec4<f32>(probe_edge_term(vec4<f32>(1.0, 1.0, 1.0, NO_SAMPLE), vec4<f32>(0.0, 0.0, 0.0, 1.0), 0.2), 0.0) \
+         + vec4<f32>(probe_edge_term(vec4<f32>(1.0), vec4<f32>(0.0, 0.0, 0.0, NO_SAMPLE), 0.2), 0.0)",
+        &[[0.0; 4]],
+    );
+    assert_eq!(zero, [[0.0; 4]]);
+    let behind = ProbeRayEdge {
+        midpoint: [0.0, 1.0, 0.0],
+        across: [1.0, 0.0, 0.0],
+        ..bytemuck::Zeroable::zeroed()
+    };
+    assert_eq!(probe_edge_weight(glam::Vec3::NEG_Y, &behind), 0.0);
+}
+
+/// fp16 holds a colour to its precision, and a channel past its range at its
+/// largest value, never infinity.
+#[test]
+fn a_colour_packed_as_fp16_comes_back_clamped_to_its_range() {
+    let Some(context) = gpu_context() else {
+        return;
+    };
+    let results = evaluate(
+        &context,
+        "vec4<f32>(unpacked_half3(packed_half3(input.xyz)), 0.0)",
+        &[[0.25, -3.5, 1000.0, 0.0], [1e6, -1e9, 1.0 / 3.0, 0.0]],
+    );
+    assert_eq!(results[0], [0.25, -3.5, 1000.0, 0.0]);
+    assert_eq!(&results[1][..2], &[65504.0, -65504.0]);
+    assert!((results[1][2] - 1.0 / 3.0).abs() < 1e-3, "{:?}", results[1]);
+}
+
+/// The weights of a texel's gradient are found on the CPU at the direction the
+/// GPU's irradiance blend gives the texel.
+#[test]
+fn an_irradiance_texels_direction_is_the_same_on_the_cpu() {
+    let Some(context) = gpu_context() else {
+        return;
+    };
+    let side = crate::render::probes::IRRADIANCE_SIDE_TEXELS;
+    let texels = (0..side * side).map(|texel| [texel % side, texel / side]);
+    let inputs: Vec<[f32; 4]> = texels
+        .clone()
+        .map(|[x, y]| [x as f32, y as f32, 0.0, 0.0])
+        .collect();
+    let call =
+        "vec4<f32>(probe_map_direction(vec2<u32>(input.xy), PROBE_IRRADIANCE_SIDE_TEXELS), 0.0)";
+    for (texel, direction) in texels.zip(evaluate(&context, call, &inputs)) {
+        let difference = probe_map_direction(texel) - glam::Vec3::from_slice(&direction);
+        assert!(
+            difference.abs().max_element() < 1e-6,
+            "{texel:?}: {difference}"
+        );
+    }
+}
+
+/// A point 0.25, 0.5 and 0.75 spacings from its cage's first Probe, read a
+/// bias off it, lies past each corner along a normal by the dot product of
+/// the normal with what separates the corner from where the point is read.
+#[test]
+fn a_hit_is_carried_from_each_corner_of_its_cage_along_its_normal() {
+    let Some(context) = gpu_context() else {
+        return;
+    };
+    let from_first = glam::vec3(0.25, 0.5, 0.75);
+    let bias = glam::vec3(0.0625, -0.125, 0.25);
+    let normal = glam::vec3(0.0, 0.6, 0.8);
+    let inputs: Vec<[[f32; 4]; 3]> = (0..8)
+        .map(|corner| {
+            [
+                from_first.extend(corner as f32).to_array(),
+                bias.extend(0.0).to_array(),
+                normal.extend(0.0).to_array(),
+            ]
+        })
+        .collect();
+    let results = evaluate_cases::<3>(
+        &context,
+        "vec4<f32>(probe_carry_steps(inputs[0].xyz, inputs[1].xyz, u32(inputs[0].w), inputs[2].xyz))",
+        &inputs,
+        &[],
+    );
+    for (corner, result) in results.iter().enumerate() {
+        // Corners bit by bit along X, Y and Z, as `probe_cage_corner` takes them.
+        let offset = glam::vec3(
+            (corner & 1) as f32,
+            (corner >> 1 & 1) as f32,
+            (corner >> 2 & 1) as f32,
+        );
+        let expected = f64::from((from_first - bias - offset).dot(normal));
+        assert_close(result[0], expected, 1e-6, format_args!("corner {corner}"));
+    }
+}
+
+/// A Probe's light carried along its gradient: by none with no steps or no
+/// gradient, by the steps times the gradient either way, and to none, never
+/// less.
+#[test]
+fn a_probes_light_is_carried_along_its_gradient_down_to_none() {
+    let Some(context) = gpu_context() else {
+        return;
+    };
+    // Held, gradient, steps; and the light carried.
+    let cases = [
+        ([1.0, 0.5, 0.25], [0.5, -0.5, 1.0], 0.0, [1.0, 0.5, 0.25]),
+        ([1.0, 0.5, 0.25], [0.0; 3], 0.75, [1.0, 0.5, 0.25]),
+        (
+            [1.0, 0.5, 0.25],
+            [0.5, -0.25, 0.125],
+            0.5,
+            [1.25, 0.375, 0.3125],
+        ),
+        ([1.0, 0.5, 0.25], [0.5, 0.25, 1.0], -0.5, [0.75, 0.375, 0.0]),
+    ];
+    let inputs = cases.map(|(held, gradient, steps, _)| {
+        [held, gradient, [steps; 3]].map(|[x, y, z]| [x, y, z, 0.0])
+    });
+    let results = evaluate_cases::<3>(
+        &context,
+        "vec4<f32>(probe_light_carried(inputs[0].xyz, inputs[1].xyz, inputs[2].x), 0.0)",
+        &inputs,
+        &[],
+    );
+    for ((held, gradient, steps, expected), result) in cases.into_iter().zip(results) {
+        assert_eq!(
+            result[..3],
+            expected,
+            "{held:?} carried {steps} steps along {gradient:?}"
+        );
     }
 }
 
