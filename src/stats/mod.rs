@@ -57,6 +57,9 @@ pub struct FrameStats {
     /// Static Instances the static TLAS leaves out, as it is full, so they
     /// cast no shadow.
     pub static_instances_left_out: u32,
+    /// Static Instances the static TLAS leaves out as small for their
+    /// distance from the camera, so they cast no shadow.
+    pub small_static_instances_left_out: u32,
     /// The static TLAS's worker's time on the build the frame submitted,
     /// apart from the frame's own: taking its entry changes, recording and
     /// finishing; zero when it submitted none.
@@ -282,12 +285,13 @@ impl std::fmt::Display for FrameStats {
         }
         writeln!(
             formatter,
-            " uploaded_bytes={} instances_written={} renderables_refused={} lights_overflowed={} static_instances_left_out={} moving_instances_left_out={} bends_left_out={} interior_volumes_refused={} heap_allocations={} tlas_build_allocations={} dropped_us={:.1} gpu_readbacks_skipped={}",
+            " uploaded_bytes={} instances_written={} renderables_refused={} lights_overflowed={} static_instances_left_out={} small_static_instances_left_out={} moving_instances_left_out={} bends_left_out={} interior_volumes_refused={} heap_allocations={} tlas_build_allocations={} dropped_us={:.1} gpu_readbacks_skipped={}",
             self.uploaded_bytes,
             self.instances_written,
             self.renderables_refused,
             self.lights_overflowed,
             self.static_instances_left_out,
+            self.small_static_instances_left_out,
             self.moving_instances_left_out,
             self.bends_left_out,
             self.interior_volumes_refused,
