@@ -216,9 +216,9 @@ const JUDGED_AGAIN_PAST_METRES: f64 = CHUNK_EDGE_METRES;
 const JUDGING_FRAMES: u32 = 32;
 
 /// The slack: how far the camera may be from where it judged a static
-/// Instance while that verdict stands. It strays `JUDGED_AGAIN_PAST_METRES`
-/// before a judgement starts, then moves on while it spreads over
-/// `JUDGING_FRAMES`: an Anchor cell more covers 120 m/s at 60 Hz.
+/// Instance while that verdict stands: `JUDGED_AGAIN_PAST_METRES`, then an
+/// Anchor cell while the judgement that follows spreads over
+/// `JUDGING_FRAMES`; a camera past it has every verdict left judged at once.
 const JUDGING_SLACK_METRES: f64 = JUDGED_AGAIN_PAST_METRES + ANCHOR_CELL_SIZE;
 
 /// Bytes a TLAS build uploads per filled entry on `backend`: the backend's
@@ -290,7 +290,8 @@ pub struct StaticTlas {
     small_left_out: u32,
 }
 
-/// A static Instance as judged by size and distance.
+/// A static Instance and whether it is left out as small for its distance
+/// from the camera.
 struct Judged {
     instance: StaticInstance,
     /// The centre of its Mesh's box, placed.
@@ -308,6 +309,8 @@ struct Judging {
     slots_per_frame: u32,
     /// Whether it changed an entry, which starts a build when it ends.
     changed: bool,
+    /// Where the verdicts it has yet to reach were judged from.
+    behind_from: InstancePosition,
 }
 
 /// One of the static TLAS's two TLASes, in the frame whose origin is the
@@ -348,23 +351,23 @@ impl InstancePosition {
 }
 
 impl Judged {
-    /// `instance`, the static Instance of `data` placing `mesh`, judged
-    /// from `judged_from`.
+    /// `instance`, the static Instance of `instance_data` placing `mesh`,
+    /// judged from `judged_from`.
     fn of(
         instance: StaticInstance,
-        data: &InstanceData,
+        instance_data: &InstanceData,
         mesh: &Mesh,
         judged_from: &InstancePosition,
     ) -> Self {
         let [lowest, highest] = mesh.bounds.map(glam::Vec3::from);
-        let [x_axis, y_axis, z_axis] = data
+        let [x_axis, y_axis, z_axis] = instance_data
             .rotation_scale
             .map(|column| glam::Vec4::from(column).truncate());
         let box_centre = 0.5 * (lowest + highest);
         let placed = x_axis * box_centre.x + y_axis * box_centre.y + z_axis * box_centre.z;
         let centre = InstancePosition {
-            anchor: data.anchor,
-            offset: (glam::Vec3::from(data.offset) + placed).to_array(),
+            anchor: instance_data.anchor,
+            offset: (glam::Vec3::from(instance_data.offset) + placed).to_array(),
         };
         let largest_scale = [x_axis, y_axis, z_axis]
             .map(glam::Vec3::length)
@@ -517,7 +520,7 @@ impl StaticTlas {
         self.frame = frame.number;
         self.follow_the_camera_while_empty(frame.camera.anchor);
         let (changes, starts_build) = self.entry_changes(frame, mesh_pool, wait);
-        if !changes.is_empty() {
+        if !changes.is_empty() || starts_build {
             let changes = Arc::new(changes);
             for behind in &mut self.behind {
                 behind.push(ChangeBatch {
@@ -612,18 +615,18 @@ impl StaticTlas {
                     }
                     self.far_proxy_by_slot[slot] = true;
                 }
-                let data = instance;
+                let instance_data = instance;
                 let instance = StaticInstance {
                     tlas_instance: tlas_instance(
                         blas,
-                        unplaced_transform(data),
+                        unplaced_transform(instance_data),
                         slot,
                         thin_radius_metres,
                     ),
-                    position: InstancePosition::of(data),
+                    position: InstancePosition::of(instance_data),
                 };
                 if !far_proxy {
-                    let judged = Judged::of(instance.clone(), data, mesh, &judged_from);
+                    let judged = Judged::of(instance.clone(), instance_data, mesh, &judged_from);
                     let left_out = judged.left_out;
                     self.judge(slot, judged);
                     if left_out {
@@ -827,9 +830,9 @@ impl StaticTlas {
     /// Where the static Instances are judged from this frame: `camera`'s
     /// position, from which a judgement of every one starts, once it is
     /// more than `JUDGED_AGAIN_PAST_METRES` from where the last started. The
-    /// judgement spreads over `JUDGING_FRAMES` unless `at_once` or the camera
-    /// has jumped past the slack, which would leave the verdicts it has yet
-    /// to reach standing farther from the camera than the slack covers.
+    /// judgement spreads over `JUDGING_FRAMES`, but a running one judges
+    /// every slot it has yet to reach at once when `at_once` or when the
+    /// camera is past the slack from where those were judged.
     fn judge_again_once_strayed(
         &mut self,
         camera: &CameraUniform,
@@ -839,13 +842,21 @@ impl StaticTlas {
             anchor: camera.anchor,
             offset: camera.offset,
         };
-        if let Some(judged_from) = self.judged_from {
-            let strayed_metres = judged_from.distance_metres(&camera);
-            if strayed_metres <= JUDGED_AGAIN_PAST_METRES {
-                return judged_from;
-            }
-            at_once |= strayed_metres > JUDGING_SLACK_METRES;
+        if let Some(judging) = &mut self.judging
+            && judging.behind_from.distance_metres(&camera) > JUDGING_SLACK_METRES
+        {
+            judging.slots_per_frame = u32::MAX;
         }
+        let Some(judged_from) = self.judged_from else {
+            self.judged_from = Some(camera);
+            return camera;
+        };
+        if judged_from.distance_metres(&camera) <= JUDGED_AGAIN_PAST_METRES {
+            return judged_from;
+        }
+        let interrupted = self.judging.take();
+        let behind_from = (interrupted.as_ref()).map_or(judged_from, |judging| judging.behind_from);
+        at_once |= behind_from.distance_metres(&camera) > JUDGING_SLACK_METRES;
         self.judged_from = Some(camera);
         self.judging = Some(Judging {
             next_slot: 0,
@@ -854,7 +865,8 @@ impl StaticTlas {
             } else {
                 (self.judged.len() as u32).div_ceil(JUDGING_FRAMES).max(1)
             },
-            changed: (self.judging.take()).is_some_and(|judging| judging.changed),
+            changed: interrupted.is_some_and(|judging| judging.changed),
+            behind_from,
         });
         camera
     }
@@ -2770,32 +2782,71 @@ pub(crate) mod tests {
     }
 
     /// A judgement that starts as the camera strays a Chunk's edge takes a
-    /// share of the slots each frame over `JUDGING_FRAMES`, unless the camera
-    /// jumped past the slack or the frame waits for the worker, when it
-    /// judges every one at once.
+    /// share of the slots each frame over `JUDGING_FRAMES`, but judges every
+    /// slot left at once in a frame that waits for the worker or whose camera
+    /// is past the slack from where the slots it has yet to reach were judged.
     #[test]
-    fn a_judgement_spreads_over_its_frames_unless_the_camera_jumped_or_the_frame_waits() {
+    fn a_judgement_spreads_over_its_frames_unless_the_camera_passes_the_slack_or_the_frame_waits() {
         let Some(triangle) = Triangle::new() else {
             return;
         };
         let context = &triangle.context;
-        let left_out_by_frame = |camera_metres: f64, wait: bool| {
+        let left_out_by_frame = |cameras_metres: &[f64], wait: bool| {
             let mut tlas =
                 StaticTlas::new(&context.device, &gpu_memory(context), &context.queue, 8);
             let behind = triangle.instance(LOAD_ANCHOR, [-60.0, 0.0, 0.0], glam::Mat3::IDENTITY);
-            let writes = vec![(0, behind), (1, behind)];
+            let writes = (0..3).map(|slot| (slot, behind)).collect();
             triangle.update_once(&mut tlas, seen_from(0.0, writes), wait);
             assert_eq!(tlas.small_instances_left_out(), 0);
-            [(); 2].map(|()| {
-                triangle.update_once(&mut tlas, seen_from(camera_metres, Vec::new()), wait);
-                tlas.small_instances_left_out()
-            })
+            (cameras_metres.iter())
+                .map(|&camera_metres| {
+                    triangle.update_once(&mut tlas, seen_from(camera_metres, Vec::new()), wait);
+                    tlas.small_instances_left_out()
+                })
+                .collect::<Vec<u32>>()
         };
-        // Both are left out from 300 m, the first frame judging one slot.
+        // Each is left out from there, a frame judging one slot.
         let strayed = 300.0;
         assert!(strayed > JUDGED_AGAIN_PAST_METRES && strayed <= JUDGING_SLACK_METRES);
-        assert_eq!(left_out_by_frame(strayed, false), [1, 2]);
-        assert_eq!(left_out_by_frame(strayed, true), [2, 2]);
-        assert_eq!(left_out_by_frame(JUDGING_SLACK_METRES + 1.0, false), [2, 2]);
+        assert_eq!(left_out_by_frame(&[strayed; 3], false), [1, 2, 3]);
+        assert_eq!(left_out_by_frame(&[strayed], true), [3]);
+        assert_eq!(left_out_by_frame(&[JUDGING_SLACK_METRES + 1.0], false), [3]);
+        let past_the_slack = JUDGING_SLACK_METRES + 10.0;
+        assert!(past_the_slack - strayed <= JUDGED_AGAIN_PAST_METRES);
+        assert_eq!(left_out_by_frame(&[strayed, past_the_slack], false), [1, 3]);
+    }
+
+    /// A spread judgement that changed an entry starts a build in its last
+    /// frame, even when that frame's share changes none.
+    #[test]
+    fn a_spread_judgement_starts_a_build_when_it_ends() {
+        let Some(triangle) = Triangle::new() else {
+            return;
+        };
+        let context = &triangle.context;
+        let mut tlas = StaticTlas::new(&context.device, &gpu_memory(context), &context.queue, 8);
+        let at = |x| triangle.instance(LOAD_ANCHOR, [x, 0.0, 0.0], glam::Mat3::IDENTITY);
+        let writes = vec![(0, at(-60.0)), (1, at(300.0))];
+        triangle.update_once(&mut tlas, seen_from(0.0, writes), true);
+        triangle.update_once(&mut tlas, seen_from(0.0, Vec::new()), true);
+        assert_eq!(slots_held(&tlas), [0, 1]);
+        let mut frames = 0;
+        loop {
+            std::thread::sleep(Duration::from_millis(1));
+            let update = triangle.update_once(&mut tlas, seen_from(300.0, Vec::new()), false);
+            if update.build_time.is_some() {
+                break;
+            }
+            frames += 1;
+            assert!(
+                frames < FAR_PROXY_BUILD_WAIT_FRAMES,
+                "no build was submitted"
+            );
+        }
+        while !matches!(tlas.spare, Some(Spare::Idle(_))) {
+            triangle.update_once(&mut tlas, seen_from(300.0, Vec::new()), false);
+        }
+        triangle.update_once(&mut tlas, seen_from(300.0, Vec::new()), false);
+        assert_eq!(slots_held(&tlas), [1]);
     }
 }

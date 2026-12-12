@@ -171,7 +171,7 @@ impl Counter {
     /// allocations already hold the TLAS build's, the Probes updated and
     /// their rays are the Probe update's fixed size in each frame it runs,
     /// which the Renderer's tests pin, and the static Instances left out as
-    /// small are its rule's choice, which the static TLAS's tests pin.
+    /// small are the static TLAS's choice by its rule, which its tests pin.
     pub fn judged(self) -> bool {
         match self {
             Self::LateMips
