@@ -5,8 +5,8 @@ order of work is the milestone ladder (`docs/agents/workflow.md`, The
 ladder), and topics not yet charted are fog on the map issue.
 
 **Target shape:** a big-world, lore-heavy RPG (Skyrim-style) targeting
-**next-generation hardware** the owner does not own yet, which the reference
-machine stands in for (ADR 0013). Image quality and rendering correctness
+hardware the owner does not own yet, which the reference machine stands in
+for (ADR 0013). Image quality and rendering correctness
 come first. Current-generation hardware may be skipped for now; lower
 settings for lesser devices come later, and a Steam Deck is the lowest bar
 anyone would consider. Until then the Capability floor is the only floor,
