@@ -48,12 +48,12 @@ struct ProbeRayEdge {
 // What an edge's border carries across it per spacing the Probe moves, per unit of its weight in a texel's
 // gradient: each border moves at the rate the nearer of its two rays' hits sets, and the cell it moves into takes
 // the other's radiance over its length [ref:ward-heckbert-1992-translational-gradient]. `first` and `second` are
-// what the edge's rays found; a ray that found no sample carries none.
+// what the edge's rays found, their distances read as the moments hold them; a ray that found no sample carries none.
 fn probe_edge_term(first: vec4<f32>, second: vec4<f32>, length: f32) -> vec3<f32> {
     if first.w == NO_SAMPLE || second.w == NO_SAMPLE {
         return vec3<f32>(0.0);
     }
-    let nearer = max(min(abs(first.w), abs(second.w)), 1e-3);
+    let nearer = clamp(min(abs(first.w), abs(second.w)), 1e-3, PROBE_DEPTH_LIMIT_SPACINGS);
     return (first.rgb - second.rgb) * (length / nearer);
 }
 
