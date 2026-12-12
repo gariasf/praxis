@@ -14132,6 +14132,12 @@ section = "Majercik, Guertin, Nowrouzezahrai and McGuire, Dynamic Diffuse Global
 quote = '''To avoid sampling visibility near the visibility-function boundary (i.e., the surface), we offset from the world-space position at X based on the surface normal and the camera-view vector. [...] we backface-cull probes that lie below the shading point’s tangent plane, using a soft threshold that falls off smoothly as the dot product of the shading normal with the direction towards a probe approaches zero, [...] we reduce the contribution of very low-irradiance values (i.e., less than 5% of the representable intensity range) according to a monotonically [...] we apply mean- and variance-biased Chebyshev interpolants, as detailed in the variance shadow-mapping method, to our visibility queries [...] Each of these weighting terms are appropriately bound using conservative epsilon tests in order to avoid numerical issues when normalizing the weights, e.g., when per-probe weights approach zero.'''
 checked = 2026-12-03
 
+["majercik-2019-ddgi-chebyshev-contrast"]
+url = "https://jcgt.org/published/0008/02/01/supplement.zip"
+section = "Majercik, Guertin, Nowrouzezahrai and McGuire, Dynamic Diffuse Global Illumination with Ray-Traced Irradiance Fields, JCGT 8(2), 2019, supplemental code, supplement/code/sampleIrradianceField.pix, the moment visibility test of each probe of the cage (lines 174-196)"
+quote = '''float chebyshevWeight = variance / (variance + square(max(distToProbe - mean, 0.0))); [...] // Increase contrast in the weight [...] chebyshevWeight = max(pow3(chebyshevWeight), 0.0); [...] weight *= (distToProbe <= mean) ? 1.0 : chebyshevWeight;'''
+checked = 2026-12-09
+
 ["majercik-2019-ddgi-probes-in-walls"]
 url = "https://jcgt.org/published/0008/02/01/paper-lowres.pdf#page=8"
 section = "Majercik, Guertin, Nowrouzezahrai and McGuire, Dynamic Diffuse Global Illumination with Ray-Traced Irradiance Fields, JCGT 8(2), 2019, §4.1, pp. 8-9"
