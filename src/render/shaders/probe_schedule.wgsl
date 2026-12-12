@@ -92,7 +92,6 @@ fn classify_probes(@builtin(global_invocation_id) invocation: vec3<u32>) {
     var static_back_faces = 0u;
     var closest_back = ProbeFace(vec3<f32>(0.0), PROBE_MISS);
     var closest_front = ProbeFace(vec3<f32>(0.0), PROBE_MISS);
-    var farthest_front = ProbeFace(vec3<f32>(0.0), 0.0);
     for (var ray = 0u; ray < PROBE_RAYS; ray++) {
         let signed_distance = probe_rays[slot * PROBE_RAYS + ray].w;
         let hit = abs(signed_distance) < PROBE_MISS;
@@ -112,7 +111,18 @@ fn classify_probes(@builtin(global_invocation_id) invocation: vec3<u32>) {
         if face.distance < closest_front.distance {
             closest_front = face;
         }
-        if face.distance > farthest_front.distance {
+    }
+    // A miss, and a front face past PROBE_DEPTH_LIMIT_SPACINGS, lie at that limit, so geometry streamed in farther
+    // off moves no Probe; of the faces as far, the farthest is the one that faces the closest least.
+    var farthest_front = ProbeFace(vec3<f32>(0.0), 0.0);
+    for (var ray = 0u; ray < PROBE_RAYS; ray++) {
+        let signed_distance = probe_rays[slot * PROBE_RAYS + ray].w;
+        let face = ProbeFace(probe_ray_directions[ray].xyz, min(signed_distance, PROBE_DEPTH_LIMIT_SPACINGS));
+        let dynamic = signed_distance < PROBE_MISS && (bitcast<u32>(signed_distance) & 1u) != 0u;
+        let farther = face.distance > farthest_front.distance
+            || (face.distance == farthest_front.distance
+                && dot(face.direction - farthest_front.direction, closest_front.direction) < 0.0);
+        if signed_distance >= 0.0 && signed_distance != NO_SAMPLE && !dynamic && farther {
             farthest_front = face;
         }
     }

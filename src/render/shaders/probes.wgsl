@@ -76,7 +76,7 @@ const PROBE_FILLED: u32 = 2u;
 const PROBE_DISABLED: u32 = 3u;
 
 // Past a Cascade cell's diagonal, the farthest a point a Probe lights lies from it, in spacings as every
-// distance a Probe's moments hold.
+// distance a Probe's moments hold, and the farthest a face its optimizer reads lies.
 const PROBE_DEPTH_LIMIT_SPACINGS: f32 = 2.0;
 
 // The distance a ray's result holds when its ray meets nothing, and when its hit gives no sample; a hit's is its

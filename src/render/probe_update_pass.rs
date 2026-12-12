@@ -1229,8 +1229,7 @@ mod tests {
     /// there with nothing moving, as the sum of how far each texel is from its
     /// end, and the mean of every texel they hold has made eight tenths of it or
     /// is within 1% of where it converges, which a step that changes it little
-    /// leaves. Prints the
-    /// figures for each Cascade.
+    /// leaves. Prints the figures for each Cascade.
     fn assert_converges_in_32_ticks(step: &str, tick: u64, room: [DVec3; 2]) {
         let Some(context) = gpu_context() else {
             return;
