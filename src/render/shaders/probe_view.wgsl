@@ -21,14 +21,15 @@ fn vs_probe_sphere(
     let normal = vec3<f32>(sin(polar) * cos(azimuth), cos(polar), sin(polar) * sin(azimuth));
     let stored = probe_at(probe_index);
     let probe = probe_stored_at(stored, probe_cascades[0].scroll);
+    let word = probe_states[probe_index];
     let position = camera_relative_position(
         probe_cascades[0].anchor,
         probe_cascades[0].offset,
         camera.anchor,
         camera.offset,
-        probe_offset(probe) * probe_cascades[0].spacing_metres + PROBE_SPHERE_RADIUS_METRES * normal
+        (probe_offset(probe) + probe_moved_by(word)) * probe_cascades[0].spacing_metres + PROBE_SPHERE_RADIUS_METRES * normal
     );
-    let disabled = u32(probe_states[probe_index] == PROBE_DISABLED);
+    let disabled = u32(probe_state_of(word) == PROBE_DISABLED);
     let filled = probe_filled(probe, probe_cascades[0].filled_first, probe_cascades[0].filled_end);
     let clip_position = select(vec4<f32>(0.0), camera.view_proj * vec4<f32>(position, 1.0), filled);
     return ProbeSphereVertex(clip_position, normal, stored, disabled);

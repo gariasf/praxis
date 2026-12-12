@@ -44,14 +44,15 @@ fn hit_indirect_illuminance(from_camera: vec3<f32>, normal: vec3<f32>, direction
 // The bias `cascades_illuminance` adds to the hit, in spacings; set before each lookup at a hit.
 var<private> hit_lookup_bias: vec3<f32>;
 
-// A Probe's light along `normal`, carried to the hit along `normal` by the Probe's translational gradient
-// [ref:ward-heckbert-1992-gradient-interpolation].
+// A Probe's light along `normal`, carried to the hit along `normal` from where the optimizer moved the Probe by its
+// translational gradient [ref:ward-heckbert-1992-gradient-interpolation].
 fn probe_irradiance_along(cascade: u32, cage: ProbeCage, corner: u32, normal: vec3<f32>) -> vec4<f32> {
     let stored = stored_probe(cage.first + probe_cage_corner(corner), probe_cascades[cascade].scroll);
     let coordinates = probe_map_coordinates(stored, normal, PROBE_IRRADIANCE_SIDE_TEXELS);
     let held = textureSampleLevel(probe_irradiance, probe_sampler, coordinates, cascade, 0.0);
     let gradient = textureSampleLevel(probe_irradiance_gradient, probe_sampler, coordinates, cascade, 0.0).rgb;
-    let steps = probe_carry_steps(cage.from_first, hit_lookup_bias, corner, normal);
+    let moved = probe_moved_by(probe_states[probe_index_of(cascade, stored)]);
+    let steps = probe_carry_steps(cage.from_first - moved, hit_lookup_bias, corner, normal);
     return vec4<f32>(probe_light_carried(held.rgb, gradient, steps), held.a);
 }
 
@@ -126,18 +127,21 @@ fn trace_probe_rays(@builtin(global_invocation_id) invocation: vec3<u32>) {
     let cascade = index / PROBE_COUNT;
     let spacing_metres = probe_cascades[cascade].spacing_metres;
     let probe = probe_stored_at(probe_at(index), probe_cascades[cascade].scroll);
+    let filled = probe_filled(probe, probe_cascades[cascade].filled_first, probe_cascades[cascade].filled_end);
+    let moved = probe_moved_by(select(0u, probe_states[index], filled));
     let origin = camera_relative_position(
         probe_cascades[cascade].anchor,
         probe_cascades[cascade].offset,
         camera.tlas_anchor,
         vec3<f32>(0.0),
-        probe_offset(probe) * spacing_metres
+        (probe_offset(probe) + moved) * spacing_metres
     );
     let direction = probe_ray_directions[ray].xyz;
-    let hit = first_intersection(0u, 0xffu, origin, direction, 0.0, UNBOUNDED_RAY_DISTANCE);
+    let scene_hit = scene_intersection(0u, 0xffu, origin, direction, 0.0, UNBOUNDED_RAY_DISTANCE);
+    let hit = scene_hit.intersection;
     let result_index = slot * PROBE_RAYS + ray;
     if hit.kind == RAY_QUERY_INTERSECTION_NONE {
-        probe_rays[result_index] = vec4<f32>(light.ambient_illuminance.rgb / PI, PROBE_DEPTH_LIMIT_SPACINGS);
+        probe_rays[result_index] = vec4<f32>(light.ambient_illuminance.rgb / PI, PROBE_MISS);
         return;
     }
     // A TLAS entry's custom data is its Instance's slot.
@@ -171,6 +175,7 @@ fn trace_probe_rays(@builtin(global_invocation_id) invocation: vec3<u32>) {
     let colour = unpack_bounce_colour(packed_colour);
     let back_face = dot(normal, direction) > 0.0;
     let radiance = shade_hit(colour, position, select(normal, -normal, back_face), direction, hit.t, offset);
-    let distance = min(hit.t / spacing_metres, PROBE_DEPTH_LIMIT_SPACINGS);
-    probe_rays[result_index] = vec4<f32>(radiance, select(distance, -distance, back_face));
+    let signed_distance = select(hit.t, -hit.t, back_face) / spacing_metres;
+    let marked = (bitcast<u32>(signed_distance) & ~1u) | u32(scene_hit.dynamic);
+    probe_rays[result_index] = vec4<f32>(radiance, bitcast<f32>(marked));
 }

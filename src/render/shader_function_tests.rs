@@ -2165,6 +2165,12 @@ fn the_rays_edges_give_a_discs_translational_gradient() {
         &[[0.0; 4]],
     );
     assert_eq!(zero, [[0.0; 4]]);
+    let far = evaluate(
+        &context,
+        "vec4<f32>(probe_edge_term(vec4<f32>(1.0, 1.0, 1.0, PROBE_MISS), vec4<f32>(0.0, 0.0, 0.0, -5.0), 0.2), 0.0)",
+        &[[0.0; 4]],
+    );
+    assert_eq!(far, [[0.1, 0.1, 0.1, 0.0]]);
     let behind = ProbeRayEdge {
         midpoint: [0.0, 1.0, 0.0],
         across: [1.0, 0.0, 0.0],
@@ -2802,33 +2808,55 @@ fn blend_cases(irradiance: [f32; 3]) -> Vec<[[f32; 4]; 7]> {
 const SHARES: [f32; 8] = [1.0, 0.75, 0.25, 0.0, 1.0, 0.5, 0.0, 1.0];
 
 /// What `probe_blend` gives each of `cases` from each Probe's `irradiance`,
-/// WGSL that may read the case's test vectors.
+/// WGSL that may read the case's test vectors, each Probe `moved` off its
+/// grid point.
 fn blend(
     context: &GpuContext,
     cases: &[[[f32; 4]; 7]],
     shares: [f32; 8],
     irradiance: [&str; 8],
+    moved: [[f32; 3]; 8],
 ) -> Vec<[f32; 4]> {
     let moments = "array<vec2<f32>, 8>(inputs[2].xy, inputs[2].zw, inputs[3].xy, inputs[3].zw, \
                    inputs[4].xy, inputs[4].zw, inputs[5].xy, inputs[5].zw)";
+    let moved = moved.map(|[x, y, z]| format!("vec3<f32>({x:?}, {y:?}, {z:?})"));
     let expression = format!(
-        "vec4<f32>(probe_blend(inputs[0].xyz, inputs[1].xyz, {moments}, array<f32, 8>({}), array<vec3<f32>, 8>({})), 0.0)",
+        "vec4<f32>(probe_blend(inputs[0].xyz, inputs[1].xyz, {moments}, array<f32, 8>({}), array<vec3<f32>, 8>({}), array<vec3<f32>, 8>({})), 0.0)",
         shares.map(|share| format!("{share:?}")).join(", "),
-        irradiance.join(", ")
+        irradiance.join(", "),
+        moved.join(", ")
     );
     evaluate_cases(context, &expression, cases, &[])
 }
 
+/// Where `a_cages_weights_are_snowdrops_over_their_sum_and_sum_to_one` moves
+/// each Probe of its second cage, within the optimizer's half spacing.
+const MOVED: [[f32; 3]; 8] = [
+    [0.3, 0.1, -0.2],
+    [0.0; 3],
+    [-0.45, 0.25, 0.4],
+    [0.1, -0.49, 0.0],
+    [0.0, 0.0, 0.35],
+    [-0.2, -0.2, -0.2],
+    [0.49, 0.49, 0.49],
+    [0.0, 0.3, -0.1],
+];
+
 /// Snowdrop's weight of a Probe of a cage (Kuenlin 2024, Volume Sampling
-/// [ref:kuenlin-2024-snowdrop-probe-sampling]), at `corner` of the cage, from
-/// a sample point `from_first` from its first Probe, in spacings, on a
-/// surface of normal `normal`, the Probe holding depth moments `moments`
-/// toward the point: its trilinear weight, plus 1e-5, times the square of a
-/// wrap of its height over the surface's plane, in spacings, times its
-/// visibility, held at 1e-6 or more and crushed below 0.2 to w³ / 0.2². A
-/// disabled Probe's is none.
+/// [ref:kuenlin-2024-snowdrop-probe-sampling]), at `corner` of the cage,
+/// `moved` off it, from a sample point `from_first` from the cage's first
+/// grid point, in spacings, on a surface of normal `normal`, the Probe holding
+/// depth moments `moments` toward the point: its trilinear weight about its
+/// grid point, plus 1e-5, times the square of a wrap of its height over the
+/// surface's plane, in spacings, times its visibility, Chebyshev's bound cubed
+/// as DDGI's code does (Majercik et al. 2019
+/// [ref:majercik-2019-ddgi-chebyshev-contrast]), held at 1e-6 or more and
+/// crushed below 0.2 to w³ / 0.2²; the height and the bound's distance are the
+/// moved Probe's (Majercik et al. 2021 [ref:majercik-2021-ddgi-probe-relocation]).
+/// A disabled Probe's is none.
 fn reference_probe_weight(
     corner: [f64; 3],
+    moved: [f64; 3],
     from_first: glam::DVec3,
     normal: glam::DVec3,
     [mean, mean_square]: [f64; 2],
@@ -2836,8 +2864,9 @@ fn reference_probe_weight(
     if mean < 0.0 {
         return 0.0;
     }
-    let to_probe = glam::DVec3::from_array(corner) - from_first;
-    let axis_weights = glam::DVec3::ONE - to_probe.abs();
+    let to_grid_point = glam::DVec3::from_array(corner) - from_first;
+    let to_probe = to_grid_point + glam::DVec3::from_array(moved);
+    let axis_weights = glam::DVec3::ONE - to_grid_point.abs();
     let trilinear = axis_weights.element_product().clamp(0.0, 1.0) + 1e-5;
     let wrap = ((to_probe.dot(normal) + 1.0) / 2.0).clamp(0.0, 1.0);
     let distance = to_probe.length();
@@ -2845,7 +2874,7 @@ fn reference_probe_weight(
     let visibility = if distance <= mean {
         1.0
     } else {
-        variance / (variance + (distance - mean).powi(2))
+        (variance / (variance + (distance - mean).powi(2))).powi(3)
     };
     let seen = (wrap * wrap * visibility).max(1e-6);
     let crushed = if seen < 0.2 {
@@ -2858,15 +2887,26 @@ fn reference_probe_weight(
 
 /// Each Probe of a cage takes Snowdrop's weight times its share over the
 /// eight's sum, so the weights sum to one wherever the point lies, whatever
-/// its normal and whether or not any Probe sees it. Each weight is read as the blend of a
-/// field lit at that Probe alone. The weights land within 3.2e-7 of their
-/// f64 reference on the M4 Pro, and their sum as near one.
+/// its normal and whether or not any Probe sees it, in a cage of Probes on
+/// their grid points and in one the optimizer moved. Each weight is read as the
+/// blend of a field lit at that Probe alone. The weights land within 3.2e-7 of
+/// their f64 reference on the M4 Pro, and their sum as near one.
 #[test]
 fn a_cages_weights_are_snowdrops_over_their_sum_and_sum_to_one() {
     let Some(context) = gpu_context() else {
         return;
     };
     let cases = blend_cases([0.0; 3]);
+    for moved in [[[0.0; 3]; 8], MOVED] {
+        cage_weights_match_their_reference(&context, &cases, moved);
+    }
+}
+
+fn cage_weights_match_their_reference(
+    context: &GpuContext,
+    cases: &[[[f32; 4]; 7]],
+    moved: [[f32; 3]; 8],
+) {
     let weights_by_probe: Vec<Vec<[f32; 4]>> = (0..8)
         .map(|lit_probe| {
             let lit = |probe| {
@@ -2877,7 +2917,7 @@ fn a_cages_weights_are_snowdrops_over_their_sum_and_sum_to_one() {
                 }
             };
             let field = std::array::from_fn(lit);
-            blend(&context, &cases, SHARES, field)
+            blend(context, cases, SHARES, field, moved)
         })
         .collect();
 
@@ -2888,8 +2928,15 @@ fn a_cages_weights_are_snowdrops_over_their_sum_and_sum_to_one() {
                 let corner = [probe & 1, (probe >> 1) & 1, probe >> 2].map(|bit| bit as f64);
                 let pair = case[2 + probe / 2];
                 let moments = [pair[probe % 2 * 2], pair[probe % 2 * 2 + 1]].map(f64::from);
+                let probe_moved = moved[probe].map(f64::from);
                 f64::from(SHARES[probe])
-                    * reference_probe_weight(corner, place.as_dvec3(), normal.as_dvec3(), moments)
+                    * reference_probe_weight(
+                        corner,
+                        probe_moved,
+                        place.as_dvec3(),
+                        normal.as_dvec3(),
+                        moments,
+                    )
             })
             .collect();
         let reference_sum: f64 = references.iter().sum();
@@ -2901,7 +2948,10 @@ fn a_cages_weights_are_snowdrops_over_their_sum_and_sum_to_one() {
         let mut sum = 0.0;
         for (probe, reference) in references.iter().enumerate() {
             let weight = weights_by_probe[probe][index][0];
-            let case = format_args!("Probe {probe} at {place}, normal {normal}, case {index}");
+            let case = format_args!(
+                "Probe {probe}, moved {:?}, at {place}, normal {normal}, case {index}",
+                moved[probe]
+            );
             assert_close(weight, reference / reference_sum, 1e-6, case);
             sum += f64::from(weight);
         }
@@ -2922,7 +2972,13 @@ fn a_uniform_field_of_probes_returns_its_irradiance_at_any_point_and_normal() {
     // WGSL floor about 20u, 1.2e-6 (2.1e-6 under round toward zero): γ₈ of the
     // weighted sum, γ₇ of the weights' and a 2.5 ULP division.
     for value in [[1.0, 0.5, 0.25], [625.0; 3], [4096.0, 1e-3, 65504.0]] {
-        let results = blend(&context, &blend_cases(value), SHARES, ["inputs[6].xyz"; 8]);
+        let results = blend(
+            &context,
+            &blend_cases(value),
+            SHARES,
+            ["inputs[6].xyz"; 8],
+            [[0.0; 3]; 8],
+        );
         for (index, result) in results.iter().enumerate() {
             for (channel, expected) in value.map(f64::from).into_iter().enumerate() {
                 let case = format_args!("case {index}, channel {channel} of {value:?}");
@@ -2947,9 +3003,94 @@ fn a_cage_of_disabled_probes_lights_nothing() {
     for case in &mut cases {
         case[2..6].fill([-1.0, 0.0, -1.0, 0.0]);
     }
-    let results = blend(&context, &cases, [1.0; 8], ["inputs[6].xyz"; 8]);
+    let results = blend(
+        &context,
+        &cases,
+        [1.0; 8],
+        ["inputs[6].xyz"; 8],
+        [[0.0; 3]; 8],
+    );
     // WGSL floor 0: every weight is a `select` of 0, and 0 over 1e-30 is 0.
     assert_eq!(results, vec![[0.0; 4]; cases.len()]);
+}
+
+/// A wall over a table, lit by the Probe above the table and not by the dark
+/// one under it, keeps its light within 1% wherever the moments of the one
+/// under it, whose rays hit the table's underside and the wall past its back
+/// edge, spread from 0.08 to 0.13 spacings about a mean of 0.34 to 0.37, the
+/// range `house`'s Probe under room A's table holds toward the wall above it.
+/// Under Chebyshev's bound alone, uncubed, it moves by 22% across that range.
+#[test]
+fn an_occluded_probe_barely_moves_the_light_of_a_point_it_cannot_see() {
+    let Some(context) = gpu_context() else {
+        return;
+    };
+    let (under_table, over_table) = ([0.27; 3], [1.0; 3]);
+    let place = [0.09, 0.43, 0.30, 0.0];
+    let normal = [0.0, 0.0, -1.0, 0.0];
+    let over_table_moments = [0.79, 0.79 * 0.79 + 0.1 * 0.1];
+    let mut cases = Vec::new();
+    for mean in [0.34f32, 0.355, 0.37] {
+        for spread in [0.08f32, 0.1, 0.13] {
+            let under_table_moments = [mean, mean * mean + spread * spread];
+            cases.push([
+                place,
+                normal,
+                [under_table_moments[0], under_table_moments[1], 0.0, 0.0],
+                [over_table_moments[0], over_table_moments[1], 0.0, 0.0],
+                [0.0; 4],
+                [0.0; 4],
+                [0.0; 4],
+            ]);
+        }
+    }
+    let shares = [1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0];
+    let colour = |[red, green, blue]: [f32; 3]| format!("vec3<f32>({red:?}, {green:?}, {blue:?})");
+    let irradiance: [String; 8] = std::array::from_fn(|probe| match probe {
+        0 => colour(under_table),
+        2 => colour(over_table),
+        _ => colour([0.0; 3]),
+    });
+    let results = blend(
+        &context,
+        &cases,
+        shares,
+        irradiance.each_ref().map(String::as_str),
+        [[0.0; 3]; 8],
+    );
+
+    let reds: Vec<f32> = results.iter().map(|result| result[0]).collect();
+    let [darkest, brightest] =
+        [f32::min, f32::max].map(|pick| reds.iter().copied().reduce(pick).unwrap());
+    assert!(
+        brightest / darkest - 1.0 < 0.01,
+        "the wall's light runs from {darkest} to {brightest}: {reds:?}"
+    );
+    for (case, red) in cases.iter().zip(&reds) {
+        let from_first = glam::Vec4::from(case[0]).truncate().as_dvec3();
+        let normal = glam::Vec4::from(case[1]).truncate().as_dvec3();
+        let [under_weight, over_weight] = [([0.0, 0.0, 0.0], case[2]), ([0.0, 1.0, 0.0], case[3])]
+            .map(|(corner, pair)| {
+                reference_probe_weight(
+                    corner,
+                    [0.0; 3],
+                    from_first,
+                    normal,
+                    [pair[0], pair[1]].map(f64::from),
+                )
+            });
+        let expected = (under_weight * f64::from(under_table[0])
+            + over_weight * f64::from(over_table[0]))
+            / (under_weight + over_weight);
+        // WGSL floor about 20u, as a uniform field's: the weights' own errors
+        // move the light only by the dark Probe's share of it, under 1e-3.
+        assert_close(
+            *red,
+            expected,
+            RELATIVE_TOLERANCE * expected,
+            format_args!("moments {:?}", case[2]),
+        );
+    }
 }
 
 /// Over a quarter of its sampled rays on back faces disable a Probe, whatever
@@ -2979,6 +3120,154 @@ fn a_probes_state_follows_its_sampled_rays_and_their_share_on_back_faces() {
         let results = evaluate(&context, &matches, &[[0.0; 4]]);
         // WGSL floor 0: integer arithmetic.
         assert_eq!(results[0][0], 1.0, "{call} is not {after}");
+    }
+}
+
+/// One iteration of DDGI 2021's optimizer (Majercik et al. 2021, Listing 4
+/// [ref:majercik-2021-ddgi-probe-relocation-listing]), from an offset in spacings: past
+/// a quarter of its sampled rays on back faces a Probe crosses the closest, by
+/// the largest of 1.99 to 1.01 times its distance, in hundredths, that keeps
+/// it within half a spacing on every axis, or stays; else, with a front face
+/// nearer than 0.3 spacings, as RTXGI gates the step
+/// [ref:nvidia-rtxgi-f33e496-relocation-front-face-gate], it steps toward the
+/// farthest front face by 0.2 spacings or that face's distance if nearer,
+/// unless the two lie within 60° or the step would leave that half spacing.
+#[test]
+fn one_iteration_moves_a_probe_out_of_geometry_and_off_a_close_front_face() {
+    let Some(context) = gpu_context() else {
+        return;
+    };
+    let none = ([0.0; 3], 1e30);
+    let (up, down) = (([0.0, 1.0, 0.0], 0.1), ([0.0, -1.0, 0.0], 0.1));
+    let (x_close, x_near) = (([1.0, 0.0, 0.0], 0.15), ([1.0, 0.0, 0.0], 0.3));
+    let x_far = ([1.0, 0.0, 0.0], 3.0);
+    let cases = [
+        (
+            "inside",
+            [0.0; 3],
+            40,
+            [down, none, none],
+            [0.0, -0.199, 0.0],
+        ),
+        (
+            "inside, to the limit",
+            [0.1, 0.0, 0.0],
+            40,
+            [x_near, none, none],
+            [0.499, 0.0, 0.0],
+        ),
+        (
+            "inside, short of the face",
+            [0.0; 3],
+            40,
+            [([1.0, 0.0, 0.0], 0.4999), none, none],
+            [0.0; 3],
+        ),
+        (
+            "inside, past the limit",
+            [0.45, 0.0, 0.0],
+            40,
+            [x_near, none, none],
+            [0.45, 0.0, 0.0],
+        ),
+        (
+            "beside one surface",
+            [0.0; 3],
+            0,
+            [none, down, ([0.6, -0.8, 0.0], 2.0)],
+            [0.0; 3],
+        ),
+        (
+            "between two",
+            [0.0; 3],
+            32,
+            [up, up, x_far],
+            [0.2, 0.0, 0.0],
+        ),
+        (
+            "between two close",
+            [0.0, 0.1, 0.0],
+            0,
+            [none, up, x_close],
+            [0.15, 0.1, 0.0],
+        ),
+        (
+            "past the gate",
+            [0.0; 3],
+            0,
+            [none, ([0.0, 1.0, 0.0], 0.35), x_far],
+            [0.0; 3],
+        ),
+        (
+            "at the limit",
+            [0.4, 0.0, 0.0],
+            0,
+            [none, up, x_far],
+            [0.4, 0.0, 0.0],
+        ),
+        (
+            "in open space",
+            [0.0; 3],
+            0,
+            [none, none, ([0.0; 3], 0.0)],
+            [0.0; 3],
+        ),
+    ];
+    for (name, [x, y, z], back_faces, faces, expected) in cases {
+        let [closest_back, closest_front, farthest_front] = faces.map(|([x, y, z], distance)| {
+            format!("ProbeFace(vec3<f32>({x:?}, {y:?}, {z:?}), {distance:?})")
+        });
+        let call = format!(
+            "vec4<f32>(relocated_offset(vec3<f32>({x:?}, {y:?}, {z:?}), 128u, {back_faces}u, {closest_back}, {closest_front}, {farthest_front}), 0.0)"
+        );
+        let result = evaluate(&context, &call, &[[0.0; 4]])[0];
+        for axis in 0..3 {
+            // WGSL floor: one multiply-add of offsets under a spacing, a few
+            // 2^-24 of a half; the hundredths' scale rounds once more.
+            assert_close(
+                result[axis],
+                expected[axis],
+                1e-6,
+                format_args!("{name}, axis {axis}"),
+            );
+        }
+    }
+}
+
+/// A Probe's word holds its state, the optimizer's iterations and its offset
+/// to the nearest 256th of a spacing, either side of its grid point.
+#[test]
+fn a_probes_word_holds_its_state_iterations_and_offset() {
+    let Some(context) = gpu_context() else {
+        return;
+    };
+    let cases = [
+        (
+            "PROBE_DISABLED",
+            5,
+            [-127.0 / 256.0, 0.25, 127.0 / 256.0],
+            [-127.0 / 256.0, 0.25, 127.0 / 256.0],
+        ),
+        (
+            "PROBE_FILLED",
+            1,
+            [0.1, -0.1, 0.0],
+            [26.0 / 256.0, -26.0 / 256.0, 0.0],
+        ),
+        ("PROBE_EMPTY", 0, [0.0; 3], [0.0; 3]),
+    ];
+    for (state, iterations, [x, y, z], expected) in cases {
+        let word = format!("probe_word({state}, {iterations}u, vec3<f32>({x:?}, {y:?}, {z:?}))");
+        let held = format!(
+            "vec4<f32>(probe_moved_by({word}), f32(probe_state_of({word}) == {state} && probe_iterations_of({word}) == {iterations}u))"
+        );
+        let result = evaluate(&context, &held, &[[0.0; 4]])[0];
+        // WGSL floor 0: 256ths of a spacing and integers are exact in f32.
+        assert_eq!(
+            result,
+            [expected[0], expected[1], expected[2], 1.0],
+            "{word}"
+        );
     }
 }
 

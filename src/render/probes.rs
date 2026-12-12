@@ -180,10 +180,11 @@ fn anchored_position(anchor: [i32; 3], offset: [f32; 3]) -> glam::DVec3 {
 /// The Cascades' Probes (ADR 0020). Each texture has a layer per Cascade,
 /// finest first: a Probe's map, inside its gutter, lies at its stored Z down
 /// the layer and its stored X across it, the stored levels along Y side by
-/// side, `MAP_LEVELS_ACROSS` to a row of them. A Probe's word
-/// of state, at its stored index by X within Z within Y, a Cascade's after
-/// the finer ones', is one of `probes.wgsl`'s `PROBE_EMPTY` to
-/// `PROBE_DISABLED`. The irradiance's alpha is the belonging of its place.
+/// side, `MAP_LEVELS_ACROSS` to a row of them. A Probe's word, at its stored
+/// index by X within Z within Y, a Cascade's after the finer ones', holds its
+/// state, one of `probes.wgsl`'s `PROBE_EMPTY` to `PROBE_DISABLED`, and its
+/// offset from its grid point, as `probe_word` packs them. The irradiance's
+/// alpha is the belonging of its place.
 pub(crate) struct Cascades {
     irradiance: Counted<wgpu::Texture>,
     /// Each irradiance texel's change per spacing along its direction.
@@ -245,7 +246,7 @@ impl Cascades {
                 &wgpu::BufferDescriptor {
                     label: Some("Probe States"),
                     size: CASCADE_COUNT as u64 * u64::from(PROBE_COUNT) * size_of::<u32>() as u64,
-                    usage: wgpu::BufferUsages::STORAGE,
+                    usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
                     mapped_at_creation: false,
                 },
             ),

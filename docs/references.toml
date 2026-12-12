@@ -14126,6 +14126,12 @@ section = "Majercik, Guertin, Nowrouzezahrai and McGuire, Dynamic Diffuse Global
 quote = '''To avoid sampling visibility near the visibility-function boundary (i.e., the surface), we offset from the world-space position at X based on the surface normal and the camera-view vector. [...] we backface-cull probes that lie below the shading point’s tangent plane, using a soft threshold that falls off smoothly as the dot product of the shading normal with the direction towards a probe approaches zero, [...] we reduce the contribution of very low-irradiance values (i.e., less than 5% of the representable intensity range) according to a monotonically [...] we apply mean- and variance-biased Chebyshev interpolants, as detailed in the variance shadow-mapping method, to our visibility queries [...] Each of these weighting terms are appropriately bound using conservative epsilon tests in order to avoid numerical issues when normalizing the weights, e.g., when per-probe weights approach zero.'''
 checked = 2026-12-03
 
+["majercik-2019-ddgi-chebyshev-contrast"]
+url = "https://jcgt.org/published/0008/02/01/supplement.zip"
+section = "Majercik, Guertin, Nowrouzezahrai and McGuire, Dynamic Diffuse Global Illumination with Ray-Traced Irradiance Fields, JCGT 8(2), 2019, supplemental code, supplement/code/sampleIrradianceField.pix, the moment visibility test of each probe of the cage (lines 174-196)"
+quote = '''float chebyshevWeight = variance / (variance + square(max(distToProbe - mean, 0.0))); [...] // Increase contrast in the weight [...] chebyshevWeight = max(pow3(chebyshevWeight), 0.0); [...] weight *= (distToProbe <= mean) ? 1.0 : chebyshevWeight;'''
+checked = 2026-12-09
+
 ["majercik-2019-ddgi-probes-in-walls"]
 url = "https://jcgt.org/published/0008/02/01/paper-lowres.pdf#page=8"
 section = "Majercik, Guertin, Nowrouzezahrai and McGuire, Dynamic Diffuse Global Illumination with Ray-Traced Irradiance Fields, JCGT 8(2), 2019, §4.1, pp. 8-9"
@@ -14155,6 +14161,12 @@ url = "https://jcgt.org/published/0010/02/01/paper.pdf#page=12"
 section = "Majercik, Marrs, Spjut and McGuire, Scaling Probe-Based Real-Time Dynamic Global Illumination for Production, JCGT 10(2), 2021, §5, pp. 12-14 and 16, with Figures 5 and 6"
 quote = '''The probe visibility information prevents light and shadow leaks from occluded probes, but leaves some probes in total occlusion such that they never contribute to shading. [...] The acute corner leads to shadow leaking (labeled with a green ellipse) with a default probe grid (top). Our optimizer adjusts probes out of the wall and ceiling to remove the leak [...] We do not move probes around dynamic geometry because this causes instability—a stable result is preferable to an unstable result with lower average error. [...] probes never move more than one half the minimum probe spacing (relative to a grid axis) during optimization. [...] We cap the number of iterations at five to prevent probes from moving back and forth (infinitely) through tangent backfaces.'''
 checked = 2026-12-03
+
+["majercik-2021-ddgi-probe-relocation-listing"]
+url = "https://jcgt.org/published/0010/02/01/paper.pdf#page=15"
+section = "Majercik, Marrs, Spjut and McGuire, Scaling Probe-Based Real-Time Dynamic Global Illumination for Production, JCGT 10(2), 2021, Listing 4, p. 15"
+quote = '''in vec3 closestBackfaceVector; // direction to closest backface scaled by distance [...] // If there's a close backface AND you see more than 25% backfaces, assume you're inside something. if (backfaceCount / RAYS_PER_PROBE) > 0.25) { float scaleFactor = 2.0; // Slowly ramp down the scale factor to move the maximum allowed distance through the closest backface. [...] for (int i = 1; i <= 100; ++i) { if ( !all(lessThan(abs(fullOffset), offsetLimit))) { fullOffset = currentOffset.xyz + closestBackfaceVector * (scaleFactor - (i * 0.01)); [...] } else if (!(dot(farthestFrontfaceVector, closestFrontfaceVector) > 0.5)) { // The farthest frontface may also be the closest if the probe can only see one surface. // If this is the case, don't move the probe. [...] vec3 farthestDirection = min(0.2, farthestFrontfaceDistance) * farthestFrontfaceVector; fullOffset = currentOffset.xyz + farthestDirection; } if (all(lessThan(abs(fullOffset), offsetLimit))) { currentOffset = fullOffset; }'''
+checked = 2026-12-11
 
 ["majercik-2021-ddgi-probe-off-state"]
 url = "https://jcgt.org/published/0010/02/01/paper.pdf#page=16"
@@ -14210,6 +14222,12 @@ url = "https://github.com/NVIDIAGameWorks/RTXGI-DDGI/blob/f33e496ca31b3f0eec1c4e
 section = "NVIDIA RTXGI-DDGI SDK at commit f33e496 (2024-02-05), docs/DDGIVolume.md, Probe Relocation (L718-L734), Probe Classification (L736-L751) and Fixed Probe Rays (L761-L767)"
 quote = '''If enough of the probe's total rays are backfaces hits, then the probe is likely inside geometry. [...] the maximum adjustment to its position is 45% of the grid cell distance to prevent probes from being relocated outside of their grid voxel. [...] If the ratio of backface hits exceeds the threshold, mark the probe as inactive. [...] If no ray marks the probe as active, mark the probe as inactive. [...] Fixed rays have the *same* direction(s) every update cycle and are **not** randomly rotated. Fixed rays are *excluded* from probe blending since their regularity would bias the radiance and distance results. [...] The number of fixed rays is specified by the ```RTXGI_DDGI_NUM_FIXED_RAYS``` define, which is 32 by default.'''
 checked = 2026-12-03
+
+["nvidia-rtxgi-f33e496-relocation-front-face-gate"]
+url = "https://github.com/NVIDIAGameWorks/RTXGI-DDGI/blob/f33e496ca31b3f0eec1c4e2cbaa8bb620e337fa6/rtxgi-sdk/shaders/ddgi/ProbeRelocationCS.hlsl#L202"
+section = "NVIDIA RTXGI-DDGI SDK at commit f33e496 (2024-02-05), rtxgi-sdk/shaders/ddgi/ProbeRelocationCS.hlsl, DDGIProbeRelocationCS (L202-L212), and rtxgi-sdk/include/rtxgi/ddgi/DDGIVolume.h, DDGIVolumeDesc (L151-L152)"
+quote = '''else if (closestFrontfaceDistance < volume.probeMinFrontfaceDistance) [...] // Don't move the probe if moving towards the farthest frontface will also bring us closer to the nearest frontface [...] if (dot(closestFrontfaceDirection, farthestFrontfaceDirection) <= 0.f) [...] // Ensures the probe never moves through the farthest frontface farthestFrontfaceDirection *= min(farthestFrontfaceDistance, 1.f); [...] // Probe relocation will maintain a minimum world-space distance from front facing surfaces float probeMinFrontfaceDistance = 1.f;'''
+checked = 2026-12-11
 
 ["nvidia-rtxgi-f33e496-scrolling"]
 url = "https://github.com/NVIDIAGameWorks/RTXGI-DDGI/blob/f33e496ca31b3f0eec1c4e2cbaa8bb620e337fa6/docs/DDGIVolume.md#L686"
