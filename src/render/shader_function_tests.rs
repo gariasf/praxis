@@ -2927,7 +2927,8 @@ const MOVED: [[f32; 3]; 8] = [
 /// as DDGI's code does (Majercik et al. 2019
 /// [ref:majercik-2019-ddgi-chebyshev-contrast]), held at 1e-6 or more and
 /// crushed below 0.2 to w³ / 0.2²; the height and the bound's distance are the
-/// moved Probe's (Majercik et al. 2021 [ref:majercik-2021-ddgi-probe-relocation]).
+/// moved Probe's, as NVIDIA's SDK takes them
+/// [ref:nvidia-rtxgi-f33e496-relocated-probe-sampling].
 /// A disabled Probe's is none.
 fn reference_probe_weight(
     corner: [f64; 3],

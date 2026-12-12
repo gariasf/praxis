@@ -65,14 +65,14 @@ fn probe_illuminance(cascade: u32, cage: ProbeCage, belongings: BelongingBlend, 
         probe_moved_at(cascade, cage, 7u)
     );
     let stored = array<vec4<f32>, 8>(
-        probe_irradiance_along(cascade, cage, 0u, normal),
-        probe_irradiance_along(cascade, cage, 1u, normal),
-        probe_irradiance_along(cascade, cage, 2u, normal),
-        probe_irradiance_along(cascade, cage, 3u, normal),
-        probe_irradiance_along(cascade, cage, 4u, normal),
-        probe_irradiance_along(cascade, cage, 5u, normal),
-        probe_irradiance_along(cascade, cage, 6u, normal),
-        probe_irradiance_along(cascade, cage, 7u, normal)
+        probe_irradiance_along(cascade, cage, 0u, normal, moved[0]),
+        probe_irradiance_along(cascade, cage, 1u, normal, moved[1]),
+        probe_irradiance_along(cascade, cage, 2u, normal, moved[2]),
+        probe_irradiance_along(cascade, cage, 3u, normal, moved[3]),
+        probe_irradiance_along(cascade, cage, 4u, normal, moved[4]),
+        probe_irradiance_along(cascade, cage, 5u, normal, moved[5]),
+        probe_irradiance_along(cascade, cage, 6u, normal, moved[6]),
+        probe_irradiance_along(cascade, cage, 7u, normal, moved[7])
     );
     let moments = array<vec2<f32>, 8>(
         probe_moments_toward(cascade, cage, 0u, moved[0]),

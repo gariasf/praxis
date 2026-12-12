@@ -91,6 +91,16 @@ const PROBE_RELOCATION_ITERATIONS: u32 = 5u;
 const PROBE_OFFSET_LIMIT_SPACINGS: f32 = 0.5;
 const PROBE_RELOCATION_FRONT_FACE_SPACINGS: f32 = 0.3;
 
+// The farthest one step toward the farthest front face moves a Probe, in spacings, and the cosine of the least
+// angle between the closest and farthest front faces that lets it step: 60° [ref:majercik-2021-ddgi-probe-relocation-listing].
+const PROBE_RELOCATION_STEP_SPACINGS: f32 = 0.2;
+const PROBE_RELOCATION_SPREAD_COSINE: f32 = 0.5;
+
+// A crossing moves a Probe along the closest back face's direction by twice its distance less the fewest
+// PROBE_CROSSING_SCALE_STEP, from one up to before PROBE_CROSSING_STEP_END, that keep it within the offset limit.
+const PROBE_CROSSING_SCALE_STEP: f32 = 0.01;
+const PROBE_CROSSING_STEP_END: u32 = 100u;
+
 // A Probe's word: its state in bits 0-1, the optimizer's iterations in 2-4, and its offset from its grid point
 // along X, Y and Z in 5-13, 14-22 and 23-31, each in 256ths of a spacing, two's complement.
 fn probe_state_of(word: u32) -> u32 {
@@ -132,8 +142,8 @@ fn relocated_offset(
 ) -> vec3<f32> {
     let limit = vec3<f32>(PROBE_OFFSET_LIMIT_SPACINGS);
     if 4u * back_faces > sampled {
-        for (var step = 1u; step < 100u; step++) {
-            let scale = 2.0 - f32(step) * 0.01;
+        for (var step = 1u; step < PROBE_CROSSING_STEP_END; step++) {
+            let scale = 2.0 - f32(step) * PROBE_CROSSING_SCALE_STEP;
             let candidate = moved + closest_back.direction * closest_back.distance * scale;
             if all(abs(candidate) < limit) {
                 return candidate;
@@ -142,8 +152,8 @@ fn relocated_offset(
         return moved;
     }
     let crowded = closest_front.distance < PROBE_RELOCATION_FRONT_FACE_SPACINGS;
-    if crowded && dot(farthest_front.direction, closest_front.direction) <= 0.5 {
-        let candidate = moved + farthest_front.direction * min(0.2, farthest_front.distance);
+    if crowded && dot(farthest_front.direction, closest_front.direction) <= PROBE_RELOCATION_SPREAD_COSINE {
+        let candidate = moved + farthest_front.direction * min(PROBE_RELOCATION_STEP_SPACINGS, farthest_front.distance);
         if all(abs(candidate) < limit) {
             return candidate;
         }
@@ -308,7 +318,7 @@ const PROBE_CRUSH_THRESHOLD: f32 = 0.2;
 
 // Snowdrop's weight [ref:kuenlin-2024-snowdrop-probe-sampling] with the bound cubed
 // [ref:majercik-2019-ddgi-chebyshev-contrast], and none from a disabled Probe: trilinear about the grid point, the
-// rest toward the Probe where `moved` puts it [ref:majercik-2021-ddgi-probe-relocation].
+// rest toward the Probe where `moved` puts it [ref:nvidia-rtxgi-f33e496-relocated-probe-sampling].
 fn probe_weight(corner: u32, from_first: vec3<f32>, normal: vec3<f32>, moments: vec2<f32>, moved: vec3<f32>) -> f32 {
     let to_grid_point = vec3<f32>(probe_cage_corner(corner)) - from_first;
     let axis_weights = 1.0 - abs(to_grid_point);

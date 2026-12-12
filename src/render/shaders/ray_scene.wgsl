@@ -13,13 +13,24 @@ const UNBOUNDED_RAY_DISTANCE: f32 = 3.40282347e38;
 // rounding is in the box already (src/render/acceleration_structures.rs).
 const DYNAMIC_TLAS_BOUNDS_MARGIN_SCALE: f32 = 1.52587890625e-5; // 2^-16
 
-// A bit of `first_intersection`'s flags past every ray flag's, set by a
+// A bit of `scene_intersection`'s flags past every ray flag's, set by a
 // caller that knows the ray meets none of the dynamic TLAS's entries.
 const SKIPS_DYNAMIC_TLAS: u32 = 0x80000000u;
 
-// The first triangle either TLAS holds, of an entry whose instance mask
-// shares a bit with `mask`, from `start_distance` to `end_distance` (the
-// ray's tmin and tmax) along the ray from `origin`, in the TLAS's frame,
+// `scene_intersection`'s intersection alone.
+fn first_intersection(flags: u32, mask: u32, origin: vec3<f32>, direction: vec3<f32>, start_distance: f32, end_distance: f32) -> RayIntersection {
+    return scene_intersection(flags, mask, origin, direction, start_distance, end_distance).intersection;
+}
+
+// A ray's first triangle, and whether the dynamic TLAS holds it.
+struct SceneIntersection {
+    intersection: RayIntersection,
+    dynamic: bool,
+}
+
+// The first triangle either TLAS holds, and whether the dynamic TLAS holds
+// it, of an entry whose instance mask shares a bit with `mask`, from
+// `start_distance` to `end_distance` (the ray's tmin and tmax) along the ray from `origin`, in the TLAS's frame,
 // along `direction`, a unit vector: with
 // RAY_FLAG_TERMINATE_ON_FIRST_HIT in `flags`, any one, and otherwise the
 // nearest. Its kind is RAY_QUERY_INTERSECTION_NONE where there is none.
@@ -34,16 +45,6 @@ const SKIPS_DYNAMIC_TLAS: u32 = 0x80000000u;
 // only at run time, which costs a scene of few, short rays a little more
 // than constant flags would, and saves scenes of many rays more
 // (docs/performance.md).
-fn first_intersection(flags: u32, mask: u32, origin: vec3<f32>, direction: vec3<f32>, start_distance: f32, end_distance: f32) -> RayIntersection {
-    return scene_intersection(flags, mask, origin, direction, start_distance, end_distance).intersection;
-}
-
-// `first_intersection`'s, and whether the dynamic TLAS holds it.
-struct SceneIntersection {
-    intersection: RayIntersection,
-    dynamic: bool,
-}
-
 fn scene_intersection(flags: u32, mask: u32, origin: vec3<f32>, direction: vec3<f32>, start_distance: f32, end_distance: f32) -> SceneIntersection {
     // Opaque, so one rayQueryProceed completes a traversal.
     var query: ray_query;
