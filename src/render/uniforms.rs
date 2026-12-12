@@ -1,12 +1,15 @@
-/// The light buffer's counts, its directional lights first, and the scene's
-/// ambient illuminance.
+/// The light buffer's counts, its directional lights first, the scene's
+/// ambient illuminance, and whether the frame has a sky.
 #[repr(C)]
 #[derive(Copy, Clone, Default, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct LightUniform {
     pub ambient_illuminance: [f32; 4], // rgb = the scene's ambient illuminance, w = unused
     pub directional_light_count: u32,
     pub point_light_count: u32,
-    pub _pad: [u32; 2],
+    /// 1 on a frame whose sky pass runs, whose aerial perspective the lit
+    /// pass applies, or 0.
+    pub has_sky: u32,
+    pub _pad: u32,
 }
 
 /// A light as the light buffer holds it, directional lights first, then point

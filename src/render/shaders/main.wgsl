@@ -307,7 +307,7 @@ fn fs_main(in: VertexOutput, @builtin(sample_mask) covered_samples: u32) -> @loc
 // Every Texture is sampled first, and the shading normal differentiated, so
 // neither happens under non-uniform control flow; the rest sums what each
 // light reflects, unless the shadow mask hides it, with the ambient term and
-// the emissive.
+// the emissive, seen through the air.
 fn lit(in: VertexOutput, covered_samples: u32) -> vec4<f32> {
     let material = materials[in.material_id];
     let albedo_class_and_slice = layer_class_and_slice(material.layers.x);
@@ -460,8 +460,11 @@ fn lit(in: VertexOutput, covered_samples: u32) -> vec4<f32> {
         );
     }
 
-    let luminance = ambient_luminance(surface, indirect_illuminance(in.camera_relative_position, normal, view_direction)) + outgoing_luminance
-        + surface.emissive;
+    let luminance = sky_aerial_perspective(
+        in.camera_relative_position,
+        ambient_luminance(surface, indirect_illuminance(in.camera_relative_position, normal, view_direction)) + outgoing_luminance
+            + surface.emissive
+    );
     // Pre-exposed in f32 and clamped to fp16's range before the HDR target
     // stores it (ADR 0023), weighted for the resolve.
     let exposed = min(luminance * camera.exposure, vec3<f32>(LARGEST_HALF));

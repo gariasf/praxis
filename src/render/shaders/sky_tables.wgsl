@@ -1,5 +1,5 @@
 // The sky pass's stages (ADR 0028): Hillaire 2020's transmittance,
-// multiple-scattering and sky-view tables, and the light at the ground,
+// multiple-scattering and sky-view tables and aerial perspective volume, and the light at the ground,
 // which Hillaire's code has no stage for. The tables are adapted from his UnrealEngineSkyAtmosphere
 // at 183ead5 (MIT, Copyright (c) 2020 Epic Games)
 // [ref:hillaire-2020-reference-code-licence], RenderSkyRayMarching.hlsl.
@@ -13,6 +13,8 @@ const MULTIPLE_SCATTERING_SAMPLES: f32 = 20.0;
 // Hillaire's sample counts for the sky view, by the ray's length.
 const SKY_VIEW_SAMPLES_MIN: f32 = 4.0;
 const SKY_VIEW_SAMPLES_MAX: f32 = 14.0;
+// Longer than any ray through the atmosphere.
+const SKY_WHOLE_RAY_KM: f32 = 2.0 * SKY_TOP_RADIUS_KM;
 
 fn sky_sample_multiple_scattering(radius: f32, zenith_cosine: f32) -> vec3<f32> {
     let uv = vec2<f32>(
@@ -43,8 +45,8 @@ struct ScatteredLuminance {
 }
 
 // Hillaire's IntegrateScatteredLuminance: from `position`, relative to the
-// planet's centre, along `direction`, the luminance the sun toward `sun`
-// scatters back along it, with `sample_count` samples, or, when
+// planet's centre, along `direction` for at most `distance_limit` km, the
+// luminance the sun toward `sun` scatters back along it, with `sample_count` samples, or, when
 // `variable_samples`, between SKY_VIEW_SAMPLES_MIN and _MAX by the ray's
 // length on segments that grow quadratically. `isotropic` takes the uniform
 // phase and no multiple scattering, for the multiple-scattering table;
@@ -53,6 +55,7 @@ fn integrate_scattered_luminance(
     position: vec3<f32>,
     direction: vec3<f32>,
     sun: vec3<f32>,
+    distance_limit: f32,
     sample_count: f32,
     variable_samples: bool,
     isotropic: bool,
@@ -62,16 +65,17 @@ fn integrate_scattered_luminance(
     let radius = length(position);
     let zenith_cosine = dot(direction, position) / radius;
     let ray_length = sky_distance_in_atmosphere(radius, zenith_cosine);
-    if ray_length <= 0.0 {
+    let march_length = min(ray_length, distance_limit);
+    if march_length <= 0.0 {
         return result;
     }
     var samples = sample_count;
     var floored_samples = sample_count;
-    var floored_length = ray_length;
+    var floored_length = march_length;
     if variable_samples {
-        samples = mix(SKY_VIEW_SAMPLES_MIN, SKY_VIEW_SAMPLES_MAX, clamp(ray_length * 0.01, 0.0, 1.0));
+        samples = mix(SKY_VIEW_SAMPLES_MIN, SKY_VIEW_SAMPLES_MAX, clamp(march_length * 0.01, 0.0, 1.0));
         floored_samples = floor(samples);
-        floored_length = ray_length * floored_samples / samples;
+        floored_length = march_length * floored_samples / samples;
     }
     let view_sun_cosine = dot(direction, sun);
     let rayleigh_phase = select(sky_rayleigh_phase(view_sun_cosine), 1.0 / (4.0 * PI), isotropic);
@@ -81,10 +85,10 @@ fn integrate_scattered_luminance(
         var end = (step_index + 1.0) / floored_samples;
         if variable_samples {
             start = floored_length * start * start;
-            end = select(floored_length * end * end, ray_length, end > 1.0);
+            end = select(floored_length * end * end, march_length, end > 1.0);
         } else {
-            start *= ray_length;
-            end *= ray_length;
+            start *= march_length;
+            end *= march_length;
         }
         let step_length = end - start;
         let point = position + direction * (start + 0.3 * step_length);
@@ -110,7 +114,7 @@ fn integrate_scattered_luminance(
         result.luminance += result.transmittance * (in_scattered - in_scattered * step_transmittance) / extinction;
         result.transmittance *= step_transmittance;
     }
-    if ground && sky_ray_meets_ground(radius, zenith_cosine) {
+    if ground && sky_ray_meets_ground(radius, zenith_cosine) && ray_length <= distance_limit {
         let up = normalize(position + direction * ray_length);
         let sun_zenith_cosine = dot(sun, up);
         result.luminance += result.transmittance * sky_sample_transmittance(SKY_PLANET_RADIUS_KM, sun_zenith_cosine)
@@ -141,7 +145,7 @@ fn build_multiple_scattering(@builtin(global_invocation_id) invocation: vec3<u32
     let isotropic = true;
     let ground = true;
     let position = vec3<f32>(0.0, radius, 0.0);
-    let integrated = integrate_scattered_luminance(position, direction, sun, MULTIPLE_SCATTERING_SAMPLES, variable_samples, isotropic, ground);
+    let integrated = integrate_scattered_luminance(position, direction, sun, SKY_WHOLE_RAY_KM, MULTIPLE_SCATTERING_SAMPLES, variable_samples, isotropic, ground);
     shared_luminance[index] = integrated.luminance;
     shared_as_one[index] = integrated.multiple_scattering_as_one;
     workgroupBarrier();
@@ -184,7 +188,7 @@ fn build_sky_lighting(@builtin(local_invocation_index) index: u32) {
         let zenith_cosine = sqrt(1.0 - (f32(direction_index / side) + 0.5) / f32(side));
         let zenith_sine = sqrt(1.0 - zenith_cosine * zenith_cosine);
         let direction = vec3<f32>(zenith_sine * cos(azimuth), zenith_cosine, zenith_sine * sin(azimuth));
-        luminance += integrate_scattered_luminance(position, direction, sun, SKY_VIEW_SAMPLES_MAX, variable_samples, isotropic, ground).luminance;
+        luminance += integrate_scattered_luminance(position, direction, sun, SKY_WHOLE_RAY_KM, SKY_VIEW_SAMPLES_MAX, variable_samples, isotropic, ground).luminance;
     }
     shared_luminance[index] = luminance;
     workgroupBarrier();
@@ -228,6 +232,34 @@ fn build_sky_view(@builtin(global_invocation_id) texel: vec3<u32>) {
     let isotropic = false;
     let ground = true;
     let position = vec3<f32>(0.0, radius, 0.0);
-    let integrated = integrate_scattered_luminance(position, direction, sun, SKY_VIEW_SAMPLES_MAX, variable_samples, isotropic, ground);
+    let integrated = integrate_scattered_luminance(position, direction, sun, SKY_WHOLE_RAY_KM, SKY_VIEW_SAMPLES_MAX, variable_samples, isotropic, ground);
     textureStore(sky_view_out, texel.xy, vec4<f32>(integrated.luminance, 1.0));
+}
+
+// For each of the volume's view rays across the target, the luminance the
+// air scatters toward the camera up to each slice's far end and the mean of
+// its transmittance there [ref:hillaire-2020-aerial-perspective-volume],
+// from samples that grow with the slice. A ray stops at the ground.
+@compute @workgroup_size(SKY_TABLE_TILE_SIZE, SKY_TABLE_TILE_SIZE)
+fn build_aerial_perspective(@builtin(global_invocation_id) texel: vec3<u32>) {
+    if any(texel >= SKY_AERIAL_PERSPECTIVE_SIZE) {
+        return;
+    }
+    let uv = (vec2<f32>(texel.xy) + 0.5) / vec2<f32>(SKY_AERIAL_PERSPECTIVE_SIZE.xy);
+    let direction = sky_clip_direction(vec2<f32>(2.0 * uv.x - 1.0, 1.0 - 2.0 * uv.y));
+    let position = vec3<f32>(0.0, sky_camera_radius(sky.camera_altitude_km), 0.0);
+    let variable_samples = false;
+    let isotropic = false;
+    let ground = false;
+    let integrated = integrate_scattered_luminance(
+        position,
+        direction,
+        sky.toward_sun,
+        sky_aerial_perspective_slice_distance(texel.z),
+        2.0 * f32(texel.z + 1u),
+        variable_samples,
+        isotropic,
+        ground
+    );
+    textureStore(aerial_perspective_out, texel, vec4<f32>(integrated.luminance, dot(integrated.transmittance, vec3<f32>(1.0 / 3.0))));
 }

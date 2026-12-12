@@ -175,8 +175,8 @@ fn capture_reports_the_pbr_sweep_frame_stats() {
     // counts, the dynamic TLAS's markers' 4-byte result and its footprint's
     // 48-byte placement and grid of a bit for each of 1,024² cells, the
     // bend pass's 4,096 bends of 20 bytes, and the sky pass's 80-byte uniform,
-    // its 32 bytes of the light at the ground and its 256 × 64, 32 × 32 and
-    // 192 × 108 tables of 8-byte texels.
+    // its 32 bytes of the light at the ground and its 256 × 64, 32 × 32,
+    // 192 × 108 and 32 × 32 × 32 tables of 8-byte texels.
     let scene_and_pass_buffers = 16_371 * 236
         + (222 + 285) * 80
         + 144
@@ -203,7 +203,7 @@ fn capture_reports_the_pbr_sweep_frame_stats() {
         + 4096 * 20
         + 80
         + 32
-        + (256 * 64 + 32 * 32 + 192 * 108) * 8;
+        + (256 * 64 + 32 * 32 + 192 * 108 + 32 * 32 * 32) * 8;
     let by_kind = [
         (GpuMemoryKind::GeometryArenas, geometry_arenas),
         (GpuMemoryKind::TexturePool, 0),
