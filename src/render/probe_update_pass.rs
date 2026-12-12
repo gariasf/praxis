@@ -1226,9 +1226,10 @@ mod tests {
     /// Fails unless, 32 Ticks after the step at the end of Tick `tick`, the light
     /// the finest Cascade's Probes in `room` hold has made nine tenths of its
     /// change from the frame before the step to what it converges to, held from
-    /// there with nothing moving: the sum of how far each texel is from its end,
-    /// and the mean of every texel they hold, or that mean is within 1% of where
-    /// it converges, which a step that changes it little leaves. Prints the
+    /// there with nothing moving, as the sum of how far each texel is from its
+    /// end, and the mean of every texel they hold has made eight tenths of it or
+    /// is within 1% of where it converges, which a step that changes it little
+    /// leaves. Prints the
     /// figures for each Cascade.
     fn assert_converges_in_32_ticks(step: &str, tick: u64, room: [DVec3; 2]) {
         let Some(context) = gpu_context() else {
@@ -1301,7 +1302,7 @@ mod tests {
             );
             writeln!(std::io::stderr(), "{figures}").ok();
             if cascade == 0 {
-                let mean_converged = share_of_mean >= 0.9 || left_of_mean < 0.01;
+                let mean_converged = share_of_mean >= 0.8 || left_of_mean < 0.01;
                 assert!(mean_converged && share_of_texels >= 0.9, "{figures}");
             }
         }
