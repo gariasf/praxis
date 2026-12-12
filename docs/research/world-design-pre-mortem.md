@@ -27,7 +27,7 @@ Dated note, 2026-12-08: the ladder was renumbered again on 2026-12-08 ([decision
 | Cutscenes and camera cuts | 0020: probes converge to 90% within 0.5 s, camera-centred cascades | costly | Probe GI with no screen-space history | Pre-warm the next shot's cascades; drop hysteresis on a cut | M5 |
 | Co-op | 0010: single-player, no netcode, reopening is a new effort; 0022: determinism on the same binary and machine only | **blocks** (by scope) | No replication or prediction constraints anywhere | A new effort, as ADR 0010 says; ADRs 0006 and 0022 already keep state serialisable and inputs per Tick | Owner |
 | Save and load | 0006: pure-data components; 0018: Asset IDs hash the glTF name; 0014: f64 positions | costly | Saves round-trip positions bit-exactly | An ID alias table in the manifest for renamed sources | M7 |
-| Reach below the Capability floor | 0021: no fallback for ray queries; 0008: cutting-edge hardware, not mass-market scalability | costly (by design) | One lighting path, no high preset | None inside ADR 0021; a raster fallback is a second renderer | Owner |
+| Reach below the Capability floor | 0021: no fallback for ray queries; 0008: image stability and rendering correctness, not mass-market scalability | costly (by design) | One lighting path, no high preset | None inside ADR 0021; a raster fallback is a second renderer | Owner |
 | A GPU with 8 GB of VRAM | 0013: at most 8 GB, counted as the bytes the engine creates; 0017: arenas and pools sized from the Budget at device creation | costly | One memory ledger on every backend | Size the texture pool and arenas from the adapter's reported budget, not the fixed 8 GB | M4 |
 
 ## Blocks
@@ -62,7 +62,7 @@ Dated note, 2026-12-08: the ladder was renumbered again on 2026-12-08 ([decision
 
 **Save compatibility.** An Asset ID hashes the glTF name, so a mesh renamed in Blender gets a new ID and every save referencing the old one breaks; the cooker only warns (ADR 0018). Escape: an alias table from old to new IDs in the manifest.
 
-**Reach below the Capability floor.** ADR 0021 has no fallback for ray queries: Vulkan devices without `VK_KHR_ray_query` are 52% of gpuinfo reports from the last year (ADR 0021), and macOS before 15 and DX12 below raytracing Tier 1.1 or SM 6.5 are out. ADR 0008 accepts this ("cutting-edge hardware, not mass-market scalability"). A raster fallback would be a second renderer.
+**Reach below the Capability floor.** ADR 0021 has no fallback for ray queries: Vulkan devices without `VK_KHR_ray_query` are 52% of gpuinfo reports from the last year (ADR 0021), and macOS before 15 and DX12 below raytracing Tier 1.1 or SM 6.5 are out. ADR 0008 accepts this ("image stability and rendering correctness, not mass-market scalability"). A raster fallback would be a second renderer.
 
 **8 GB of VRAM.** ADR 0013 caps GPU memory at 8 GB counted as the engine's own buffers and textures, but an 8 GB card shares its memory with the OS and compositor, and D3D12 over budget can be "intermittently frozen" (streaming note, technique 8). The texture pool degrades to blur under a smaller Budget (ADR 0017); the geometry arenas do not, since a load that does not fit is refused. Escape: size Budgets at device creation from the adapter's reported budget (D3D12 `QueryVideoMemoryInfo`, Vulkan's memory-budget extension), with geometry the floor below which a Chunk cannot load.
 

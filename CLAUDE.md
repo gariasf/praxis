@@ -8,10 +8,10 @@ update it in the same change. Don't let this file go stale.
 # Praxis — AI Guidelines
 
 Praxis is a 3D engine built from scratch in Rust, aimed at a production
-open-world engine (Skyrim / RDR class) on cutting-edge hardware. The
-owner coordinates what is worked on; agents implement, commit, open PRs
-and merge them once reviewed, without asking, and only wait for visual
-or interactive checks and roadmap decisions (`docs/agents/workflow.md`).
+open-world engine (Skyrim / RDR class). The owner coordinates what is
+worked on; agents implement, commit, open PRs and merge them once
+reviewed, without asking, and only wait for visual or interactive checks
+and roadmap decisions (`docs/agents/workflow.md`).
 
 ## Project posture
 
