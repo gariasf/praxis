@@ -231,13 +231,15 @@ fn probe_visibility(distance: f32, moments: vec2<f32>) -> f32 {
 // [ref:leblanc-conte-2025-acs-probe-weights]
 const PROBE_CRUSH_THRESHOLD: f32 = 0.2;
 
-// Snowdrop's weight [ref:kuenlin-2024-snowdrop-probe-sampling], and none from a disabled Probe.
+// Snowdrop's weight [ref:kuenlin-2024-snowdrop-probe-sampling] with the bound cubed
+// [ref:majercik-2019-ddgi-chebyshev-contrast], and none from a disabled Probe.
 fn probe_weight(corner: u32, from_first: vec3<f32>, normal: vec3<f32>, moments: vec2<f32>) -> f32 {
     let to_probe = vec3<f32>(probe_cage_corner(corner)) - from_first;
     let axis_weights = 1.0 - abs(to_probe);
     let trilinear = saturate(axis_weights.x * axis_weights.y * axis_weights.z) + 1e-5;
     let wrap = saturate((dot(to_probe, normal) + 1.0) * 0.5);
-    let visibility = probe_visibility(length(to_probe), moments);
+    let bound = probe_visibility(length(to_probe), moments);
+    let visibility = bound * bound * bound;
     let seen = max(wrap * wrap * visibility, 1e-6);
     let crushed = select(
         seen,

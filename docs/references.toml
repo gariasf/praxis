@@ -41,6 +41,12 @@ section = "Vulkan specification, appendix SPIR-V Environment, table Precision of
 quote = '''exp(x), exp2(x): 3 + 2 × |x| ULP. [...] log(), log2(): 3 ULP outside the range [0.5, 2.0]. Absolute error < 2⁻²¹ inside the range [0.5, 2.0]. [...] pow(x, y): Inherited from exp2(y × log2(x)). sqrt(): Inherited from 1.0 / inversesqrt(). inversesqrt(): 2 ULP.'''
 checked = 2026-11-05
 
+["vulkan-spirv-evaluation-of-expressions"]
+url = "https://github.com/KhronosGroup/Vulkan-Docs/blob/8c9361ba8180c1f4164c0bf79de2f6e817770b0d/appendices/spirvenv.adoc#spirvenv-evaluation-expressions"
+section = "Vulkan specification, appendix SPIR-V Environment, Precision and Operation of SPIR-V Instructions, Evaluation of Expressions"
+quote = '''Implementations may rearrange floating-point operations using any of the mathematical properties governing the expressions in precise arithmetic, even where the floating- point operations do not share these properties. This includes, but is not limited to associativity and distributivity, and may involve a different number of rounding steps than would occur if the operations were not rearranged. [...] This rearrangement can be prevented for particular operations by using the NoContraction decoration.'''
+checked = 2026-12-12
+
 ["vulkan-vendor-id-mesa"]
 url = "https://github.com/KhronosGroup/Vulkan-Docs/blob/a8b088a3fae12c8575407ea90c7c09bd653db923/xml/vk.xml"
 section = "Vulkan registry, enums VkVendorId"
@@ -14126,6 +14132,12 @@ section = "Majercik, Guertin, Nowrouzezahrai and McGuire, Dynamic Diffuse Global
 quote = '''To avoid sampling visibility near the visibility-function boundary (i.e., the surface), we offset from the world-space position at X based on the surface normal and the camera-view vector. [...] we backface-cull probes that lie below the shading point’s tangent plane, using a soft threshold that falls off smoothly as the dot product of the shading normal with the direction towards a probe approaches zero, [...] we reduce the contribution of very low-irradiance values (i.e., less than 5% of the representable intensity range) according to a monotonically [...] we apply mean- and variance-biased Chebyshev interpolants, as detailed in the variance shadow-mapping method, to our visibility queries [...] Each of these weighting terms are appropriately bound using conservative epsilon tests in order to avoid numerical issues when normalizing the weights, e.g., when per-probe weights approach zero.'''
 checked = 2026-12-03
 
+["majercik-2019-ddgi-chebyshev-contrast"]
+url = "https://jcgt.org/published/0008/02/01/supplement.zip"
+section = "Majercik, Guertin, Nowrouzezahrai and McGuire, Dynamic Diffuse Global Illumination with Ray-Traced Irradiance Fields, JCGT 8(2), 2019, supplemental code, supplement/code/sampleIrradianceField.pix, the moment visibility test of each probe of the cage (lines 174-196)"
+quote = '''float chebyshevWeight = variance / (variance + square(max(distToProbe - mean, 0.0))); [...] // Increase contrast in the weight [...] chebyshevWeight = max(pow3(chebyshevWeight), 0.0); [...] weight *= (distToProbe <= mean) ? 1.0 : chebyshevWeight;'''
+checked = 2026-12-09
+
 ["majercik-2019-ddgi-probes-in-walls"]
 url = "https://jcgt.org/published/0008/02/01/paper-lowres.pdf#page=8"
 section = "Majercik, Guertin, Nowrouzezahrai and McGuire, Dynamic Diffuse Global Illumination with Ray-Traced Irradiance Fields, JCGT 8(2), 2019, §4.1, pp. 8-9"
@@ -14402,11 +14414,23 @@ quote = '''XeGTAO is an open source, MIT licensed, DirectX/HLSL implementation o
 checked = 2026-12-03
 cost = '''High quality preset, computed at full resolution, costs roughly 1.4ms at 3840x2160 on RTX 3070, 0.56ms at 1920x1080 on RTX 2060 and 2.39ms at 1920x1080 on 11th Gen Intel(R) Core(TM) i7-1195G7 integrated graphics.'''
 
+["xegtao-a5b1686-radius-multiplier"]
+url = "https://github.com/GameTechDev/XeGTAO/blob/a5b1686c7ea37788eeb3576b5be47f7c03db532c/Source/Rendering/Shaders/XeGTAO.h#L107"
+section = "Intel, XeGTAO at commit a5b1686 (MIT), Source/Rendering/Shaders/XeGTAO.h, line 107, and XeGTAO.hlsli, XeGTAO_MainPass"
+quote = '''#define XE_GTAO_DEFAULT_RADIUS_MULTIPLIER               (1.457f  )  // allows us to use different value as compared to ground truth radius to counter inherent screen space biases [...] const lpfloat effectRadius              = (lpfloat)consts.EffectRadius * (lpfloat)XE_GTAO_DEFAULT_RADIUS_MULTIPLIER;'''
+checked = 2026-12-09
+
 ["xegtao-a5b1686-noise"]
 url = "https://github.com/GameTechDev/XeGTAO/blob/a5b1686c7ea37788eeb3576b5be47f7c03db532c/README.md"
 section = "Intel, XeGTAO README at commit a5b1686 (MIT), Sampling noise"
 quote = '''to drive slice rotations and individual sample noise offsets. This worked well for spatial-only noise but adding temporal offsets/rotations caused overlaps which would often show as temporal artifacts.'''
 checked = 2026-12-03
+
+["xegtao-a5b1686-hilbert-r2"]
+url = "https://github.com/GameTechDev/XeGTAO/blob/a5b1686c7ea37788eeb3576b5be47f7c03db532c/README.md"
+section = "Intel, XeGTAO README at commit a5b1686 (MIT), Sampling noise"
+quote = '''For stratified sampling we map screen coordinates to a Hilbert curve index, using it to drive Martin Robert's [R2 quasi-random sequence] [...] We use a 6 level Hilbert curve, providing a 64x64 repeating tile, and for the temporal component we add an offset of ```288*(frameIndex%64)```, found empirically.'''
+checked = 2026-12-09
 
 ["xegtao-a5b1686-probe-attenuation"]
 url = "https://github.com/GameTechDev/XeGTAO/blob/a5b1686c7ea37788eeb3576b5be47f7c03db532c/README.md"

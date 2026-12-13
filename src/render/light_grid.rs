@@ -133,7 +133,7 @@ mod tests {
         with_volumes: bool,
     ) -> ([Vec<u8>; 2], [f64; 2]) {
         let house = ReferenceScene::House;
-        let (mut state, target) = house_state(context, (64, 36));
+        let (mut state, target) = house_state(context, (64, 36), true);
         let world = &mut state.simulation.world;
         let mut query = world.query_filtered::<Entity, With<InteriorVolume>>();
         let volumes: Vec<Entity> = query.iter(world).collect();
@@ -174,9 +174,8 @@ mod tests {
     }
 
     /// Twice the lamp gives room A's Probes twice the light, to 1 in 1,000, and
-    /// changes what room B's hold by at most 1/1,024 of its change in room A, and
-    /// without the Interior volumes, through the wall they share, over ten times as
-    /// much.
+    /// changes what room B's hold by at most 1/1,024 of its change in room A,
+    /// with the Interior volumes and without them.
     #[test]
     fn room_as_lamp_lights_room_as_probes_in_proportion_and_leaves_room_bs() {
         let Some(context) = gpu_context() else {
@@ -196,9 +195,9 @@ mod tests {
         let room_b_change = (lit[1] - dark[1]).abs();
         assert!(room_b_change * 1_024.0 <= change, "{figures}");
         let [dark, lit] = [None, Some(LAMP)].map(|lamp| lit_by(&context, lamp, false).1);
-        let leaked = lit[1] - dark[1];
+        let leaked = (lit[1] - dark[1]).abs();
         assert!(
-            leaked > 10.0 * room_b_change,
+            leaked * 1_024.0 <= change,
             "{figures}; {leaked} lx leaked without"
         );
     }

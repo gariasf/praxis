@@ -41,7 +41,7 @@ fn vs_depth_normals(@builtin(vertex_index) packed_index: u32) -> DepthNormalsOut
     );
 }
 
-// The surface normals the shadow mask pass reads (SURFACE_NORMALS_FORMAT,
+// The surface normals the shadow mask and contact passes read (SURFACE_NORMALS_FORMAT,
 // src/render/targets.rs): the triangle's own normal, facing the camera, from
 // the position's screen-space derivatives, both in the triangle's plane, and
 // the normal interpolated over it. A triangle seen edge-on, whose derivatives
@@ -460,10 +460,13 @@ fn lit(in: VertexOutput, covered_samples: u32) -> vec4<f32> {
         );
     }
 
+    var indirect = indirect_illuminance(in.camera_relative_position, normal, view_direction);
+    if SHADOW_RAYS {
+        indirect *= multi_bounce(textureLoad(contact, vec2<u32>(in.clip_position.xy), 0).r, surface.base_color);
+    }
     let luminance = sky_aerial_perspective(
         in.camera_relative_position,
-        ambient_luminance(surface, indirect_illuminance(in.camera_relative_position, normal, view_direction)) + outgoing_luminance
-            + surface.emissive
+        ambient_luminance(surface, indirect) + outgoing_luminance + surface.emissive
     );
     // Pre-exposed in f32 and clamped to fp16's range before the HDR target
     // stores it (ADR 0023), weighted for the resolve.
