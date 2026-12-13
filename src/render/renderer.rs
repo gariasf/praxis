@@ -197,8 +197,10 @@ impl Default for RenderSwitches {
 }
 
 impl RenderSwitches {
-    /// Each switch shaders read, by the name of the WGSL `override` that every
-    /// shader module declares for it, with its value as a pipeline sets it.
+    /// What shaders read of the switches, by the name of the WGSL `override`
+    /// that every shader module declares for it, with its value as a pipeline
+    /// sets it: a switch each, and `INDIRECT_VIEW`, whether `buffer_view` is
+    /// the indirect view.
     pub(crate) fn constants(&self) -> [(&'static str, f64); 4] {
         let indirect_view = self.buffer_view == Some(BufferView::Indirect);
         [

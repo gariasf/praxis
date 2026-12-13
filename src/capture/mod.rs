@@ -16,8 +16,7 @@ use crate::stats::FrameStats;
 mod wall_residual;
 
 pub use wall_residual::{
-    PixelRect, RowResidual, WALL_REGION_CAPTURE_SIZE, WALL_REGIONS, WallRegion,
-    largest_row_residual,
+    PixelRectangle, WALL_REGION_CAPTURE_SIZE, WALL_REGIONS, WallRegion, WallResidual, wall_residual,
 };
 
 /// 8-bit UNORM like the window's surface: the tonemapping pass writes both

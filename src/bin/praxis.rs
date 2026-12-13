@@ -251,7 +251,7 @@ fn run_command(command: Command) -> anyhow::Result<()> {
         Command::Report { results } => report(&results),
         Command::Traverse { probes } => traverse(probes),
         Command::Stability { path } => stability(&path),
-        Command::WallResidual { regions } => wall_residual(&regions),
+        Command::WallResidual { regions } => print_wall_residuals(&regions),
     }
 }
 
@@ -1137,10 +1137,8 @@ fn capture(
 
 /// Renders each wall region named in `names`, or every one when it names
 /// none, at its scene's frame under the indirect view, and prints one line
-/// per region: its largest row residual in 8-bit steps and where it lies.
-/// Each scene is rendered once, on a device of its own, for all its regions'
-/// frames.
-fn wall_residual(names: &[String]) -> anyhow::Result<()> {
+/// per region: its Wall residual in 8-bit steps and where it lies.
+fn print_wall_residuals(names: &[String]) -> anyhow::Result<()> {
     let regions = praxis::WALL_REGIONS
         .iter()
         .filter(|region| names.is_empty() || names.iter().any(|name| name == region.name))
@@ -1180,10 +1178,10 @@ fn wall_residual(names: &[String]) -> anyhow::Result<()> {
             switches,
         )?;
         for region in scene_regions {
-            let Ok(index) = frames.binary_search(&region.frame) else {
-                unreachable!("every region's frame was captured");
-            };
-            let residual = praxis::largest_row_residual(&captures[index], width, region.rect);
+            let index = frames
+                .binary_search(&region.frame)
+                .expect("every region's frame is captured");
+            let residual = praxis::wall_residual(&captures[index], width, region.rectangle);
             writeln!(
                 stdout,
                 "{:<28} {} frame {}: {:.1} steps at ({}, {})",
@@ -1661,6 +1659,27 @@ mod tests {
             .unwrap_err()
             .to_string();
         assert!(error.contains("only `capture` takes --buffer"), "{error}");
+    }
+
+    #[test]
+    fn wall_residual_takes_region_names_and_no_capture_options() {
+        let regions = |arguments: &[&str]| match parse(arguments) {
+            Ok(Command::WallResidual { regions }) => Ok(regions),
+            Ok(_) => panic!("wall-residual parsed as another command"),
+            Err(error) => Err(error.to_string()),
+        };
+        assert_eq!(regions(&["wall-residual"]), Ok(Vec::new()));
+        assert_eq!(
+            regions(&["wall-residual", "house-table-wall", "town-tree-wall"]),
+            Ok(vec![
+                "house-table-wall".to_owned(),
+                "town-tree-wall".to_owned()
+            ])
+        );
+        let error = regions(&["wall-residual", "--no-probes"]).unwrap_err();
+        assert!(error.contains("--no-probes"), "{error}");
+        let usage = parse(&["help"]).unwrap_err().to_string();
+        assert!(usage.contains("house-table-wall"), "{usage}");
     }
 
     #[cfg(feature = "cook")]

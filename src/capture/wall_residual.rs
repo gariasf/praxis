@@ -6,7 +6,7 @@ use crate::scenes::ReferenceScene;
 
 /// A rectangle of an image, in pixels from its top left.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct PixelRect {
+pub struct PixelRectangle {
     pub x: u32,
     pub y: u32,
     pub width: u32,
@@ -21,7 +21,7 @@ pub struct WallRegion {
     pub name: &'static str,
     pub scene: ReferenceScene,
     pub frame: u32,
-    pub rect: PixelRect,
+    pub rectangle: PixelRectangle,
 }
 
 pub const WALL_REGION_CAPTURE_SIZE: (u32, u32) = (2560, 1440);
@@ -31,7 +31,7 @@ pub const WALL_REGIONS: [WallRegion; 4] = [
         name: "house-table-wall",
         scene: ReferenceScene::House,
         frame: 180,
-        rect: PixelRect {
+        rectangle: PixelRectangle {
             x: 1600,
             y: 500,
             width: 320,
@@ -42,18 +42,18 @@ pub const WALL_REGIONS: [WallRegion; 4] = [
         name: "town-tree-wall",
         scene: ReferenceScene::Town,
         frame: 59,
-        rect: PixelRect {
-            x: 2300,
-            y: 370,
-            width: 220,
-            height: 100,
+        rectangle: PixelRectangle {
+            x: 2220,
+            y: 120,
+            width: 300,
+            height: 150,
         },
     },
     WallRegion {
         name: "town-shaded-wall",
         scene: ReferenceScene::Town,
         frame: 300,
-        rect: PixelRect {
+        rectangle: PixelRectangle {
             x: 2150,
             y: 390,
             width: 200,
@@ -64,7 +64,7 @@ pub const WALL_REGIONS: [WallRegion; 4] = [
         name: "world-brick-wall",
         scene: ReferenceScene::World,
         frame: 300,
-        rect: PixelRect {
+        rectangle: PixelRectangle {
             x: 880,
             y: 1254,
             width: 140,
@@ -76,7 +76,7 @@ pub const WALL_REGIONS: [WallRegion; 4] = [
 /// The largest residual found in a region, in 8-bit steps, and the pixel
 /// where it lies.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct RowResidual {
+pub struct WallResidual {
     pub steps: f64,
     pub x: u32,
     pub y: u32,
@@ -87,7 +87,7 @@ pub struct RowResidual {
 /// quadratic fitted to that channel along the row. `pixels` are RGBA8, rows
 /// top first, `image_width` wide; `region` lies inside them and is at least
 /// four pixels wide, so a row has more pixels than the fit has terms.
-pub fn largest_row_residual(pixels: &[u8], image_width: u32, region: PixelRect) -> RowResidual {
+pub fn wall_residual(pixels: &[u8], image_width: u32, region: PixelRectangle) -> WallResidual {
     assert!(region.width >= 4, "a row of {region:?} has no residual");
     let count = f64::from(region.width);
     let middle = (count - 1.0) / 2.0;
@@ -97,7 +97,7 @@ pub fn largest_row_residual(pixels: &[u8], image_width: u32, region: PixelRect) 
     let linear = |position: f64| position - middle;
     let quadratic = |position: f64| (position - middle).powi(2) - (count * count - 1.0) / 12.0;
     let terms: [&dyn Fn(f64) -> f64; 3] = [&constant, &linear, &quadratic];
-    let mut largest = RowResidual {
+    let mut largest = WallResidual {
         steps: 0.0,
         x: region.x,
         y: region.y,
@@ -125,7 +125,7 @@ pub fn largest_row_residual(pixels: &[u8], image_width: u32, region: PixelRect) 
                     .sum();
                 let steps = (value(column) - trend).abs();
                 if steps > largest.steps {
-                    largest = RowResidual {
+                    largest = WallResidual {
                         steps,
                         x: region.x + column as u32,
                         y,
@@ -152,10 +152,10 @@ mod tests {
     fn each_wall_region_lies_inside_its_capture_and_has_its_own_name() {
         let (width, height) = WALL_REGION_CAPTURE_SIZE;
         for region in WALL_REGIONS {
-            let rect = region.rect;
-            assert!(rect.width >= 4 && rect.height >= 1, "{region:?}");
+            let rectangle = region.rectangle;
+            assert!(rectangle.width >= 4 && rectangle.height >= 1, "{region:?}");
             assert!(
-                rect.x + rect.width <= width && rect.y + rect.height <= height,
+                rectangle.x + rectangle.width <= width && rectangle.y + rectangle.height <= height,
                 "{region:?}"
             );
             let named = WALL_REGIONS
@@ -168,10 +168,10 @@ mod tests {
     #[test]
     fn a_row_on_a_quadratic_has_no_residual() {
         let values: Vec<u8> = (0..12u32).map(|x| (x * x + 3 * x + 7) as u8).collect();
-        let residual = largest_row_residual(
+        let residual = wall_residual(
             &grey_row(&values),
             12,
-            PixelRect {
+            PixelRectangle {
                 x: 0,
                 y: 0,
                 width: 12,
@@ -186,10 +186,10 @@ mod tests {
     // 10 / 20 of it, (-0.5, 1.5, -1.5, 0.5).
     #[test]
     fn four_values_leave_their_cubic_contrast() {
-        let residual = largest_row_residual(
+        let residual = wall_residual(
             &grey_row(&[0, 0, 0, 10]),
             4,
-            PixelRect {
+            PixelRectangle {
                 x: 0,
                 y: 0,
                 width: 4,
@@ -211,10 +211,10 @@ mod tests {
             second_row.extend([red, green, 0, 0]);
         }
         pixels.extend(second_row);
-        let residual = largest_row_residual(
+        let residual = wall_residual(
             &pixels,
             6,
-            PixelRect {
+            PixelRectangle {
                 x: 1,
                 y: 1,
                 width: 4,
