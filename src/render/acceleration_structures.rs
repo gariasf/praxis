@@ -283,9 +283,9 @@ pub struct StaticTlas {
     /// The verdict on each static Instance but a Far proxy's, by slot, up
     /// to the highest slot that held one.
     verdicts: Vec<Option<Verdict>>,
-    /// The static Instance of each slot with a verdict, by slot, which one
-    /// that turns back to kept takes its entry with.
-    judged_instances: Vec<Option<StaticInstance>>,
+    /// The placement of each slot with a verdict, by slot, which one that
+    /// turns back to kept takes its entry with.
+    judged_placements: Vec<Option<JudgedPlacement>>,
     /// The camera's position when the latest judgement started.
     judged_from: Option<InstancePosition>,
     /// The judgement still spreading over its frames, if one is.
@@ -367,9 +367,10 @@ impl Verdict {
             offset: (glam::Vec3::from(instance_data.offset) + placed).to_array(),
         };
         let largest_scale = [x_axis, y_axis, z_axis]
-            .map(glam::Vec3::length)
+            .map(glam::Vec3::length_squared)
             .into_iter()
-            .fold(0.0, f32::max);
+            .fold(0.0, f32::max)
+            .sqrt();
         let radius_metres = 0.5 * (highest - lowest).length() * largest_scale;
         let kept_within_metres =
             (f64::from(radius_metres) / KEPT_RADIUS_PER_METRE + JUDGING_SLACK_METRES) as f32;
@@ -393,6 +394,33 @@ impl Verdict {
 struct StaticInstance {
     tlas_instance: wgpu::TlasInstance,
     position: InstancePosition,
+}
+
+/// What a judged static Instance's `StaticInstance` is made again from.
+#[derive(Clone, Copy)]
+struct JudgedPlacement {
+    /// The Mesh's index in the Mesh pool.
+    mesh: u32,
+    /// Its transform, unplaced.
+    transform: [f32; 12],
+    position: InstancePosition,
+}
+
+impl JudgedPlacement {
+    /// The static Instance in `slot` that it places, with its Mesh's BLAS
+    /// from `mesh_pool`; `None` if the Mesh has none.
+    fn instance(&self, slot: u32, mesh_pool: &MeshPool) -> Option<StaticInstance> {
+        let handle = mesh_pool.handle_at(self.mesh)?;
+        Some(StaticInstance {
+            tlas_instance: tlas_instance(
+                mesh_pool.blas(handle)?,
+                self.transform,
+                slot,
+                mesh_pool.thin_radius_metres(handle),
+            ),
+            position: self.position,
+        })
+    }
 }
 
 /// The TLAS that is not bound.
@@ -496,7 +524,7 @@ impl StaticTlas {
             far_proxy_by_slot: Vec::new(),
             entry_upload_bytes: tlas_entry_upload_bytes(device.adapter_info().backend),
             verdicts: Vec::new(),
-            judged_instances: Vec::new(),
+            judged_placements: Vec::new(),
             judged_from: None,
             judging: None,
             small_left_out: 0,
@@ -575,7 +603,11 @@ impl StaticTlas {
         mesh_pool: &MeshPool,
         at_once: bool,
     ) -> (Vec<EntryChange>, bool) {
-        let mut changes = Vec::new();
+        let static_writes = (frame.instance_writes.iter())
+            .filter(|write| !write.moving)
+            .map(|write| write.instances.len())
+            .sum();
+        let mut changes = Vec::with_capacity(static_writes);
         let mut starts_build = false;
         let was_leaving_out = !self.left_out.is_empty();
         let judged_from = self.judge_again_once_strayed(&frame.camera, at_once);
@@ -600,8 +632,8 @@ impl StaticTlas {
                     .flatten();
                 let held_far_proxy =
                     (self.far_proxy_by_slot.get_mut(slot as usize)).is_some_and(std::mem::take);
-                self.forget_judged(slot);
                 let Some((blas, thin_radius_metres, far_proxy, mesh)) = blas else {
+                    self.forget_judged(slot);
                     if let Some(entry) = self.release(slot) {
                         starts_build |= !held_far_proxy;
                         changes.push(EntryChange {
@@ -612,6 +644,7 @@ impl StaticTlas {
                     continue;
                 };
                 if far_proxy {
+                    self.forget_judged(slot);
                     let slot = slot as usize;
                     if slot >= self.far_proxy_by_slot.len() {
                         self.far_proxy_by_slot.resize(slot + 1, false);
@@ -619,18 +652,20 @@ impl StaticTlas {
                     self.far_proxy_by_slot[slot] = true;
                 }
                 let instance_data = instance;
+                let transform = unplaced_transform(instance_data);
+                let position = InstancePosition::of(instance_data);
                 let instance = StaticInstance {
-                    tlas_instance: tlas_instance(
-                        blas,
-                        unplaced_transform(instance_data),
-                        slot,
-                        thin_radius_metres,
-                    ),
-                    position: InstancePosition::of(instance_data),
+                    tlas_instance: tlas_instance(blas, transform, slot, thin_radius_metres),
+                    position,
                 };
                 if !far_proxy {
                     let verdict = Verdict::of(instance_data, mesh, &judged_from);
-                    self.judge(slot, verdict, instance.clone());
+                    let placement = JudgedPlacement {
+                        mesh: instance_data.mesh,
+                        transform,
+                        position,
+                    };
+                    self.judge(slot, verdict, placement);
                     if verdict.left_out {
                         if let Some(entry) = self.release(slot) {
                             starts_build = true;
@@ -656,7 +691,7 @@ impl StaticTlas {
                 }
             }
         }
-        starts_build |= self.judge_share(&judged_from, &mut changes);
+        starts_build |= self.judge_share(&judged_from, mesh_pool, &mut changes);
         while !self.left_out.is_empty()
             && let Some(entry) = self.take_entry()
         {
@@ -862,16 +897,19 @@ impl StaticTlas {
         camera
     }
 
-    /// Holds `verdict` as `slot`'s, on its static Instance `instance`.
-    fn judge(&mut self, slot: u32, verdict: Verdict, instance: StaticInstance) {
+    /// Holds `verdict` as `slot`'s, in place of any it had, on its static
+    /// Instance placed as `placement`.
+    fn judge(&mut self, slot: u32, verdict: Verdict, placement: JudgedPlacement) {
         let slot = slot as usize;
         if slot >= self.verdicts.len() {
             self.verdicts.resize(slot + 1, None);
-            self.judged_instances.resize_with(slot + 1, || None);
+            self.judged_placements.resize(slot + 1, None);
         }
-        self.small_left_out += u32::from(verdict.left_out);
+        let was_left_out = self.verdicts[slot].is_some_and(|earlier| earlier.left_out);
+        self.small_left_out =
+            self.small_left_out + u32::from(verdict.left_out) - u32::from(was_left_out);
         self.verdicts[slot] = Some(verdict);
-        self.judged_instances[slot] = Some(instance);
+        self.judged_placements[slot] = Some(placement);
     }
 
     /// Drops `slot`'s verdict, if it has one.
@@ -879,7 +917,7 @@ impl StaticTlas {
         let Some(verdict) = (self.verdicts.get_mut(slot as usize)).and_then(Option::take) else {
             return;
         };
-        self.judged_instances[slot as usize] = None;
+        self.judged_placements[slot as usize] = None;
         self.small_left_out -= u32::from(verdict.left_out);
     }
 
@@ -890,6 +928,7 @@ impl StaticTlas {
     fn judge_share(
         &mut self,
         judged_from: &InstancePosition,
+        mesh_pool: &MeshPool,
         changes: &mut Vec<EntryChange>,
     ) -> bool {
         let Some(mut judging) = self.judging.take() else {
@@ -897,6 +936,7 @@ impl StaticTlas {
         };
         let end = (judging.next_slot.saturating_add(judging.slots_per_frame))
             .min(self.verdicts.len() as u32);
+        changes.reserve((end - judging.next_slot) as usize);
         for slot in judging.next_slot..end {
             let Some(verdict) = &mut self.verdicts[slot as usize] else {
                 continue;
@@ -905,8 +945,8 @@ impl StaticTlas {
             if left_out == verdict.left_out {
                 continue;
             }
-            verdict.left_out = left_out;
             if left_out {
+                verdict.left_out = true;
                 self.small_left_out += 1;
                 if let Some(entry) = self.release(slot) {
                     judging.changed = true;
@@ -916,9 +956,19 @@ impl StaticTlas {
                     });
                 }
             } else {
+                let placement = self.judged_placements[slot as usize]
+                    .expect("a slot with a verdict holds its placement");
+                let Some(instance) = placement.instance(slot, mesh_pool) else {
+                    tracing::warn!(
+                        slot,
+                        "a static Instance's Mesh has no BLAS: it stays left out"
+                    );
+                    continue;
+                };
+                if let Some(verdict) = &mut self.verdicts[slot as usize] {
+                    verdict.left_out = false;
+                }
                 self.small_left_out -= 1;
-                let instance = (self.judged_instances[slot as usize].clone())
-                    .expect("a slot with a verdict holds its static Instance");
                 match self.entry_of(slot) {
                     Some(entry) => {
                         judging.changed = true;
@@ -2766,6 +2816,11 @@ pub(crate) mod tests {
         judge(&mut tlas, camera_metres);
         assert_eq!(slots_held(&tlas), [2, 3, 4]);
         assert_eq!(tlas.small_instances_left_out(), 2);
+        // It comes back placed as it was written.
+        assert_eq!(
+            entries(&tlas)[0],
+            (2, anchored_transform(&at(1000.0, 1.0), tlas.bound.anchor))
+        );
 
         // A rewritten or freed slot is judged anew: freed, it counts no more.
         update(
