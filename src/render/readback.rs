@@ -534,6 +534,7 @@ impl GpuStatsReadback {
                             probe_hits_off_their_triangle: probe_update_counts
                                 .hits_off_their_triangle,
                             probes_disabled: probe_update_counts.probes_disabled,
+                            probes_moved: probe_update_counts.probes_moved,
                             light_grid_lights_overflowed,
                             probe_hit_lights_overflowed: probe_update_counts.hit_lights_overflowed,
                             lit_pixels: light_counts.lit_pixels,

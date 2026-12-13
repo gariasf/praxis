@@ -16,8 +16,11 @@
 //! `<golden>-lod-0.png`: selection changes nothing an Instance at LOD 0 draws.
 //! The helmet scene has no Golden frame, since its source is fetched, and
 //! takes those two checks where it is fetched.
-//! A Golden is a reviewed capture from `praxis::capture`, so it catches
-//! regressions, not errors already present when it was recorded.
+//! A Golden is a reviewed capture from `praxis::golden_captures`, along the
+//! route the lit and shifted captures compared with it take too, since the
+//! Chunks a frame requests and where its Probes rest depend on the route to
+//! it; so it catches regressions, not errors already present when it was
+//! recorded.
 //!
 //! `PRAXIS_UPDATE_GOLDENS=1 cargo test --test goldens` rewrites the current
 //! key's Goldens and prints the scenes whose image changed. Without the
@@ -197,12 +200,7 @@ fn reference_scenes_match_their_goldens() {
             continue;
         }
         let golden_frames = golden_frames.as_slice();
-        let lit = capture_frames(
-            scene,
-            glam::DVec3::ZERO,
-            golden_frames,
-            RenderSwitches::default(),
-        );
+        let lit = golden_captures(scene, golden_frames, glam::DVec3::ZERO);
         let shifted = golden_captures(scene, golden_frames, FAR_SHIFT);
         let lod_0 = capture_frames(scene, glam::DVec3::ZERO, golden_frames, lod_0_forced());
         for (((&frame, lit), shifted), lod_0) in
