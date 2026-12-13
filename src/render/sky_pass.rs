@@ -62,8 +62,7 @@ pub const AERIAL_PERSPECTIVE_SIZE: [u32; 3] = [32, 32, 32];
 /// square of their index, as Hillaire's code spaces them over 128 km.
 pub const AERIAL_PERSPECTIVE_RANGE_KM: f32 = 32.0;
 /// Steps along a ray of the transmittance table: the midpoint rule undercounts
-/// the aerosols' optical depth straight up by about (step / scale height)²/24,
-/// 0.44% at 256.
+/// the aerosols' optical depth straight up by about (step / scale height)²/24.
 pub const TRANSMITTANCE_SAMPLES: u32 = 256;
 /// The side of a workgroup's square of texels in the transmittance and
 /// sky-view stages.
