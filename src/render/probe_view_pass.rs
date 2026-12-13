@@ -121,7 +121,8 @@ mod tests {
     /// aimed at the Probe 2.5 m above the grass finds a sphere at the
     /// middle of the frame, lit by the sky where it faces up and by the sunlit
     /// grass where it faces down: its top the bluer, and green the larger
-    /// share of its bottom.
+    /// share of its bottom, as the sky, brighter than the grass sends back,
+    /// can out-green it.
     #[test]
     fn a_sphere_stands_at_a_probe_bright_where_it_faces_the_sky() {
         let context = match pollster::block_on(GpuContext::headless()) {

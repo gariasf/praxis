@@ -14732,12 +14732,13 @@ checked = 2026-12-09
 
 ["bruneton-2017-34f14e7-mie-from-optical-depth"]
 url = "https://github.com/ebruneton/precomputed_atmospheric_scattering/blob/34f14e745cff948f4ca3157d1b62a445ffa7286f/atmosphere/demo/demo.cc#L230-L271"
-section = "ebruneton/precomputed_atmospheric_scattering at commit 34f14e7 (BSD-3-Clause), atmosphere/demo/demo.cc, Demo::InitModel, L230-L234 and L260-L271: the aerosols' extinction at the ground is the Ångström turbidity, their optical depth at 1 µm, over the scale height, and their scattering 0.9 of it"
+section = "ebruneton/precomputed_atmospheric_scattering at commit 34f14e7 (BSD-3-Clause), atmosphere/demo/demo.cc, Demo::InitModel, L230-L234, L241 and L260-L271: the aerosols' density falls off by the scale height from 1 at the ground, where their extinction is kMieAngstromBeta over the scale height times the wavelength in µm to the power -kMieAngstromAlpha, so their optical depth straight up is kMieAngstromBeta at any wavelength when kMieAngstromAlpha is 0; they scatter 0.9 of it"
 quote = '''constexpr double kMieScaleHeight = 1200.0;
 constexpr double kMieAngstromAlpha = 0.0;
 constexpr double kMieAngstromBeta = 5.328e-3;
 constexpr double kMieSingleScatteringAlbedo = 0.9;
 constexpr double kMiePhaseFunctionG = 0.8; [...]
+DensityProfileLayer mie_layer(0.0, 1.0, -1.0 / kMieScaleHeight, 0.0, 0.0); [...]
 double lambda = static_cast<double>(l) * 1e-3;  // micro-meters
 double mie =
     kMieAngstromBeta / kMieScaleHeight * pow(lambda, -kMieAngstromAlpha); [...]

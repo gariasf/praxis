@@ -23,14 +23,15 @@ pub const TOP_RADIUS_KM: f32 = 6460.0;
 pub const RAYLEIGH_SCATTERING_PER_KM: [f32; 3] = [5.802e-3, 13.558e-3, 33.1e-3];
 pub const RAYLEIGH_SCALE_HEIGHT_KM: f32 = 8.0;
 /// The aerosols' optical depth straight up from the ground: the most a
-/// crystal clear sky holds [ref:nasa-earth-observatory-aerosol-optical-depth],
-/// where Hillaire's holds 0.0053.
+/// crystal clear sky holds [ref:nasa-earth-observatory-aerosol-optical-depth].
 pub const MIE_OPTICAL_DEPTH: f32 = 0.1;
+/// The share of the aerosols' extinction that scatters, the rest absorbed.
+pub const MIE_SINGLE_SCATTERING_ALBEDO: f32 = 0.9;
 /// Extinction at the ground falling off by the scale height sums to the
-/// optical depth, and scatters 0.9 of it, as Bruneton's code sets them
+/// optical depth, as Bruneton's code builds the aerosols, with its albedo
 /// [ref:bruneton-2017-34f14e7-mie-from-optical-depth].
 pub const MIE_EXTINCTION_PER_KM: f32 = MIE_OPTICAL_DEPTH / MIE_SCALE_HEIGHT_KM;
-pub const MIE_SCATTERING_PER_KM: f32 = 0.9 * MIE_EXTINCTION_PER_KM;
+pub const MIE_SCATTERING_PER_KM: f32 = MIE_SINGLE_SCATTERING_ALBEDO * MIE_EXTINCTION_PER_KM;
 pub const MIE_SCALE_HEIGHT_KM: f32 = 1.2;
 pub const MIE_ASYMMETRY: f32 = 0.8;
 pub const OZONE_ABSORPTION_PER_KM: [f32; 3] = [0.650e-3, 1.881e-3, 0.085e-3];
@@ -60,9 +61,9 @@ pub const AERIAL_PERSPECTIVE_SIZE: [u32; 3] = [32, 32, 32];
 /// slice ends, the paper's; its slices are finer near the camera, by the
 /// square of their index, as Hillaire's code spaces them over 128 km.
 pub const AERIAL_PERSPECTIVE_RANGE_KM: f32 = 32.0;
-/// Steps along a ray of the transmittance table: straight up, a step past
-/// about a third of the aerosols' scale height undercounts their optical
-/// depth by the midpoint rule.
+/// Steps along a ray of the transmittance table: the midpoint rule undercounts
+/// the aerosols' optical depth straight up by about (step / scale height)²/24,
+/// 0.44% at 256.
 pub const TRANSMITTANCE_SAMPLES: u32 = 256;
 /// The side of a workgroup's square of texels in the transmittance and
 /// sky-view stages.
