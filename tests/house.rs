@@ -120,8 +120,9 @@ fn the_sun_patch_and_the_wall_by_the_lamp_are_lit_and_the_floor_and_wall_beyond_
 
 /// `house`'s first Golden frame looks into room A with its door shut and its
 /// lamp off, which no light reaches: lit by the Probes, no pixel reads more
-/// than the dither's one 8-bit step; with them off, the constant ambient
-/// lights every pixel.
+/// than two 8-bit steps, the dither's one and the haze of the 2 to 3 m of air
+/// before the walls, which the sky's tables light as open air; with them off,
+/// the constant ambient lights every pixel.
 #[test]
 fn no_surface_inside_a_cascade_reads_a_constant_ambient() {
     let frames = [ROOM_A_DARK_FRAME];
@@ -136,12 +137,12 @@ fn no_surface_inside_a_cascade_reads_a_constant_ambient() {
     };
     let lit_brightest = brightest_channels(&lit[0]).into_iter().max();
     assert!(
-        lit_brightest <= Some(1),
+        lit_brightest <= Some(2),
         "lit by the Probes a pixel reads {lit_brightest:?}"
     );
     let ambient_darkest = brightest_channels(&ambient[0]).into_iter().min();
     assert!(
-        ambient_darkest > Some(1),
+        ambient_darkest > Some(2),
         "with the constant ambient a pixel reads {ambient_darkest:?}"
     );
 }
@@ -204,8 +205,8 @@ fn a_probe_holds_the_sky_from_above_in_the_open_and_less_under_the_roof() {
     let mean_of = |texels, probe| colour_of(texels, probe)[1];
     let (up, down) = ([8 * 7 + 3, 8 * 7 + 4], [3, 4]);
     let (east, west) = ([8 * 3 + 7, 8 * 4 + 7], [8 * 3, 8 * 4]);
-    let sky_lux = [4_597.0, 8_805.0, 18_051.0];
-    let sun_lux = [120_799.0, 105_642.0, 85_128.0];
+    let sky_lux = [15_237.0, 17_616.0, 24_019.0];
+    let sun_lux = [103_159.0, 90_224.0, 72_649.0];
     let sunlit_ground_lux =
         [0, 1, 2].map(|channel| sky_lux[channel] + sun_lux[channel] * 0.6 / 1.01f32.sqrt());
     let (grass, plaster) = ([0.10, 0.26, 0.06], [0.65, 0.62, 0.56]);

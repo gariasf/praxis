@@ -1075,13 +1075,13 @@ mod tests {
     /// As the camera walks, stepping the Cascade every 4 frames, each Probe it
     /// still holds keeps the light it held before the walk, and after the 8
     /// updates from the last step's on, 11 frames, each Probe holds what it does
-    /// in a Cascade that stood there from the start: within 550 lx, of the sky's
-    /// 10,000 lx, and in all but 3.5 in 100 of the texels' channels within
+    /// in a Cascade that stood there from the start: within 600 lx, of the sky's
+    /// 17,600 lx, and in all but 3.5 in 100 of the texels' channels within
     /// 10 lx, as a hit past the finest Cascade takes a wider one's light until a
     /// step brings the finest's Probes to it. That wider one carries its light
     /// to the hit over up to its own spacing, so it differs most from the
-    /// finest's: on the M4 Pro the most is 512 lx, of 14,608, at a yard Probe
-    /// whose ground hits stand where the finest Cascade gives way, and 3.2 in
+    /// finest's: on the M4 Pro the most is 568 lx, of 15,144, at a yard Probe
+    /// whose ground hits stand where the finest Cascade gives way, and 2.6 in
     /// 100 of the channels differ by over 10 lx.
     #[test]
     fn a_probe_keeps_its_light_as_the_cascade_steps_and_one_that_enters_takes_its_own_in_11_frames()
@@ -1097,12 +1097,12 @@ mod tests {
         for ((frame, capture), kept) in frames.iter().zip(&walked).skip(1).zip(kept) {
             let (shared, switched, largest, changed) = difference(&walked[0], capture, DVec3::ZERO);
             assert_eq!((shared, switched), (kept, 0), "frame {frame}");
-            assert!(largest <= 550.0, "frame {frame}: {largest} lx");
+            assert!(largest <= 600.0, "frame {frame}: {largest} lx");
             assert!(changed < 0.035, "frame {frame}: {changed} of the channels");
         }
         let (shared, switched, largest, changed) = difference(&walked[5], &stood[0], DVec3::ZERO);
         assert_eq!((shared, switched), (32 * 16 * 32, 0));
-        assert!(largest <= 550.0, "filled: {largest} lx");
+        assert!(largest <= 600.0, "filled: {largest} lx");
         assert!(changed < 0.035, "filled: {changed} of the channels");
     }
 

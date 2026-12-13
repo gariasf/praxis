@@ -1388,8 +1388,8 @@ mod tests {
             }
             for (field, per_metre) in [
                 ("rayleigh_scattering", &[5.802e-6, 13.558e-6, 33.1e-6][..]),
-                ("mie_scattering", &[3.996e-6]),
-                ("mie_extinction", &[4.44e-6]),
+                ("mie_scattering", &[0.9 * 0.1 / 1_200.0]),
+                ("mie_extinction", &[0.1 / 1_200.0]),
                 ("ozone_absorption", &[0.650e-6, 1.881e-6, 0.085e-6]),
             ] {
                 let value = &atmosphere[field];

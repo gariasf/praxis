@@ -4722,11 +4722,11 @@ fn sky_rays_cross_the_atmosphere_and_meet_the_ground_where_the_spheres_do() {
 }
 
 /// The optical depth to the top of the atmosphere is the midpoint rule's
-/// over its 64 steps, as f64 sums them, from the ground and 50 km up, from
-/// straight up to the horizon; that rule is within 0.75% of 20,000 steps',
-/// 0.73% straight up from the ground, where Mie's 1.2 km scale height
-/// spans under a step.
-/// WGSL floor: 64 sums of products each within about 4 ULP, about 3e-5
+/// over its 256 steps, as f64 sums them, from the ground and 50 km up, from
+/// straight up to the horizon; that rule is within 0.3% of 20,000 steps',
+/// 0.29% straight up from the ground, where a step spans a third of Mie's
+/// 1.2 km scale height.
+/// WGSL floor: 256 sums of products each within about 4 ULP, about 1.2e-4
 /// relative.
 #[test]
 fn sky_optical_depth_is_the_midpoint_rules_through_the_medium() {
@@ -4753,10 +4753,10 @@ fn sky_optical_depth_is_the_midpoint_rules_through_the_medium() {
         for channel in 0..3 {
             let error = (f64::from(result[channel]) / expected[channel] - 1.0).abs();
             assert!(
-                error < 1e-4,
+                error < 2e-4,
                 "radius {radius}, zenith_cosine {zenith_cosine}: {result:?}, expected {expected:?}"
             );
-            assert!((expected[channel] / fine[channel] - 1.0).abs() < 7.5e-3);
+            assert!((expected[channel] / fine[channel] - 1.0).abs() < 3e-3);
         }
     }
 }

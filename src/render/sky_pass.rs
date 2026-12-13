@@ -17,13 +17,20 @@ use crate::stats::{Counted, GpuMemory, GpuMemoryKind};
 pub(crate) const SKY_PASS: &str = "sky_pass";
 
 /// Earth's atmosphere as Hillaire's reference code sets it, in kilometres
-/// [ref:hillaire-2020-earth-atmosphere].
+/// [ref:hillaire-2020-earth-atmosphere], but for its aerosols' density.
 pub const PLANET_RADIUS_KM: f32 = 6360.0;
 pub const TOP_RADIUS_KM: f32 = 6460.0;
 pub const RAYLEIGH_SCATTERING_PER_KM: [f32; 3] = [5.802e-3, 13.558e-3, 33.1e-3];
 pub const RAYLEIGH_SCALE_HEIGHT_KM: f32 = 8.0;
-pub const MIE_SCATTERING_PER_KM: f32 = 3.996e-3;
-pub const MIE_EXTINCTION_PER_KM: f32 = 4.44e-3;
+/// The aerosols' optical depth straight up from the ground: the most a
+/// crystal clear sky holds [ref:nasa-earth-observatory-aerosol-optical-depth],
+/// where Hillaire's holds 0.0053.
+pub const MIE_OPTICAL_DEPTH: f32 = 0.1;
+/// Extinction at the ground falling off by the scale height sums to the
+/// optical depth, and scatters 0.9 of it, as Bruneton's code sets them
+/// [ref:bruneton-2017-34f14e7-mie-from-optical-depth].
+pub const MIE_EXTINCTION_PER_KM: f32 = MIE_OPTICAL_DEPTH / MIE_SCALE_HEIGHT_KM;
+pub const MIE_SCATTERING_PER_KM: f32 = 0.9 * MIE_EXTINCTION_PER_KM;
 pub const MIE_SCALE_HEIGHT_KM: f32 = 1.2;
 pub const MIE_ASYMMETRY: f32 = 0.8;
 pub const OZONE_ABSORPTION_PER_KM: [f32; 3] = [0.650e-3, 1.881e-3, 0.085e-3];
@@ -53,8 +60,10 @@ pub const AERIAL_PERSPECTIVE_SIZE: [u32; 3] = [32, 32, 32];
 /// slice ends, the paper's; its slices are finer near the camera, by the
 /// square of their index, as Hillaire's code spaces them over 128 km.
 pub const AERIAL_PERSPECTIVE_RANGE_KM: f32 = 32.0;
-/// Steps along a ray of the transmittance table.
-pub const TRANSMITTANCE_SAMPLES: u32 = 64;
+/// Steps along a ray of the transmittance table: straight up, a step past
+/// about a third of the aerosols' scale height undercounts their optical
+/// depth by the midpoint rule.
+pub const TRANSMITTANCE_SAMPLES: u32 = 256;
 /// The side of a workgroup's square of texels in the transmittance and
 /// sky-view stages.
 pub const SKY_TABLE_TILE_SIZE: u32 = 8;
@@ -317,8 +326,8 @@ pub(crate) mod tests {
 
     /// Under `town`'s sun, 33.3° up, the sky pass gives the sun's
     /// illuminance at the ground as the luminous solar constant through the
-    /// atmosphere, about 105,300 lx of luminance: f64's transmittance over
-    /// 20,000 steps, within 1% for the table's 64 steps, its interpolation
+    /// atmosphere, about 88,600 lx of luminance: f64's transmittance over
+    /// 20,000 steps, within 1% for the table's 256 steps, its interpolation
     /// and fp16. Under a sun 2° below the horizon the sun gives none. Both
     /// land in the first light's intensity, and the sky's in the light
     /// uniform's ambient, a bluer light than the sun's on level ground, within
@@ -402,7 +411,7 @@ pub(crate) mod tests {
                 );
             }
             if toward_sun == towns_sun {
-                assert!((luminance(expected) / 105_300.0 - 1.0).abs() < 1e-3);
+                assert!((luminance(expected) / 88_600.0 - 1.0).abs() < 1e-3);
                 let [red, green, blue, _] = light.ambient_illuminance.map(f64::from);
                 let sky = [red, green, blue];
                 assert!(
