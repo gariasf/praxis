@@ -13,6 +13,13 @@ use crate::scenes::ReferenceScene;
 use crate::state::State;
 use crate::stats::FrameStats;
 
+mod wall_residual;
+
+pub use wall_residual::{
+    PixelRect, RowResidual, WALL_REGION_CAPTURE_SIZE, WALL_REGIONS, WallRegion,
+    largest_row_residual,
+};
+
 /// 8-bit UNORM like the window's surface: the tonemapping pass writes both
 /// sRGB-encoded. RGBA order makes the read-back bytes the image's pixels.
 pub(crate) const TARGET_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;

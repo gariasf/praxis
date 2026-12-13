@@ -44,9 +44,10 @@ mod window_title;
 
 pub use assets::cooked;
 pub use capture::{
-    GOLDEN_DIRECTORY, GOLDEN_TOLERANCE, ImageDifference, ProbeCapture, ShadowMaskDifference,
-    capture, capture_frames, capture_probes, compare_images, difference_image, golden_captures,
-    golden_key, shadow_mask_differences,
+    GOLDEN_DIRECTORY, GOLDEN_TOLERANCE, ImageDifference, PixelRect, ProbeCapture, RowResidual,
+    ShadowMaskDifference, WALL_REGION_CAPTURE_SIZE, WALL_REGIONS, WallRegion, capture,
+    capture_frames, capture_probes, compare_images, difference_image, golden_captures, golden_key,
+    largest_row_residual, shadow_mask_differences,
 };
 pub use render::{
     BufferView, CrowdForm, RenderSwitches, blas_bytes, compacted_blas_fraction, tlas_bytes,

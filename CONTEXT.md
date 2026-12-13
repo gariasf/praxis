@@ -291,7 +291,7 @@ The variants a Renderer is created with and keeps: whether Instances are culled,
 _Avoid_: Render settings, config, options, debug flags
 
 **Buffer view**:
-One of a frame's buffers drawn over the target as an image, in one fixed mapping to colour, in place of the frame's display colour: the depth target or the Surface normals at each pixel's nearest sample, a level of the depth pyramid, the point lights each pixel's Froxel lists, one light's bit of the Shadow mask, or the HDR target without the tone curve. A capture asks for one by name; nothing draws one as Praxis ships.
+One of a frame's buffers drawn over the target as an image, in one fixed mapping to colour, in place of the frame's display colour: the depth target or the Surface normals at each pixel's nearest sample, a level of the depth pyramid, the point lights each pixel's Froxel lists, one light's bit of the Shadow mask, the HDR target without the tone curve, or the light the Probes alone leave on a white surface before the contact term (the indirect view). A capture asks for one by name; nothing draws one as Praxis ships.
 _Avoid_: Debug view, visualisation, G-buffer view; a wgpu texture view is a `TextureView`, and glTF's `bufferView` is a range of a glTF buffer
 
 **Frame stats**:
@@ -309,6 +309,10 @@ _Avoid_: Benchmark result
 **Cycles Baseline**:
 The recorded distance of an exported Reference scene's capture from its Cycles render at a named commit, in two figures: the mean 8-bit difference of their display colours and the RMSE of their display-linear light, with the frame, resolution and Blender version that made them. The gallery with `PRAXIS_BLENDER` fails a scene whose run exceeds either figure by its tolerance; each scene has its own, as its known differences differ.
 _Avoid_: Image threshold, reference error
+
+**Wall residual**:
+The largest distance, in 8-bit steps, between the indirect view of a named region of a flat wall in shade and the quadratic fitted along each of its rows, over every row and colour channel: what the Probes leave on a wall that should read smooth, a blotch, a wedge or a Cascade step. `praxis wall-residual` prints it for each wall region, a frame and rectangle of a Reference scene.
+_Avoid_: Row reading, flatness, smoothness
 
 **Bench record**:
 One bench run's measurements of one Reference scene, with where and when it ran: the source it measured, the adapter, backend and driver, the harness version, and whether the machine was quiet. A Baseline is a Bench record chosen to judge changes against. CI also publishes a release build's record beside lavapipe's: the binary's size and the build's wall time.

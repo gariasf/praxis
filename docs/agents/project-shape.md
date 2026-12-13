@@ -14,7 +14,9 @@ src/
                                  views, read back as an image,
                                  or as the light the Probes hold, where
                                  its Goldens live, and how two images,
-                                 or two shadow masks, differ
+                                 or two shadow masks, differ;
+                                 wall_residual.rs, the wall regions and
+                                 the Wall residual of one
   preflight/                   # `praxis preflight`: a session's starting
                                  state, a line per check
   bench/                       # Reference scene medians, compared with

@@ -129,8 +129,10 @@ pub struct RenderSwitches {
     /// on. Off, as it ships, nothing is drawn or created for it.
     pub probe_view: bool,
     /// The buffer a pass after the tonemapping pass draws over the target
-    /// as an image, from the depth the main pass then keeps. `None`, as it
-    /// ships, the target keeps the frame's display colour.
+    /// as an image, from the depth the main pass then keeps; for the
+    /// indirect view, the lit pass also writes the Probes' light alone in
+    /// place of the frame's. `None`, as it ships, the target keeps the
+    /// frame's display colour.
     pub buffer_view: Option<BufferView>,
 }
 
@@ -197,11 +199,13 @@ impl Default for RenderSwitches {
 impl RenderSwitches {
     /// Each switch shaders read, by the name of the WGSL `override` that every
     /// shader module declares for it, with its value as a pipeline sets it.
-    pub(crate) fn constants(&self) -> [(&'static str, f64); 3] {
+    pub(crate) fn constants(&self) -> [(&'static str, f64); 4] {
+        let indirect_view = self.buffer_view == Some(BufferView::Indirect);
         [
             ("CULLING", f64::from(u8::from(self.culling))),
             ("FROXEL_LIGHTS", f64::from(u8::from(self.froxel_lights))),
             ("SHADOW_RAYS", f64::from(u8::from(self.shadow_rays))),
+            ("INDIRECT_VIEW", f64::from(u8::from(indirect_view))),
         ]
     }
 

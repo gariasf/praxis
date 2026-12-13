@@ -460,6 +460,10 @@ fn lit(in: VertexOutput, covered_samples: u32) -> vec4<f32> {
         );
     }
 
+    if INDIRECT_VIEW {
+        let white = indirect_illuminance(in.camera_relative_position, geometric_normal, view_direction) / PI;
+        return vec4<f32>(resolve_weighted(min(white * camera.exposure, vec3<f32>(LARGEST_HALF))), 1.0);
+    }
     var indirect = indirect_illuminance(in.camera_relative_position, normal, view_direction);
     if SHADOW_RAYS {
         indirect *= multi_bounce(textureLoad(contact, vec2<u32>(in.clip_position.xy), 0).r, surface.base_color);
