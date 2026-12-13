@@ -14168,6 +14168,12 @@ section = "Majercik, Marrs, Spjut and McGuire, Scaling Probe-Based Real-Time Dyn
 quote = '''The probe visibility information prevents light and shadow leaks from occluded probes, but leaves some probes in total occlusion such that they never contribute to shading. [...] The acute corner leads to shadow leaking (labeled with a green ellipse) with a default probe grid (top). Our optimizer adjusts probes out of the wall and ceiling to remove the leak [...] We do not move probes around dynamic geometry because this causes instability—a stable result is preferable to an unstable result with lower average error. [...] probes never move more than one half the minimum probe spacing (relative to a grid axis) during optimization. [...] We cap the number of iterations at five to prevent probes from moving back and forth (infinitely) through tangent backfaces.'''
 checked = 2026-12-03
 
+["majercik-2021-ddgi-probe-relocation-listing"]
+url = "https://jcgt.org/published/0010/02/01/paper.pdf#page=15"
+section = "Majercik, Marrs, Spjut and McGuire, Scaling Probe-Based Real-Time Dynamic Global Illumination for Production, JCGT 10(2), 2021, Listing 4, p. 15"
+quote = '''in vec3 closestBackfaceVector; // direction to closest backface scaled by distance in vec3 farthestFrontfaceVector; // direction to farthest frontface scaled by distance [...] // If there's a close backface AND you see more than 25% backfaces, assume you're inside something. if (backfaceCount / RAYS_PER_PROBE) > 0.25) { float scaleFactor = 2.0; // Slowly ramp down the scale factor to move the maximum allowed distance through the closest backface. [...] for (int i = 1; i <= 100; ++i) { if ( !all(lessThan(abs(fullOffset), offsetLimit))) { fullOffset = currentOffset.xyz + closestBackfaceVector * (scaleFactor - (i * 0.01)); [...] } else if (!(dot(farthestFrontfaceVector, closestFrontfaceVector) > 0.5)) { // The farthest frontface may also be the closest if the probe can only see one surface. // If this is the case, don't move the probe. [...] vec3 farthestDirection = min(0.2, farthestFrontfaceDistance) * farthestFrontfaceVector; fullOffset = currentOffset.xyz + farthestDirection; } if (all(lessThan(abs(fullOffset), offsetLimit))) { currentOffset = fullOffset; }'''
+checked = 2026-12-11
+
 ["majercik-2021-ddgi-probe-off-state"]
 url = "https://jcgt.org/published/0010/02/01/paper.pdf#page=16"
 section = "Majercik, Marrs, Spjut and McGuire, Scaling Probe-Based Real-Time Dynamic Global Illumination for Production, JCGT 10(2), 2021, §6.1-6.2, pp. 16-17, and Listing 5, p. 18"
@@ -14222,6 +14228,18 @@ url = "https://github.com/NVIDIAGameWorks/RTXGI-DDGI/blob/f33e496ca31b3f0eec1c4e
 section = "NVIDIA RTXGI-DDGI SDK at commit f33e496 (2024-02-05), docs/DDGIVolume.md, Probe Relocation (L718-L734), Probe Classification (L736-L751) and Fixed Probe Rays (L761-L767)"
 quote = '''If enough of the probe's total rays are backfaces hits, then the probe is likely inside geometry. [...] the maximum adjustment to its position is 45% of the grid cell distance to prevent probes from being relocated outside of their grid voxel. [...] If the ratio of backface hits exceeds the threshold, mark the probe as inactive. [...] If no ray marks the probe as active, mark the probe as inactive. [...] Fixed rays have the *same* direction(s) every update cycle and are **not** randomly rotated. Fixed rays are *excluded* from probe blending since their regularity would bias the radiance and distance results. [...] The number of fixed rays is specified by the ```RTXGI_DDGI_NUM_FIXED_RAYS``` define, which is 32 by default.'''
 checked = 2026-12-03
+
+["nvidia-rtxgi-f33e496-relocation-front-face-gate"]
+url = "https://github.com/NVIDIAGameWorks/RTXGI-DDGI/blob/f33e496ca31b3f0eec1c4e2cbaa8bb620e337fa6/rtxgi-sdk/shaders/ddgi/ProbeRelocationCS.hlsl#L202"
+section = "NVIDIA RTXGI-DDGI SDK at commit f33e496 (2024-02-05), rtxgi-sdk/shaders/ddgi/ProbeRelocationCS.hlsl, DDGIProbeRelocationCS (L202-L212), and rtxgi-sdk/include/rtxgi/ddgi/DDGIVolume.h, DDGIVolumeDesc (L151-L152)"
+quote = '''else if (closestFrontfaceDistance < volume.probeMinFrontfaceDistance) [...] // Don't move the probe if moving towards the farthest frontface will also bring us closer to the nearest frontface [...] if (dot(closestFrontfaceDirection, farthestFrontfaceDirection) <= 0.f) [...] // Ensures the probe never moves through the farthest frontface farthestFrontfaceDirection *= min(farthestFrontfaceDistance, 1.f); [...] // Probe relocation will maintain a minimum world-space distance from front facing surfaces float probeMinFrontfaceDistance = 1.f;'''
+checked = 2026-12-11
+
+["nvidia-rtxgi-f33e496-relocated-probe-sampling"]
+url = "https://github.com/NVIDIAGameWorks/RTXGI-DDGI/blob/f33e496ca31b3f0eec1c4e2cbaa8bb620e337fa6/rtxgi-sdk/shaders/ddgi/Irradiance.hlsl#L81"
+section = "NVIDIA RTXGI-DDGI SDK at commit f33e496 (2024-02-05), rtxgi-sdk/shaders/ddgi/Irradiance.hlsl, DDGIGetVolumeIrradiance (L81-L113)"
+quote = '''// Get the world-space position of the base probe (ignore relocation) float3 baseProbeWorldPosition = DDGIGetProbeWorldPosition(baseProbeCoords, volume); [...] float3 gridSpaceDistance = (biasedWorldPosition - baseProbeWorldPosition); [...] float3 alpha = clamp((gridSpaceDistance / volume.probeSpacing), float3(0.f, 0.f, 0.f), float3(1.f, 1.f, 1.f)); [...] float3 adjacentProbeWorldPosition = DDGIGetProbeWorldPosition(adjacentProbeCoords, volume, resources.probeData); [...] float3 worldPosToAdjProbe = normalize(adjacentProbeWorldPosition - worldPosition); float3 biasedPosToAdjProbe = normalize(adjacentProbeWorldPosition - biasedWorldPosition); float  biasedPosToAdjProbeDist = length(adjacentProbeWorldPosition - biasedWorldPosition);'''
+checked = 2026-12-13
 
 ["nvidia-rtxgi-f33e496-scrolling"]
 url = "https://github.com/NVIDIAGameWorks/RTXGI-DDGI/blob/f33e496ca31b3f0eec1c4e2cbaa8bb620e337fa6/docs/DDGIVolume.md#L686"
@@ -14860,3 +14878,45 @@ url = "https://radsite.lbl.gov/radiance/papers/erw92/paper.pdf#page=7"
 section = "Ward and Heckbert, Irradiance Gradients, Third Eurographics Workshop on Rendering, 1992, §3.3 Applying Gradients to Interpolation, Equation (5)"
 quote = '''The method we have chosen uses the same weighted average and even the same weights as the original method, but with the irradiance values adjusted by their corresponding rotational and translational gradients.'''
 checked = 2026-12-11
+
+["sousa-2025-idtech8-radiance-cache-gather"]
+url = "https://advances.realtimerendering.com/s2025/content/SOUSA_SIGGRAPH_2025_Final.pdf#page=18"
+section = "Sousa (id Software), Fast as Hell: idTech 8 Global Illumination, SIGGRAPH 2025 Advances, PDF p. 18 (Sampling the World) and p. 22 (Final Gather), slides and notes"
+quote = '''Each ray hit triggers cache update [...] Cache uses spatial hashing [Gautron2020] [...] Final Gather [...] 1 ray per pixel. [...] 0 shading, only use caches. [...] First cache is screen space [...] If ray hit is inside frustum and unnocluded. [...] Second cache is world radiance. [...] If ray hits valid cache.'''
+checked = 2026-12-13
+
+["nvidia-sharc-4e21b58-cached-radiance-at-hits"]
+url = "https://github.com/NVIDIA-RTX/SHARC/blob/4e21b585c33c83d723ca9a1e11bbb1090d145793/docs/Integration.md?plain=1#L132"
+section = "NVIDIA SHaRC at commit 4e21b58, docs/Integration.md, L132, rendering with the cache"
+quote = '''During rendering with SHaRC cache usage we should try obtaining cached data using `SharcGetCachedRadiance()` on each eligible hit (typically excluding the primary hit). Upon success, the path tracing loop should be immediately terminated.'''
+checked = 2026-12-13
+
+["ue-5.9-preview-lumen-world-cache-hit-lookup"]
+url = "https://web.archive.org/web/20261109222503/https://dev.epicgames.com/documentation/unreal-engine/lumen-world-cache-in-unreal-engine"
+section = "Epic Games, Lumen World Cache in Unreal Engine, documentation of Unreal Engine 5.9 Preview (snapshot of 2026-11-09), the opening paragraph and How the World Cache works"
+quote = '''When a Lumen ray hits a surface, Lumen needs the lighting at that hit point. [...] When Lumen Global Illumination, Lumen Reflections, or the translucency volume trace a hardware ray and hit a surface, they read the lighting from the World Cache at the hit point, where they would otherwise read the Surface Cache.'''
+checked = 2026-12-13
+
+["spartan-engine-af61c84-radiance-cache"]
+url = "https://github.com/PanosK92/SpartanEngine/blob/af61c84e143a6004b4124d2ee8a8be2a4ca01889/docs/rendering.md?plain=1#L116"
+section = "Spartan Engine at commit af61c84 (2026-12-12), docs/rendering.md, L116, Global illumination: screen-probe hardware ray-traced GI; documentation only"
+quote = '''**Shared world-space radiance cache** (`common_radiance_cache.hlsl`): a distance-cascaded spatial hash grid fed by filtered screen probes and reflection bounces for infinite multi-bounce diffuse GI and smooth tangent-plane-filtered rough reflections.'''
+checked = 2026-12-13
+
+["nielsen-2026-gpc-scaling-gi-abstract"]
+url = "https://submissions.graphicsprogrammingconference.com/api/schedule/2026"
+section = "Nielsen (Unity), Scaling Realtime Global Illumination Across Every Device, Graphics Programming Conference 2026, the talk's abstract in the conference's schedule (talk 64); the abstract alone was read"
+quote = '''In this talk, we present a realtime diffuse GI system designed to scale across a wide range of devices, including phones without hardware ray tracing support. [...] The core of our system is a world-space irradiance cache based on cascaded spatial hashing that enables efficient storage, filtering, and reconstruction of smooth per-pixel lighting.'''
+checked = 2026-12-13
+
+["halen-hayward-2021-gibs-spawn-and-limits"]
+url = "https://advances.realtimerendering.com/s2021/SIGGRAPH%20Advances%202021%20-%20Surfel%20GI.pdf#page=27"
+section = "Halen and Hayward (EA SEED, Frostbite), Global Illumination Based on Surfels, SIGGRAPH 2021 Advances, speaker notes of PDF p. 27 (surfel recycling), p. 42 (artifacts) and p. 77 (variance)"
+quote = '''When a surfels spawn, the stack is decremented, on the GPU, by an atomic operation on the stack counter, and the ID of that surfel is retrieved from the stack. [...] This in combination with the sometimes large size of surfels relative to the underlying scene can cause some unfortunate artifacts. One such artifact is bleeding of light through geometry. [...] When surfels first spawn variance is high because it takes some time to converge'''
+checked = 2026-12-13
+
+["godot-4.7-docs-sdfgi-caveats"]
+url = "https://docs.godotengine.org/en/4.7/tutorials/3d/global_illumination/using_sdfgi.html"
+section = "Godot Engine documentation (4.7), Signed distance field global illumination (SDFGI), SDFGI caveats"
+quote = '''SDFGI has some downsides due to its cascaded nature. When the camera moves, cascade shifts may be visible in indirect lighting.'''
+checked = 2026-12-13

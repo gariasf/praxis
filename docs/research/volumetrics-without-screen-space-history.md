@@ -129,6 +129,8 @@ What would settle F1 against F2 against F3 is a measurement no source holds: a f
 
 Dated note, 2026-11-15: the owner decided ([decision](https://github.com/gariasf/praxis/issues/17#issuecomment-6890576205)). ADR 0008 stays as written; M6 reserves nothing in the main pass for volumetrics; clouds start from K1 with K2; and one prototype ticket, charted with world content, prices F1, F2 and F3. The source check at that decision covered techniques 1, 2, 3, 5 to 11 and 15 and the section on the main pass: 88 entries, each opened against a saved copy of its source by a sub-agent set to refute this note. Every quote was verbatim; of 97 checks of a key against what the note says of it, 71 held, 21 were narrowed, 3 were wrong and 2 could not be confirmed, and this text carries the corrections.
 
+Dated note, 2026-12-12: the owner withdrew part of that decision ([decision](https://github.com/gariasf/praxis/issues/17#issuecomment-7657560738), item 5). The prototype prices F1 and F2, the two forms without history, and no form with screen-space history, so F3 leaves its list and ADR 0008 is not amended on its result. It names what ships if both flicker: unshadowed haze from the aerial perspective volume, and cloud shadow from a map.
+
 ## Not verified
 
 1. Any cost for Ghost of Tsushima's cloud map, and whether it is also filtered on screen: the deck has slide text only.
