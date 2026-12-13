@@ -446,6 +446,7 @@
     "started_unix_seconds": 1797100336
   },
   "renderables_refused": 0,
+  "rerecorded_baseline": true,
   "scene": "world",
   "shadow_mask_lights_overflowed": 0,
   "shadow_ray_microseconds": {

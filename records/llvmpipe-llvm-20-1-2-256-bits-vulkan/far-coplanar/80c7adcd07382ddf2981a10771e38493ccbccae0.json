@@ -421,6 +421,7 @@
     "started_unix_seconds": 1797099579
   },
   "renderables_refused": 0,
+  "rerecorded_baseline": true,
   "scene": "far-coplanar",
   "shadow_mask_lights_overflowed": 0,
   "shadow_ray_microseconds": {
