@@ -1984,7 +1984,7 @@ mod generators {
         ) -> Vec<(Option<&'static str>, f32, bool)> {
             let mut hits = Vec::new();
             for (geometry, material) in primitives {
-                for triangle in geometry.indices.chunks_exact(3) {
+                for triangle in geometry.indices.as_chunks::<3>().0 {
                     let [first, second, third] = [0, 1, 2]
                         .map(|corner| Vec3::from(geometry.positions[triangle[corner] as usize]));
                     let (to_second, to_third) = (second - first, third - first);
@@ -2112,7 +2112,7 @@ mod generators {
                 }
                 let positions: Vec<Vec3> =
                     geometry.positions.iter().copied().map(Vec3::from).collect();
-                for triangle in geometry.indices.chunks_exact(3) {
+                for triangle in geometry.indices.as_chunks::<3>().0 {
                     for corner in 0..3 {
                         let start = positions[triangle[corner] as usize];
                         let edge = positions[triangle[(corner + 1) % 3] as usize] - start;
