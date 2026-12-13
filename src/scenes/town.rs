@@ -1,12 +1,13 @@
 //! town, the dense Reference scene at M3's target scale (ADR 0013): a
-//! procedural town of 1 × 1 km on a street grid. Most blocks hold four buildings whose
-//! street fronts carry windows and whose roofs carry railings, plant and
-//! aerials; the rest are parks. Sidewalks carry trees, parked cars,
-//! bollards, benches and bins, utility poles carry wires that go sub-pixel
-//! at distance, 1,024 street lamps each hold a point light, and 10,000
-//! pigeons circle over the roofs in flocks, its Moving Instances. Its Meshes
-//! and Chunks cook from the generators here, which place each Instance from
-//! a hash of where it stands, so every launch places the same town.
+//! procedural town of 1 × 1 km on a street grid. Most blocks hold four
+//! buildings whose street fronts carry recessed windows, doors, ledges and a
+//! cornice, and whose roofs carry railings, plant and aerials; the rest are
+//! parks. Sidewalks carry trees, parked cars, bollards, benches and bins,
+//! utility poles carry wires that go sub-pixel at distance, 1,024 street
+//! lamps each hold a point light, and 10,000 pigeons circle over the roofs
+//! in flocks, its Moving Instances. Its Meshes and Chunks cook from the
+//! generators here, which place each Instance from a hash of where it
+//! stands, so every launch places the same town.
 
 #![cfg_attr(not(feature = "cook"), allow(dead_code))]
 
@@ -32,8 +33,8 @@ enum TownMesh {
     Sidewalk,
     /// A park's slab, in grass.
     Park,
-    /// A building of `storeys` in `PLASTERS[plaster]`, its windows on its
-    /// street fronts, +X and +Z.
+    /// A building of `storeys` in `PLASTERS[plaster]`, its windows, doors,
+    /// ledges and cornice on its street fronts, +X and +Z.
     Building {
         storeys: u32,
         plaster: usize,
@@ -158,10 +159,27 @@ const STOREY_RANGE: u32 = 4;
 /// The share of blocks that are parks.
 const PARK_SHARE: f64 = 0.12;
 
-/// Windows along each street front, each storey, and their size: wide,
-/// tall, and deep, half of it proud of the wall.
+/// Windows along each street front, each storey: how wide and tall each
+/// one's opening is, and how far behind the wall's face its glass stands.
 const WINDOW_COLUMNS: u32 = 4;
-const WINDOW_SIZE: glam::Vec3 = glam::Vec3::new(1.4, 1.8, 0.12);
+const WINDOW_SIZE: glam::Vec3 = glam::Vec3::new(1.4, 1.8, 0.2);
+/// How wide the bars of the frame round an opening's glass or door are, in
+/// the plane of what they hold.
+const FRAME_WIDTH_METRES: f32 = 0.07;
+/// The bands along a street front, each by how far it stands out of the
+/// wall and how tall it is: the sill under each storey's windows, the ledge
+/// under each floor above the ground's, and the cornice under the roof.
+const SILL_METRES: glam::Vec2 = glam::Vec2::new(0.08, 0.06);
+const LEDGE_METRES: glam::Vec2 = glam::Vec2::new(0.1, 0.15);
+const CORNICE_METRES: glam::Vec2 = glam::Vec2::new(0.25, 0.3);
+/// How far the cornice rises over the roof, whose edge ends against its
+/// back: the roof shares no vertex with the quads of the wall under it.
+const ROOF_KERB_METRES: f32 = 0.1;
+/// The column whose ground-storey opening is a door, down to the ground,
+/// with no bar or threshold under it, where the sidewalk's slab stands:
+/// on either street front, clear of the bench and the bin `place_side`
+/// stands against the wall.
+const DOOR_COLUMN: u32 = 2;
 /// Railing posts along each side of a roof, inset from its edge, and the
 /// height of the rail they carry.
 const RAILING_POSTS_PER_SIDE: u32 = 20;
@@ -1289,36 +1307,32 @@ mod generators {
     }
 
     /// A building of `storeys` about its base's centre: its walls and base
-    /// in `plaster`, its roof in roofing, each with a UV unit per its set's
-    /// `repeat_metres`, and the windows of its street fronts, +X and +Z, in
-    /// glass.
+    /// in `plaster` and its roof in roofing, each with a UV unit per its
+    /// set's `repeat_metres`; then, of its street fronts, +X and +Z, the
+    /// windows' glass, the trim in paint (frames, sills, ledges and the
+    /// cornice) and the doors in wood.
     fn building(storeys: u32, plaster: &'static str) -> Vec<ScenePrimitive> {
         let half_side = super::BUILDING_HALF_SIDE as f32;
         let side = 2.0 * half_side;
         let height = (f64::from(storeys) * super::STOREY_HEIGHT) as f32;
-        let [side_uv, height_uv] = [side, height].map(|metres| metres / PLASTER.repeat_metres);
-        let mut walls = Geometry::default();
-        for (corner, along) in [
-            (vec3(-half_side, 0.0, half_side), Vec3::X * side),
-            (vec3(half_side, 0.0, half_side), Vec3::NEG_Z * side),
-            (vec3(half_side, 0.0, -half_side), Vec3::NEG_X * side),
-            (vec3(-half_side, 0.0, -half_side), Vec3::Z * side),
-        ] {
-            world::quad(
-                &mut walls,
-                corner,
-                along,
-                Vec3::Y * height,
-                [side_uv, -height_uv],
-            );
+        let [mut walls, mut glass, mut trim, mut doors] = <[Vec<Geometry>; 4]>::default();
+        let kinds = [Wall::CornerFront, Wall::Front, Wall::Blank, Wall::Blank];
+        for (quarter_turns, kind) in (0..).zip(kinds) {
+            let parts = [&mut walls, &mut glass, &mut trim, &mut doors];
+            for (kept, part) in parts.into_iter().zip(wall(storeys, kind)) {
+                kept.push((0..quarter_turns).fold(part, |part, _| quarter_turned(part)));
+            }
         }
+        let mut base = Geometry::default();
+        let side_uv = side / PLASTER.repeat_metres;
         world::quad(
-            &mut walls,
+            &mut base,
             vec3(-half_side, 0.0, -half_side),
             Vec3::X * side,
             Vec3::Z * side,
             [side_uv, side_uv],
         );
+        walls.push(base);
         let mut roof = Geometry::default();
         let roof_uv = side / ROOFING.repeat_metres;
         world::quad(
@@ -1328,38 +1342,308 @@ mod generators {
             Vec3::NEG_Z * side,
             [roof_uv, roof_uv],
         );
-        let window_size = super::WINDOW_SIZE;
-        let [half_width, half_depth] = [window_size.x / 2.0, window_size.z / 2.0];
-        let columns = super::WINDOW_COLUMNS as f32;
-        let mut windows = Vec::new();
+        vec![
+            (merged(walls), Some(plaster)),
+            (roof, Some("roofing")),
+            (merged(glass), Some("glass")),
+            (merged(trim), Some("paint")),
+            (merged(doors), Some("wood")),
+        ]
+    }
+
+    /// What one wall of a building carries.
+    #[derive(Clone, Copy, PartialEq)]
+    enum Wall {
+        /// Plaster alone.
+        Blank,
+        /// A street front: an opening in each column of each storey, a
+        /// window or the door, under bands that meet the other front's
+        /// round the corner at this wall's -X end.
+        Front,
+        /// The street front whose bands meet the other's at its +X end.
+        CornerFront,
+    }
+
+    /// One wall of a building of `storeys`, facing +Z: its plaster, glass,
+    /// trim and doors. Every wall is quads between the same heights, so two
+    /// walls share every vertex along the corner they meet at.
+    fn wall(storeys: u32, kind: Wall) -> [Geometry; 4] {
+        let half_side = super::BUILDING_HALF_SIDE as f32;
+        let window = super::WINDOW_SIZE;
+        let height = (f64::from(storeys) * super::STOREY_HEIGHT) as f32;
+        let mut up_edges = vec![0.0];
         for storey in 0..storeys {
-            let sill = ((f64::from(storey) + 0.5) * super::STOREY_HEIGHT
-                - f64::from(window_size.y) / 2.0) as f32;
-            for column in 0..super::WINDOW_COLUMNS {
-                let along = ((column as f32 + 0.5) / columns * 2.0 - 1.0) * half_side;
-                windows.push(cuboid(
-                    vec3(half_side - half_depth, sill, along - half_width),
-                    vec3(
-                        half_side + half_depth,
-                        sill + window_size.y,
-                        along + half_width,
-                    ),
-                ));
-                windows.push(cuboid(
-                    vec3(along - half_width, sill, half_side - half_depth),
-                    vec3(
-                        along + half_width,
-                        sill + window_size.y,
-                        half_side + half_depth,
-                    ),
-                ));
+            let bottom = ((f64::from(storey) + 0.5) * super::STOREY_HEIGHT
+                - f64::from(window.y) / 2.0) as f32;
+            up_edges.extend([bottom, bottom + window.y]);
+        }
+        up_edges.push(height);
+        let columns = if kind == Wall::Blank {
+            0
+        } else {
+            super::WINDOW_COLUMNS
+        };
+        let mut across_edges = vec![-half_side];
+        for column in 0..columns {
+            let centre = ((column as f32 + 0.5) / columns as f32 * 2.0 - 1.0) * half_side;
+            across_edges.extend([centre - window.x / 2.0, centre + window.x / 2.0]);
+        }
+        across_edges.push(half_side);
+
+        let door_cell = 2 * super::DOOR_COLUMN as usize + 1;
+        let repeat_metres = PLASTER.repeat_metres;
+        let [mut plaster, mut glass, mut trim, mut doors] = <[Geometry; 4]>::default();
+        for (row, up) in up_edges.windows(2).enumerate() {
+            for (cell, across) in across_edges.windows(2).enumerate() {
+                if cell % 2 == 1 && (row % 2 == 1 || (cell == door_cell && row == 0)) {
+                    continue;
+                }
+                let corners = [
+                    (across[0], up[0]),
+                    (across[1], up[0]),
+                    (across[1], up[1]),
+                    (across[0], up[1]),
+                ]
+                .map(|(x, y)| vec3(x, y, half_side));
+                let uvs = corners.map(|corner| {
+                    [
+                        (corner.x + half_side) / repeat_metres,
+                        -corner.y / repeat_metres,
+                    ]
+                });
+                face_of(&mut plaster, &corners, &uvs);
             }
         }
-        vec![
-            (walls, Some(plaster)),
-            (roof, Some("roofing")),
-            (merged(windows), Some("glass")),
-        ]
+        if kind == Wall::Blank {
+            return [plaster, glass, trim, doors];
+        }
+
+        let glass_plane = half_side - window.z;
+        for column in 0..columns as usize {
+            let across = [across_edges[2 * column + 1], across_edges[2 * column + 2]];
+            for storey in 0..storeys as usize {
+                let door = storey == 0 && column == super::DOOR_COLUMN as usize;
+                let up = &up_edges[2 * storey + usize::from(!door)..=2 * storey + 2];
+                let [wall_edge, frame_edge, pane_edge] = [
+                    (0.0, half_side),
+                    (0.0, glass_plane),
+                    (super::FRAME_WIDTH_METRES, glass_plane),
+                ]
+                .map(|(inset, plane)| outline(across, up, inset, plane, door));
+                ring(&mut plaster, &wall_edge, &frame_edge, repeat_metres, door);
+                ring(&mut trim, &frame_edge, &pane_edge, 1.0, door);
+                let pane = if door { &mut doors } else { &mut glass };
+                let last = pane_edge.len() - 1;
+                for step in 1..up.len() {
+                    let corners = [
+                        pane_edge[last + 1 - step],
+                        pane_edge[step - 1],
+                        pane_edge[step],
+                        pane_edge[last - step],
+                    ];
+                    face_of(pane, &corners, &UNIT_SQUARE);
+                }
+            }
+        }
+
+        let (sill, ledge, cornice) = (
+            super::SILL_METRES,
+            super::LEDGE_METRES,
+            super::CORNICE_METRES,
+        );
+        let mitred = [kind == Wall::Front, kind == Wall::CornerFront];
+        let (left, right) = (-half_side, half_side);
+        let mut bands = vec![trim];
+        for storey in 0..storeys {
+            let sill_top = up_edges[2 * storey as usize + 1];
+            if storey == 0 {
+                let door = [across_edges[door_cell], across_edges[door_cell + 1]];
+                bands.push(band(
+                    [left, door[0]],
+                    [mitred[0], false],
+                    sill_top,
+                    sill,
+                    None,
+                ));
+                bands.push(band(
+                    [door[1], right],
+                    [false, mitred[1]],
+                    sill_top,
+                    sill,
+                    None,
+                ));
+            } else {
+                bands.push(band([left, right], mitred, sill_top, sill, None));
+                let floor = (f64::from(storey) * super::STOREY_HEIGHT) as f32;
+                bands.push(band([left, right], mitred, floor, ledge, None));
+            }
+        }
+        let kerb = super::ROOF_KERB_METRES;
+        let cornice_size = cornice + glam::Vec2::Y * kerb;
+        bands.push(band(
+            [left, right],
+            mitred,
+            height + kerb,
+            cornice_size,
+            Some(height),
+        ));
+        let mut cornice_back_over_roof = Geometry::default();
+        quad(
+            &mut cornice_back_over_roof,
+            vec3(half_side, height, half_side),
+            Vec3::NEG_X * 2.0 * half_side,
+            Vec3::Y * kerb,
+        );
+        bands.push(cornice_back_over_roof);
+        [plaster, glass, merged(bands), doors]
+    }
+
+    /// A band along a wall facing +Z, between `across`'s two ends along X,
+    /// its top at `top`, standing `size.x` out of the wall and `size.y`
+    /// tall, without a back. An end that is `mitred` is cut at 45 degrees
+    /// out past the wall's end, to meet the band of the wall round that
+    /// corner; any other end is closed, with a vertex on the wall at `seam`,
+    /// the height where another face's corner meets it.
+    fn band(
+        across: [f32; 2],
+        mitred: [bool; 2],
+        top: f32,
+        size: glam::Vec2,
+        seam: Option<f32>,
+    ) -> Geometry {
+        let half_side = super::BUILDING_HALF_SIDE as f32;
+        let (wall_face, front) = (half_side, half_side + size.x);
+        let (bottom, [left, right]) = (top - size.y, across);
+        let front_left = if mitred[0] { left - size.x } else { left };
+        let front_right = if mitred[1] { right + size.x } else { right };
+        let mut geometry = Geometry::default();
+        for corners in [
+            [
+                vec3(left, top, wall_face),
+                vec3(front_left, top, front),
+                vec3(front_right, top, front),
+                vec3(right, top, wall_face),
+            ],
+            [
+                vec3(right, bottom, wall_face),
+                vec3(front_right, bottom, front),
+                vec3(front_left, bottom, front),
+                vec3(left, bottom, wall_face),
+            ],
+            [
+                vec3(front_left, bottom, front),
+                vec3(front_right, bottom, front),
+                vec3(front_right, top, front),
+                vec3(front_left, top, front),
+            ],
+        ] {
+            face_of(&mut geometry, &corners, &UNIT_SQUARE);
+        }
+        for (x, end_mitred, faces_positive_x) in
+            [(left, mitred[0], false), (right, mitred[1], true)]
+        {
+            if end_mitred {
+                continue;
+            }
+            let mut corners = vec![
+                vec3(x, bottom, front),
+                vec3(x, top, front),
+                vec3(x, top, wall_face),
+            ];
+            corners.extend(seam.map(|height| vec3(x, height, wall_face)));
+            corners.push(vec3(x, bottom, wall_face));
+            if faces_positive_x {
+                corners[1..].reverse();
+            }
+            let uvs: Vec<[f32; 2]> = corners
+                .iter()
+                .map(|corner| {
+                    [
+                        (corner.z - wall_face) / size.x,
+                        (corner.y - bottom) / size.y,
+                    ]
+                })
+                .collect();
+            face_of(&mut geometry, &corners, &uvs);
+        }
+        geometry
+    }
+
+    /// The outline of the opening between `across`'s two edges along X,
+    /// from the first of `up`'s edges along Y to the last, drawn in by
+    /// `inset` and standing at `plane` along Z: a point at each of `up`'s
+    /// edges up one side and down the other, counter-clockwise seen from
+    /// +Z. One `open_below` is not drawn in at its bottom.
+    fn outline(
+        across: [f32; 2],
+        up: &[f32],
+        inset: f32,
+        plane: f32,
+        open_below: bool,
+    ) -> Vec<Vec3> {
+        let mut up = up.to_vec();
+        let last = up.len() - 1;
+        if !open_below {
+            up[0] += inset;
+        }
+        up[last] -= inset;
+        let right = (up.iter()).map(|&height| vec3(across[1] - inset, height, plane));
+        let left = (up.iter().rev()).map(|&height| vec3(across[0] + inset, height, plane));
+        right.chain(left).collect()
+    }
+
+    /// Appends a quad from each edge of the outline `from` to the same edge
+    /// of `to`: a flat band facing +Z where `to` is `from` drawn in, a tube
+    /// facing inwards where `to` is `from` set back along Z. Each quad has
+    /// a UV unit per `repeat_metres` along its two sides. One `open_below`
+    /// has no quad at the outlines' bottom edge, their last.
+    fn ring(
+        geometry: &mut Geometry,
+        from: &[Vec3],
+        to: &[Vec3],
+        repeat_metres: f32,
+        open_below: bool,
+    ) {
+        for start in 0..from.len() - usize::from(open_below) {
+            let end = (start + 1) % from.len();
+            let corners = [from[start], from[end], to[end], to[start]];
+            let along = (corners[1] - corners[0]).length() / repeat_metres;
+            let back = (corners[3] - corners[0]).length() / repeat_metres;
+            let uvs = [[0.0, 0.0], [along, 0.0], [along, -back], [0.0, -back]];
+            face_of(geometry, &corners, &uvs);
+        }
+    }
+
+    const UNIT_SQUARE: [[f32; 2]; 4] = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
+
+    /// Appends the flat face of `corners`, counter-clockwise seen from the
+    /// side it faces, with `uvs` at them, as triangles about the first. It
+    /// stores each corner as given, so two faces given one corner share its
+    /// bits.
+    fn face_of(geometry: &mut Geometry, corners: &[Vec3], uvs: &[[f32; 2]]) {
+        let base = geometry.positions.len() as u32;
+        let normal = (corners[1] - corners[0])
+            .cross(corners[corners.len() - 1] - corners[0])
+            .normalize();
+        for (corner, uv) in corners.iter().zip(uvs) {
+            geometry.positions.push((*corner).into());
+            geometry.normals.push(normal.into());
+            geometry.uvs.push(*uv);
+        }
+        for third in 2..corners.len() as u32 {
+            geometry
+                .indices
+                .extend([base, base + third - 1, base + third]);
+        }
+    }
+
+    /// `geometry` turned a quarter about +Y, its +Z to +X, by swapping
+    /// components: a `Quat` would round a Blob's bytes by machine.
+    fn quarter_turned(mut geometry: Geometry) -> Geometry {
+        for [x, _, z] in (geometry.positions.iter_mut()).chain(&mut geometry.normals) {
+            (*x, *z) = (*z, -*x);
+        }
+        geometry
     }
 
     /// A block's slab on its base's centre, without its bottom, which lies
@@ -1686,6 +1970,164 @@ mod generators {
                         "the vertex at {:?} widens from {from_axis_metres} m off the axis",
                         vertex.position
                     );
+                }
+            }
+        }
+
+        /// Each triangle of `primitives` a ray from `origin` along the unit
+        /// `direction` meets: its Material, how far along, and whether its
+        /// front faces the ray's origin.
+        fn hits(
+            primitives: &[ScenePrimitive],
+            origin: Vec3,
+            direction: Vec3,
+        ) -> Vec<(Option<&'static str>, f32, bool)> {
+            let mut hits = Vec::new();
+            for (geometry, material) in primitives {
+                for triangle in geometry.indices.chunks_exact(3) {
+                    let [first, second, third] = [0, 1, 2]
+                        .map(|corner| Vec3::from(geometry.positions[triangle[corner] as usize]));
+                    let (to_second, to_third) = (second - first, third - first);
+                    let across = direction.cross(to_third);
+                    let determinant = to_second.dot(across);
+                    if determinant.abs() < 1e-9 {
+                        continue;
+                    }
+                    let from_first = origin - first;
+                    let around = from_first.cross(to_second);
+                    let second_weight = from_first.dot(across) / determinant;
+                    let third_weight = direction.dot(around) / determinant;
+                    let distance = to_third.dot(around) / determinant;
+                    let inside = second_weight >= 0.0
+                        && third_weight >= 0.0
+                        && second_weight + third_weight <= 1.0;
+                    if inside && distance > 0.0 {
+                        hits.push((*material, distance, determinant > 0.0));
+                    }
+                }
+            }
+            hits
+        }
+
+        /// The Material of the triangle a ray from `origin` along the unit
+        /// `direction` meets first among `primitives`, and how far along.
+        fn first_hit(
+            primitives: &[ScenePrimitive],
+            origin: Vec3,
+            direction: Vec3,
+        ) -> (Option<&'static str>, f32) {
+            hits(primitives, origin, direction)
+                .into_iter()
+                .map(|(material, distance, _)| (material, distance))
+                .min_by(|first, second| first.1.total_cmp(&second.1))
+                .unwrap_or((None, f32::INFINITY))
+        }
+
+        /// Each street front of a building shows, at a place along it and
+        /// a height, a Material at a depth out of the wall's face; the other
+        /// two walls show plaster in their face at every one of those places.
+        #[test]
+        fn a_buildings_street_fronts_have_depth_and_its_other_walls_none() {
+            let primitives = building(4, "ochre plaster");
+            let half_side = super::super::BUILDING_HALF_SIDE as f32;
+            let places = [
+                ("a first-floor window's glass", (-6.1, 4.7), "glass", -0.2),
+                ("its frame", (-6.665, 4.6), "paint", -0.2),
+                ("the sill under it", (-6.1, 3.88), "paint", 0.08),
+                ("the sill between two windows", (-4.1, 3.88), "paint", 0.08),
+                ("the wall beside it", (-4.1, 4.7), "ochre plaster", 0.0),
+                ("the ledge under the first floor", (-4.0, 3.1), "paint", 0.1),
+                ("the cornice", (-4.0, 12.7), "paint", 0.25),
+                ("a ground-storey window's glass", (-6.1, 1.5), "glass", -0.2),
+                ("the door", (2.1, 1.1), "wood", -0.2),
+                (
+                    "the door, where the ground storey's sill stops",
+                    (2.1, 0.67),
+                    "wood",
+                    -0.2,
+                ),
+            ];
+            let walls = [
+                (Vec3::Z, Vec3::X, true),
+                (Vec3::X, Vec3::NEG_Z, true),
+                (Vec3::NEG_Z, Vec3::NEG_X, false),
+                (Vec3::NEG_X, Vec3::Z, false),
+            ];
+            for (outward, along, street_front) in walls {
+                for (place, (across, height), material, depth) in places {
+                    let (material, depth) = if street_front {
+                        (material, depth)
+                    } else {
+                        ("ochre plaster", 0.0)
+                    };
+                    let origin = along * across + Vec3::Y * height + outward * (half_side + 1.0);
+                    let (hit, distance) = first_hit(&primitives, origin, -outward);
+                    assert_eq!(hit, Some(material), "{place}, facing {outward}");
+                    assert!(
+                        (1.0 - distance - depth).abs() < 1e-4,
+                        "{place}, facing {outward}: {} m out of the wall, not {depth}",
+                        1.0 - distance
+                    );
+                }
+            }
+        }
+
+        /// A ray from inside a building, whichever way it leaves, meets
+        /// the back of a triangle first, and no front in the same plane.
+        #[test]
+        fn a_building_shows_only_backs_from_inside() {
+            let primitives = building(4, "ochre plaster");
+            for origin in [vec3(0.0, 1.0, 0.0), vec3(5.0, 12.0, -3.0)] {
+                for index in 0..2000 {
+                    let up = 1.0 - (index as f32 + 0.5) / 1000.0;
+                    let azimuth = index as f32 * 2.399_963;
+                    let direction = (vec3(azimuth.cos(), 0.0, azimuth.sin())
+                        * (1.0 - up * up).sqrt())
+                    .with_y(up);
+                    let hits = hits(&primitives, origin, direction);
+                    let nearest = (hits.iter())
+                        .map(|&(_, distance, _)| distance)
+                        .fold(f32::INFINITY, f32::min);
+                    assert!(nearest.is_finite(), "{direction} from {origin} leaves");
+                    for (material, distance, front) in hits {
+                        assert!(
+                            !front || distance > nearest + 1e-4,
+                            "{direction} from {origin} meets the front of {material:?}"
+                        );
+                    }
+                }
+            }
+        }
+
+        /// No vertex of a building's walls lies within another of their
+        /// triangles' edges, but along the ground, which the sidewalk
+        /// covers; nor does one of its trim within another of the trim's.
+        #[test]
+        fn a_buildings_walls_and_its_trim_meet_edge_to_edge() {
+            let primitives = building(3, "ochre plaster");
+            let sealed = [Some("ochre plaster"), Some("paint")];
+            for (geometry, material) in &primitives {
+                if !sealed.contains(material) {
+                    continue;
+                }
+                let positions: Vec<Vec3> =
+                    geometry.positions.iter().copied().map(Vec3::from).collect();
+                for triangle in geometry.indices.chunks_exact(3) {
+                    for corner in 0..3 {
+                        let start = positions[triangle[corner] as usize];
+                        let edge = positions[triangle[(corner + 1) % 3] as usize] - start;
+                        if start.y == 0.0 && edge.y == 0.0 {
+                            continue;
+                        }
+                        for &vertex in &positions {
+                            let share = (vertex - start).dot(edge) / edge.length_squared();
+                            let off_edge_metres = (start + edge * share - vertex).length();
+                            assert!(
+                                !(1e-4..1.0 - 1e-4).contains(&share) || off_edge_metres > 1e-4,
+                                "{material:?}: {vertex} lies within the edge from {start} by {edge}"
+                            );
+                        }
+                    }
                 }
             }
         }
