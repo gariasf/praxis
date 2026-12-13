@@ -38,6 +38,7 @@ pub enum Counter {
     ProbesUpdated,
     ProbeRaysTraced,
     ProbeHitLightsOverflowed,
+    SmallStaticInstancesLeftOut,
 }
 
 /// How a counter takes one value from the frames it counts.
@@ -53,7 +54,7 @@ pub enum CounterRule {
 }
 
 impl Counter {
-    pub const ALL: [Self; 31] = [
+    pub const ALL: [Self; 32] = [
         Self::DrawCalls,
         Self::InstancesDrawn,
         Self::TrianglesDrawn,
@@ -85,6 +86,7 @@ impl Counter {
         Self::ProbesUpdated,
         Self::ProbeRaysTraced,
         Self::ProbeHitLightsOverflowed,
+        Self::SmallStaticInstancesLeftOut,
     ];
 
     pub const COUNT: usize = Self::ALL.len();
@@ -123,6 +125,7 @@ impl Counter {
             Self::ProbesUpdated => "probes_updated",
             Self::ProbeRaysTraced => "probe_rays_traced",
             Self::ProbeHitLightsOverflowed => "probe_hit_lights_overflowed",
+            Self::SmallStaticInstancesLeftOut => "small_static_instances_left_out",
         }
     }
 
@@ -138,7 +141,8 @@ impl Counter {
             | Self::TlasBuildAllocations
             | Self::InstanceSlotsInUse
             | Self::ProbesUpdated
-            | Self::ProbeRaysTraced => CounterRule::Median,
+            | Self::ProbeRaysTraced
+            | Self::SmallStaticInstancesLeftOut => CounterRule::Median,
             Self::InstancesOverflowed
             | Self::RenderablesRefused
             | Self::LightsOverflowed
@@ -164,15 +168,17 @@ impl Counter {
 
     /// Whether a comparison judges it, rather than only reporting it: the
     /// late mips depend on when the IO pool's reads land, the heap
-    /// allocations already hold the TLAS build's, and the Probes updated and
+    /// allocations already hold the TLAS build's, the Probes updated and
     /// their rays are the Probe update's fixed size in each frame it runs,
-    /// which the Renderer's tests pin.
+    /// which the Renderer's tests pin, and the static Instances left out as
+    /// small are the static TLAS's choice by its rule, which its tests pin.
     pub fn judged(self) -> bool {
         match self {
             Self::LateMips
             | Self::TlasBuildAllocations
             | Self::ProbesUpdated
-            | Self::ProbeRaysTraced => false,
+            | Self::ProbeRaysTraced
+            | Self::SmallStaticInstancesLeftOut => false,
             Self::DrawCalls
             | Self::InstancesDrawn
             | Self::TrianglesDrawn
@@ -237,7 +243,8 @@ impl Counter {
             | Self::ChunksNotLoaded
             | Self::ProbesUpdated
             | Self::ProbeRaysTraced
-            | Self::ProbeHitLightsOverflowed => true,
+            | Self::ProbeHitLightsOverflowed
+            | Self::SmallStaticInstancesLeftOut => true,
         }
     }
 
@@ -279,6 +286,7 @@ impl Counter {
             Self::ProbesUpdated => stats.probes_updated.iter().copied().map(u64::from).sum(),
             Self::ProbeRaysTraced => stats.probe_rays_traced.into(),
             Self::ProbeHitLightsOverflowed => gpu_value(|gpu| gpu.probe_hit_lights_overflowed),
+            Self::SmallStaticInstancesLeftOut => stats.small_static_instances_left_out.into(),
         }
     }
 
