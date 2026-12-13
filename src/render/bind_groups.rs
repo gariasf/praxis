@@ -447,8 +447,10 @@ pub const LIGHT_GRID_INPUTS: BindGroupDefinition = BindGroupDefinition {
 /// cells, which its fill writes, and what each ray found, which the blends
 /// read, with the counts of hits whose fetched triangle misses their point and
 /// of the lights hits had no room for, which the CPU reads back, and the
-/// Probes as the frame before left them, with their states and sampler, and
-/// the boxes and Openings of the frame's Interior volumes.
+/// Probes as the frame before left them, with their states and sampler, the
+/// boxes and Openings of the frame's Interior volumes, and the sky's uniform,
+/// which the CPU writes, and its sky-view table, which the sky pass writes,
+/// with its sampler.
 pub const PROBE_TRACE_INPUTS: BindGroupDefinition = BindGroupDefinition {
     index: 3,
     label: "Probe Trace Bind Group",
@@ -501,6 +503,9 @@ pub const PROBE_TRACE_INPUTS: BindGroupDefinition = BindGroupDefinition {
         filtering_sampler("probe_sampler", wgpu::ShaderStages::COMPUTE),
         interior_boxes(wgpu::ShaderStages::COMPUTE),
         interior_openings(wgpu::ShaderStages::COMPUTE),
+        uniform("sky", "SkyUniform", wgpu::ShaderStages::COMPUTE),
+        sky_table("sky_view", wgpu::ShaderStages::COMPUTE),
+        filtering_sampler("sky_sampler", wgpu::ShaderStages::COMPUTE),
     ],
 };
 

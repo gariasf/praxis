@@ -149,17 +149,24 @@ fn no_surface_inside_a_cascade_reads_a_constant_ambient() {
 const HOUSE_CENTRE: DVec3 = DVec3::new(32.0, 0.0, 32.0);
 
 /// A Probe 1.5 m above the open yard holds the sky light, the sky pass's
-/// illuminance on level ground under the sun 36.7° up, within 2% in each
-/// channel, in the texels that face up, and in those that face down what the
-/// sunlit yard sends back: in each channel its grass's base colour times the
-/// sky's light and the sun's at the ground, the luminous solar constant
-/// through the atmosphere, times the cosine of its angle from the zenith,
-/// 0.6/√1.01, within 2%, and within 5% in blue, where the sky is over four
-/// times as bright as the grass, so
-/// the little of it these texels take shows: on the M4 Pro they hold 4.2%
-/// over. One 0.65 m above the roof, a Placement that
-/// draws the box Mesh, which names no Material, with plaster, holds from
-/// below the plaster's, within 6%, as the roof covers all but a twentieth.
+/// illuminance on level ground under the sun 36.7° up, in the texels that
+/// face up, within 10% in red, 5% in green and 2% in blue: a miss reads the
+/// sky in its direction, and the Probe's 128 rays, weighed by their cosines to
+/// these texels 8.1° off the zenith, read 5.0%, 2.4% and 0.7% over the
+/// sky-view table's illuminance on level ground with nothing in the way,
+/// where the sky pass's 256 directions read 2.7%, 1.5% and 0.3% under it; on
+/// the M4 Pro they hold 7.4%, 3.9% and 0.9% over. In those that face down it
+/// holds what the sunlit yard sends back: in each channel its grass's base
+/// colour times the sky's light and the sun's at the ground, the luminous
+/// solar constant through the atmosphere, times the cosine of its angle from
+/// the zenith, 0.6/√1.01, within 7% in red, 6% in green and 12% in blue: on
+/// the M4 Pro they hold 5.5%, 4.4% and 9.8% over, and the misses within 8.6°
+/// of the horizon or below it, where the sky and the atmosphere's ground past
+/// the yard's edge read brighter than the sky's mean, give 88%, 73% and 66%
+/// of it, as their reading the sky's mean shows. One 0.65 m above the roof,
+/// a Placement that draws the box Mesh, which names no Material, with
+/// plaster, holds from below the plaster's, within 6%, as the roof covers
+/// all but a twentieth.
 /// One as high as the open one in room B, under the roof, holds under a
 /// fifth of the open one's from above. One half a metre from room B's end
 /// wall, which neither the sun nor the sky reaches from its side, holds from
@@ -211,14 +218,15 @@ fn a_probe_holds_the_sky_from_above_in_the_open_and_less_under_the_roof() {
 
     let open_up = mean_of(up, open);
     let open_up_colour = colour_of(up, open);
-    for (held, sky_lux) in open_up_colour.iter().zip(sky_lux) {
+    let up_tolerances = [0.10, 0.05, 0.02];
+    for ((held, sky_lux), tolerance) in open_up_colour.iter().zip(sky_lux).zip(up_tolerances) {
         assert!(
-            (held / sky_lux - 1.0).abs() < 0.02,
+            (held / sky_lux - 1.0).abs() < tolerance,
             "the open Probe holds {open_up_colour:?} lx from above"
         );
     }
     for (probe, base_color, tolerances) in [
-        (open, grass, [0.02, 0.02, 0.05]),
+        (open, grass, [0.07, 0.06, 0.12]),
         (over_roof, plaster, [0.06; 3]),
     ] {
         let from_below = colour_of(down, probe);

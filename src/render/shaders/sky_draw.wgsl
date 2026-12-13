@@ -25,9 +25,7 @@ fn sky_sun_disc(direction: vec3<f32>, radius: f32) -> vec3<f32> {
 fn fs_sky(in: SkyVertexOutput) -> @location(0) vec4<f32> {
     let direction = sky_clip_direction(in.clip);
     let radius = sky_camera_radius(sky.camera_altitude_km);
-    let uv = sky_view_uv(radius, direction.y, sky_azimuth_cosine(direction, sky.toward_sun));
-    let luminance = textureSampleLevel(sky_view, sky_sampler, uv, 0.0).rgb * SKY_TOP_OF_ATMOSPHERE_ILLUMINANCE
-        + sky_sun_disc(direction, radius);
+    let luminance = sky_view_luminance(direction) + sky_sun_disc(direction, radius);
     // Pre-exposed in f32 and clamped to fp16's range (ADR 0023).
     let exposed = min(luminance * camera.exposure, vec3<f32>(LARGEST_HALF));
     return vec4<f32>(resolve_weighted(exposed), 1.0);

@@ -616,6 +616,7 @@ impl Renderer {
             switches,
             &capacities,
         );
+        let sky_pass = SkyPass::new(&device, &memory);
         let probe_update = (switches.probes).then(|| {
             ProbeUpdatePass::new(
                 &device,
@@ -624,13 +625,13 @@ impl Renderer {
                 &shared_buffers,
                 &mesh_pool,
                 &material_pool,
+                &sky_pass,
                 !switches.probe_update,
             )
         });
         let probe_view = (probe_update.as_ref())
             .filter(|_| switches.probe_view)
             .map(|probe_update| ProbeViewPass::new(&device, &shared_buffers, probe_update));
-        let sky_pass = SkyPass::new(&device, &memory);
         let main_pass = MainPass::new(
             &device,
             &[
@@ -1202,14 +1203,17 @@ pub(crate) mod tests {
     use crate::render::interior_volumes::InteriorBox;
     use crate::render::light_grid::{LIGHT_GRID_CELL_LIGHTS, LIGHT_GRID_COUNTS};
     use crate::render::prepare::{InstanceWrite, MovingInstance};
-    use crate::render::probe_update_pass::{PROBE_RAYS, PROBES_PER_FRAME};
+    use crate::render::probe_update_pass::{PROBE_RAYS, PROBES_PER_FRAME, probe_ray_directions};
     use crate::render::probes::{
         CASCADE_SPACINGS_METRES, CascadePlace, DEPTH_MOMENTS_SIDE_TEXELS, IRRADIANCE_SIDE_TEXELS,
         PROBE_COUNT, PROBE_COUNTS, depth_moments_by_probe, irradiance_by_probe,
     };
     use crate::render::ray_scene::tests::trace_down;
     use crate::render::shadow_mask_pass::SHADOW_MASK_LIGHTS;
+    use crate::render::sky_pass::tests::table_texels;
+    use crate::render::sky_pass::{PLANET_RADIUS_KM, SKY_VIEW_SIZE, TOP_OF_ATMOSPHERE_ILLUMINANCE};
     use crate::render::{DYNAMIC_TLAS_CAPACITY, FramePreparer, NO_MATERIAL, NO_MESH};
+    use crate::scenes::ReferenceScene;
     use crate::streaming::chunks::ChunkPlacement;
     use crate::streaming::{LoadedChunk, ResidentFarProxies};
     use crate::time::FixedTime;
@@ -4227,6 +4231,112 @@ pub(crate) mod tests {
                 );
             }
         }
+    }
+
+    /// With a sky and nothing to hit, every ray of a Probe update misses and
+    /// holds the sky the lit pass draws toward it, without the sun's disc:
+    /// the sky-view table's four texels about that direction, weighed in f64
+    /// as the sampler weighs them, times the sun's illuminance at the top of
+    /// the atmosphere, within 0.1%: twice the largest difference the M4 Pro
+    /// reads, 0.048%, the floor that the GPU's filtering and its table
+    /// coordinates, found in f32, leave.
+    #[test]
+    fn a_probe_ray_that_misses_holds_the_cameras_sky_in_its_direction() {
+        let Some(context) = gpu_context() else {
+            return;
+        };
+        let mut renderer = renderer_with_probes(&context);
+        let (sun_transform, _) = ReferenceScene::Town.sun();
+        let toward_sun = -(sun_transform.rotation * glam::Vec3::NEG_Z);
+        let mut frame = frame_of(Vec::new());
+        frame.light.has_sky = 1;
+        frame.sky = Some(SkyUniform {
+            toward_sun: toward_sun.to_array(),
+            ..SkyUniform::default()
+        });
+        render_frame(&context, &mut renderer, &frame, 8, 8);
+        let probe_update = renderer.probe_update.as_ref().expect("the Probes are on");
+        let rays: Vec<[f32; 4]> = read_storage(
+            &context,
+            probe_update.rays(),
+            (PROBE_RAYS * PROBES_PER_FRAME) as usize,
+        );
+        let [width, height] = SKY_VIEW_SIZE;
+        let texels = table_texels(&context, renderer.sky_pass.sky_view(), [width, height, 1]);
+        let directions = probe_ray_directions();
+        for (index, ray) in rays.iter().enumerate() {
+            let [x, y, z, _] = directions[index % PROBE_RAYS as usize].map(f64::from);
+            let direction = glam::dvec3(x, y, z);
+            let expected = sky_view_sample(&texels, direction, toward_sun.as_dvec3());
+            assert_eq!(ray[3], PROBE_MISS, "ray {index} toward {direction}");
+            for channel in 0..3 {
+                assert!(
+                    (f64::from(ray[channel]) / expected[channel] - 1.0).abs() < 1e-3,
+                    "ray {index} toward {direction}: {ray:?}, the sky's {expected:?}"
+                );
+            }
+        }
+    }
+
+    /// A Probe ray's mark of a miss, `probes.wgsl`'s `PROBE_MISS`.
+    const PROBE_MISS: f32 = 1e30;
+
+    /// The sky toward `direction` from a camera on the ground under a sun
+    /// toward `toward_sun`, cd/m², from the sky-view table's `texels` as
+    /// `sky_view.wgsl` reads them, by the coordinates `sky_view_uv` gives and
+    /// a bilinear filter clamped to the edge, in f64.
+    fn sky_view_sample(
+        texels: &[[f32; 4]],
+        direction: glam::DVec3,
+        toward_sun: glam::DVec3,
+    ) -> [f64; 3] {
+        let [width, height] = SKY_VIEW_SIZE.map(f64::from);
+        let planet = f64::from(PLANET_RADIUS_KM);
+        let radius = planet + 0.001;
+        let horizon_dip = ((radius * radius - planet * planet).sqrt() / radius).acos();
+        let horizon_zenith = std::f64::consts::PI - horizon_dip;
+        let zenith = direction.y.clamp(-1.0, 1.0).acos();
+        let unit_v = if zenith < horizon_zenith {
+            0.5 * (1.0 - (1.0 - zenith / horizon_zenith).max(0.0).sqrt())
+        } else {
+            0.5 * ((zenith - horizon_zenith) / horizon_dip).max(0.0).sqrt() + 0.5
+        };
+        let flat = glam::dvec2(direction.x, direction.z);
+        let sun_flat = glam::dvec2(toward_sun.x, toward_sun.z);
+        let lengths = flat.length() * sun_flat.length();
+        let azimuth_cosine = if lengths > 1e-8 {
+            flat.dot(sun_flat) / lengths
+        } else {
+            1.0
+        };
+        let unit_u = (0.5 - 0.5 * azimuth_cosine).clamp(0.0, 1.0).sqrt();
+        let texel_position = |unit: f64, size: f64| {
+            let coordinate = 0.5 / size + unit * (1.0 - 1.0 / size);
+            coordinate * size - 0.5
+        };
+        let (column, row) = (
+            texel_position(unit_u, width),
+            texel_position(unit_v, height),
+        );
+        let clamped = |index: f64, size: f64| index.clamp(0.0, size - 1.0) as usize;
+        let texel = |column: f64, row: f64| {
+            texels[clamped(row, height) * width as usize + clamped(column, width)]
+        };
+        let (left, top) = (column.floor(), row.floor());
+        let (across, down) = (column - left, row - top);
+        let corners = [
+            (texel(left, top), (1.0 - across) * (1.0 - down)),
+            (texel(left + 1.0, top), across * (1.0 - down)),
+            (texel(left, top + 1.0), (1.0 - across) * down),
+            (texel(left + 1.0, top + 1.0), across * down),
+        ];
+        std::array::from_fn(|channel| {
+            corners
+                .iter()
+                .map(|(texel, weight)| weight * f64::from(texel[channel]))
+                .sum::<f64>()
+                * f64::from(TOP_OF_ATMOSPHERE_ILLUMINANCE)
+        })
     }
 
     /// Over frames that update the Probes above an emissive plane, each texel
