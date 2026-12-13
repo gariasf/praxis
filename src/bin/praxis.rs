@@ -1007,7 +1007,7 @@ fn traverse(probes: bool) -> anyhow::Result<()> {
 }
 
 /// Renders the Motion path named `path` at the Goldens' size and at three
-/// times it, and prints its Stability as a markdown table, then the
+/// times it, and prints its stability as a markdown table, then the
 /// measure's own time.
 fn stability(path: &str) -> anyhow::Result<()> {
     let Some(path) = MotionPath::from_name(path) else {

@@ -96,11 +96,11 @@ pub enum ReferenceScene {
 }
 
 /// A Motion path: a camera path through a Reference scene at eye height
-/// along a street, at `MOTION_PATH_SPEED`, then holding still for
+/// along a street, at `MOTION_PATH_METRES_PER_FRAME`, then holding still for
 /// `MOTION_PATH_HELD_FRAMES`, which the bench's stability measure renders.
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 pub enum MotionPath {
-    /// `town`'s avenue, north from where its own path starts, for 4 s.
+    /// `town`'s avenue, north from where its own path starts.
     TownStreet,
     /// `world`'s street that its bench path flies over, north from its
     /// settlement's south edge across the Load radius.
@@ -108,8 +108,8 @@ pub enum MotionPath {
 }
 
 /// Driving speed, in metres a frame at 60 Hz.
-const MOTION_PATH_SPEED: f64 = 15.0 / 60.0;
-/// The frames a Motion path holds still after it stops: 4 s at 60 Hz.
+const MOTION_PATH_METRES_PER_FRAME: f64 = 15.0 / 60.0;
+/// The frames a Motion path holds still after it stops.
 pub const MOTION_PATH_HELD_FRAMES: u32 = 240;
 
 impl MotionPath {
@@ -140,7 +140,7 @@ impl MotionPath {
         match self {
             Self::TownStreet => 240,
             Self::WorldStreet => {
-                (self.scene().load_radius_metres() / MOTION_PATH_SPEED).ceil() as u32
+                (self.scene().load_radius_metres() / MOTION_PATH_METRES_PER_FRAME).ceil() as u32
             }
         }
     }
@@ -152,7 +152,7 @@ impl MotionPath {
             Self::WorldStreet => world::street_start(),
         };
         let heading = -glam::DVec3::Z;
-        let travelled = MOTION_PATH_SPEED * f64::from(frame.min(self.stop_frame()));
+        let travelled = MOTION_PATH_METRES_PER_FRAME * f64::from(frame.min(self.stop_frame()));
         let position = start + heading * travelled;
         Camera {
             ev100: self.scene().ev100(frame),

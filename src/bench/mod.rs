@@ -13,7 +13,7 @@ pub use provenance::{BenchStart, Checkout, Provenance};
 #[cfg(test)]
 pub(crate) use report::grouped;
 pub use report::report;
-pub use stability::{STEP_SIZE, Stability, stability};
+pub use stability::{Stability, stability};
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;

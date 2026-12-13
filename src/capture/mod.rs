@@ -641,7 +641,7 @@ pub(crate) enum ReadBack {
     Probes { cascade_count: u32 },
 }
 
-/// Whether `render_frames` holds a frame it reads back for the Probes.
+/// Which frames `render_frames` holds for the Probes.
 #[derive(Clone, Copy)]
 pub(crate) enum ProbeHold<'frames> {
     /// Reads them as they lag the light of the frames before.

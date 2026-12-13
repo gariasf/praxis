@@ -1,4 +1,4 @@
-//! The Stability measure: how a Motion path's frames change from one to the
+//! The stability measure: how a Motion path's frames change from one to the
 //! next where a reference render does not. `Aliasing` scores one still frame
 //! against the same supersampled reference.
 
@@ -7,20 +7,20 @@ use crate::capture::{FrameWait, ProbeHold, ReadBack, render_frames_into};
 use crate::gpu::GpuContext;
 use crate::render::RenderSwitches;
 use crate::scenes::{MOTION_PATH_HELD_FRAMES, MotionPath};
+use crate::time::SIXTY_HERTZ;
 
 /// A held frame steps where a pixel's excess change passes this, in linear
 /// light, a fraction of white.
-pub const STEP_SIZE: f64 = 0.01;
+const STEP_SIZE: f64 = 0.01;
 
-/// A Motion path's Stability. A pixel's excess change between two frames is
+/// A Motion path's stability. A pixel's excess change between two frames is
 /// the root mean square of its three channels' change in linear light less
 /// the same pixel's change in a reference. In motion the reference is the
 /// path rendered at three times the size and box-filtered 3x3 in linear
-/// light, so what both renders share cancels, the Probes' steps among it,
-/// as no render size changes them. Held still after the stop, it is the
-/// path at the same size with its Probes held until they converge on the
-/// stop frame, which then keeps still but for what moves, drawn on the same
-/// samples, so the excess change is the Probes' steps. The pair arriving at
+/// light: what both renders share cancels, the Probes' steps among it.
+/// Held still after the stop, it is the path at the same size with its
+/// Probes held until they converge on the stop frame, so the excess change
+/// is the Probes' steps. The pair arriving at
 /// the stop frame, between the two references, is in neither part. Figures
 /// are in millionths of white, so they compare as integers.
 #[derive(Clone, Debug, PartialEq)]
@@ -55,7 +55,7 @@ pub fn stability(
     let (width, height) = (Configuration::CI.width, Configuration::CI.height);
     let scene = path.scene();
     let stop = path.stop_frame();
-    let last = stop + MOTION_PATH_HELD_FRAMES;
+    let last_frame = stop + MOTION_PATH_HELD_FRAMES;
     let render = |scale: u32,
                   read_back: &[u32],
                   held: &[u32],
@@ -83,7 +83,7 @@ pub fn stability(
         .map(|_| ())
     };
     let mut small = Vec::new();
-    let every_frame: Vec<u32> = (0..=last).collect();
+    let every_frame: Vec<u32> = (0..=last_frame).collect();
     render(1, &every_frame, &[0], &mut |pixels| {
         small.push(pixels);
         Ok(())
@@ -113,6 +113,8 @@ pub fn stability(
 /// Scores the references' frames, in order, against `small`'s.
 struct Scorer<'small> {
     path: MotionPath,
+    /// The frame the path stops on.
+    stop: usize,
     small: &'small [Vec<u8>],
     width: usize,
     linear: [f64; 256],
@@ -133,6 +135,7 @@ impl<'small> Scorer<'small> {
     fn new(path: MotionPath, small: &'small [Vec<u8>], width: usize) -> Self {
         Self {
             path,
+            stop: path.stop_frame() as usize,
             small,
             width,
             linear: linear_table(),
@@ -168,7 +171,7 @@ impl<'small> Scorer<'small> {
         let Some(previous) = self.previous.replace(reference) else {
             return;
         };
-        let stop = self.path.stop_frame() as usize;
+        let stop = self.stop;
         if frame == stop {
             return;
         }
@@ -193,8 +196,8 @@ impl<'small> Scorer<'small> {
             self.moving_squared_sum += squared.iter().sum::<f64>();
             self.moving_pixels += squared.len() as u64;
             self.moving_largest = self.moving_largest.max(largest);
-            let p99 = percentile(squared, 0.99).sqrt();
-            self.moving_worst_p99 = self.moving_worst_p99.max(p99);
+            let ninety_ninth_percentile = percentile(squared, 0.99).sqrt();
+            self.moving_worst_p99 = self.moving_worst_p99.max(ninety_ninth_percentile);
         } else {
             self.held_largest = self.held_largest.max(largest);
             if largest > STEP_SIZE {
@@ -205,7 +208,7 @@ impl<'small> Scorer<'small> {
 
     fn finish(self) -> Stability {
         let millionths = |value: f64| (value * 1e6).round() as u64;
-        let stop = self.path.stop_frame();
+        let stop = self.stop as u32;
         let moving_rmse = if self.moving_pixels == 0 {
             0.0
         } else {
@@ -228,7 +231,10 @@ impl std::fmt::Display for Stability {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let white = |millionths: u64| format!("{:.6}", millionths as f64 / 1e6);
         let last_step = match self.last_step {
-            Some(frame) => format!("frame {frame} ({:.2} s)", f64::from(frame) / 60.0),
+            Some(frame) => format!(
+                "frame {frame} ({:.2} s)",
+                f64::from(frame) * SIXTY_HERTZ.as_secs_f64()
+            ),
             None => "none".to_owned(),
         };
         let name = self.path.name();
@@ -277,7 +283,7 @@ mod tests {
             .collect()
     }
 
-    /// The town path's Stability with `small` frames, a row of two pixels,
+    /// The town path's stability with `small` frames, a row of two pixels,
     /// against `reference`'s: supersampled before the stop, as they are from
     /// it.
     fn scored(small: &[Vec<u8>], reference: &[Vec<u8>]) -> Stability {
