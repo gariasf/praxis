@@ -21,6 +21,9 @@ src/
                                  Baselines and Budgets, published as
                                  Bench records on `bench-history`, and
                                  `praxis traverse`, the world's traversal;
+                                 stability.rs, `praxis stability`, a
+                                 Motion path's frame-to-frame change
+                                 against its references;
                                  history/import.rs, `praxis history
                                  import`: the Baselines committed before
                                  it, by Harness version era;
