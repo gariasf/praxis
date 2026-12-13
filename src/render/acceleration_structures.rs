@@ -218,7 +218,7 @@ const JUDGING_FRAMES: u32 = 8;
 /// The slack: how far the camera may be from where it judged a static
 /// Instance while that verdict stands: `JUDGED_AGAIN_PAST_METRES`, then an
 /// Anchor cell while the judgement that follows spreads over
-/// `JUDGING_FRAMES`.
+/// `JUDGING_FRAMES`, for a camera that moves no faster.
 const JUDGING_SLACK_METRES: f64 = JUDGED_AGAIN_PAST_METRES + ANCHOR_CELL_SIZE;
 
 /// Bytes a TLAS build uploads per filled entry on `backend`: the backend's
@@ -311,7 +311,8 @@ struct Verdict {
 struct Judging {
     next_slot: u32,
     slots_per_frame: u32,
-    /// Whether it changed an entry, which starts a build when it ends.
+    /// Whether it, or a judgement it took over from, changed an entry, which
+    /// starts a build when it ends.
     changed: bool,
 }
 
@@ -394,6 +395,15 @@ impl Verdict {
 struct StaticInstance {
     tlas_instance: wgpu::TlasInstance,
     position: InstancePosition,
+}
+
+/// Pushes `change` onto `changes`, first making room for `room` changes
+/// when it is full, so a frame's changes grow at most once per walk.
+fn push_change(changes: &mut Vec<EntryChange>, change: EntryChange, room: usize) {
+    if changes.len() == changes.capacity() {
+        changes.reserve(room);
+    }
+    changes.push(change);
 }
 
 /// What a judged static Instance's `StaticInstance` is made again from.
@@ -603,17 +613,18 @@ impl StaticTlas {
         mesh_pool: &MeshPool,
         at_once: bool,
     ) -> (Vec<EntryChange>, bool) {
-        let static_writes = (frame.instance_writes.iter())
-            .filter(|write| !write.moving)
+        let mut writes_left: usize = (frame.instance_writes.iter())
             .map(|write| write.instances.len())
             .sum();
-        let mut changes = Vec::with_capacity(static_writes);
+        let mut changes = Vec::new();
         let mut starts_build = false;
         let was_leaving_out = !self.left_out.is_empty();
         let judged_from = self.judge_again_once_strayed(&frame.camera, at_once);
         for write in &frame.instance_writes {
             let instances = &frame.instances[write.instances.clone()];
             for (slot, instance) in (write.first_slot..).zip(instances) {
+                let room = writes_left;
+                writes_left -= 1;
                 // A freed slot's Instance has no Mesh, so no BLAS.
                 let blas = (!write.moving)
                     .then(|| {
@@ -636,10 +647,14 @@ impl StaticTlas {
                     self.forget_judged(slot);
                     if let Some(entry) = self.release(slot) {
                         starts_build |= !held_far_proxy;
-                        changes.push(EntryChange {
-                            entry,
-                            instance: None,
-                        });
+                        push_change(
+                            &mut changes,
+                            EntryChange {
+                                entry,
+                                instance: None,
+                            },
+                            room,
+                        );
                     }
                     continue;
                 };
@@ -669,10 +684,14 @@ impl StaticTlas {
                     if verdict.left_out {
                         if let Some(entry) = self.release(slot) {
                             starts_build = true;
-                            changes.push(EntryChange {
-                                entry,
-                                instance: None,
-                            });
+                            push_change(
+                                &mut changes,
+                                EntryChange {
+                                    entry,
+                                    instance: None,
+                                },
+                                room,
+                            );
                         }
                         continue;
                     }
@@ -680,10 +699,14 @@ impl StaticTlas {
                 match self.entry_of(slot) {
                     Some(entry) => {
                         starts_build |= !far_proxy;
-                        changes.push(EntryChange {
-                            entry,
-                            instance: Some(instance),
-                        });
+                        push_change(
+                            &mut changes,
+                            EntryChange {
+                                entry,
+                                instance: Some(instance),
+                            },
+                            room,
+                        );
                     }
                     None => {
                         self.left_out.insert(slot, instance);
@@ -936,7 +959,6 @@ impl StaticTlas {
         };
         let end = (judging.next_slot.saturating_add(judging.slots_per_frame))
             .min(self.verdicts.len() as u32);
-        changes.reserve((end - judging.next_slot) as usize);
         for slot in judging.next_slot..end {
             let Some(verdict) = &mut self.verdicts[slot as usize] else {
                 continue;
@@ -945,15 +967,20 @@ impl StaticTlas {
             if left_out == verdict.left_out {
                 continue;
             }
+            let room = (end - slot) as usize;
             if left_out {
                 verdict.left_out = true;
                 self.small_left_out += 1;
                 if let Some(entry) = self.release(slot) {
                     judging.changed = true;
-                    changes.push(EntryChange {
-                        entry,
-                        instance: None,
-                    });
+                    push_change(
+                        changes,
+                        EntryChange {
+                            entry,
+                            instance: None,
+                        },
+                        room,
+                    );
                 }
             } else {
                 let placement = self.judged_placements[slot as usize]
@@ -965,17 +992,19 @@ impl StaticTlas {
                     );
                     continue;
                 };
-                if let Some(verdict) = &mut self.verdicts[slot as usize] {
-                    verdict.left_out = false;
-                }
+                verdict.left_out = false;
                 self.small_left_out -= 1;
                 match self.entry_of(slot) {
                     Some(entry) => {
                         judging.changed = true;
-                        changes.push(EntryChange {
-                            entry,
-                            instance: Some(instance),
-                        });
+                        push_change(
+                            changes,
+                            EntryChange {
+                                entry,
+                                instance: Some(instance),
+                            },
+                            room,
+                        );
                     }
                     None => {
                         self.left_out.insert(slot, instance);
@@ -2816,7 +2845,6 @@ pub(crate) mod tests {
         judge(&mut tlas, camera_metres);
         assert_eq!(slots_held(&tlas), [2, 3, 4]);
         assert_eq!(tlas.small_instances_left_out(), 2);
-        // It comes back placed as it was written.
         assert_eq!(
             entries(&tlas)[0],
             (2, anchored_transform(&at(1000.0, 1.0), tlas.bound.anchor))
