@@ -204,6 +204,10 @@ pub struct GpuFrameStats {
     /// The Probes disabled, as the frame's Probe update started, of the
     /// Cascade it updated; 0 in a frame without one.
     pub probes_disabled: u32,
+    /// The Probes the optimizer had moved off their grid points, as the
+    /// frame's Probe update started, of the Cascade it updated; 0 in a frame
+    /// without one.
+    pub probes_moved: u32,
     /// With the `probes` Render switch on, the lights the Light grid's cells
     /// had no room for, summed over cells: each lights no hit in a cell whose
     /// list it is missing from; 0 with it off.
