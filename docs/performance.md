@@ -40,6 +40,68 @@ its commit.
 | `LoadStaging::keep_slots` (`src/render/staging.rs`, called by `State::new` for `world`) | Taking a `StagingBelt` buffer for each Texture write cost 90.6 to 108.9 µs a MiB written, 1.07 to 1.29 ms a frame of the Far field's fill on average and 12.8 ms in one frame, beside a copy of 70.3 to 83.8 µs a MiB; into a kept slot it reads 1.8 to 1.9 µs a frame, and `world`'s CPU p99 3,538.6 to 3,753.0 µs against `main`'s 5,062.5 to 5,524.6 over three interleaved quiet rounds | M4 Pro, Metal | e8922330 with the change (2026-11-23, #989) | "`world`'s CPU p99: a fill frame's Texture writes created and zeroed their staging" below |
 | `StaticTlas`'s `PREFER_FAST_TRACE` (`src/render/acceleration_structures.rs`) | Created with `PREFER_FAST_BUILD` instead, the frame before a build's submit read 1,566 and 1,702 µs over its neighbours at the median against 1,303 to 1,348, the traversal held 53 and 51 frames past 12 ms of GPU against 31 to 34, and its GPU frame median read 6,582.6 and 6,599.2 µs against 6,436.0 to 6,482.9 | M4 Pro, Metal | ba5ec6d2 with a probe (2026-12-08, #1059) | "The traversal's GPU frame maximum: a static TLAS build runs beside the frame before it" below |
 
+## The traversal's GPU frame maximum after the static TLAS cull: a 113K-entry build on a 12 ms frame (2026-12-13, #1059)
+
+**Summary.** With small far static Instances left out of the static TLAS
+(#1398), the traversal's GPU frame maximum on the M4 Pro reads 15,524.2,
+15,767.6 and 15,851.5 µs, 93 to 95% of the 16,667 µs no frame may pass, on
+frame 23574 in all three runs. That frame submits a static TLAS build of
+112,990 entries and reads 3.3 to 3.6 ms over its neighbours, which read 11.9
+to 12.3 ms. A build's addition is down from 7.9 ms at most to 3.7, and every
+frame more than 2 ms over its neighbours is still beside a build. What has
+grown is the frame a build lands on: the traversal's GPU frame median reads
+10.3 to 10.5 ms against 7.5 ms before the contact term. Nothing here shows
+the maximum cannot pass the bound: the margin is 0.8 to 1.1 ms. The owner
+accepted this record in place of that proof on 2026-12-13; the next exit's
+profile reads the traversal again, and a frame past 16,667 µs reopens it.
+
+It affects `world`'s traversal, the one Reference run whose static TLAS is
+large and rebuilt in flight.
+
+Apple M4 Pro, macOS 27.2.1, Metal, a release build of `60413e5b` with a
+probe that writes a row per frame with its passes, its CPU stages and the
+entries of the build it submits, at 2560×1440, on AC power under
+`caffeinate -dims`, from 17:49 to 18:05 CET, after three quiet preflight
+reads in a row; no process held more than 6% of a core in the samples taken
+before and after each run.
+
+| `praxis traverse` | Run 1 | Run 2 | Run 3 |
+|---|---:|---:|---:|
+| GPU frame maximum, µs | 15,524.2 | 15,767.6 | 15,851.5 |
+| Its frame | 23574 | 23574 | 23574 |
+| GPU frame p99, µs | 12,214.2 | 12,448.2 | 12,490.2 |
+| GPU frame median, µs | 10,251.8 | 10,308.3 | 10,463.3 |
+| Frames past 16,667 µs of GPU | 0 | 0 | 0 |
+| Frames past 12 ms of GPU | 2,238 | 3,147 | 4,496 |
+| Of them: the frame before a build's submit / the frame that submits it / neither | 164 / 96 / 1,978 | 168 / 109 / 2,870 | 177 / 126 / 4,193 |
+| Static TLAS builds submitted | 545 | 545 | 545 |
+| Most entries a build holds / median | 119,596 / 22,695 | 119,596 / 22,695 | 119,596 / 22,695 |
+| GPU frame before a build's submit, over the median of the 31 frames around it: median / most, µs | 435 / 2,302 | 443 / 2,203 | 473 / 2,313 |
+| The same for the frame that submits it | 42 / 3,561 | 39 / 3,572 | 67 / 3,686 |
+| Frames more than 2 ms over that median / of them beside a build | 8 / 8 | 11 / 11 | 8 / 8 |
+
+12 ms no longer separates the frames beside a build from the rest: most
+frames on the diagonal read about 12 ms. Against one traversal of the same
+cull rule on `fab68ea3` (2026-12-12), before the contact term merged, the
+GPU frame median reads 10,251.8 to 10,463.3 µs against 7,513, and
+`shadow_mask_pass`, which records the contact pass, 4,144 to 4,241 µs at the
+median against 2,288. One traversal of a build that has the contact term
+but not the Probes' relocation, run after the turn beside a process at a
+third of a core, read the same frame as its maximum at 14,811.8 µs and
+`shadow_mask_pass` at 4,089 µs, so the contact term carries the rise; the
+relocation moved `probe_update` from 4.4 to 2.9 ms at the median and
+`lit_pass` from 2.1 to 1.6 ms.
+
+The previous section's first Open item is answered: several static TLASes
+were rejected on both adapters (#1341), and fewer entries became the cull
+this section measures (#1375, #1398).
+
+### Open
+
+1. What would lower the maximum further: a tighter cull rule, which changes
+   the windows' self-shadows the owner judged for #1398, or a cheaper
+   contact pass under the frame a build lands on.
+
 ## The traversal's GPU frame maximum: a static TLAS build runs beside the frame before it (2026-12-08, #1059)
 
 **Summary.** Every traversal frame past 12 ms of GPU on the M4 Pro is the
