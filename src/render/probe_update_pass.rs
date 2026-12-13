@@ -17,6 +17,7 @@ use crate::render::ray_scene::RayScene;
 use crate::render::readback::FrameTimestamps;
 use crate::render::renderer::SharedBuffers;
 use crate::render::shaders;
+use crate::render::sky_pass::SkyPass;
 use crate::stats::{Counted, FrameRecorder, GpuMemory, GpuMemoryKind};
 
 /// The Probe update's Timed pass, from the start of its schedule to the end
@@ -144,8 +145,12 @@ pub struct ProbeUpdatePass {
     interior_openings: Counted<wgpu::Buffer>,
     /// A `ProbeUpdateCounts`, which the GPU stats read back.
     counts: Counted<wgpu::Buffer>,
+    /// What each ray found, `PROBE_RAYS` per slot, counted while the groups
+    /// bind it.
+    #[cfg_attr(not(test), expect(dead_code))]
+    rays: Counted<wgpu::Buffer>,
     /// Counted while the groups bind them.
-    _buffers: [Counted<wgpu::Buffer>; 6],
+    _buffers: [Counted<wgpu::Buffer>; 5],
     /// Each Cascade's irradiance, its gradient and depth moments.
     layer_views: [[wgpu::TextureView; 3]; CASCADE_COUNT],
     uniform: ProbeUpdateUniform,
@@ -166,8 +171,10 @@ impl ProbeUpdatePass {
     /// The Cascades and their update, tracing the Ray scene, whose group is of
     /// `ray_scene_layout`, reading `shared`'s buffers, fetching each hit's
     /// triangle and Primitive from `mesh_pool`'s and its Material's Bounce
-    /// colour from `material_pool`'s; `frozen`, once every Cascade is filled,
-    /// as `record` says.
+    /// colour from `material_pool`'s, and a miss's sky from `sky_pass`'s
+    /// sky-view table; `frozen`, once every Cascade is filled, as `record`
+    /// says.
+    #[expect(clippy::too_many_arguments)]
     pub fn new(
         device: &wgpu::Device,
         memory: &GpuMemory,
@@ -175,6 +182,7 @@ impl ProbeUpdatePass {
         shared: &SharedBuffers,
         mesh_pool: &MeshPool,
         material_pool: &MaterialPool,
+        sky_pass: &SkyPass,
         frozen: bool,
     ) -> ProbeUpdatePass {
         let cascades = Cascades::new(device, memory);
@@ -371,6 +379,12 @@ impl ProbeUpdatePass {
                 ),
                 ("interior_boxes", interior_boxes.as_entire_binding()),
                 ("interior_openings", interior_openings.as_entire_binding()),
+                ("sky", sky_pass.uniform().as_entire_binding()),
+                ("sky_view", sampled(sky_pass.sky_view())),
+                (
+                    "sky_sampler",
+                    wgpu::BindingResource::Sampler(sky_pass.sampler()),
+                ),
             ],
         );
 
@@ -508,11 +522,11 @@ impl ProbeUpdatePass {
             interior_boxes,
             interior_openings,
             counts,
+            rays,
             _buffers: [
                 ray_directions,
                 ray_edges,
                 texel_edges,
-                rays,
                 texel_gradients,
                 schedule,
             ],
@@ -579,6 +593,11 @@ impl ProbeUpdatePass {
     #[cfg(test)]
     pub(crate) fn light_grid(&self) -> &wgpu::Buffer {
         self.light_grid.cells()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn rays(&self) -> &wgpu::Buffer {
+        &self.rays
     }
 
     /// The boxes of the last frame's Interior volumes.

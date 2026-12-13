@@ -189,6 +189,14 @@ struct LightUniform {
     has_sky: u32,
 }
 
+// What the CPU writes each frame for the sky (`SkyUniform`).
+struct SkyUniform {
+    // Clip space to camera-relative space.
+    inverse_view_projection: mat4x4<f32>,
+    toward_sun: vec3<f32>,
+    camera_altitude_km: f32,
+}
+
 // A light as the light buffer holds it, directional lights first, then point
 // lights. A point light's position arrives as an Anchor plus an offset
 // (ADR 0014), with its range; a directional light has no position, and its

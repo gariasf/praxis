@@ -140,7 +140,8 @@ fn trace_probe_rays(@builtin(global_invocation_id) invocation: vec3<u32>) {
     let hit = scene_hit.intersection;
     let result_index = slot * PROBE_RAYS + ray;
     if hit.kind == RAY_QUERY_INTERSECTION_NONE {
-        probe_rays[result_index] = vec4<f32>(light.ambient_illuminance.rgb / PI, PROBE_MISS);
+        let sky_radiance = select(light.ambient_illuminance.rgb / PI, sky_view_luminance(direction), light.has_sky != 0u);
+        probe_rays[result_index] = vec4<f32>(sky_radiance, PROBE_MISS);
         return;
     }
     // A TLAS entry's custom data is its Instance's slot.
