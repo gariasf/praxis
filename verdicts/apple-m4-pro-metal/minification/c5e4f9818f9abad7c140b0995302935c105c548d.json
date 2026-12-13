@@ -1,0 +1,17 @@
+{
+  "scene": "minification",
+  "metric": "gpu_frame_microseconds",
+  "shift": 0.06631656391912119,
+  "suspect": {
+    "commit": "4dcf8eb932954b4c70df61dcce6b183ccc6bab34",
+    "source_hash": "c5e4f9818f9abad7c140b0995302935c105c548d"
+  },
+  "predecessor": {
+    "commit": "ae4720c3b67f4a33a1459f220ec07a3e5e03f686",
+    "source_hash": "a4593e0f320bffc0c2af113ae095571344f99a51"
+  },
+  "state": "cleared",
+  "good": "ae4720c3b67f4a33a1459f220ec07a3e5e03f686",
+  "bad": "4dcf8eb932954b4c70df61dcce6b183ccc6bab34",
+  "pinned": null
+}
