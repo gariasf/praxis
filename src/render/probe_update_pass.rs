@@ -1100,7 +1100,8 @@ mod tests {
     }
 
     /// The camera starts five Anchor cells below the house's, moves up four,
-    /// a Chunk's edge, which re-anchors nothing, and in frame 160 the fifth,
+    /// a Chunk's edge, which re-anchors nothing but in frame 1 takes back the
+    /// house's small Instances left out from below, and in frame 160 the fifth,
     /// whose static TLAS, 320 m nearer its frame's origin, rays trace from
     /// the next frame on. Each Probe the Cascade still holds keeps the light
     /// it held before, over the frames that update each twice, but for the
@@ -1127,7 +1128,7 @@ mod tests {
         let builds: Vec<usize> = (0..stats.len())
             .filter(|&frame| stats[frame].static_tlas_build_time > Duration::ZERO)
             .collect();
-        assert_eq!(builds, [0, 160]);
+        assert_eq!(builds, [0, 1, 160]);
         for (frame, capture) in frames.iter().zip(&captures).skip(1) {
             let (shared, _, largest, changed) = difference(&captures[0], capture, DVec3::ZERO);
             assert_eq!(shared, 32 * 15 * 32, "frame {frame}");

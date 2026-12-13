@@ -208,8 +208,8 @@ const FAR_PROXY_BUILD_WAIT_FRAMES: u64 = 120;
 const KEPT_RADIUS_PER_METRE: f64 = 0.01;
 
 /// How far the camera strays from where every static Instance was last
-/// judged before each is judged again: a Chunk's edge.
-const JUDGED_AGAIN_PAST_METRES: f64 = CHUNK_EDGE_METRES;
+/// judged before each is judged again: two Anchor cells.
+const JUDGED_AGAIN_PAST_METRES: f64 = 2.0 * ANCHOR_CELL_SIZE;
 
 /// Frames a judgement of every static Instance spreads over, a share of
 /// slots in each.
@@ -2012,11 +2012,7 @@ pub(crate) mod tests {
 
         // The camera moves on, short of judging the Instances again, and
         // only the Moving Instance is written: no rebuild.
-        let away = [
-            LOAD_ANCHOR[0] + REANCHOR_CELLS,
-            LOAD_ANCHOR[1],
-            LOAD_ANCHOR[2],
-        ];
+        let away = [LOAD_ANCHOR[0] + 1, LOAD_ANCHOR[1], LOAD_ANCHOR[2]];
         assert!(!triangle.update(&mut tlas, away, vec![(1, unturned(0.0), true)]));
         // A static spawn and a despawn each rebuild it in their frame.
         let writes = vec![(3, unturned(-4.0), false)];
@@ -2046,7 +2042,7 @@ pub(crate) mod tests {
         let context = &triangle.context;
         let mut tlas = StaticTlas::new(&context.device, &gpu_memory(context), &context.queue, 8);
         // Large enough to be kept wherever the camera goes here.
-        let scale = 8.0;
+        let scale = 16.0;
         let scaled = glam::Mat3::from_diagonal(glam::Vec3::splat(scale));
         let at = |x| triangle.instance(LOAD_ANCHOR, [x, 0.0, 0.0], scaled);
         let translations = |tlas: &StaticTlas| {
@@ -2834,7 +2830,7 @@ pub(crate) mod tests {
         assert_eq!(tlas.small_instances_left_out(), 2);
         assert_eq!(tlas.instances_left_out(), 0);
 
-        // Within a Chunk's edge of where it judged, it judges nothing again,
+        // Within two Anchor cells of where it judged, it judges nothing again,
         // though slot 1 is now well within its reach.
         judge(&mut tlas, JUDGED_AGAIN_PAST_METRES - 1.0);
         assert_eq!(slots_held(&tlas), [0, 3, 4]);
@@ -2861,7 +2857,7 @@ pub(crate) mod tests {
         assert_eq!(tlas.small_instances_left_out(), 0);
     }
 
-    /// A judgement that starts as the camera strays a Chunk's edge takes a
+    /// A judgement that starts as the camera strays two Anchor cells takes a
     /// share of the slots each frame over `JUDGING_FRAMES`, however far the
     /// camera went, but judges every one at once in a frame that waits for
     /// the worker.
@@ -2874,7 +2870,7 @@ pub(crate) mod tests {
         let left_out_by_frame = |cameras_metres: &[f64], wait: bool| {
             let mut tlas =
                 StaticTlas::new(&context.device, &gpu_memory(context), &context.queue, 8);
-            let behind = triangle.instance(LOAD_ANCHOR, [-60.0, 0.0, 0.0], glam::Mat3::IDENTITY);
+            let behind = triangle.instance(LOAD_ANCHOR, [-100.0, 0.0, 0.0], glam::Mat3::IDENTITY);
             let writes = (0..3).map(|slot| (slot, behind)).collect();
             triangle.update_once(&mut tlas, seen_from(0.0, writes), wait);
             assert_eq!(tlas.small_instances_left_out(), 0);
@@ -2886,7 +2882,7 @@ pub(crate) mod tests {
                 .collect::<Vec<u32>>()
         };
         // Each is left out from there, a frame judging one slot.
-        let strayed = 300.0;
+        let strayed = 150.0;
         assert!(strayed > JUDGED_AGAIN_PAST_METRES && strayed <= JUDGING_SLACK_METRES);
         assert_eq!(left_out_by_frame(&[strayed; 3], false), [1, 2, 3]);
         assert_eq!(left_out_by_frame(&[strayed], true), [3]);
@@ -2906,11 +2902,11 @@ pub(crate) mod tests {
         let context = &triangle.context;
         let mut tlas = StaticTlas::new(&context.device, &gpu_memory(context), &context.queue, 8);
         let at = |x| triangle.instance(LOAD_ANCHOR, [x, 0.0, 0.0], glam::Mat3::IDENTITY);
-        let writes = vec![(0, at(-60.0)), (1, at(300.0))];
+        let writes = vec![(0, at(-100.0)), (1, at(150.0))];
         triangle.update_once(&mut tlas, seen_from(0.0, writes), true);
         triangle.update_once(&mut tlas, seen_from(0.0, Vec::new()), true);
         assert_eq!(slots_held(&tlas), [0, 1]);
-        let starts_build_by_frame = [300.0, 600.0, 600.0].map(|camera_metres| {
+        let starts_build_by_frame = [150.0, 300.0, 300.0].map(|camera_metres| {
             triangle.update_once(&mut tlas, seen_from(camera_metres, Vec::new()), false);
             (tlas.behind[tlas.bound_index].iter()).any(|batch| batch.starts_build)
         });
@@ -2918,7 +2914,7 @@ pub(crate) mod tests {
         let mut frames = 0;
         loop {
             std::thread::sleep(Duration::from_millis(1));
-            let update = triangle.update_once(&mut tlas, seen_from(600.0, Vec::new()), false);
+            let update = triangle.update_once(&mut tlas, seen_from(300.0, Vec::new()), false);
             if update.build_time.is_some() {
                 break;
             }
@@ -2929,9 +2925,9 @@ pub(crate) mod tests {
             );
         }
         while !matches!(tlas.spare, Some(Spare::Idle(_))) {
-            triangle.update_once(&mut tlas, seen_from(600.0, Vec::new()), false);
+            triangle.update_once(&mut tlas, seen_from(300.0, Vec::new()), false);
         }
-        triangle.update_once(&mut tlas, seen_from(600.0, Vec::new()), false);
+        triangle.update_once(&mut tlas, seen_from(300.0, Vec::new()), false);
         assert_eq!(slots_held(&tlas), [1]);
     }
 }
