@@ -123,7 +123,7 @@ dl.reading dd { margin: 0 0 4px; color: var(--ink-soft); font-size: 16px; }
     <dl>
       <dt>Runs</dt><dd>In every frame's <code>Renderer::upload</code>, inside <code>RayScene::begin_frame</code>, after the frame's loads are submitted and the BLASes awaiting compaction are taken a step, and before the dynamic TLAS's fill: <code>StaticTlas::update</code> takes the frame's entry changes, a running judgement's share among them (section 6), binds the spare whose build the frame before submitted, submits a build the worker has finished, and hands the idle spare to a new worker when the spare lacks a change, the bound TLAS lacks one that starts a build or one <code>FAR_PROXY_BUILD_WAIT_FRAMES</code> old, or the camera's Anchor is more than <code>REANCHOR_CELLS</code> from the bound TLAS's along an axis. The build runs on the worker thread, never in the frame's encoder.</dd>
       <dt>Reads</dt><dd>The <span class="concept" data-term="Frame data" data-tip="The per-frame collection of changed Instances, lights, camera and the Meshes the GPU bends that the renderer consumes in place of reading the ECS World. It lists no draws: the GPU culls Instances and builds its own.">Frame data</span>'s <code>number</code>, which stamps its entry changes, and its <code>instance_writes</code> with the <code>instances</code> they cover; of each static Instance's Mesh, its BLAS (<code>MeshPool::blas</code>), the radius of its widest Thin Primitive if every Primitive is one (<code>MeshPool::thin_radius_metres</code>), whether it is a Far proxy's (<code>MeshPool::is_far_proxy</code>) and its bounds (<code>MeshPool::get</code>); the camera's Anchor and its position in the Frame data's <code>CameraUniform</code>, every frame; the <code>wait_for_static_tlas</code> Render switch, which a capture sets.</dd>
-      <dt>Writes</dt><dd>The entry each static Instance's slot holds, with its mask, and each frame's entry changes, which both TLASes take; the Anchor of the bound TLAS's frame, which the camera uniform carries to the GPU as <code>tlas_anchor</code> and the dynamic TLAS shares; the static Instances it leaves out for want of an entry, by slot; each static Instance's verdict, kept or left out as small for its distance, by slot, and where the camera stood when the latest judgement started; the newest Frame data whose static changes rays trace, which <code>StaticTlas::traced_through</code> answers for the next frame, for <code>State</code> to hand the next prepare, and <code>StaticTlas::bound_traced_through</code> for this one.</dd>
+      <dt>Writes</dt><dd>The entry each static Instance's slot holds, with its mask, and each frame's entry changes, which both TLASes take; the Anchor of the bound TLAS's frame, which the camera uniform carries to the GPU as <code>tlas_anchor</code> and the dynamic TLAS shares; the static Instances it leaves out for want of an entry, by slot; each static Instance's verdict, kept or left out as small for its distance, and its placement, by slot, and where the camera stood when the latest judgement started; the newest Frame data whose static changes rays trace, which <code>StaticTlas::traced_through</code> answers for the next frame, for <code>State</code> to hand the next prepare, and <code>StaticTlas::bound_traced_through</code> for this one.</dd>
       <dt>Builds</dt><dd>Both TLASes, empty, at creation; then one <code>build_acceleration_structures</code> of the spare alone, recorded and finished on the worker into a command buffer of its own, which the main thread submits before the frame's, when the bound TLAS lacks a change that starts a build, a judgement's last share among them, has waited <code>FAR_PROXY_BUILD_WAIT_FRAMES</code> on a Far proxy's, or is to re-anchor.</dd>
       <dt>Bind groups</dt><dd>Group 2 of a pass that traces, <code>RAY_SCENE</code>, as <code>static_tlas</code> beside the dynamic TLAS: one group per TLAS, built once in <code>RayScene::new</code> since each is rebuilt in place. The shadow mask pass and the <span class="concept" data-term="Probe update" data-tip="A frame's work that traces rays from a share of one Cascade's Probes, shades their hits and blends the result into what those Probes hold. Frozen, once every Cascade is filled, a frame does none of that work but counts the update as done, so the Cascades follow the camera as they would.">Probe update</span>'s trace set the one <code>RayScene::bind_group</code> returns, the bound TLAS's by <code>StaticTlas::bound_index</code>.</dd>
       <dt>Shader</dt><dd>Queried in <code>first_intersection</code>, <code>src/render/shaders/ray_scene.wgsl</code>, a part of the shadow mask pass's shader module and of the Probe update's trace module.</dd>
@@ -262,9 +262,9 @@ pub struct StaticTlas {
     /// The verdict on each static Instance but a Far proxy's, by slot, up
     /// to the highest slot that held one.
     verdicts: Vec&lt;Option&lt;Verdict&gt;&gt;,
-    /// The static Instance of each slot with a verdict, by slot, which one
-    /// that turns back to kept takes its entry with.
-    judged_instances: Vec&lt;Option&lt;StaticInstance&gt;&gt;,
+    /// The placement of each slot with a verdict, by slot, which one that
+    /// turns back to kept takes its entry with.
+    judged_placements: Vec&lt;Option&lt;JudgedPlacement&gt;&gt;,
     /// The camera's position when the latest judgement started.
     judged_from: Option&lt;InstancePosition&gt;,
     /// The judgement still spreading over its frames, if one is.
@@ -316,7 +316,7 @@ pub fn new(
         far_proxy_by_slot: Vec::new(),
         entry_upload_bytes: tlas_entry_upload_bytes(device.adapter_info().backend),
         verdicts: Vec::new(),
-        judged_instances: Vec::new(),
+        judged_placements: Vec::new(),
         judged_from: None,
         judging: None,
         small_left_out: 0,
@@ -334,6 +334,9 @@ fn entry_changes(
     mesh_pool: &amp;MeshPool,
     at_once: bool,
 ) -&gt; (Vec&lt;EntryChange&gt;, bool) {
+    let mut writes_left: usize = (frame.instance_writes.iter())
+        .map(|write| write.instances.len())
+        .sum();
     let mut changes = Vec::new();
     let mut starts_build = false;
     let was_leaving_out = !self.left_out.is_empty();
@@ -341,6 +344,8 @@ fn entry_changes(
     for write in &amp;frame.instance_writes {
         let instances = &amp;frame.instances[write.instances.clone()];
         for (slot, instance) in (write.first_slot..).zip(instances) {
+            let room = writes_left;
+            writes_left -= 1;
             // A freed slot's Instance has no Mesh, so no BLAS.
             let blas = (!write.moving)
                 .then(|| {
@@ -359,18 +364,23 @@ fn entry_changes(
                 .flatten();
             let held_far_proxy =
                 (self.far_proxy_by_slot.get_mut(slot as usize)).is_some_and(std::mem::take);
-            self.forget_judged(slot);
             let Some((blas, thin_radius_metres, far_proxy, mesh)) = blas else {
+                self.forget_judged(slot);
                 if let Some(entry) = self.release(slot) {
                     starts_build |= !held_far_proxy;
-                    changes.push(EntryChange {
-                        entry,
-                        instance: None,
-                    });
+                    push_change(
+                        &amp;mut changes,
+                        EntryChange {
+                            entry,
+                            instance: None,
+                        },
+                        room,
+                    );
                 }
                 continue;
             };
             if far_proxy {
+                self.forget_judged(slot);
                 let slot = slot as usize;
                 if slot &gt;= self.far_proxy_by_slot.len() {
                     self.far_proxy_by_slot.resize(slot + 1, false);
@@ -378,25 +388,31 @@ fn entry_changes(
                 self.far_proxy_by_slot[slot] = true;
             }
             let instance_data = instance;
+            let transform = unplaced_transform(instance_data);
+            let position = InstancePosition::of(instance_data);
             let instance = StaticInstance {
-                tlas_instance: tlas_instance(
-                    blas,
-                    unplaced_transform(instance_data),
-                    slot,
-                    thin_radius_metres,
-                ),
-                position: InstancePosition::of(instance_data),
+                tlas_instance: tlas_instance(blas, transform, slot, thin_radius_metres),
+                position,
             };
             if !far_proxy {
                 let verdict = Verdict::of(instance_data, mesh, &amp;judged_from);
-                self.judge(slot, verdict, instance.clone());
+                let placement = JudgedPlacement {
+                    mesh: instance_data.mesh,
+                    transform,
+                    position,
+                };
+                self.judge(slot, verdict, placement);
                 if verdict.left_out {
                     if let Some(entry) = self.release(slot) {
                         starts_build = true;
-                        changes.push(EntryChange {
-                            entry,
-                            instance: None,
-                        });
+                        push_change(
+                            &amp;mut changes,
+                            EntryChange {
+                                entry,
+                                instance: None,
+                            },
+                            room,
+                        );
                     }
                     continue;
                 }
@@ -404,10 +420,14 @@ fn entry_changes(
             match self.entry_of(slot) {
                 Some(entry) =&gt; {
                     starts_build |= !far_proxy;
-                    changes.push(EntryChange {
-                        entry,
-                        instance: Some(instance),
-                    });
+                    push_change(
+                        &amp;mut changes,
+                        EntryChange {
+                            entry,
+                            instance: Some(instance),
+                        },
+                        room,
+                    );
                 }
                 None =&gt; {
                     self.left_out.insert(slot, instance);
@@ -415,7 +435,7 @@ fn entry_changes(
             }
         }
     }
-    starts_build |= self.judge_share(&amp;judged_from, &amp;mut changes);
+    starts_build |= self.judge_share(&amp;judged_from, mesh_pool, &amp;mut changes);
     while !self.left_out.is_empty()
         &amp;&amp; let Some(entry) = self.take_entry()
     {
@@ -437,6 +457,15 @@ fn entry_changes(
     (changes, starts_build)
 }</code></pre>
   <p class="code-source"><code>StaticTlas::entry_changes</code>, <code>src/render/acceleration_structures.rs</code>, which <code>StaticTlas::update</code> calls first.</p>
+<pre class="code"><code>/// Pushes `change` onto `changes`, first making room for `room` changes
+/// when it is full, so a frame's changes grow at most once per walk.
+fn push_change(changes: &amp;mut Vec&lt;EntryChange&gt;, change: EntryChange, room: usize) {
+    if changes.len() == changes.capacity() {
+        changes.reserve(room);
+    }
+    changes.push(change);
+}</code></pre>
+  <p class="code-source"><code>push_change</code>, <code>src/render/acceleration_structures.rs</code>, through which <code>entry_changes</code> and <code>judge_share</code> push every change.</p>
 <pre class="code"><code>/// The entry of `slot`'s static Instance, taking one if it has none;
 /// None when it is full.
 fn entry_of(&amp;mut self, slot: u32) -&gt; Option&lt;u32&gt; {
@@ -479,7 +508,7 @@ fn take_entry(&amp;mut self) -&gt; Option&lt;u32&gt; {
 }</code></pre>
   <p class="code-source"><code>StaticTlas::entry_of</code>, <code>StaticTlas::release</code>, <code>StaticTlas::hold</code> and <code>StaticTlas::take_entry</code>, <code>src/render/acceleration_structures.rs</code>.</p>
   <p>Prepare writes Instances in runs of consecutive slots, each run an <code>InstanceWrite</code> flagged <code>moving</code> where its Instances are <span class="concept" data-term="Moving Instance" data-tip="An Instance whose entity the fixed schedule moves, so the entity carries its previous World transform. It is rewritten each frame and rebuilt into the dynamic TLAS; every other Instance is static.">Moving Instances</span>, and splits a run where the flag changes. The update walks every written slot. A static Instance gets its Mesh's BLAS, found through the Handle of the Mesh at the index the Instance names (<code>MeshPool::handle_at</code>), with the Mesh's thin radius, which sets the entry's mask (below), whether it is a Far proxy's, and the Mesh itself (<code>MeshPool::get</code>), whose bounds it is judged by (section 6); a Moving Instance gets none, so a static Instance that starts to move empties its entry the frame it does. A freed slot is written an Instance whose Mesh is <code>NO_MESH</code>, which no Mesh is loaded at, and a Mesh loaded <code>MeshUse::Drawn</code> has no BLAS, so both empty the entry.</p>
-  <p>Every written slot first drops the verdict it held (<code>forget_judged</code>). A written static Instance but a Far proxy's is then judged, from where the camera stood when the latest judgement started (section 6), and <code>judge</code> holds its verdict and its <code>StaticInstance</code> by slot, in two tables: one left out as small for its distance frees the entry its slot held, if any, a change that starts a build, and takes none. Any other written static Instance asks <code>entry_of</code> for its slot's entry: the one the slot already holds, else the last entry freed, else the next fresh one below the capacity, and when neither is left its Instance waits in <code>left_out</code>, keyed by slot. The entry's new Instance becomes an <code>EntryChange</code>, pushed into the frame's list: a <code>StaticInstance</code>, whose TLAS Instance holds the rotation and scale rows and no translation yet (<code>unplaced_transform</code>), beside the Instance's position, from which each TLAS composes the translation in its own frame (section 3); a frame that changes nothing static allocates no list. A write with no BLAS calls <code>release</code>, which frees the slot's entry into <code>free_entries</code>, drops it from <code>entry_by_slot</code>, a table indexed by slot, and returns the entry to empty. After the writes, the running judgement, if one is, judges its share of slots (<code>judge_share</code>, section 6), and then the waiting Instances take whatever entries are still free, lowest slot first, each a change. So prepare's slots never limit what it holds: a <span class="concept" data-term="Chunk" data-tip="A fixed-size vertical column of the Game world, addressed by integer coordinates, that loads and unloads as a unit with its Placements and lights. A Placement belongs to the Chunk that holds its pivot, so its Mesh may reach past the Chunk&#39;s edge.">Chunk</span>'s range, which comes past the highest slot taken, traces whether it lies under the capacity or not. Entries are taken in write order, and wgpu-core builds from the filled entries in entry order, skipping empty ones, so a scene whose first frame writes its static Instances in slot order builds from the list it built from when entries were slots.</p>
+  <p>A written static Instance but a Far proxy's is judged, from where the camera stood when the latest judgement started (section 6), and <code>judge</code> holds its verdict and its placement by slot, in two tables, in place of any verdict the slot held: one left out as small for its distance frees the entry its slot held, if any, a change that starts a build, and takes none. Any other written static Instance asks <code>entry_of</code> for its slot's entry: the one the slot already holds, else the last entry freed, else the next fresh one below the capacity, and when neither is left its Instance waits in <code>left_out</code>, keyed by slot. The entry's new Instance becomes an <code>EntryChange</code>, pushed into the frame's list: a <code>StaticInstance</code>, whose TLAS Instance holds the rotation and scale rows and no translation yet (<code>unplaced_transform</code>), beside the Instance's position, from which each TLAS composes the translation in its own frame (section 3). The list starts empty and is reserved only when a push finds it full (<code>push_change</code>), for every write left in the walk, the one pushed included, so a frame that changes no entry allocates none, as the Baselines' <code>heap_allocations</code> read, and a Chunk's load grows it at most once rather than by doubling. A write with no BLAS calls <code>release</code>, which frees the slot's entry into <code>free_entries</code>, drops it from <code>entry_by_slot</code>, a table indexed by slot, and returns the entry to empty; it and a Far proxy's write drop the slot's verdict, if it had one (<code>forget_judged</code>). After the writes, the running judgement, if one is, judges its share of slots (<code>judge_share</code>, section 6), and then the waiting Instances take whatever entries are still free, lowest slot first, each a change. So prepare's slots never limit what it holds: a <span class="concept" data-term="Chunk" data-tip="A fixed-size vertical column of the Game world, addressed by integer coordinates, that loads and unloads as a unit with its Placements and lights. A Placement belongs to the Chunk that holds its pivot, so its Mesh may reach past the Chunk&#39;s edge.">Chunk</span>'s range, which comes past the highest slot taken, traces whether it lies under the capacity or not. Entries are taken in write order, and wgpu-core builds from the filled entries in entry order, skipping empty ones, so a scene whose first frame writes its static Instances in slot order builds from the list it built from when entries were slots.</p>
   <p>A <span class="concept" data-term="Far proxy" data-tip="A Mesh cooked per Chunk, drawn in place of the Chunk's Placements while the Chunk is within the View distance and not drawn, outside the Load radius or a Late Chunk within it: the Chunk's static Placements merged, with a Material baked for it and the Chunk's ground tiles (ADR 0026). LOD stays a Mesh's, a Far proxy's included: its LOD 0 is the merge as cooked, within a pixel of the Placements at the Load radius.">Far proxy</span> is a static Instance like any other. Its Mesh, loaded as <code>MeshUse::FarProxy</code>, is traced, so it has a BLAS of its LOD 0, and prepare draws each Resident Far proxy as a Chunk of one Placement, in a slot after the loaded Chunks' ranges: it writes the proxy's Instance while the proxy is drawn, and an Instance with no Mesh while its Chunk is drawn instead or once it is released. Its entry so joins and leaves through the same writes, and a swap at the Load radius is one frame that releases one side's entries and fills the other's. What differs is whether the change starts a build. <code>entry_changes</code> marks each slot whose Instance is a Far proxy's in <code>far_proxy_by_slot</code>, and returns, beside the changes, whether one starts a build: a filled entry whose Mesh is not a Far proxy's, an emptied entry whose slot did not hold one, a left-out Instance admitted that is not one, or a judgement's last share once the judgement changed an entry. A Far proxy is never judged, so none is left out as small. A frame of Far proxy changes alone hands them to both TLASes like any other but starts no build for them (section 4). A Chunk's Placements, which a swap writes in the same frame, start one, so a swap waits no longer than any other change.</p>
 <pre class="code"><code>/// How many of the narrowest width class's lower bound, 3.125 mm, a metre
 /// holds; each class's bound is twice the one before.
@@ -1020,7 +1049,7 @@ const JUDGING_FRAMES: u32 = 8;
 /// The slack: how far the camera may be from where it judged a static
 /// Instance while that verdict stands: `JUDGED_AGAIN_PAST_METRES`, then an
 /// Anchor cell while the judgement that follows spreads over
-/// `JUDGING_FRAMES`.
+/// `JUDGING_FRAMES`, for a camera that moves no faster.
 const JUDGING_SLACK_METRES: f64 = JUDGED_AGAIN_PAST_METRES + ANCHOR_CELL_SIZE;</code></pre>
   <p class="code-source"><code>KEPT_RADIUS_PER_METRE</code>, <code>JUDGED_AGAIN_PAST_METRES</code>, <code>JUDGING_FRAMES</code> and <code>JUDGING_SLACK_METRES</code>, <code>src/render/acceleration_structures.rs</code>: <code>CHUNK_EDGE_METRES</code> is 256 m and <code>ANCHOR_CELL_SIZE</code> 64 m, so the slack is 320 m.</p>
 <pre class="code"><code>/// Whether a static Instance is left out as small for its distance from the
@@ -1040,7 +1069,8 @@ struct Verdict {
 struct Judging {
     next_slot: u32,
     slots_per_frame: u32,
-    /// Whether it changed an entry, which starts a build when it ends.
+    /// Whether it, or a judgement it took over from, changed an entry, which
+    /// starts a build when it ends.
     changed: bool,
 }</code></pre>
 <pre class="code"><code>impl InstancePosition {
@@ -1070,9 +1100,10 @@ impl Verdict {
             offset: (glam::Vec3::from(instance_data.offset) + placed).to_array(),
         };
         let largest_scale = [x_axis, y_axis, z_axis]
-            .map(glam::Vec3::length)
+            .map(glam::Vec3::length_squared)
             .into_iter()
-            .fold(0.0, f32::max);
+            .fold(0.0, f32::max)
+            .sqrt();
         let radius_metres = 0.5 * (highest - lowest).length() * largest_scale;
         let kept_within_metres =
             (f64::from(radius_metres) / KEPT_RADIUS_PER_METRE + JUDGING_SLACK_METRES) as f32;
@@ -1127,6 +1158,57 @@ fn judge_again_once_strayed(
   <p class="code-source"><code>StaticTlas::judge_again_once_strayed</code>, <code>src/render/acceleration_structures.rs</code>, which <code>entry_changes</code> calls first, with <code>at_once</code> the update's <code>wait</code>.</p>
   <p>The first Frame data sets <code>judged_from</code> to its camera, with nothing to judge again: each static Instance is judged as it is written, from <code>judged_from</code> (section 2). Once the camera is more than <code>JUDGED_AGAIN_PAST_METRES</code> from <code>judged_from</code>, a judgement starts there: <code>judged_from</code> moves to the camera, which every written Instance is judged from from then on, and a <code>Judging</code> sets out to reach every slot in <code>JUDGING_FRAMES</code> frames, as many slots a frame as the verdict table's length over 8, rounded up; the table runs by slot up to the highest that held a judged Instance, so slots of Moving Instances and Far proxies count in a share and are passed over. A camera that strays a Chunk's edge again before the judgement ends starts a new one from slot 0 at its new position, which takes over whether the old one changed an entry, so the entries the old one changed still start a build when the new one ends.</p>
   <p>One case judges every slot in one frame: a frame that waits for the worker, as a capture's does, judges at once a judgement that starts in it, so no frame a capture draws holds verdicts a judgement has yet to reach. Any other judgement spreads, however far the camera went, a jump included. So the slack holds for every verdict only under a camera no faster than an Anchor cell over 8 frames; a faster one, or one that jumps, can stand nearer an Instance left out than the rule allows until the judgement ends.</p>
+<pre class="code"><code>/// What a judged static Instance's `StaticInstance` is made again from.
+#[derive(Clone, Copy)]
+struct JudgedPlacement {
+    /// The Mesh's index in the Mesh pool.
+    mesh: u32,
+    /// Its transform, unplaced.
+    transform: [f32; 12],
+    position: InstancePosition,
+}
+
+impl JudgedPlacement {
+    /// The static Instance in `slot` that it places, with its Mesh's BLAS
+    /// from `mesh_pool`; `None` if the Mesh has none.
+    fn instance(&amp;self, slot: u32, mesh_pool: &amp;MeshPool) -&gt; Option&lt;StaticInstance&gt; {
+        let handle = mesh_pool.handle_at(self.mesh)?;
+        Some(StaticInstance {
+            tlas_instance: tlas_instance(
+                mesh_pool.blas(handle)?,
+                self.transform,
+                slot,
+                mesh_pool.thin_radius_metres(handle),
+            ),
+            position: self.position,
+        })
+    }
+}
+
+/// Holds `verdict` as `slot`'s, in place of any it had, on its static
+/// Instance placed as `placement`.
+fn judge(&amp;mut self, slot: u32, verdict: Verdict, placement: JudgedPlacement) {
+    let slot = slot as usize;
+    if slot &gt;= self.verdicts.len() {
+        self.verdicts.resize(slot + 1, None);
+        self.judged_placements.resize(slot + 1, None);
+    }
+    let was_left_out = self.verdicts[slot].is_some_and(|earlier| earlier.left_out);
+    self.small_left_out =
+        self.small_left_out + u32::from(verdict.left_out) - u32::from(was_left_out);
+    self.verdicts[slot] = Some(verdict);
+    self.judged_placements[slot] = Some(placement);
+}
+
+/// Drops `slot`'s verdict, if it has one.
+fn forget_judged(&amp;mut self, slot: u32) {
+    let Some(verdict) = (self.verdicts.get_mut(slot as usize)).and_then(Option::take) else {
+        return;
+    };
+    self.judged_placements[slot as usize] = None;
+    self.small_left_out -= u32::from(verdict.left_out);
+}</code></pre>
+  <p class="code-source"><code>JudgedPlacement</code>, <code>JudgedPlacement::instance</code>, <code>StaticTlas::judge</code> and <code>StaticTlas::forget_judged</code>, <code>src/render/acceleration_structures.rs</code>.</p>
 <pre class="code"><code>/// Judges the running judgement's share of slots from `judged_from`,
 /// leaving out and taking back entries as their verdicts change; returns
 /// whether the judgement ended having changed one, which starts a build.
@@ -1134,6 +1216,7 @@ fn judge_again_once_strayed(
 fn judge_share(
     &amp;mut self,
     judged_from: &amp;InstancePosition,
+    mesh_pool: &amp;MeshPool,
     changes: &amp;mut Vec&lt;EntryChange&gt;,
 ) -&gt; bool {
     let Some(mut judging) = self.judging.take() else {
@@ -1149,27 +1232,44 @@ fn judge_share(
         if left_out == verdict.left_out {
             continue;
         }
-        verdict.left_out = left_out;
+        let room = (end - slot) as usize;
         if left_out {
+            verdict.left_out = true;
             self.small_left_out += 1;
             if let Some(entry) = self.release(slot) {
                 judging.changed = true;
-                changes.push(EntryChange {
-                    entry,
-                    instance: None,
-                });
+                push_change(
+                    changes,
+                    EntryChange {
+                        entry,
+                        instance: None,
+                    },
+                    room,
+                );
             }
         } else {
+            let placement = self.judged_placements[slot as usize]
+                .expect("a slot with a verdict holds its placement");
+            let Some(instance) = placement.instance(slot, mesh_pool) else {
+                tracing::warn!(
+                    slot,
+                    "a static Instance's Mesh has no BLAS: it stays left out"
+                );
+                continue;
+            };
+            verdict.left_out = false;
             self.small_left_out -= 1;
-            let instance = (self.judged_instances[slot as usize].clone())
-                .expect("a slot with a verdict holds its static Instance");
             match self.entry_of(slot) {
                 Some(entry) =&gt; {
                     judging.changed = true;
-                    changes.push(EntryChange {
-                        entry,
-                        instance: Some(instance),
-                    });
+                    push_change(
+                        changes,
+                        EntryChange {
+                            entry,
+                            instance: Some(instance),
+                        },
+                        room,
+                    );
                 }
                 None =&gt; {
                     self.left_out.insert(slot, instance);
@@ -1185,7 +1285,7 @@ fn judge_share(
     judging.changed
 }</code></pre>
   <p class="code-source"><code>StaticTlas::judge_share</code>, <code>src/render/acceleration_structures.rs</code>, which <code>entry_changes</code> calls after the frame's writes.</p>
-  <p>A share judges a slot again from its <code>Verdict</code> alone, without the Frame data that wrote it, reading <code>leaves_out_from</code> over the small table and nothing else for a verdict that stands. The slot's <code>StaticInstance</code> waits in <code>judged_instances</code>, a second table <code>judge</code> fills beside the verdict, read only when a verdict turns back to kept. A verdict that turns to left out frees the slot's entry through <code>release</code>, which also drops the Instance from the left-out set should a full TLAS have held it there; one that turns back clones its <code>StaticInstance</code> from that table and asks <code>entry_of</code> for an entry and, when every entry is filled, waits in the left-out set as any written Instance would. Each turn changes <code>small_left_out</code>, as <code>judge</code> and <code>forget_judged</code> do for a written slot's verdict, so the count is the verdicts left out at every frame. A share's changes go into the frame's batch like a write's, but start no build: the next build any change, a re-anchor or a Far proxy's wait starts brings them, and the catch-ups take them meanwhile. The last share returns whether the judgement changed an entry, and if it did the frame's batch starts a build, an empty batch when the share itself changed none (section 4). A judgement so adds at most one build, however many entries it turns.</p>
+  <p>A share judges a slot again from its <code>Verdict</code> alone, without the Frame data that wrote it, reading <code>leaves_out_from</code> over the small table and nothing else for a verdict that stands. The slot's placement, its Mesh's index, its transform unplaced and its position, waits in <code>judged_placements</code>, a second table <code>judge</code> fills beside the verdict, read only when a verdict turns back to kept. A verdict that turns to left out frees the slot's entry through <code>release</code>, which also drops the Instance from the left-out set should a full TLAS have held it there; one that turns back makes its <code>StaticInstance</code> again from its placement, with the BLAS the Mesh pool holds for that Mesh (<code>JudgedPlacement::instance</code>), and asks <code>entry_of</code> for an entry and, when every entry is filled, waits in the left-out set as any written Instance would. A Mesh with no BLAS by then keeps its verdict left out, with a warning. Each turn changes <code>small_left_out</code>, as <code>judge</code> does for a written slot's verdict, less the one it replaces, and <code>forget_judged</code> for a dropped one, so the count is the verdicts left out at every frame. A share's pushes reserve the same way, for the slots left in its share, the one pushed included. A share's changes go into the frame's batch like a write's, but start no build: the next build any change, a re-anchor or a Far proxy's wait starts brings them, and the catch-ups take them meanwhile. The last share returns whether the judgement changed an entry, and if it did the frame's batch starts a build, an empty batch when the share itself changed none (section 4). A judgement so adds at most one build, however many entries it turns.</p>
   <p>What a verdict leaves out is the entry alone. The Instance keeps its slot and is drawn, and prepare and the Instance buffer know nothing of the verdict. Once a build brings the change, neither a shadow ray nor a probe ray meets it: it casts no shadow, and a probe ray passes on to what lies behind it, or to the sky. A Moving Instance is never judged, and a static Instance that starts to move drops its verdict the frame it does. <code>StaticTlas::small_instances_left_out</code> returns the count, which Frame stats take each frame as <code>small_static_instances_left_out</code>, shown on the counts line beside <code>static_instances_left_out</code>; a bench takes it at its median frame and a comparison reports it without judging it, as the choice the static TLAS makes by its rule, which its tests pin.</p>
 </section>
 
@@ -1301,7 +1401,7 @@ fn first_intersection(flags: u32, mask: u32, origin: vec3&lt;f32&gt;, direction:
       <tr><td><code>a_static_instance_in_a_slot_past_its_capacity_is_traced</code></td><td><code>src/render/acceleration_structures.rs</code></td><td>at a capacity of 2, beside a Moving Instance in slot 0, a static Instance in slot 5 is hit by a ray and none is left out</td></tr>
       <tr><td><code>it_holds_the_loaded_chunks_and_the_static_renderables_static_instances</code></td><td><code>src/render/acceleration_structures.rs</code></td><td>from <code>FramePreparer</code>'s Frame data, a loaded Chunk's two Placements and two static Renderables are held and a Moving Renderable is not; despawning one static Renderable drops its slot; a held Chunk's Placements leave and return once it is drawn again</td></tr>
       <tr><td><code>static_instances_past_its_capacity_are_left_out_counted_and_warned_about_once</code></td><td><code>src/render/acceleration_structures.rs</code></td><td>at a capacity of 2, static Instances in slots 0 to 3 leave 2 out, freeing slot 3 leaves 1, rewriting slot 2 leaves 1, freeing slot 0 admits slot 2's and leaves none, slots 1 and 2 are held, and one warning is logged</td></tr>
-      <tr class="focus"><td><code>a_small_far_static_instance_is_left_out_until_the_camera_nears_it_and_a_far_proxys_never_is</code></td><td><code>src/render/acceleration_structures.rs</code></td><td>waiting for the worker, triangles along +X seen from the load camera: one whose sphere's centre is 1 m inside the distance it is kept within is held, one 1 m past it and one 1,000 m out are left out, and one 1,000 m out scaled by 40 and a Far proxy 1,000 m out are held, two counted as small and none for want of an entry; a camera 1 m short of a Chunk's edge judges nothing again; one farther, near the 1,000 m triangles, leaves the first two out and takes the third back once a judgement's frames have passed; freeing one left-out slot and rewriting the other near the camera holds it and counts none as small</td></tr>
+      <tr class="focus"><td><code>a_small_far_static_instance_is_left_out_until_the_camera_nears_it_and_a_far_proxys_never_is</code></td><td><code>src/render/acceleration_structures.rs</code></td><td>waiting for the worker, triangles along +X seen from the load camera: one whose sphere's centre is 1 m inside the distance it is kept within is held, one 1 m past it and one 1,000 m out are left out, and one 1,000 m out scaled by 40 and a Far proxy 1,000 m out are held, two counted as small and none for want of an entry; a camera 1 m short of a Chunk's edge judges nothing again; one farther, near the 1,000 m triangles, leaves the first two out and takes the third back, placed as it was written, once a judgement's frames have passed; freeing one left-out slot and rewriting the other near the camera holds it and counts none as small</td></tr>
       <tr class="focus"><td><code>a_judgement_spreads_over_its_frames_unless_the_frame_waits</code></td><td><code>src/render/acceleration_structures.rs</code></td><td>three static Instances 60 m behind the load camera, each left out from 300 m along +X, past a Chunk's edge and within the slack: without waiting, one more is left out in each of three frames; waiting for the worker, all three in one frame; at ten times the slack, a jump, still one more in each of three frames</td></tr>
       <tr class="focus"><td><code>a_spread_judgement_starts_a_build_when_it_ends</code></td><td><code>src/render/acceleration_structures.rs</code></td><td>two static Instances held, at &minus;60 m and 300 m; without waiting, a camera at 300 m starts a judgement whose first share leaves the first out, and a camera at 600 m the next frame supersedes it with one whose shares change nothing; only that one's last frame starts a build, which is submitted within <code>FAR_PROXY_BUILD_WAIT_FRAMES</code> frames; once it is bound, the second alone is held</td></tr>
       <tr><td><code>the_checked_in_budgets_give_these_render_capacities</code></td><td><code>src/render/renderer.rs</code></td><td>the checked-in Budgets give the static TLAS 264,720 entries, beside the Instance slots, the lights and the load bytes per frame</td></tr>
@@ -1360,7 +1460,7 @@ fn first_intersection(flags: u32, mask: u32, origin: vec3&lt;f32&gt;, direction:
   <p><b>A Chunk's edge away.</b> A camera can travel without a Chunk change, straight up or within the Load radius of a scene that loads everything, and a build that a change starts keeps the frame, so only a stray camera moves it: a build that moves the frame runs once the camera's Anchor is more than four cells from the bound TLAS's along an axis. Four cells, a Chunk's edge, keeps what the camera adds to a ray's offset under 4.9 mm, for the price of a full rebuild per just over 256 to 320 m of travel. <code>world</code>, whose camera flies, pays it about every 320 m of its flight; no other Reference scene's camera strays that far.</p>
   <p><b>Far proxies join the next build.</b> Every build is of every entry, and <code>world</code>'s view holds about 250,000 static Instances, and at its camera's 50 m a second Far proxies cross the View distance several times a second. With each crossing starting a build, the worker would rebuild almost without pause and frames would sit on a build's submit. A Far proxy's change alone therefore waits for the next build another change or a re-anchor starts, or for <code>FAR_PROXY_BUILD_WAIT_FRAMES</code>, 120 frames, so a proxy that appears where nothing else changes is still traced. A swap at the Load radius writes the Chunk's Placements in the same frame, which start a build, so the frames the draw and the shadows disagree there stay as few as for any load. <code>frames_until_traced</code> counts from the earliest change that starts a build, so a waiting Far proxy does not enter it.</p>
   <p><b>A width class in the mask.</b> A Thin Primitive is drawn a pixel wide where it would be narrower, so its shadow, traced at its true width, breaks into dots where it falls under a pixel. The one per-entry field a ray filters on in traversal is the 8-bit mask, so the width goes there, binned: bit 0 for everything ordinary, and seven classes that double from 3.125 mm, past which a tube is wide enough to cast at any pixel that sees it. The ray side then leaves out the classes too narrow for its receiver's pixel at no cost per triangle (<a href="shadow-mask.html#ray">the shadow mask pass</a>). One entry holds one mask, so a Mesh that mixes thin and ordinary Primitives keeps the ordinary bit and casts everywhere, as before, and a Mesh of several Thin Primitives takes its widest one's class.</p>
-  <p><b>Small far Instances left out, judged in shares.</b> Every build is of every entry, and in <code>world</code>'s traversal on the M4 Pro the builds beside its 42 to 65 frames past 12 ms of GPU held up to 252,423 entries (ADR 0020). In a prototype on the M4 Pro, leaving out each static Instance whose placed sphere's radius was under 0.01 of its distance from the camera, less the slack, cut those frames to 7 to 12 and the GPU frame maximum from 15.9 to 17.8 ms to 12.9 to 15.3 ms, and made <code>town</code>'s shadow rays cheaper, at no memory; in <code>world</code>'s frame 300 the windows 350 to 600 m out lost their own small shadows on the facades below them. Merging a Chunk's small Instances into one BLAS under one entry kept every shadow and cut a build's entries to 5,664 at most, but the hitch moved to the merged BLAS's own build, of up to 31,784 geometries, the rays cost 6 to 9% more, and the acceleration structures grew by 131 to 382 MiB. Several static TLASes by Chunk group, each rebuilt alone, cost every ray a query of each (above). Creating the static TLAS to prefer a fast build left more frames past 12 ms of GPU, not fewer (<code>docs/performance.md</code>), and wgpu-core has no refit to update it in place. Judging every Instance in one walk on the main thread took up to 24.6 ms in the frame the camera crossed a Chunk's edge, so a judgement spreads over 8 frames, a share of slots in each, with the slack widened by an Anchor cell to cover them; its changes start no build until its last share, so it adds one build, not 8. Spread at first over 32 frames, it still put <code>world</code>'s <code>static_tlas_update</code> maximum at 1.85 to 1.91 ms, from a judgement made at once after a Fast travel and from shares that walked a whole <code>StaticInstance</code> per slot; so the verdicts sit in a small table of their own, the Instances in another read only when a verdict turns back, and a judgement is at once only in a frame that waits for the worker, a jump spreading like any stray.</p>
+  <p><b>Small far Instances left out, judged in shares.</b> Every build is of every entry, and in <code>world</code>'s traversal on the M4 Pro the builds beside its 42 to 65 frames past 12 ms of GPU held up to 252,423 entries (ADR 0020). In a prototype on the M4 Pro, leaving out each static Instance whose placed sphere's radius was under 0.01 of its distance from the camera, less the slack, cut those frames to 7 to 12 and the GPU frame maximum from 15.9 to 17.8 ms to 12.9 to 15.3 ms, and made <code>town</code>'s shadow rays cheaper, at no memory; in <code>world</code>'s frame 300 the windows 350 to 600 m out lost their own small shadows on the facades below them. Merging a Chunk's small Instances into one BLAS under one entry kept every shadow and cut a build's entries to 5,664 at most, but the hitch moved to the merged BLAS's own build, of up to 31,784 geometries, the rays cost 6 to 9% more, and the acceleration structures grew by 131 to 382 MiB. Several static TLASes by Chunk group, each rebuilt alone, cost every ray a query of each (above). Creating the static TLAS to prefer a fast build left more frames past 12 ms of GPU, not fewer (<code>docs/performance.md</code>), and wgpu-core has no refit to update it in place. Judging every Instance in one walk on the main thread took up to 24.6 ms in the frame the camera crossed a Chunk's edge, so a judgement spreads over 8 frames, a share of slots in each, with the slack widened by an Anchor cell to cover them; its changes start no build until its last share, so it adds one build, not 8. Spread at first over 32 frames, it still put <code>world</code>'s <code>static_tlas_update</code> maximum at 1.85 to 1.91 ms, from a judgement made at once after a Fast travel and from shares that walked a whole <code>StaticInstance</code> per slot; so the verdicts sit in a small table of their own, and a judgement is at once only in a frame that waits for the worker, a jump spreading like any stray. That left the maximum at 1.17 to 1.18 ms: a Chunk's load of about 40,000 static writes cloned each one's <code>StaticInstance</code> into a second table, and a share that turned up to about 37,000 verdicts at once pushed each change onto a list grown by doubling. So the second table holds each judged Instance's placement, from which its entry is made again only when its verdict turns back, and the frame's list is reserved for its writes and a share's slots; over three runs on the M4 Pro the maximum then read 915 to 971 µs, the unchanged engine's 817 to 822 µs beside them. Reserved up front, the list was allocated in frames that change no entry, putting <code>world</code>'s <code>heap_allocations</code> at 720 against its Baseline's 717, so a push that finds it full reserves room for what is left of its walk instead, which still grows it at most once per walk and reads the Baselines' 570 and 717.</p>
   <p><b>A capacity sized from its Budget.</b> Every rebuild walks the full capacity, filled or not, so a larger one costs every static spawn in every scene. ADR 0013 splits the 8 GB GPU memory Budget into a Budget per kind, and the static TLAS's two TLASes take 57% of the acceleration structures', at 289 bytes an entry, the most a driver sizes one on the adapters benched, which gives 264,720 entries, enough for <code>town</code> and for <code>world</code>'s densest view with its Far proxies.</p>
   <p><b>A streamed load waits for its BLASes, not the frame.</b> Nothing on the GPU orders the build after the compaction copies of the BLASes it reads: wgpu-core 30.0.2 records no barrier after a compaction copy, and Metal has no acceleration-structure barrier. Waiting on the main thread, which alone submits and polls under ADR 0016, cost every frame that loaded a Mesh a GPU round trip. A streamed load's Instances are instead placed only once a poll finds each BLAS they name built and compacted, a few frames later, and no frame waits; a Settled frame and a spawn keep the wait, so a capture's frames, its Goldens and the bench's counter frames place what they load the frame they load it. The per-frame refit, which could not wait either way, orders its writes on the GPU instead (<a href="blas-refit.html">the BLAS refit</a>).</p>
 </section>
