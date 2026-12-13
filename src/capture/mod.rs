@@ -445,8 +445,52 @@ pub(crate) fn render_frames(
     switches: RenderSwitches,
     wait: FrameWait,
     settled: impl std::ops::RangeBounds<u32>,
-    probe_hold: ProbeHold,
+    probe_hold: ProbeHold<'_>,
 ) -> anyhow::Result<(Vec<Vec<u8>>, Vec<FrameStats>, String)> {
+    let mut pixels = Vec::with_capacity(read_back.len());
+    let (frame_stats, scene_content_hash) = render_frames_into(
+        context,
+        scene,
+        shift,
+        camera_at,
+        width,
+        height,
+        drawn,
+        read_back,
+        source,
+        frame_delta,
+        switches,
+        wait,
+        settled,
+        probe_hold,
+        &mut |texels| {
+            pixels.push(texels);
+            Ok(())
+        },
+    )?;
+    Ok((pixels, frame_stats, scene_content_hash))
+}
+
+/// Renders as `render_frames` does, handing `read` what it reads back of
+/// each of `read_back` as it reads it, in place of keeping them.
+#[expect(clippy::too_many_arguments)]
+pub(crate) fn render_frames_into(
+    context: &GpuContext,
+    scene: ReferenceScene,
+    shift: glam::DVec3,
+    camera_at: &dyn Fn(u32) -> Camera,
+    width: u32,
+    height: u32,
+    drawn: impl IntoIterator<Item = u32>,
+    read_back: &[u32],
+    source: ReadBack,
+    frame_delta: Duration,
+    switches: RenderSwitches,
+    wait: FrameWait,
+    settled: impl std::ops::RangeBounds<u32>,
+    probe_hold: ProbeHold<'_>,
+    read: &mut dyn FnMut(Vec<u8>) -> anyhow::Result<()>,
+) -> anyhow::Result<(Vec<FrameStats>, String)> {
     anyhow::ensure!(
         read_back.is_sorted_by(|earlier, later| earlier < later),
         "frames {read_back:?} are not in ascending order"
@@ -482,7 +526,7 @@ pub(crate) fn render_frames(
         texture_binding_view_dimension: None,
     });
     let target_view = target.create_view(&wgpu::TextureViewDescriptor::default());
-    let mut pixels = Vec::with_capacity(read_back.len());
+    let mut frames_read = 0;
     let drawn: Vec<u32> = drawn.into_iter().collect();
     let streamed = drawn.iter().filter(|&&frame| !settled.contains(&frame));
     (state.streaming).cook_ahead(streamed.map(|&frame| camera_at(frame).position))?;
@@ -499,6 +543,7 @@ pub(crate) fn render_frames(
         let converges_probes = match probe_hold {
             ProbeHold::Never => false,
             ProbeHold::UntilConverged => read_back.contains(&frame),
+            ProbeHold::Frames(held) => held.contains(&frame),
             #[cfg(test)]
             ProbeHold::FirstDrawn => drawn.first() == Some(&frame),
         };
@@ -559,16 +604,17 @@ pub(crate) fn render_frames(
                     texels
                 }
             };
-            pixels.push(texels);
+            read(texels)?;
+            frames_read += 1;
         }
     }
     anyhow::ensure!(
-        pixels.len() == read_back.len(),
+        frames_read == read_back.len(),
         "frames {read_back:?} to read back are not all drawn"
     );
     state.flush_gpu_frame_stats()?;
     add_gpu_stats(&mut frame_stats, &state);
-    Ok((pixels, frame_stats, state.scene_content_hash()))
+    Ok((frame_stats, state.scene_content_hash()))
 }
 
 /// The frames a frame's holds may take, a minute at 60 Hz, before the render
@@ -597,12 +643,15 @@ pub(crate) enum ReadBack {
 
 /// Whether `render_frames` holds a frame it reads back for the Probes.
 #[derive(Clone, Copy)]
-pub(crate) enum ProbeHold {
+pub(crate) enum ProbeHold<'frames> {
     /// Reads them as they lag the light of the frames before.
     Never,
     /// Draws it again with nothing moving until each Cascade has had its
     /// updates, with the Probes on.
     UntilConverged,
+    /// Holds each of these frames, read back or not, as `UntilConverged`
+    /// holds one.
+    Frames(&'frames [u32]),
     /// Holds the first frame drawn as `UntilConverged` holds one, and none
     /// after it.
     #[cfg(test)]

@@ -211,6 +211,17 @@ pub(crate) fn camera_at(frame: u32) -> Camera {
     }
 }
 
+/// At eye height on the street the bench path flies over, at its
+/// settlement's south edge.
+pub(super) fn street_start() -> glam::DVec3 {
+    let centre = settlement_centre(CAMERA_SETTLEMENT);
+    glam::dvec3(
+        centre.x - BLOCK_PITCH_METRES / 2.0,
+        1.7,
+        centre.z + SETTLEMENT_HALF_SIZE_METRES,
+    )
+}
+
 /// The camera at `frame` of the traversal, exposed as the scene's path is.
 pub(crate) fn traversal_camera_at(frame: u32) -> Camera {
     let corner = TRAVERSAL_CORNER_METRES;

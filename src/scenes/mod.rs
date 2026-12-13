@@ -95,6 +95,72 @@ pub enum ReferenceScene {
     House,
 }
 
+/// A Motion path: a camera path through a Reference scene at eye height
+/// along a street, at `MOTION_PATH_SPEED`, then holding still for
+/// `MOTION_PATH_HELD_FRAMES`, which the bench's stability measure renders.
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+pub enum MotionPath {
+    /// `town`'s avenue, north from where its own path starts, for 4 s.
+    TownStreet,
+    /// `world`'s street that its bench path flies over, north from its
+    /// settlement's south edge across the Load radius.
+    WorldStreet,
+}
+
+/// Driving speed, in metres a frame at 60 Hz.
+const MOTION_PATH_SPEED: f64 = 15.0 / 60.0;
+/// The frames a Motion path holds still after it stops: 4 s at 60 Hz.
+pub const MOTION_PATH_HELD_FRAMES: u32 = 240;
+
+impl MotionPath {
+    pub const ALL: [Self; 2] = [Self::TownStreet, Self::WorldStreet];
+
+    /// The name the stability command selects the path by.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::TownStreet => "town-street",
+            Self::WorldStreet => "world-street",
+        }
+    }
+
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|path| path.name() == name)
+    }
+
+    pub fn scene(self) -> ReferenceScene {
+        match self {
+            Self::TownStreet => ReferenceScene::Town,
+            Self::WorldStreet => ReferenceScene::World,
+        }
+    }
+
+    /// The frame the camera stops on: it moves on every frame up to it, and
+    /// on none after.
+    pub fn stop_frame(self) -> u32 {
+        match self {
+            Self::TownStreet => 240,
+            Self::WorldStreet => {
+                (self.scene().load_radius_metres() / MOTION_PATH_SPEED).ceil() as u32
+            }
+        }
+    }
+
+    /// The camera at `frame`, exposed as its scene's path is.
+    pub(crate) fn camera_at(self, frame: u32) -> Camera {
+        let start = match self {
+            Self::TownStreet => town::STREET_START,
+            Self::WorldStreet => world::street_start(),
+        };
+        let heading = -glam::DVec3::Z;
+        let travelled = MOTION_PATH_SPEED * f64::from(frame.min(self.stop_frame()));
+        let position = start + heading * travelled;
+        Camera {
+            ev100: self.scene().ev100(frame),
+            ..Camera::looking_at(position, position + heading)
+        }
+    }
+}
+
 impl ReferenceScene {
     pub const ALL: [Self; 13] = [
         Self::Helmet,

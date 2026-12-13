@@ -2,6 +2,7 @@ mod counters;
 mod history;
 mod provenance;
 mod report;
+mod stability;
 
 pub use history::{
     GitHubIssues, IssueTracker, NextRun, Publication, ReleaseBuild, Suspect, bisect,
@@ -12,6 +13,7 @@ pub use provenance::{BenchStart, Checkout, Provenance};
 #[cfg(test)]
 pub(crate) use report::grouped;
 pub use report::report;
+pub use stability::{STEP_SIZE, Stability, stability};
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -317,32 +319,13 @@ impl Aliasing {
             supersampled.len(),
             "the supersampled image is not three times the size"
         );
-        // The sRGB EOTF, ≤ at the knee [ref:khronos-dfs-srgb-eotf].
-        let linear: [f64; 256] = std::array::from_fn(|value| {
-            let encoded = value as f64 / 255.0;
-            if encoded <= 0.04045 {
-                encoded / 12.92
-            } else {
-                ((encoded + 0.055) / 1.055).powf(2.4)
-            }
-        });
-        let supersampled_width = width * 3;
+        let linear = linear_table();
         let squared_errors: Vec<f64> = image
             .as_chunks::<4>()
             .0
             .iter()
-            .enumerate()
-            .map(|(pixel, color)| {
-                let (column, row) = (pixel % width, pixel / width);
-                let mut filtered = [0.0; 3];
-                for block_row in row * 3..row * 3 + 3 {
-                    let start = (block_row * supersampled_width + column * 3) * 4;
-                    for sample in supersampled[start..start + 12].as_chunks::<4>().0 {
-                        for channel in 0..3 {
-                            filtered[channel] += linear[sample[channel] as usize] / 9.0;
-                        }
-                    }
-                }
+            .zip(box_filtered(supersampled, width, &linear))
+            .map(|(color, filtered)| {
                 (0..3)
                     .map(|channel| (linear[color[channel] as usize] - filtered[channel]).powi(2))
                     .sum::<f64>()
@@ -363,6 +346,42 @@ impl Aliasing {
             ("aliasing_p99", self.aliasing_p99),
         ]
     }
+}
+
+/// Each 8-bit sRGB value in linear light: the sRGB EOTF, ≤ at the knee
+/// [ref:khronos-dfs-srgb-eotf].
+fn linear_table() -> [f64; 256] {
+    std::array::from_fn(|value| {
+        let encoded = value as f64 / 255.0;
+        if encoded <= 0.04045 {
+            encoded / 12.92
+        } else {
+            ((encoded + 0.055) / 1.055).powf(2.4)
+        }
+    })
+}
+
+/// `supersampled`, RGBA8 sRGB-encoded rows of three times `width` pixels,
+/// box-filtered 3x3 in linear light by `linear`, `linear_table`'s: each
+/// pixel's three channels, rows of `width`.
+fn box_filtered(supersampled: &[u8], width: usize, linear: &[f64; 256]) -> Vec<[f64; 3]> {
+    let supersampled_width = width * 3;
+    let pixels = supersampled.len() / 4 / 9;
+    (0..pixels)
+        .map(|pixel| {
+            let (column, row) = (pixel % width, pixel / width);
+            let mut filtered = [0.0; 3];
+            for block_row in row * 3..row * 3 + 3 {
+                let start = (block_row * supersampled_width + column * 3) * 4;
+                for sample in supersampled[start..start + 12].as_chunks::<4>().0 {
+                    for channel in 0..3 {
+                        filtered[channel] += linear[sample[channel] as usize] / 9.0;
+                    }
+                }
+            }
+            filtered
+        })
+        .collect()
 }
 
 /// `scene`'s `Aliasing`, captured as its Golden is, as `switches` set.

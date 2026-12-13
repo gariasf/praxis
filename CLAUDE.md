@@ -117,7 +117,7 @@ src/
   gpu/               # GPU context, windowed or headless
   capture/           # offscreen captures, Goldens, image difference
   preflight/         # `praxis preflight`
-  bench/             # bench, compare, report, traverse, the Bench history
+  bench/             # bench, compare, report, traverse, stability, the Bench history
   stats/             # frame stats, GPU memory ledger, counting allocator
   streaming/         # the Chunk streamer, its IO pool, mip priority
   scenes/            # Reference scenes and their systems

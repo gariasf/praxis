@@ -5,7 +5,7 @@ use std::process::ExitCode;
 use anyhow::Context;
 use praxis::bench::{BenchStart, Budgets, CompareMode, Configuration, Measurements, Verdict};
 use praxis::gpu::GpuContext;
-use praxis::{BufferView, CrowdForm, ReferenceScene, RenderSwitches};
+use praxis::{BufferView, CrowdForm, MotionPath, ReferenceScene, RenderSwitches};
 use tracing_subscriber::filter::{EnvFilter, LevelFilter};
 
 /// The capture size when the command names none: small, and 16:9 like the
@@ -148,6 +148,9 @@ enum Command {
         /// Whether the Probes light the frame.
         probes: bool,
     },
+    Stability {
+        path: String,
+    },
 }
 
 fn run_command(command: Command) -> anyhow::Result<()> {
@@ -243,6 +246,7 @@ fn run_command(command: Command) -> anyhow::Result<()> {
         Command::Compare { results, mode } => compare(&results, mode),
         Command::Report { results } => report(&results),
         Command::Traverse { probes } => traverse(probes),
+        Command::Stability { path } => stability(&path),
     }
 }
 
@@ -530,6 +534,7 @@ fn parse_command(arguments: &[String]) -> anyhow::Result<Command> {
             results: results.clone(),
         },
         [command] if command == "traverse" => Command::Traverse { probes },
+        [command, path] if command == "stability" => Command::Stability { path: path.clone() },
         [scene] if ReferenceScene::from_name(scene).is_some() => Command::Window {
             scene: parse_scene(scene)?,
             frame_dumps,
@@ -551,7 +556,7 @@ fn parse_command(arguments: &[String]) -> anyhow::Result<Command> {
             anyhow::bail!(
                 "unexpected arguments {arguments:?}: run `praxis [<scene>] [--frame-dumps <directory>]`, `capabilities`, \
              `preflight`, `scenes`, {cook_commands}`bench <output directory> [--ci | --counters | --ci-counters] [--skip-aliasing] [--no-publish [--lod <n>] [--no-probes] | --experiment <name>] [<scene>...]`, \
-             `publish <bench directory> [--release-build-seconds <seconds> | --experiment <name>]`, `history import`, `history unrecorded`, `history suspects`, `history bisect <night directory>`, `history publish-night <night directory>`, `history regressions`, `history rerecord <bench directory>`, `compare <bench directory> [--ci | --recording]`, `report <bench directory>`, or `traverse [--no-probes]`; {crowd_form_clause} \
+             `publish <bench directory> [--release-build-seconds <seconds> | --experiment <name>]`, `history import`, `history unrecorded`, `history suspects`, `history bisect <night directory>`, `history publish-night <night directory>`, `history regressions`, `history rerecord <bench directory>`, `compare <bench directory> [--ci | --recording]`, `report <bench directory>`, `traverse [--no-probes]`, or `stability <path>`; {crowd_form_clause} \
              `--crowd-form <proxies | refit | rebuild>`{buffer_clause}; scenes are {:?}",
                 ReferenceScene::ALL.map(ReferenceScene::name)
             )
@@ -998,6 +1003,25 @@ fn traverse(probes: bool) -> anyhow::Result<()> {
     };
     let traversal = praxis::bench::traverse(&context, switches)?;
     writeln!(std::io::stdout(), "{traversal}")?;
+    Ok(())
+}
+
+/// Renders the Motion path named `path` at the Goldens' size and at three
+/// times it, and prints its Stability as a markdown table, then the
+/// measure's own time.
+fn stability(path: &str) -> anyhow::Result<()> {
+    let Some(path) = MotionPath::from_name(path) else {
+        let names = MotionPath::ALL.map(MotionPath::name);
+        anyhow::bail!("unknown path {path:?}: paths are {names:?}");
+    };
+    let started = std::time::Instant::now();
+    let context = pollster::block_on(GpuContext::headless())?;
+    let stability = praxis::bench::stability(&context, path, RenderSwitches::default())?;
+    let seconds = started.elapsed().as_secs_f64();
+    writeln!(
+        std::io::stdout(),
+        "{stability}\n\nmeasured in {seconds:.0} s"
+    )?;
     Ok(())
 }
 
@@ -1808,6 +1832,10 @@ mod tests {
         assert!(matches!(
             parse(&["traverse", "--no-probes"]).unwrap(),
             Command::Traverse { probes: false }
+        ));
+        assert!(matches!(
+            parse(&["stability", "town-street"]).unwrap(),
+            Command::Stability { path } if path == "town-street"
         ));
     }
 

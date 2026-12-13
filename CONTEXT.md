@@ -270,6 +270,10 @@ A Scene's ECS World with the schedules that advance it: one run each frame, one 
 A Scene paired with a fixed camera path and injected time, so that every run produces the same frames. Used for Goldens and Baselines.
 _Avoid_: Test scene, benchmark
 
+**Motion path**:
+A camera path through a Reference scene at eye height along a street at driving speed, then held still, whose frame-to-frame change `praxis stability` scores against a reference render: three times the size in motion, the Probes converged once held.
+_Avoid_: Flight path, camera track
+
 **Golden**:
 A committed image that a Reference scene must reproduce within tolerance.
 _Avoid_: Snapshot, screenshot
