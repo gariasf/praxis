@@ -126,6 +126,8 @@ impl RayScene {
         recorder.counters.frames_until_traced = static_tlas_update.frames_until_traced;
         recorder.counters.uploaded_bytes += static_tlas_update.uploaded_bytes;
         recorder.counters.static_instances_left_out = self.static_tlas.instances_left_out();
+        recorder.counters.small_static_instances_left_out =
+            self.static_tlas.small_instances_left_out();
         // After the update, which may have just swapped in a TLAS at a new
         // Anchor.
         let anchor = self.static_tlas.anchor();
