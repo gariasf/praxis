@@ -151,8 +151,11 @@ const FULL_SCREEN: Part = part!("full_screen.wgsl");
 /// and its tables' coordinates.
 const ATMOSPHERE: Part = part!("atmosphere.wgsl");
 
-/// The sky's uniform, the transmittance table's read and a view ray.
+/// The transmittance table's read and a view ray.
 const SKY_LOOKUP: Part = part!("sky_lookup.wgsl");
+
+/// The sky-view table's read: the sky the camera sees in a direction.
+const SKY_VIEW: Part = part!("sky_view.wgsl");
 
 /// A WGSL module: the extensions it enables, the bind groups whose bindings
 /// it declares, then its parts in order.
@@ -183,6 +186,7 @@ pub const MAIN: ShaderModule = ShaderModule {
         INTERIOR_VOLUMES,
         ATMOSPHERE,
         SKY_LOOKUP,
+        SKY_VIEW,
         part!("sky_draw.wgsl"),
         part!("ambient_light.wgsl"),
         part!("main.wgsl"),
@@ -204,6 +208,7 @@ pub const MAIN_WITH_PROBES: ShaderModule = ShaderModule {
         PROBE_LOOKUP,
         ATMOSPHERE,
         SKY_LOOKUP,
+        SKY_VIEW,
         part!("sky_draw.wgsl"),
         part!("probe_light.wgsl"),
         part!("main.wgsl"),
@@ -278,6 +283,8 @@ pub const PROBE_TRACE: ShaderModule = ShaderModule {
         SHADING,
         LIGHT_GRID,
         HIT_SHADING,
+        ATMOSPHERE,
+        SKY_VIEW,
         part!("probe_trace.wgsl"),
     ],
     instance_capacity: None,

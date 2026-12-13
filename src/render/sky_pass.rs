@@ -61,7 +61,7 @@ pub const SKY_TABLE_TILE_SIZE: u32 = 8;
 
 const TABLE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 
-/// What the sky's shaders read each frame, as `sky_lookup.wgsl` declares it.
+/// What the sky's shaders read each frame, as `common.wgsl` declares it.
 #[repr(C)]
 #[derive(Copy, Clone, Debug, Default, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct SkyUniform {
@@ -308,7 +308,7 @@ impl SkyPass {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::assets::pools::tests::read_storage;
     use crate::gpu::GpuContext;
@@ -509,7 +509,7 @@ mod tests {
 
     /// Every texel of `table`, of `[width, height, depth]`, row by row and
     /// slice by slice.
-    fn table_texels(
+    pub(crate) fn table_texels(
         context: &GpuContext,
         table: &wgpu::TextureView,
         [width, height, depth]: [u32; 3],
