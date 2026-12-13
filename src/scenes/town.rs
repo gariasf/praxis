@@ -775,7 +775,7 @@ pub(super) fn spawn_flocks(world: &mut World, bird: MeshHandle, grid: &FlockGrid
 const STREET_FRAMES: u32 = 420;
 const RISE_FRAMES: u32 = 360;
 /// In the avenue's right-hand lane, at eye height, and moving at 4 m/s.
-const STREET_START: glam::DVec3 = glam::DVec3::new(2.0, 1.7, 445.0);
+pub(super) const STREET_START: glam::DVec3 = glam::DVec3::new(2.0, 1.7, 445.0);
 const STREET_SPEED: f64 = 4.0 / 60.0;
 const ORBIT_RADIUS: f64 = 480.0;
 const ORBIT_HEIGHT: f64 = 260.0;
