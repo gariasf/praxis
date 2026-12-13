@@ -147,7 +147,8 @@ pub struct ProbeUpdatePass {
     counts: Counted<wgpu::Buffer>,
     /// What each ray found, `PROBE_RAYS` per slot, counted while the groups
     /// bind it.
-    _rays: Counted<wgpu::Buffer>,
+    #[cfg_attr(not(test), expect(dead_code))]
+    rays: Counted<wgpu::Buffer>,
     /// Counted while the groups bind them.
     _buffers: [Counted<wgpu::Buffer>; 5],
     /// Each Cascade's irradiance, its gradient and depth moments.
@@ -521,7 +522,7 @@ impl ProbeUpdatePass {
             interior_boxes,
             interior_openings,
             counts,
-            _rays: rays,
+            rays,
             _buffers: [
                 ray_directions,
                 ray_edges,
@@ -596,7 +597,7 @@ impl ProbeUpdatePass {
 
     #[cfg(test)]
     pub(crate) fn rays(&self) -> &wgpu::Buffer {
-        &self._rays
+        &self.rays
     }
 
     /// The boxes of the last frame's Interior volumes.

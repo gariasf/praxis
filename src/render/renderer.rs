@@ -1049,7 +1049,7 @@ impl Renderer {
                 .record(&mut encoder, &self.bound_targets.contact, &mut timestamps);
         }
         // Here, not at the frame's start: rewriting the tables waits for the
-        // frame before's lit pass, which reads them.
+        // frame before's lit pass and Probe update, which read them.
         if frame.sky.is_some() {
             self.sky_pass
                 .record(&mut encoder, &mut timestamps, &self.shared_buffers);

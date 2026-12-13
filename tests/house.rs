@@ -163,7 +163,7 @@ const HOUSE_CENTRE: DVec3 = DVec3::new(32.0, 0.0, 32.0);
 /// the M4 Pro they hold 5.5%, 4.4% and 9.8% over, and the misses within 8.6°
 /// of the horizon or below it, where the sky and the atmosphere's ground past
 /// the yard's edge read brighter than the sky's mean, give 88%, 73% and 66%
-/// of it, as their reading the sky's mean shows. One 0.65 m above the roof,
+/// of that excess, as their reading the sky's mean shows. One 0.65 m above the roof,
 /// a Placement that draws the box Mesh, which names no Material, with
 /// plaster, holds from below the plaster's, within 6%, as the roof covers
 /// all but a twentieth.
