@@ -998,7 +998,9 @@ fn measure(
             path_frame_times(with, warm_up_frames).zip(path_frame_times(without, warm_up_frames));
         spread(
             pairs
-                .map(|(with_time, without_time)| microseconds(with_time) - microseconds(without_time))
+                .map(|(with_time, without_time)| {
+                    microseconds(with_time) - microseconds(without_time)
+                })
                 .collect(),
         )
     };

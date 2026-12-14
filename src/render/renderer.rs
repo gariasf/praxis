@@ -205,15 +205,19 @@ impl Default for RenderSwitches {
 impl RenderSwitches {
     /// What shaders read of the switches, by the name of the WGSL `override`
     /// that every shader module declares for it, with its value as a pipeline
-    /// sets it: a switch each, and `INDIRECT_VIEW`, whether `buffer_view` is
-    /// the indirect view.
+    /// sets it: a switch each, `CONTACT_TERM` whether the lit pass applies the
+    /// Contact term, so `contact_term` with shadow rays on, and
+    /// `INDIRECT_VIEW`, whether `buffer_view` is the indirect view.
     pub(crate) fn constants(&self) -> [(&'static str, f64); 5] {
         let indirect_view = self.buffer_view == Some(BufferView::Indirect);
         [
             ("CULLING", f64::from(u8::from(self.culling))),
             ("FROXEL_LIGHTS", f64::from(u8::from(self.froxel_lights))),
             ("SHADOW_RAYS", f64::from(u8::from(self.shadow_rays))),
-            ("CONTACT_TERM", f64::from(u8::from(self.contact_term))),
+            (
+                "CONTACT_TERM",
+                f64::from(u8::from(self.shadow_rays && self.contact_term)),
+            ),
             ("INDIRECT_VIEW", f64::from(u8::from(indirect_view))),
         ]
     }
