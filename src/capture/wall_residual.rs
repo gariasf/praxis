@@ -43,9 +43,9 @@ pub const WALL_REGIONS: [WallRegion; 4] = [
         scene: ReferenceScene::Town,
         frame: 59,
         rectangle: PixelRectangle {
-            x: 2220,
+            x: 2240,
             y: 120,
-            width: 300,
+            width: 130,
             height: 150,
         },
     },
@@ -54,10 +54,10 @@ pub const WALL_REGIONS: [WallRegion; 4] = [
         scene: ReferenceScene::Town,
         frame: 300,
         rectangle: PixelRectangle {
-            x: 2150,
-            y: 390,
-            width: 200,
-            height: 250,
+            x: 2120,
+            y: 260,
+            width: 150,
+            height: 100,
         },
     },
     WallRegion {
