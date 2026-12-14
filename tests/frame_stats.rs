@@ -366,9 +366,6 @@ fn capture_reports_the_pbr_sweep_frame_stats() {
     assert!(printed.lines().count() <= 5, "over 5 lines:\n{printed}");
 }
 
-/// With the contact term off, shadow rays still run phase two's depth pass
-/// and the shadow mask pass, and the contact pass takes no time, so a bench
-/// prices the term apart from the rays.
 #[test]
 fn the_contact_term_switch_leaves_out_the_contact_pass_alone() {
     let context = match pollster::block_on(GpuContext::headless()) {
