@@ -15,7 +15,10 @@ for root in map(pathlib.Path, sys.argv[1:]):
         variant_directory = table.parent
         motion_path, variant = variant_directory.parent.name, variant_directory.name
         lines = table.read_text().splitlines()
-        held = next(line for line in lines if "| held |" in line).strip("|").split("|")
+        held_lines = [line for line in lines if "| held |" in line]
+        if not held_lines:
+            continue
+        held = held_lines[0].strip("|").split("|")
         held_largest, last_step = held[5].strip(), held[6].strip()
         converged = [line for line in lines if "converged reference" in line]
         moving = ["", "", "", "", ""]
