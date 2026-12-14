@@ -33,7 +33,7 @@ impl ProbeStart {
 
 pub fn probe(name: &'static str, started: ProbeStart) {
     let time = started.time.elapsed();
-    let faults = page_faults().wrapping_sub(started.faults);
+    let faults = page_faults().saturating_sub(started.faults);
     PROBE_STAGES.with(|stages| stages.borrow_mut().push((name, time)));
     PROBE_FAULTS.with(|counts| counts.borrow_mut().push((name, faults)));
 }
@@ -449,7 +449,7 @@ impl FrameRecorder {
     /// Ends the frame `begin` started.
     pub(crate) fn end(&mut self) {
         self.counters.cpu_frame_time = self.started.elapsed();
-        self.counters.page_faults = page_faults().wrapping_sub(self.faults_at_start);
+        self.counters.page_faults = page_faults().saturating_sub(self.faults_at_start);
         for (name, faults) in PROBE_FAULTS.with(|counts| std::mem::take(&mut *counts.borrow_mut())) {
             match (self.counters.probe_faults.iter_mut()).find(|(stage, _)| *stage == name) {
                 Some((_, recorded)) => *recorded += faults,
