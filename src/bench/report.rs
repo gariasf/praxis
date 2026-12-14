@@ -97,6 +97,10 @@ pub fn report(
             None,
         ),
     ];
+    let contact_term = current.contact_term_microseconds.map(|time| {
+        let baseline_time = times_baseline.and_then(|baseline| baseline.contact_term_microseconds);
+        ("Contact term".to_owned(), time, baseline_time, None)
+    });
     let culling_per_slot = current.culling_per_slot_microseconds.map(|time| {
         let baseline_time =
             times_baseline.and_then(|baseline| baseline.culling_per_slot_microseconds);
@@ -122,6 +126,7 @@ pub fn report(
     let times = frame_times
         .map(|(name, time, baseline_time, metric)| (name.to_owned(), time, baseline_time, metric))
         .into_iter()
+        .chain(contact_term)
         .chain(culling_per_slot)
         .chain(blas_compaction)
         .chain(pass_times);
@@ -537,6 +542,7 @@ mod tests {
             gpu_frame_microseconds: gpu,
             gate_microseconds: gate,
             shadow_ray_microseconds: spread(-3.2, 40.5),
+            contact_term_microseconds: Some(spread(610.0, 640.0)),
             frozen_probes_gpu_frame_microseconds: None,
             lit_pass_wait_microseconds: None,
             gate_pass_microseconds: BTreeMap::new(),
@@ -624,6 +630,7 @@ mod tests {
 | GPU frame | 4,208.6 | 5,204.5 | 5,390.2 | 17,001.5 | 4,000.0 | 5,000.0 | +208.6 | 1.052 | 12,000.0 |
 | Gate, rays off | 2,950.0 | 3,010.4 | 3,044.0 | 3,521.7 | 3,000.0 | 3,100.0 | -50.0 | 0.983 | 6,000.0 |
 | Shadow-ray time | -3.2 | 40.5 | — | — | -3.2 | 40.5 | +0.0 | — | — |
+| Contact term | 610.0 | 640.0 | — | — | 610.0 | 640.0 | +0.0 | 1.000 | — |
 | Culling, per-slot stages | 41.2 | 44.0 | 47.5 | 96.3 | — | — | — | — | 1,000.0 |
 | `culling_phase_one_slots` | 166.3 | 169.8 | — | — | 160.0 | 170.0 | +6.3 | 1.039 | — |
 | `dynamic_tlas_build` | 48.7 | 462.9 | — | — | 50.0 | 400.0 | -1.3 | 0.974 | 1,000.0 |

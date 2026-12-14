@@ -366,6 +366,45 @@ fn capture_reports_the_pbr_sweep_frame_stats() {
     assert!(printed.lines().count() <= 5, "over 5 lines:\n{printed}");
 }
 
+/// With the contact term off, shadow rays still run phase two's depth pass
+/// and the shadow mask pass, and the contact pass takes no time, so a bench
+/// prices the term apart from the rays.
+#[test]
+fn the_contact_term_switch_leaves_out_the_contact_pass_alone() {
+    let context = match pollster::block_on(GpuContext::headless()) {
+        Ok(context) => context,
+        Err(error) if error.is::<wgpu::RequestAdapterError>() => {
+            writeln!(std::io::stderr(), "skipped: no GPU adapter: {error}").ok();
+            return;
+        }
+        Err(error) => panic!("headless GPU context failed: {error:#}"),
+    };
+    let (_, frames) = praxis::capture(
+        &context,
+        ReferenceScene::PbrSweep,
+        glam::DVec3::ZERO,
+        160,
+        90,
+        praxis::RenderSwitches {
+            probes: false,
+            contact_term: false,
+            ..praxis::RenderSwitches::default()
+        },
+    )
+    .expect("capture failed");
+    for (frame, stats) in frames.iter().enumerate() {
+        let Some(gpu) = stats.gpu else {
+            panic!("frame {frame} read back no GPU stats");
+        };
+        let time = |name: &str| {
+            let timed = gpu.pass_times.iter().find(|&&(pass, _)| pass == name);
+            timed.map(|&(_, time)| time).expect("a timed pass")
+        };
+        assert_eq!(time("contact_pass"), Duration::ZERO, "frame {frame}");
+        assert!(time("shadow_mask_pass") > Duration::ZERO, "frame {frame}");
+    }
+}
+
 /// Four Cascades of 32 × 16 × 32 Probes, under their own kind, within its
 /// Budget: a Probe's irradiance, 8 × 8 texels of RGBA16F, its depth moments,
 /// 16 × 16 of RG16F, each inside a gutter a texel wide, and its u32 of state,

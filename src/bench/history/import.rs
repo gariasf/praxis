@@ -574,6 +574,7 @@ mod tests {
         for metric in [
             "gate_microseconds",
             "shadow_ray_microseconds",
+            "contact_term_microseconds",
             "scene_content_hash",
             "aliasing_rmse",
         ] {
@@ -601,6 +602,7 @@ mod tests {
             "gpu_frame_microseconds",
             "gate_microseconds",
             "shadow_ray_microseconds",
+            "contact_term_microseconds",
             "aliasing_rmse",
             "draw_calls",
             "heap_allocations",
