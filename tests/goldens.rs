@@ -197,32 +197,28 @@ fn reference_scenes_match_their_goldens() {
             .copied()
             .filter(|frame| frames.contains(frame))
             .collect();
-        if golden_frames.is_empty() {
+        let Some(&last_frame) = golden_frames.last() else {
             print_seconds(scene, frames, started);
             continue;
-        }
+        };
         let golden_frames = golden_frames.as_slice();
-        let route = route_to(scene, golden_frames);
-        let lit_route: Vec<u32> = (route.iter().copied())
+        let route = route_to(scene, last_frame);
+        // Matches `praxis::golden_captures`, which draws the first Golden
+        // frame on a device of its own.
+        let golden_captures_route: Vec<u32> = (route.iter().copied())
             .filter(|frame| {
                 golden_frames.contains(frame) || scene.golden_frames().first() != Some(frame)
             })
             .collect();
-        let lit = captures_of(
-            golden_captures(scene, &lit_route, glam::DVec3::ZERO),
-            &lit_route,
-            golden_frames,
-        );
-        let shifted = captures_of(
-            golden_captures(scene, &lit_route, FAR_SHIFT),
-            &lit_route,
-            golden_frames,
-        );
-        let lod_0 = captures_of(
-            capture_frames(scene, glam::DVec3::ZERO, &route, lod_0_forced()),
-            &route,
-            golden_frames,
-        );
+        let lit = captures_along(&golden_captures_route, golden_frames, |route| {
+            golden_captures(scene, route, glam::DVec3::ZERO)
+        });
+        let shifted = captures_along(&golden_captures_route, golden_frames, |route| {
+            golden_captures(scene, route, FAR_SHIFT)
+        });
+        let lod_0 = captures_along(&route, golden_frames, |route| {
+            capture_frames(scene, glam::DVec3::ZERO, route, lod_0_forced())
+        });
         for (((&frame, lit), shifted), lod_0) in
             golden_frames.iter().zip(&lit).zip(&shifted).zip(&lod_0)
         {
@@ -366,23 +362,22 @@ fn golden_captures(
     .collect()
 }
 
-/// The Golden frames of `scene` up to the last of `frames`: the route
-/// `update_goldens` draws each of `frames` along, since where a moved Probe
-/// rests depends on the frames drawn and held before it.
-fn route_to(scene: ReferenceScene, frames: &[u32]) -> Vec<u32> {
-    let last = frames.last().copied().unwrap_or_default();
+/// The Golden frames of `scene` up to `last_frame`, which `update_goldens`
+/// draws on one route with LOD 0 forced.
+fn route_to(scene: ReferenceScene, last_frame: u32) -> Vec<u32> {
     (scene.golden_frames().iter().copied())
-        .filter(|&frame| frame <= last)
+        .filter(|&frame| frame <= last_frame)
         .collect()
 }
 
-/// The captures of `frames` among `captures`, one per frame of `route`.
-fn captures_of(
-    captures: Vec<image::RgbaImage>,
+/// The captures of `frames` among those `capture` returns, one per frame of
+/// `route`.
+fn captures_along(
     route: &[u32],
     frames: &[u32],
+    capture: impl FnOnce(&[u32]) -> Vec<image::RgbaImage>,
 ) -> Vec<image::RgbaImage> {
-    (route.iter().zip(captures))
+    (route.iter().zip(capture(route)))
         .filter(|(frame, _)| frames.contains(frame))
         .map(|(_, capture)| capture)
         .collect()
