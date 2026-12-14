@@ -349,7 +349,7 @@
   "provenance": {
     "branch": "main",
     "busy_processes": [],
-    "commit": "ed40b3b1464a1b6989dd102edfb58ea10fa3969f",
+    "commit": "61f8600b8a3e1c646512cb0e7843a14e48a86b4f",
     "dirty": false,
     "driver": "llvmpipe",
     "driver_info": "Mesa 25.2.8-0ubuntu0.24.04.5 (LLVM 20.1.2)",

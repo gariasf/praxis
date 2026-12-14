@@ -77,7 +77,7 @@
   "profile": "release",
   "provenance": {
     "baseline": "bench/baselines/apple-m4-pro/crowd.json",
-    "commit": "b8cdb10737eeebb5905f40b6c932a8e020dde625",
+    "commit": "a7b9c8e391e1c034fab0e41e6a0e035ccbec68dc",
     "gpu_frame_p95_over_median": 1.0777909874066456,
     "harness_version": 4,
     "source": "baseline-commit",

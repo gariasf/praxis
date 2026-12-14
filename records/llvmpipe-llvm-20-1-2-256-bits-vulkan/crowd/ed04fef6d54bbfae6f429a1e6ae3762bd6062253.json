@@ -398,7 +398,7 @@
   "profile": "release",
   "provenance": {
     "baseline": "bench/baselines/llvmpipe-llvm-20-1-2-256-bits/crowd.json",
-    "commit": "495e9ec212933ddd23320c44ba98e0758f10a073",
+    "commit": "60e7a9205733065267255fa7d34515ab248289e1",
     "gpu_frame_p95_over_median": 1.0723042848848294,
     "gpu_frame_p95_over_neighbours": 1.0524167727832896,
     "harness_version": 14,

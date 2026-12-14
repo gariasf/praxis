@@ -362,7 +362,7 @@
   "profile": "release",
   "provenance": {
     "branch": "HEAD",
-    "commit": "cb98384a96e4e1fe2171e6762fe8ad0c7895f917",
+    "commit": "19bea3ac2bce62ff2d8e5e1586cd5079cb753ec6",
     "dirty": false,
     "driver": "NVIDIA",
     "driver_info": "621.24",

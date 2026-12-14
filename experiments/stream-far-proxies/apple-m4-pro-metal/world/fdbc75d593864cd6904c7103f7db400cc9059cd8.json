@@ -176,7 +176,7 @@
     "p99": 884.083
   },
   "experiment": {
-    "merge_base": "50ecd17ac9bf82b5a05cc061cb32d3177c4ddc80",
+    "merge_base": "738030aee8c3b98fad8d14092ae22679216aca4f",
     "merge_base_source_hash": "304153e450cade1d7dea7dea10e831722c1b6eff",
     "name": "stream-far-proxies"
   },

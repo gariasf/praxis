@@ -200,7 +200,7 @@
     "p99": 0.958
   },
   "experiment": {
-    "merge_base": "ba5ec6d299989ab10567aaab9d3205910b929f1e",
+    "merge_base": "0a4e01314a00abd3c27d07eba16df5acc0139378",
     "merge_base_source_hash": "d480cff96b8c11ac7cb7e182c0b5d11978a7ddb9",
     "name": "wgpu-31"
   },

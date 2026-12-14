@@ -398,7 +398,7 @@
   "profile": "release",
   "provenance": {
     "baseline": "bench/baselines/llvmpipe-llvm-20-1-2-256-bits/texture-wall.json",
-    "commit": "fd2ffe39d0734b117a50b9cbb299133deaf7e824",
+    "commit": "36b72679aec30512c0345e05d5d38771a7786048",
     "gpu_frame_p95_over_median": 1.0245199556128122,
     "gpu_frame_p95_over_neighbours": 1.0227796886334022,
     "harness_version": 14,

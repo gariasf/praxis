@@ -365,7 +365,7 @@
   "profile": "release",
   "provenance": {
     "branch": "record-m5-rtx-goldens-baselines",
-    "commit": "62052fe809eb856c0e0376bb7bcccb84c7f6afcd",
+    "commit": "a59e08f381f51d40c6d247326012612384ae16f5",
     "dirty": false,
     "driver": "NVIDIA",
     "driver_info": "621.24",

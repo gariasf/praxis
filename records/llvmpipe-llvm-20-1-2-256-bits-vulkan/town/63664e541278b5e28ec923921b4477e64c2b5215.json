@@ -85,7 +85,7 @@
   "profile": "release",
   "provenance": {
     "baseline": "bench/baselines/llvmpipe-llvm-20-1-2-256-bits/town.json",
-    "commit": "69e02dc49eaee125830e7470e91eb09e5a63a636",
+    "commit": "f0a70a6a752fc937d88aa4638690b032247b43b2",
     "gpu_frame_p95_over_median": 1.0198663593981603,
     "harness_version": 4,
     "source": "baseline-commit",

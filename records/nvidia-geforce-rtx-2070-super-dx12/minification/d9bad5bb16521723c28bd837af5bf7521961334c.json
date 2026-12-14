@@ -191,7 +191,7 @@
   "profile": "release",
   "provenance": {
     "baseline": "bench/baselines/nvidia-geforce-rtx-2070-super-dx12/minification.json",
-    "commit": "2032db50478203100483d23316a0d7629c7c98e2",
+    "commit": "ebcd9602f68001176727ea1ed9f771e04fbb5b81",
     "gpu_frame_p95_over_median": 1.0163326039387308,
     "harness_version": 11,
     "scene_content_hash": "190a448e13058a63f2a7a745b58d8adbe967c38643dd2711f55ace458dd5f252",

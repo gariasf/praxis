@@ -398,7 +398,7 @@
   "profile": "release",
   "provenance": {
     "baseline": "bench/baselines/llvmpipe-llvm-20-1-2-256-bits/normal-tangent.json",
-    "commit": "fab68ea3baf06b8f09967ce5e13acaf604f125b4",
+    "commit": "6c881ce8dfebe83ec346a878dcae5f3b5a2b55c6",
     "gpu_frame_p95_over_median": 1.0253866047115132,
     "gpu_frame_p95_over_neighbours": 1.023575923829895,
     "harness_version": 14,

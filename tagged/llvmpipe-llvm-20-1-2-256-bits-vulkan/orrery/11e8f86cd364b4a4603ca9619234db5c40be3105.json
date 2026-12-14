@@ -61,7 +61,7 @@
   "profile": "release",
   "provenance": {
     "baseline": "bench/baselines/llvmpipe-llvm-20-1-2-256-bits/orrery.json",
-    "commit": "7ee4ed6f6a03ae3839a0c525056fc8c82596159b",
+    "commit": "cf8c954d993dc51dba19b35ac60acc42cfaedced",
     "gpu_frame_p95_over_median": 1.1586731098282979,
     "harness_version": 3,
     "source": "baseline-commit",

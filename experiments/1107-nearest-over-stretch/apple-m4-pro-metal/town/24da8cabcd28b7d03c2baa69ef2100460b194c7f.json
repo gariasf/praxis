@@ -168,7 +168,7 @@
     "p99": 811.7090000000001
   },
   "experiment": {
-    "merge_base": "7c6760778c23cb6d40a3fad61325572cc7642503",
+    "merge_base": "deb72140fcf62e37ffef7dad63ba5bbbbaf6e8c0",
     "merge_base_source_hash": "4a62075d79ba428d3d42398b3ef9567d616dc7bc",
     "name": "1107-nearest-over-stretch"
   },

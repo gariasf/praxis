@@ -5,7 +5,7 @@
   "build_seconds": 51,
   "checkout": {
     "branch": "main",
-    "commit": "cbbad8c600a129c49780237e6853b9fed6caedfc",
+    "commit": "3ede01feb9ad94d090cab8d6ee3fdc3d60919641",
     "dirty": false,
     "source_hash": "1669cb8c91530886b03a2a2ff576234108cc60eb"
   },

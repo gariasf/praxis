@@ -93,7 +93,7 @@
   "profile": "release",
   "provenance": {
     "baseline": "bench/baselines/apple-m4-pro/normal-tangent.json",
-    "commit": "79c3e877e468ed78a2f71037174e3bbfe5dd0c46",
+    "commit": "ef9ca0e2d15abf180009c0b5d67a056ba1d2c077",
     "gpu_frame_p95_over_median": 1.0793904374658723,
     "harness_version": 6,
     "source": "baseline-commit",

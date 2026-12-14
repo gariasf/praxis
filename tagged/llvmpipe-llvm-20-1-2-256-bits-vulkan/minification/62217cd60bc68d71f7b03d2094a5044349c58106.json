@@ -77,7 +77,7 @@
   "profile": "release",
   "provenance": {
     "baseline": "bench/baselines/llvmpipe-llvm-20-1-2-256-bits/minification.json",
-    "commit": "5c570f7e0a5166b6601c95c2e2dd9eea0e3acc41",
+    "commit": "ca6d18fe70b3931eb78e94e5069f9c4009e1ddd3",
     "gpu_frame_p95_over_median": 1.0076666396730058,
     "harness_version": 4,
     "source": "baseline-commit",

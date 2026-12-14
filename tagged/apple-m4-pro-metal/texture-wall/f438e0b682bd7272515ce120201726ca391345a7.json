@@ -134,7 +134,7 @@
   "profile": "release",
   "provenance": {
     "baseline": "bench/baselines/apple-m4-pro/texture-wall.json",
-    "commit": "0e2ef7888a047ed0cc8b88ec94ae61ea32d9bc56",
+    "commit": "bcf7aa3e030969c2c20c58f3eb32fa0693b2912b",
     "gpu_frame_p95_over_median": 1.1039666540501103,
     "harness_version": 10,
     "scene_content_hash": "9a67b104118a36654fd54c571e90b250ddaaaa8b32d38a553a3dad6adb78c53d",

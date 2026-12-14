@@ -18,7 +18,7 @@
   "profile": "release",
   "provenance": {
     "baseline": "bench/baselines/normal-tangent.json",
-    "commit": "591433d74dd247199480a80909ad8f6fc4481768",
+    "commit": "880f43f4841dfa788851b97b20d9fb571d0243c9",
     "gpu_frame_p95_over_median": null,
     "harness_version": 1,
     "source": "baseline-commit",

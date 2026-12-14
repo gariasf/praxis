@@ -207,7 +207,7 @@
     "busy_processes": [
       "start: /usr/bin/perl 88981 at 86%"
     ],
-    "commit": "c7dfb4042d2fde1e4e3d60f5da4af6060789c8f4",
+    "commit": "6f941760027ee52425ad4a98d4662db262204239",
     "dirty": false,
     "driver": "",
     "driver_info": "",

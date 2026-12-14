@@ -404,7 +404,7 @@
   "profile": "release",
   "provenance": {
     "baseline": "bench/baselines/llvmpipe-llvm-20-1-2-256-bits/pbr-sweep.json",
-    "commit": "b8f4f8582d057c1517aa9b1f4a962b439eb74c10",
+    "commit": "51edeb6f4aeea0833c2adbe5b898bc7a4086f207",
     "gpu_frame_p95_over_median": 1.0309262606705056,
     "gpu_frame_p95_over_neighbours": 1.0309262606705056,
     "harness_version": 14,

@@ -18,7 +18,7 @@
   "profile": "release",
   "provenance": {
     "baseline": "bench/baselines/llvmpipe-llvm-20-1-2-256-bits/uv-grid.json",
-    "commit": "3eba95d0a4b119d6b302df54bb0c97347d8c2316",
+    "commit": "2740efac736149284a912be83c663fcce255c9a0",
     "gpu_frame_p95_over_median": null,
     "harness_version": 1,
     "source": "baseline-commit",

@@ -19,7 +19,7 @@
   "profile": "release",
   "provenance": {
     "baseline": "bench/baselines/llvmpipe-llvm-20-1-2-256-bits/pbr-sweep.json",
-    "commit": "527877832612e93a395959ae60b7b9875602873d",
+    "commit": "81e37011ab4d8584e91fbdc94fec80f5c83273af",
     "gpu_frame_p95_over_median": null,
     "harness_version": 1,
     "source": "baseline-commit",

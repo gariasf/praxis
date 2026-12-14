@@ -353,7 +353,7 @@
     "busy_processes": [
       "end: /Library/Bitdefender/AVP/product/bin/BDUpdDaemon 839 at 82%"
     ],
-    "commit": "b9b36dfbd56e494f5859a043f831f7ddc2420c7c",
+    "commit": "e4c6f52de3fcaa4ebc96bdf9ecb81ac70bf4a705",
     "dirty": false,
     "driver": "",
     "driver_info": "",

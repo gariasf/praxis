@@ -29,7 +29,7 @@
     "p95": 1213.0839999999998
   },
   "experiment": {
-    "merge_base": "30338f0e8e4f84b394c4c192d8b7b23aa70cf2bf",
+    "merge_base": "c617240b0237ef331742e808cb1782203e3b1419",
     "merge_base_source_hash": "49814f4b7427e1786933a65051536aa45a3d972d",
     "name": "issue-436"
   },

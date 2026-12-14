@@ -61,7 +61,7 @@
   "profile": "release",
   "provenance": {
     "baseline": "bench/baselines/apple-m4-pro/uv-grid.json",
-    "commit": "32e4877892980bdbdea668b7972bd7d3a7868cf5",
+    "commit": "a68363e1ee9035c7136218300183f847ccdc55da",
     "gpu_frame_p95_over_median": 1.1185542213381432,
     "harness_version": 3,
     "source": "baseline-commit",

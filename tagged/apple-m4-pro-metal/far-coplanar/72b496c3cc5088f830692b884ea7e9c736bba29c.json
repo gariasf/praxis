@@ -351,7 +351,7 @@
     "busy_processes": [
       "end: /Library/Bitdefender/AVP/product/bin/BDLDaemon.app/Contents/MacOS/BDLDaemon 830 at 103%"
     ],
-    "commit": "d3f7d0a77490a54b61e73fa5b4331b5fad349520",
+    "commit": "4a73179dfab2e555ef9b4448243276ce7af520ae",
     "dirty": false,
     "driver": "",
     "driver_info": "",

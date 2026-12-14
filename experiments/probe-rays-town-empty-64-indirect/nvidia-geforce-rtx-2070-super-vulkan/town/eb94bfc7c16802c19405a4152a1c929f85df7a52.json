@@ -168,7 +168,7 @@
     "p99": 0.5
   },
   "experiment": {
-    "merge_base": "3d557f812c44fe8e36dd11ada41203006355da14",
+    "merge_base": "1ff0d5bde95bd168a9cf740ffd85f4d70b3dde05",
     "merge_base_source_hash": "5164f419eed812b097e2cb6b848a4cdc59a040db",
     "name": "probe-rays-town-empty-64-indirect"
   },

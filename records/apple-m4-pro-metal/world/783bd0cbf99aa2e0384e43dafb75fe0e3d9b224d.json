@@ -361,7 +361,7 @@
   "profile": "release",
   "provenance": {
     "baseline": "bench/baselines/apple-m4-pro/world.json",
-    "commit": "8dfe183ce90c0ccdbeb92cedd084da86cf93fc13",
+    "commit": "edbbc5731e031280d862dd450fdfa83a2ea3dc9b",
     "gpu_frame_p95_over_median": 1.1395235403811317,
     "gpu_frame_p95_over_neighbours": 1.058542271383618,
     "harness_version": 13,

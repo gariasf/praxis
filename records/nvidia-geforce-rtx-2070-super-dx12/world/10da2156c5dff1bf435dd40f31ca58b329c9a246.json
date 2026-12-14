@@ -396,7 +396,7 @@
   "profile": "release",
   "provenance": {
     "baseline": "bench/baselines/nvidia-geforce-rtx-2070-super-dx12/world.json",
-    "commit": "96f93a46a890d9100771b44ac120e3b6a10f47ce",
+    "commit": "ce2a9e45085da6681d54a783ce5b571df370470c",
     "gpu_frame_p95_over_median": 1.1174643594343807,
     "gpu_frame_p95_over_neighbours": 1.0150853993855162,
     "harness_version": 14,

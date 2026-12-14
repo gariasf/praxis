@@ -95,7 +95,7 @@
   "profile": "release",
   "provenance": {
     "baseline": "bench/baselines/nvidia-geforce-rtx-2070-super/pbr-sweep.json",
-    "commit": "cfb84b7c9587ada97815b23f8145a1b804a82a65",
+    "commit": "f491f1d93ba0356eea1992b68131f5ac53362da6",
     "gpu_frame_p95_over_median": 1.0277746265834753,
     "harness_version": 10,
     "source": "baseline-commit",

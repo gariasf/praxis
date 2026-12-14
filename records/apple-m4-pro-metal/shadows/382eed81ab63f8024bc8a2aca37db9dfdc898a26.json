@@ -73,7 +73,7 @@
   "profile": "release",
   "provenance": {
     "baseline": "bench/baselines/apple-m4-pro/shadows.json",
-    "commit": "80227bcaebf571e6801d7ef32b278492056e3c63",
+    "commit": "6faa0dd3b17c9754f59ff2c0b3815c703a6c9a1c",
     "gpu_frame_p95_over_median": 1.0028077856424942,
     "harness_version": 4,
     "source": "baseline-commit",

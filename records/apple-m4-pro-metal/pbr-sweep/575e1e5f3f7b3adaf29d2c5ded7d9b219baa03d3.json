@@ -95,7 +95,7 @@
   "profile": "release",
   "provenance": {
     "baseline": "bench/baselines/apple-m4-pro/pbr-sweep.json",
-    "commit": "a5280dce39bc9615c9875422d72e2c387aa89c81",
+    "commit": "977eb7444711cdd5ac73add6e94f2ab9896b1393",
     "gpu_frame_p95_over_median": 1.0508408331699397,
     "harness_version": 9,
     "source": "baseline-commit",

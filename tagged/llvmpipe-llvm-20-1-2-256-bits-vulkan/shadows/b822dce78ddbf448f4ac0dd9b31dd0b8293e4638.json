@@ -61,7 +61,7 @@
   "profile": "release",
   "provenance": {
     "baseline": "bench/baselines/llvmpipe-llvm-20-1-2-256-bits/shadows.json",
-    "commit": "c4454af258dbcd8426150e7efcf41ae07998ea45",
+    "commit": "6ab9d76274d7395da3aae2d180e68fe1e6e02be2",
     "gpu_frame_p95_over_median": 1.0527601151531856,
     "harness_version": 3,
     "source": "baseline-commit",

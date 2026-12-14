@@ -29,7 +29,7 @@
     "p95": 1392.875
   },
   "experiment": {
-    "merge_base": "03da4fd2190f9ff29c489700068d653a2c6afbe8",
+    "merge_base": "985a6092a026f35d27b09aa5fdeb82c4417b5ccf",
     "merge_base_source_hash": "77832c0539df765b339685351cfa7895c7cd9236",
     "name": "texture-classes"
   },

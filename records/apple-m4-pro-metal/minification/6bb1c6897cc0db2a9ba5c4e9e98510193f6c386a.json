@@ -381,7 +381,7 @@
   "profile": "release",
   "provenance": {
     "baseline": "bench/baselines/apple-m4-pro/minification.json",
-    "commit": "04217c7bfa73aac70fdc11779c2d9c97dd4477ef",
+    "commit": "d4e60f44426b54927f34aa53d1f8fd222588992d",
     "gpu_frame_p95_over_median": 1.0194932180507956,
     "gpu_frame_p95_over_neighbours": 1.022718146919611,
     "harness_version": 14,

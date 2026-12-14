@@ -203,7 +203,7 @@
   "profile": "release",
   "provenance": {
     "baseline": "bench/baselines/apple-m4-pro/helmet.json",
-    "commit": "c839b66abcd45cc30fc8f04e18f065da7db71065",
+    "commit": "ecb9ce8947b26003e76552d76ca1a03683529856",
     "gpu_frame_p95_over_median": 1.013219020281754,
     "harness_version": 11,
     "scene_content_hash": "76e4a92b74efe0cdcff791e1217ba1d5a51a3e7bc81a32f8db7f50a87b51b1e0",

@@ -191,7 +191,7 @@
   "profile": "release",
   "provenance": {
     "baseline": "bench/baselines/apple-m4-pro/orrery.json",
-    "commit": "2b207766ceb2bfe436ab7f014ae0afccb6f68ba2",
+    "commit": "cb85274a7a473c91a2fb4a249dc11f8c24bd1fa4",
     "gpu_frame_p95_over_median": 1.1958123429747223,
     "harness_version": 11,
     "scene_content_hash": "8c63ea75efbe01214670060db1df1a4a4c30809dac4c4a1ca54b0d4e2cfc10e4",

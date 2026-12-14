@@ -191,7 +191,7 @@
   "profile": "release",
   "provenance": {
     "baseline": "bench/baselines/nvidia-geforce-rtx-2070-super-dx12/helmet.json",
-    "commit": "2032db50478203100483d23316a0d7629c7c98e2",
+    "commit": "ebcd9602f68001176727ea1ed9f771e04fbb5b81",
     "gpu_frame_p95_over_median": 1.0055373064289064,
     "harness_version": 11,
     "scene_content_hash": "bb75657bef5d4d0606e39b0562fe4e0506be5b75818e51c5443d9f4964224492",

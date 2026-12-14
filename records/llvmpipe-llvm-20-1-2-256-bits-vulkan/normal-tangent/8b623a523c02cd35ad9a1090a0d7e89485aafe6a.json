@@ -189,7 +189,7 @@
   "profile": "release",
   "provenance": {
     "branch": "main",
-    "commit": "1dd75c9b6fc31d22566c9d121a9da7024618407d",
+    "commit": "804e6afc0f76f738703f11a2a25843567cc899bd",
     "dirty": false,
     "driver": "llvmpipe",
     "driver_info": "Mesa 25.2.8-0ubuntu0.24.04.4 (LLVM 20.1.2)",

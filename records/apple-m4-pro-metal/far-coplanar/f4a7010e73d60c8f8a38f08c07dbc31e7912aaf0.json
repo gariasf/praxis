@@ -191,7 +191,7 @@
   "profile": "release",
   "provenance": {
     "baseline": "bench/baselines/apple-m4-pro/far-coplanar.json",
-    "commit": "7d8f0a576f17d8ab6f627bd09ed5a335ae0ea462",
+    "commit": "32dfc8882fcee4a072823fd6801e1ffe322c2d62",
     "gpu_frame_p95_over_median": 1.0063477228695392,
     "harness_version": 11,
     "scene_content_hash": "f2a95d2cb0847e87fd07ec8d10ab78fbcd4e65f195c3c4ca6a068dc15b87d7cc",

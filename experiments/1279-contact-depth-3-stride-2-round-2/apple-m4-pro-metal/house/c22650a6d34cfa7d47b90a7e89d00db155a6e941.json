@@ -186,7 +186,7 @@
     "p99": 296.70799999999997
   },
   "experiment": {
-    "merge_base": "2dd5fd1ad932e53be898a3b9d0746b449ef44d57",
+    "merge_base": "8f253a57b24c395969ce6d16f76c971c5c9cf4aa",
     "merge_base_source_hash": "a681bb930796f644d85e05c1975117a509a495b9",
     "name": "1279-contact-depth-3-stride-2-round-2"
   },

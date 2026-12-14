@@ -385,7 +385,7 @@
       "end: /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/corespotlightd 801 at 62%",
       "end: /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif Renderer).app/Contents/MacOS/Google Chrome Helper (Aperitif Renderer) 3662 at 54%"
     ],
-    "commit": "8939a75af1752a72d77894543cb59a6307b0bc4b",
+    "commit": "6bf4516e5de6b5156388650a355ef905384bc907",
     "dirty": false,
     "driver": "",
     "driver_info": "",
