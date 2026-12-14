@@ -583,7 +583,9 @@ impl StaticTlas {
     ) -> StaticTlasUpdate {
         self.frame = frame.number;
         self.follow_the_camera_while_empty(frame.camera.anchor);
+        let probe_started = crate::stats::ProbeStart::now();
         let (changes, starts_build) = self.entry_changes(frame, mesh_pool, wait);
+        crate::stats::probe("st.entry_changes", probe_started);
         if !changes.is_empty() || starts_build {
             let changes = Arc::new(changes);
             for behind in &mut self.behind {
@@ -609,9 +611,11 @@ impl StaticTlas {
         }
         loop {
             self.collect(queue, wait, &mut update);
+            let probe_started = crate::stats::ProbeStart::now();
             if !self.start(device, frame.camera.anchor) || !wait {
                 break;
             }
+            crate::stats::probe("st.start", probe_started);
         }
         update
     }
@@ -792,7 +796,9 @@ impl StaticTlas {
         self.spent_changes.extend(work.spent_changes);
         self.spare = Some(match work.build {
             Some(build) => {
+                let probe_started = crate::stats::ProbeStart::now();
                 queue.submit(std::iter::once(build));
+                crate::stats::probe("st.submit_build", probe_started);
                 update.build_time = Some(work.time);
                 update.uploaded_bytes = uploaded_bytes;
                 Spare::Submitted {
