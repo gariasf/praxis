@@ -334,7 +334,7 @@ fn entry_changes(
     mesh_pool: &amp;MeshPool,
     at_once: bool,
 ) -&gt; (Vec&lt;EntryChange&gt;, bool) {
-    let mut writes_left: usize = (frame.instance_writes.iter())
+    let mut static_writes_left: usize = (frame.instance_writes.iter())
         .map(|write| write.instances.len())
         .sum();
     let mut changes = Vec::new();
@@ -344,8 +344,8 @@ fn entry_changes(
     for write in &amp;frame.instance_writes {
         let instances = &amp;frame.instances[write.instances.clone()];
         for (slot, instance) in (write.first_slot..).zip(instances) {
-            let room = writes_left;
-            writes_left -= 1;
+            let room = static_writes_left;
+            static_writes_left -= 1;
             // A freed slot's Instance has no Mesh, so no BLAS.
             let blas = (!write.moving)
                 .then(|| {
