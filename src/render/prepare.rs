@@ -884,12 +884,15 @@ impl FramePreparer {
         *renderables_refused = 0;
         frame.number += 1;
         instance_slots.begin_frame(frame.number, traced_through);
+        let probe_started = crate::stats::ProbeStart::now();
         if chunks_changed {
             let every_range = *rewrite_every_instance;
             for slot in instance_slots.free_unloaded(chunks_and_far_field(), every_range) {
                 frame.write_instance(slot, no_mesh_instance(), false);
             }
         }
+        crate::stats::probe("pf.free_unloaded", probe_started);
+        let probe_started = crate::stats::ProbeStart::now();
         if chunks_changed
             || *rewrite_every_instance
             || pools_freed
@@ -918,6 +921,7 @@ impl FramePreparer {
                 }
             }
         }
+        crate::stats::probe("pf.write_chunks", probe_started);
         let renderables = renderable_query.query(world);
         // Slots of entities that stopped being Renderables are freed before new
         // Renderables take slots.
@@ -992,6 +996,7 @@ impl FramePreparer {
             });
             frame.write_instance(slot, no_mesh_instance(), previous.is_some());
         };
+        let probe_started = crate::stats::ProbeStart::now();
         if rewrite_renderables {
             renderables.iter().for_each(&mut visit);
         } else {
@@ -1011,6 +1016,8 @@ impl FramePreparer {
                 }
             }
         }
+        crate::stats::probe("pf.visit", probe_started);
+        let probe_started = crate::stats::ProbeStart::now();
         fill_instances(
             &mut frame.instances,
             drawn,
@@ -1018,6 +1025,7 @@ impl FramePreparer {
             blend_weight,
             compute_pool,
         );
+        crate::stats::probe("pf.fill_instances", probe_started);
         for slot in instance_slots.slots_to_empty(*rewrite_every_instance) {
             frame.write_instance(slot, no_mesh_instance(), false);
         }
@@ -1058,7 +1066,9 @@ impl FramePreparer {
         *rewrite_every_instance = false;
         // Ends the window in which prepare sees changes and removals, and
         // drains the removals, which otherwise pile up.
+        let probe_started = crate::stats::ProbeStart::now();
         world.clear_trackers();
+        crate::stats::probe("pf.clear_trackers", probe_started);
         frame
     }
 

@@ -10,6 +10,74 @@ use crate::render::readback::PassLog;
 
 pub(crate) mod gpu_memory;
 
+thread_local! {
+    static PROBE_STAGES: std::cell::RefCell<Vec<(&'static str, Duration)>> = const { std::cell::RefCell::new(Vec::new()) };
+    static PROBE_FAULTS: std::cell::RefCell<Vec<(&'static str, u64)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+#[derive(Clone, Copy)]
+pub struct ProbeStart {
+    time: Instant,
+    faults: u64,
+}
+
+impl ProbeStart {
+    pub fn now() -> Self {
+        let faults = page_faults();
+        Self {
+            time: Instant::now(),
+            faults,
+        }
+    }
+}
+
+pub fn probe(name: &'static str, started: ProbeStart) {
+    let time = started.time.elapsed();
+    let faults = page_faults().wrapping_sub(started.faults);
+    PROBE_STAGES.with(|stages| stages.borrow_mut().push((name, time)));
+    PROBE_FAULTS.with(|counts| counts.borrow_mut().push((name, faults)));
+}
+
+/// The process's page faults so far, every thread's.
+#[cfg(unix)]
+pub fn page_faults() -> u64 {
+    unsafe extern "C" {
+        fn getrusage(who: i32, usage: *mut [i64; 18]) -> i32;
+    }
+    let mut usage = [0_i64; 18];
+    // SAFETY: `struct rusage` is two 16-byte timevals and 14 longs; the
+    // minor faults (`ru_minflt`) are its ninth word.
+    unsafe { getrusage(0, &mut usage) };
+    usage[8] as u64
+}
+
+#[cfg(windows)]
+pub fn page_faults() -> u64 {
+    #[repr(C)]
+    struct ProcessMemoryCounters {
+        size: u32,
+        page_fault_count: u32,
+        rest: [usize; 8],
+    }
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetCurrentProcess() -> isize;
+        fn K32GetProcessMemoryInfo(
+            process: isize,
+            counters: *mut ProcessMemoryCounters,
+            size: u32,
+        ) -> i32;
+    }
+    let mut counters = ProcessMemoryCounters {
+        size: std::mem::size_of::<ProcessMemoryCounters>() as u32,
+        page_fault_count: 0,
+        rest: [0; 8],
+    };
+    // SAFETY: PROCESS_MEMORY_COUNTERS, sized in its first field.
+    unsafe { K32GetProcessMemoryInfo(GetCurrentProcess(), &mut counters, counters.size) };
+    u64::from(counters.page_fault_count)
+}
+
 pub use gpu_memory::{Charge, Counted, GpuMemory, GpuMemoryBudgets, GpuMemoryKind};
 
 /// What one frame cost.
@@ -160,6 +228,8 @@ pub struct FrameStats {
     /// frame's, as their ring slot was not ready and the main thread never
     /// waits on the GPU (ADR 0016).
     pub gpu_readbacks_skipped: u32,
+    pub page_faults: u64,
+    pub probe_faults: Vec<(&'static str, u64)>,
 }
 
 /// What the GPU measured of one frame, read back a few frames after it.
@@ -327,6 +397,7 @@ pub(crate) struct FrameRecorder {
     allocations_at_start: u64,
     tlas_build_allocations_at_start: u64,
     stages: Vec<(&'static str, Duration)>,
+    faults_at_start: u64,
     /// The frame's counters, CPU frame time and heap allocations; `stats`
     /// adds the CPU times of its systems and stages, and `State` the GPU
     /// memory figures, so neither is written here.
@@ -341,6 +412,7 @@ impl FrameRecorder {
             allocations_at_start: 0,
             tlas_build_allocations_at_start: 0,
             stages: Vec::new(),
+            faults_at_start: 0,
             counters: FrameStats::default(),
         }
     }
@@ -349,6 +421,9 @@ impl FrameRecorder {
     pub(crate) fn begin(&mut self) {
         self.systems.reset();
         self.stages.clear();
+        PROBE_STAGES.with(|stages| stages.borrow_mut().clear());
+        PROBE_FAULTS.with(|counts| counts.borrow_mut().clear());
+        self.faults_at_start = page_faults();
         self.counters = FrameStats::default();
         self.allocations_at_start = thread_allocations();
         self.tlas_build_allocations_at_start = thread_tlas_build_allocations();
@@ -370,6 +445,19 @@ impl FrameRecorder {
     /// Ends the frame `begin` started.
     pub(crate) fn end(&mut self) {
         self.counters.cpu_frame_time = self.started.elapsed();
+        self.counters.page_faults = page_faults().wrapping_sub(self.faults_at_start);
+        for (name, faults) in PROBE_FAULTS.with(|counts| std::mem::take(&mut *counts.borrow_mut())) {
+            match (self.counters.probe_faults.iter_mut()).find(|(stage, _)| *stage == name) {
+                Some((_, recorded)) => *recorded += faults,
+                None => self.counters.probe_faults.push((name, faults)),
+            }
+        }
+        for (name, time) in PROBE_STAGES.with(|stages| std::mem::take(&mut *stages.borrow_mut())) {
+            match self.stages.iter_mut().find(|(stage, _)| *stage == name) {
+                Some((_, recorded)) => *recorded += time,
+                None => self.stages.push((name, time)),
+            }
+        }
         self.counters.heap_allocations = thread_allocations() - self.allocations_at_start;
         self.counters.tlas_build_allocations =
             thread_tlas_build_allocations() - self.tlas_build_allocations_at_start;
