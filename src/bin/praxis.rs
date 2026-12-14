@@ -151,6 +151,10 @@ enum Command {
     Stability {
         path: String,
     },
+    WallResidual {
+        /// The wall regions' names; every region when empty.
+        regions: Vec<String>,
+    },
 }
 
 fn run_command(command: Command) -> anyhow::Result<()> {
@@ -247,6 +251,7 @@ fn run_command(command: Command) -> anyhow::Result<()> {
         Command::Report { results } => report(&results),
         Command::Traverse { probes } => traverse(probes),
         Command::Stability { path } => stability(&path),
+        Command::WallResidual { regions } => print_wall_residuals(&regions),
     }
 }
 
@@ -535,6 +540,9 @@ fn parse_command(arguments: &[String]) -> anyhow::Result<Command> {
         },
         [command] if command == "traverse" => Command::Traverse { probes },
         [command, path] if command == "stability" => Command::Stability { path: path.clone() },
+        [command, regions @ ..] if command == "wall-residual" => Command::WallResidual {
+            regions: regions.to_vec(),
+        },
         [scene] if ReferenceScene::from_name(scene).is_some() => Command::Window {
             scene: parse_scene(scene)?,
             frame_dumps,
@@ -556,8 +564,9 @@ fn parse_command(arguments: &[String]) -> anyhow::Result<Command> {
             anyhow::bail!(
                 "unexpected arguments {arguments:?}: run `praxis [<scene>] [--frame-dumps <directory>]`, `capabilities`, \
              `preflight`, `scenes`, {cook_commands}`bench <output directory> [--ci | --counters | --ci-counters] [--skip-aliasing] [--no-publish [--lod <n>] [--no-probes] | --experiment <name>] [<scene>...]`, \
-             `publish <bench directory> [--release-build-seconds <seconds> | --experiment <name>]`, `history import`, `history unrecorded`, `history suspects`, `history bisect <night directory>`, `history publish-night <night directory>`, `history regressions`, `history rerecord <bench directory>`, `compare <bench directory> [--ci | --recording]`, `report <bench directory>`, `traverse [--no-probes]`, or `stability <path>`; {crowd_form_clause} \
+             `publish <bench directory> [--release-build-seconds <seconds> | --experiment <name>]`, `history import`, `history unrecorded`, `history suspects`, `history bisect <night directory>`, `history publish-night <night directory>`, `history regressions`, `history rerecord <bench directory>`, `compare <bench directory> [--ci | --recording]`, `report <bench directory>`, `traverse [--no-probes]`, `stability <path>`, or `wall-residual [<region>...]`, regions {:?}; {crowd_form_clause} \
              `--crowd-form <proxies | refit | rebuild>`{buffer_clause}; scenes are {:?}",
+                praxis::WALL_REGIONS.map(|region| region.name),
                 ReferenceScene::ALL.map(ReferenceScene::name)
             )
         }
@@ -1126,6 +1135,68 @@ fn capture(
     Ok(())
 }
 
+/// Renders each wall region named in `names`, or every one when it names
+/// none, at its scene's frame under the indirect view, and prints one line
+/// per region: its Wall residual in 8-bit steps and where it lies.
+fn print_wall_residuals(names: &[String]) -> anyhow::Result<()> {
+    let regions = praxis::WALL_REGIONS
+        .iter()
+        .filter(|region| names.is_empty() || names.iter().any(|name| name == region.name))
+        .collect::<Vec<_>>();
+    for name in names {
+        anyhow::ensure!(
+            regions.iter().any(|region| region.name == name),
+            "no wall region is named {name:?}: they are {:?}",
+            praxis::WALL_REGIONS.map(|region| region.name)
+        );
+    }
+    let (width, height) = praxis::WALL_REGION_CAPTURE_SIZE;
+    let switches = RenderSwitches {
+        buffer_view: Some(BufferView::Indirect),
+        ..RenderSwitches::default()
+    };
+    let mut stdout = std::io::stdout();
+    for scene in ReferenceScene::ALL {
+        let scene_regions: Vec<_> = regions
+            .iter()
+            .filter(|region| region.scene == scene)
+            .collect();
+        let mut frames: Vec<u32> = scene_regions.iter().map(|region| region.frame).collect();
+        frames.sort_unstable();
+        frames.dedup();
+        if frames.is_empty() {
+            continue;
+        }
+        let context = pollster::block_on(GpuContext::headless())?;
+        let captures = praxis::capture_frames(
+            &context,
+            scene,
+            glam::DVec3::ZERO,
+            width,
+            height,
+            &frames,
+            switches,
+        )?;
+        for region in scene_regions {
+            let index = frames
+                .binary_search(&region.frame)
+                .expect("every region's frame is captured");
+            let residual = praxis::wall_residual(&captures[index], width, region.rectangle);
+            writeln!(
+                stdout,
+                "{:<28} {} frame {}: {:.1} steps at ({}, {})",
+                region.name,
+                scene.name(),
+                region.frame,
+                residual.steps,
+                residual.x,
+                residual.y
+            )?;
+        }
+    }
+    Ok(())
+}
+
 /// The width and height `size` names as `<width>x<height>`.
 #[cfg(feature = "cook")]
 fn parse_size(size: &str) -> anyhow::Result<(u32, u32)> {
@@ -1570,6 +1641,7 @@ mod tests {
             ("shadow-mask", BufferView::ShadowMask(0)),
             ("shadow-mask:58", BufferView::ShadowMask(58)),
             ("hdr", BufferView::Hdr),
+            ("indirect", BufferView::Indirect),
         ] {
             assert_eq!(
                 buffer_view(parse_buffer(name).unwrap()),
@@ -1587,6 +1659,27 @@ mod tests {
             .unwrap_err()
             .to_string();
         assert!(error.contains("only `capture` takes --buffer"), "{error}");
+    }
+
+    #[test]
+    fn wall_residual_takes_region_names_and_no_capture_options() {
+        let regions = |arguments: &[&str]| match parse(arguments) {
+            Ok(Command::WallResidual { regions }) => Ok(regions),
+            Ok(_) => panic!("wall-residual parsed as another command"),
+            Err(error) => Err(error.to_string()),
+        };
+        assert_eq!(regions(&["wall-residual"]), Ok(Vec::new()));
+        assert_eq!(
+            regions(&["wall-residual", "house-table-wall", "town-tree-wall"]),
+            Ok(vec![
+                "house-table-wall".to_owned(),
+                "town-tree-wall".to_owned()
+            ])
+        );
+        let error = regions(&["wall-residual", "--no-probes"]).unwrap_err();
+        assert!(error.contains("--no-probes"), "{error}");
+        let usage = parse(&["help"]).unwrap_err().to_string();
+        assert!(usage.contains("house-table-wall"), "{usage}");
     }
 
     #[cfg(feature = "cook")]

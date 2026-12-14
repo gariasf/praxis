@@ -24,6 +24,10 @@ pub enum BufferView {
     /// A light's bit of the Shadow mask; one past its bits is never hidden.
     ShadowMask(u32),
     Hdr,
+    /// The Probes' light alone, which the lit pass writes in place of the
+    /// frame's: what a white Lambertian surface at each fragment's
+    /// interpolated normal reflects of it, before the contact term.
+    Indirect,
 }
 
 impl BufferView {
@@ -35,7 +39,8 @@ impl BufferView {
         `depth-pyramid[:<level>]`, a level of the depth pyramid in depth's grey, level 0 unless named, the coarsest past the last; \
         `point-lights`, the point lights the pixel's Froxel lists as heat, black at none through red and yellow to white at 8 or more; \
         `shadow-mask[:<light>]`, dark grey where a light is hidden from the pixel's nearest surface and light grey elsewhere, the light named by its place in the lit pass's order, the sun's, 0, unless named; \
-        `hdr`, the HDR target's exposed colour, clamped to 1 and sRGB-encoded with no tone curve";
+        `hdr`, the HDR target's exposed colour, clamped to 1 and sRGB-encoded with no tone curve; \
+        `indirect`, as `hdr`, of the light the Probes alone leave on a white Lambertian surface at the fragment's interpolated normal, before the contact term darkens it";
 
     pub fn from_name(name: &str) -> Option<Self> {
         let (buffer, index) = match name.split_once(':') {
@@ -52,6 +57,7 @@ impl BufferView {
                 .filter(|&light| light < SHADOW_MASK_LIGHTS)
                 .map(Self::ShadowMask),
             ("hdr", None) => Some(Self::Hdr),
+            ("indirect", None) => Some(Self::Indirect),
             _ => None,
         }
     }
@@ -65,7 +71,7 @@ impl BufferView {
             Self::DepthPyramid(level) => ("fs_depth_pyramid_view", level),
             Self::PointLights => ("fs_point_lights_view", 0),
             Self::ShadowMask(light) => ("fs_shadow_mask_view", light),
-            Self::Hdr => ("fs_hdr_view", 0),
+            Self::Hdr | Self::Indirect => ("fs_hdr_view", 0),
         }
     }
 }
