@@ -565,10 +565,10 @@ fn stale_pages_are_listed_and_every_file_a_page_lists_exists() {
             .collect::<Vec<_>>()
     };
     let culling_pass = ["src/render/culling_pass.rs".to_owned()];
-    let oldest = changes_since("culling-pass.html", "fbae12f4", &culling_pass).pop();
+    let oldest = changes_since("culling-pass.html", "e79913e4", &culling_pass).pop();
     assert!(
-        oldest.is_some_and(|change| change.starts_with("f99166b5")),
-        "the culling pass's first change after fbae12f4 is f99166b5"
+        oldest.is_some_and(|change| change.starts_with("0f490008")),
+        "the culling pass's first change after e79913e4 is 0f490008"
     );
 
     // Not `eprintln!`, which libtest captures from passing tests.

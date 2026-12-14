@@ -3,7 +3,7 @@
 Lane 4 of `docs/agents/audit.md` (scalability and reality check), run against
 M5's scope only: LOD chains, an HLOD or far proxy per Chunk out to the 2 km
 view, far proxies in the TLAS, and millions of Resident Instances. Every
-`path:line` is at `main` `d4ac21eb8ca9df5927cb74c50504f57478298efb`. One
+`path:line` is at `main` `d1f37e846dcc1fc4518b6ca920aac4c9a5bd9fd0`. One
 reader prepared it from the tree, the Baselines under `bench/baselines/`,
 `docs/performance.md` and the M4 exit's recorded figures; it ran no bench, no
 capture and nothing on the GPU, and no adversarial verifier has reopened it
@@ -14,7 +14,7 @@ not-verified item 6) were corrected on 2026-11-14 from the stage split in
 `docs/performance.md`, the culling pass, each stage on its own. The
 heightfield rows (H01 to H08) were added on 2026-11-14 for the strategy
 review's Finding S1-01 (`docs/audit/strategy/2026-11.md`), their `path:line`
-at `main` `99b4141be6459ea12978feb18cba0581adb777f9`. One adversarial
+at `main` `3c7b5e9879572709eda9736cf56078e7aff3ac52`. One adversarial
 verifier reopened those rows, and what it found is in them.
 
 ## Summary
@@ -112,7 +112,7 @@ Each M4 capacity is its Budget share at its bytes per entry
 `src/render/renderer.rs:1034-1044` and `src/assets/pools.rs:1200-1213`.
 Rows S01 to S07 are those M4 changed from M3.5's R01 to R07.
 
-| id | constant | where (`path:line`) | value at `d4ac21eb` | target at M5's scale | arithmetic | verdict |
+| id | constant | where (`path:line`) | value at `d1f37e84` | target at M5's scale | arithmetic | verdict |
 |---|---|---|---|---|---|---|
 | S01 | Instance slots, `RenderCapacities::instances` | `src/render/renderer.rs:178`, `:226-251`; pinned `:1039` | 30% of 234,881,024 = 70,464,307 bytes, less 8, in 34,856-byte scan blocks of 256 slots (136.16 bytes a slot, `:189-192`): 2,021 blocks, 517,376 slots | Without HLOD: 2.23 to 2.30 M static + 10,000 Moving (W); 3.20 to 3.78 M (D). With HLOD: the hold radius's 394,032 + 219 proxies + 10,000 | Without: 2,239,514 / 517,376 = 4.33 to 2,310,491 / 517,376 = 4.47 times; 304.9 to 314.6 MB of slots, a 30% share of a 1.02 to 1.05 GB Budget; D: 6.2 to 7.3 times. With: 404,251 / 517,376 = 0.78, a 1.28 times margin, 113,125 slots free | survives with HLOD (1.28x); must change without it (4.3 to 4.5x at W) |
 | S02 | Static TLAS entries, `static_tlas_instances` | `src/render/renderer.rs:185`, `:245-248`; pinned `:1041`; created `src/render/acceleration_structures.rs:329`; the fit test `src/scenes/world.rs:731-795` | 57% of 268,435,456 = 153,008,209 bytes over 2 × 289 (two TLASes, `:197`): 264,720 entries | Without HLOD: 2.23 to 2.30 M (W), 3.20 to 3.78 M (D). With HLOD: 253,387 near-field + at most 219 proxies | Without: 8.42 to 8.69 times; the two TLASes 1.29 to 1.33 GB against the 268,435,456-byte Budget. With: 253,606 / 264,720, a 1.044 times margin, 11,114 entries free after the proxies (11,333 before) | survives with one proxy per Chunk; must change without HLOD, or with far geometry past 11,114 entries |
@@ -235,7 +235,7 @@ Terrain is a later milestone and M5's ground stays flat. These rows size a
 heightfield over the 10.24 km world against what M5 fixes, so that terrain's
 charting knows which of M5's decisions it reopens. They choose no terrain
 technique: the form sized is the plainest, a regular grid a Chunk as one Mesh
-with one BLAS, cooked, loaded and held as any Mesh is at `99b4141b`. Nothing
+with one BLAS, cooked, loaded and held as any Mesh is at `3c7b5e98`. Nothing
 here was run; every time is derived from the measurements named.
 
 - **Resolution.** 1 m between posts, with 2 m and 0.5 m beside it. A Chunk is

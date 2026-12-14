@@ -1826,7 +1826,7 @@ mod tests {
             provenance: Some(provenance(
                 Checkout {
                     source_hash: "4b825dc642cb6eb9a060e54bf8d69288fbee4904".to_owned(),
-                    commit: "bea8706b".to_owned(),
+                    commit: "fa5bf2d1".to_owned(),
                     dirty: false,
                     branch: "main".to_owned(),
                 },
@@ -1848,7 +1848,7 @@ mod tests {
             provenance: Some(provenance(
                 Checkout {
                     source_hash: "4b825dc642cb6eb9a060e54bf8d69288fbee4904".to_owned(),
-                    commit: "bea8706b".to_owned(),
+                    commit: "fa5bf2d1".to_owned(),
                     dirty: false,
                     branch: "main".to_owned(),
                 },
@@ -2466,7 +2466,7 @@ mod tests {
             ..provenance(
                 Checkout {
                     source_hash: "4b825dc642cb6eb9a060e54bf8d69288fbee4904".to_owned(),
-                    commit: "bea8706b".to_owned(),
+                    commit: "fa5bf2d1".to_owned(),
                     dirty: false,
                     branch: "main".to_owned(),
                 },

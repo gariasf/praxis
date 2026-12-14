@@ -1,7 +1,7 @@
 # Audit lane 2, image quality
 
 Every Reference scene captured at 2560×1440 at the frozen commit
-`8bc34eb18fcfb79307193551e96619316aef566c` by `scripts/gallery.sh` with
+`69f905bb2dc097eabd170bfa71992125b97fffcc` by `scripts/gallery.sh` with
 `PRAXIS_BLENDER`, `town` at its eight frames and `crowd` in both shadow
 forms; each exported scene beside its Cycles render with its difference
 image, its two distance figures recorded as the scene's first Cycles
@@ -52,7 +52,7 @@ verdicts above are the owner's, one per crop.
 
 | | |
 |---|---|
-| Commit | `8bc34eb18fcfb79307193551e96619316aef566c` (praxis built from it; `scripts/gallery.sh` and `scripts/cycles-reference/compare.py` taken from `main` at `88868582`, the two files that differ, for the Baseline recording; no source file differs between the two commits) |
+| Commit | `69f905bb2dc097eabd170bfa71992125b97fffcc` (praxis built from it; `scripts/gallery.sh` and `scripts/cycles-reference/compare.py` taken from `main` at `7903a517`, the two files that differ, for the Baseline recording; no source file differs between the two commits) |
 | Machine | Apple M4 Pro, Metal, on the charger (94%, charging), `caffeinate -dims`, no peer benching (asked and confirmed) |
 | Load average at start | 18.5 (peers' readers; captures are deterministic, see the cross-check) |
 | Blender | 5.2.3 LTS, Cycles on Metal |

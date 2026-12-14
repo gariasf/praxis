@@ -586,7 +586,7 @@ mod tests {
         BenchStart {
             checkout: Some(Checkout {
                 source_hash: "4b825dc6".to_owned(),
-                commit: "bea8706b".to_owned(),
+                commit: "fa5bf2d1".to_owned(),
                 dirty: false,
                 branch: "main".to_owned(),
             }),

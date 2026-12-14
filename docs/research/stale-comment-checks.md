@@ -1,6 +1,6 @@
 # Mechanical checks that keep comments and docs from going stale
 
-Researched 2026-11-01 for #478, for the M3.5 rules ticket (map #475, decision 11) to weigh. Every number about praxis was measured on `main` at `732e58c7`; the scripts are described under Exposure so the counts can be re-run.
+Researched 2026-11-01 for #478, for the M3.5 rules ticket (map #475, decision 11) to weigh. Every number about praxis was measured on `main` at `f8c816b7`; the scripts are described under Exposure so the counts can be re-run.
 
 ## Summary
 
@@ -25,7 +25,7 @@ Unreal's coding standard has no mechanical check: "Make sure to update comments 
 
 ## Exposure
 
-Read-only scan of the 70 `.rs` and 16 `.wgsl` files under `src/` and `tests/` on `main` at `732e58c7`. A comment is what follows the first `//` outside a string literal on a line, the `///` and `//!` markers included; 5,690 lines carry one (3,113 under `src/render/`, 2,158 elsewhere in `src/`, 419 in `tests/`). The script lives outside the repo; its patterns, Python `re` syntax:
+Read-only scan of the 70 `.rs` and 16 `.wgsl` files under `src/` and `tests/` on `main` at `f8c816b7`. A comment is what follows the first `//` outside a string literal on a line, the `///` and `//!` markers included; 5,690 lines carry one (3,113 under `src/render/`, 2,158 elsewhere in `src/`, 419 in `tests/`). The script lives outside the repo; its patterns, Python `re` syntax:
 
 - Unit number: `(?<![\w.])\d[\d,_]*(?:\.\d+)?\s?(?:ms|µs|us|ns|bytes?|B|KB|KiB|MB|MiB|GB|GiB|px)\b` or `\d[\d,_]*(?:\.\d+)?\s?%`.
 - Count: `(?<![\w.,`#])([2-9]|[1-9]\d+)(?:,\d{3})*\s+([A-Za-z][A-Za-z_-]+)\b`, the second word not in a stop list (of, to, and, in, per, times, x, …), on lines with no unit number.

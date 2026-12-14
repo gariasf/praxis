@@ -20,7 +20,7 @@ const RUN_COMMIT_FILE: &str = "commit";
 
 /// The commit that added `bench --no-publish`: a binary of a commit before
 /// it refuses the flag, and publishes nothing without it.
-const NO_PUBLISH_ADDED: &str = "3c6b9d92";
+const NO_PUBLISH_ADDED: &str = "f53bd916";
 
 /// The Verdict `night` started from, none before it starts.
 pub(super) fn started(night: &Path) -> anyhow::Result<Option<Verdict>> {

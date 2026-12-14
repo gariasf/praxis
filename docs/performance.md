@@ -16,29 +16,29 @@ its commit.
 
 | Item | Figure | Hardware | Commit | Method |
 |---|---|---|---|---|
-| `WARN_RATIO`, `FAIL_RATIO` (`src/bench/mod.rs`) | Counters identical; GPU medians within 3.4%; CPU medians of 31–42 µs within 8.1 µs | M4 Pro, Metal | 591433d7 (2026-10-13, #83) | 6 `praxis bench` runs of each scene under the owner's usual load |
-| `GPU_PASS_NOISE_FLOOR_MICROSECONDS` (`src/bench/mod.rs`) | helmet's culling pass 136, 153 and 144 µs; every other pass within 3% | M4 Pro, Metal | 3e7c80b2 (2026-10-20, #238) | 3 `praxis bench` runs |
-| `GPU_FRAME_SMALLEST_SHIFT` (`src/bench/history.rs`) | 0.0125: each benched GPU frame median lies at most 1.13% from the median of its scene's other nights (minification at 8bc34eb1 against 91fda48b, ec4dfd7c and 075919da); one night, 8bc34eb1, read 0.06–1.13% slow on all ten scenes; a 1.5% step must still be marked | M4 Pro, Metal | 30338f0e, 91fda48b, 8bc34eb1, ec4dfd7c, 075919da (2026-11-01 to 2026-11-05) | The 40 Series records of the ten scenes benched on three nights or more, `bench-history` at 345fdb96, Harness version 10, provenance source not a Baseline's; texture-wall's two, 64 commits apart, left out |
-| `FrameWait::Spin` (`src/capture/mod.rs`) | A main thread that blocked behind a GPU-bound frame runs about 30% slower through the whole next frame | M4 Pro, Metal | 958ed4e9 (2026-10-30, #400) | `town`'s CPU stages with and without a spin-wait; "`town`'s CPU stages slow because the P-core clocks down while the main thread waits" below |
-| `DEVICE_MEMORY_BLOCK_BYTES` (`src/gpu/mod.rs`) | pbr-sweep's depth pre-pass 198 µs instead of 52, its lit pass 798 µs instead of 285, when its targets landed in a 128–256 MiB block an earlier State had filled | RTX 2070 SUPER, Vulkan | cd60e773 (2026-10-31, #424) | `pbr-sweep` benched twice in one process before the change |
-| `RenderTargets::final_depth_attachment` (`src/render/targets.rs`) | Storing the 4x depth target costs about 50 µs at 1440p (pbr-sweep 730 µs against 679 µs with `Discard`) | M4 Pro, Metal | 7be466e1 (2026-10-21, #241) | The lit pass's depth stored against discarded; the PR records no more |
-| `DITHER_MASK_SIDE` (`src/render/tonemapping_pass.rs`) | A modulo by the mask texture's size cost about 38 µs more than the bit mask at 1440p | M4 Pro, Metal | 064d2ba6 (2026-10-22, #256) | The two forms of the shader's tiling; the PR records no more |
-| `compacted_blas_fraction`'s NVIDIA figure (`src/render/acceleration_structures.rs`) | Compaction shrinks a BLAS to 41% of its built size (29.2 against 70.7 bytes per triangle) | RTX 2070 SUPER, Vulkan, NVIDIA 621.01 | 4a7ab0bc (2026-10-26, #303) | wgpu's allocator report around building and compacting BLASes of 2,048 to 131,072 triangles, at the largest |
-| The lit pass's first directional light (`src/render/shaders/main.wgsl`) | An `if` on the light count around its term cost the main pass 10 to 12% | M4 Pro, Metal | 58b41295 (2026-10-20, #222) | 3 interleaved `praxis bench` rounds of main and the branch, 1,800 frames at 2560×1440 |
-| The dielectric and metal mix, gathered by lobe (`src/render/shaders/shading.wgsl`) | Mixed as glTF's Appendix B writes it, the lit pass took up to 25 µs (5%) longer at 1440p | M4 Pro, Metal | 877ea946 (2026-10-22, #246) | `praxis bench` sessions, the Appendix B form against the gathered one |
-| `BUSY_LOAD_AVERAGE` (`src/preflight/mod.rs`) | At one-minute load averages of 3.7 to 19.3, the light scenes' failing CPU frame lines read 1.10 to 2.25 times their Baselines while their GPU frames held within 2% | M4 Pro, Metal | 8bc34eb1, the M3.5 audit's frozen commit (2026-11-02) | Lane 3's bench rounds of every Reference scene; `docs/audit/m3.5/performance.md`, L3-L01 |
-| `DATA_ANISOTROPY` (`src/assets/material.rs`) | 4x on the data Channels takes 126 µs off minification's lit pass against 16x | M4 Pro, Metal | f4c7442d (2026-10-22, #257) | "Anisotropy candidates" below |
-| `INSTANCES_STREAMED_PER_FRAME` (`src/streaming/io.rs`) | Counting the Chunks that start or stop drawing beside those placed, at 32,768 a frame, `world`'s bench run wrote at most 44,684 Static Instances in a frame against `main`'s 91,333, and over 40,000 in 1 frame against 14 (150,994 against 215,515 and 1 against 48 at four times the path's speed); the CPU frame maximum read 6,463.9 to 8,239.0 µs against `main`'s 9,566.1 and 10,038.0, and the Fast travel's hold 10 frames against 4 | M4 Pro, Metal | 3cf3a974 with #1243's change (2026-12-04) | `world`'s bench run with a per-frame probe, at the path's speed and at four times it, not quiet; two interleaved quiet rounds of `main` and the branch and the Baseline's run; "`world`'s slowest CPU frames: Chunk streaming piled into one frame" below |
-| `grow_frame_staging_to_largest` (`src/render/renderer.rs`, called by `State::new` for `world`) | Growing the frame staging's three mapped slots on a frame cost 3.8 to 4.0 ms at 16 MiB, 6.9 to 7.3 ms at 32 MiB and 13.5 to 14.1 ms at the 66,541,092-byte bound, and set the traversal's CPU maximum; created at the bound with the State, the traversal's maximum read 10.3 to 13.0 ms against `main`'s 24.2 to 48.2 ms, over three interleaved quiet rounds | M4 Pro, Metal | 27d88d5c with #755's change (2026-11-11) | "The traversal's CPU maximum: the frame staging grew on the frame" below |
-| `LOADS_PER_FRAME` (`src/streaming/io.rs`) | With the Instance cap at 32,768, `world`'s Far field fills in 222 frames at 1 load a frame and 121 at 2, where `main`, at 3, fills in 102; the slowest CPU frame read 6,400.3 µs at 1 and 6,805.4 and 7,069.0 µs at 2, so the count is 2 | M4 Pro, Metal | bfbaba42 with #1243's change (2026-12-04) | `world`'s bench run with #1243's per-frame probe, the count read from the environment, three quiet runs; "`world`'s slowest CPU frames: Chunk streaming piled into one frame" below |
-| `SETTLED_UPDATES` (`src/render/probe_update_pass.rs`) | `house` frame 1320 drawn alone, against the same frame held for 512 updates of each Cascade after every frame before it, at a hysteresis of 0.1: after 40 updates 38.0% of the colour channels differ, by up to 2 steps; after 48, 15.0%, after 56, 7.9% and after 64, 2.2%, by one step each; frame 300, lit by the lamp, 31.6%, 13.1%, 6.7% and 1.7%. Alone against after every frame before it: 14,048 pixels of frame 1320 and 24,618 of frame 300 beyond the Golden tolerance at 40, none of them, of frame 750, of `town`'s 59, 300 and 500, of `crowd`'s 59 or of `world`'s 59 and 300 from 48 on; 64 is the first multiple of 8 that leaves them as near as 112 did at 0.5. `world`'s 599 leaves 12 pixels by up to 6 steps at 48 and 64 alike. At a hysteresis of 0.5 (#1123, 2026-11-30) 112 left 6.1% of frame 1320's channels a step off | M4 Pro, Metal | f1112b4b with #1125's change (2026-11-30) | `praxis capture <scene> --probes --frame <n>` at 640×360, the hold's updates set in a measuring build that can also draw every frame before the one it reads back |
-| `PROBE_HYSTERESIS_PER_UPDATE` and the finest Cascade's share of the frames in `cascade_in_turn` (`src/render/probe_update_pass.rs`) | The least that one of `house`'s three steps makes of its change in 32 Ticks, on the finest Cascade, of the mean of what a room's Probes hold or of its texels: with 2 frames of 3, 0.587 at a hysteresis of 0.5, 0.805 at 0.2, 0.858 at 0.1 and 0.902 at 0; with 3 of 4, 0.678, 0.875, 0.915 and 0.943, 0.896 at 0.15 and 0.930 at 0.05; with 5 of 6, 0.747, 0.920, 0.946 and 0.965. The frames drawn before the step, 120 above, set where in the update's cycle it falls: over each count from 89 to 120, with 3 of 4 and 0.1, the lamp's and the door's make at least 0.914 and the sun's 0.982 of the texels' change and 0.898 of the mean's, which moves by 5%; over 13 counts with 2 of 3 and 0 the lamp's and the door's fall to 0.891. The next Cascade's Probes in the room, updated once in 64 frames at most, first 35 frames after the step, make nine tenths of the lamp's and the door's change in 91 frames, in over 119 and 140 with 2 of 3 and 0.5; the widest two have none there. Of `crowd`'s pixels that hold still without the Probes, 0.0116% of the pairs of successive frames are over one 8-bit step apart with them, against 0.0042% with 2 of 3 and 0.5, by at most 6 steps in both; of `town`'s in two views none, against 16 pairs of 28,954,485 | M4 Pro, Metal | f1112b4b with #1125's change (2026-11-30) | The convergence tests of `src/render/probe_update_pass.rs` with the hysteresis, the share and the frames drawn before the step read from the environment; for the pairs, 64 frames of the scene with the camera held at frame 59 (`town`'s at 300 too) at 640×360 |
-| `probe_ray_directions` (`src/render/probe_update_pass.rs`) | `house` held still before its first Tick, its Probes held converged and then read over 64 frames at 160×90: the Fibonacci set, fixed, leaves every colour channel of the yard's and room B's views within one 8-bit step of its median, 1,728 of room B's 43,200 a step off as its bounces settle; turned at random each update, it leaves them 2 and 21 steps off, 35,603 channels over one. A stealthy set of 128 points with every spherical harmonic to degree 15 suppressed (S(ℓ) at most 7.5 × 10⁻⁷ on each, against 1 for random points; 1.3 × 10⁻⁶ for a second set from another start) leaves them 1 and 1 step off fixed, and 2 and 22, 33,331 channels over one, turned. Ticks to nine tenths of each step's change on the finest Cascade, the tests' two measures, 120 frames before the step, the sun's, the lamp's and the door's: the Fibonacci set fixed 29, 29 and 29, turned none within 48, 30 and none; the stealthy set fixed 22, 29 and 29, turned none, 29 and none. Over each count of frames before the step from 89 to 120, fixed sets: the least share of the sun's step in room B's mean is 0.899 for the Fibonacci set about Y, 0.901 and −1.82 for it turned two fixed ways, and 0.949 and 0.870 for two stealthy sets of different starts, while the texels' share holds at 0.973 or more in all five; the step moves room B's converged mean from 0.3% up to 5.0% down as each set's fixed error falls, so that share follows the set drawn, not its kind. The door's least share is 0.910 to 0.919 for the three Fibonacci sets and 0.922 and 0.924 for the stealthy ones, the lamp's 0.913 to 0.916 for all | M4 Pro, Metal | 7dc66871 with #1126's change (2026-12-02) | The flicker test and the convergence tests with the ray set, a fixed turn of it, a turn each update and the frames before the step read from the environment; times from every Tick to 48 after the step, each against a hold at its frame |
+| `WARN_RATIO`, `FAIL_RATIO` (`src/bench/mod.rs`) | Counters identical; GPU medians within 3.4%; CPU medians of 31–42 µs within 8.1 µs | M4 Pro, Metal | 880f43f4 (2026-10-13, #83) | 6 `praxis bench` runs of each scene under the owner's usual load |
+| `GPU_PASS_NOISE_FLOOR_MICROSECONDS` (`src/bench/mod.rs`) | helmet's culling pass 136, 153 and 144 µs; every other pass within 3% | M4 Pro, Metal | 35e3095b (2026-10-20, #238) | 3 `praxis bench` runs |
+| `GPU_FRAME_SMALLEST_SHIFT` (`src/bench/history.rs`) | 0.0125: each benched GPU frame median lies at most 1.13% from the median of its scene's other nights (minification at 69f905bb against 7e424b50, 345b17a2 and 2976d452); one night, 69f905bb, read 0.06–1.13% slow on all ten scenes; a 1.5% step must still be marked | M4 Pro, Metal | c617240b, 7e424b50, 69f905bb, 345b17a2, 2976d452 (2026-11-01 to 2026-11-05) | The 40 Series records of the ten scenes benched on three nights or more, `bench-history` at 345fdb96, Harness version 10, provenance source not a Baseline's; texture-wall's two, 64 commits apart, left out |
+| `FrameWait::Spin` (`src/capture/mod.rs`) | A main thread that blocked behind a GPU-bound frame runs about 30% slower through the whole next frame | M4 Pro, Metal | 5ab7a0f3 (2026-10-30, #400) | `town`'s CPU stages with and without a spin-wait; "`town`'s CPU stages slow because the P-core clocks down while the main thread waits" below |
+| `DEVICE_MEMORY_BLOCK_BYTES` (`src/gpu/mod.rs`) | pbr-sweep's depth pre-pass 198 µs instead of 52, its lit pass 798 µs instead of 285, when its targets landed in a 128–256 MiB block an earlier State had filled | RTX 2070 SUPER, Vulkan | b1028f92 (2026-10-31, #424) | `pbr-sweep` benched twice in one process before the change |
+| `RenderTargets::final_depth_attachment` (`src/render/targets.rs`) | Storing the 4x depth target costs about 50 µs at 1440p (pbr-sweep 730 µs against 679 µs with `Discard`) | M4 Pro, Metal | 3d983586 (2026-10-21, #241) | The lit pass's depth stored against discarded; the PR records no more |
+| `DITHER_MASK_SIDE` (`src/render/tonemapping_pass.rs`) | A modulo by the mask texture's size cost about 38 µs more than the bit mask at 1440p | M4 Pro, Metal | dbb8f872 (2026-10-22, #256) | The two forms of the shader's tiling; the PR records no more |
+| `compacted_blas_fraction`'s NVIDIA figure (`src/render/acceleration_structures.rs`) | Compaction shrinks a BLAS to 41% of its built size (29.2 against 70.7 bytes per triangle) | RTX 2070 SUPER, Vulkan, NVIDIA 621.01 | 7eb8880f (2026-10-26, #303) | wgpu's allocator report around building and compacting BLASes of 2,048 to 131,072 triangles, at the largest |
+| The lit pass's first directional light (`src/render/shaders/main.wgsl`) | An `if` on the light count around its term cost the main pass 10 to 12% | M4 Pro, Metal | b981e8d4 (2026-10-20, #222) | 3 interleaved `praxis bench` rounds of main and the branch, 1,800 frames at 2560×1440 |
+| The dielectric and metal mix, gathered by lobe (`src/render/shaders/shading.wgsl`) | Mixed as glTF's Appendix B writes it, the lit pass took up to 25 µs (5%) longer at 1440p | M4 Pro, Metal | 28c0bc31 (2026-10-22, #246) | `praxis bench` sessions, the Appendix B form against the gathered one |
+| `BUSY_LOAD_AVERAGE` (`src/preflight/mod.rs`) | At one-minute load averages of 3.7 to 19.3, the light scenes' failing CPU frame lines read 1.10 to 2.25 times their Baselines while their GPU frames held within 2% | M4 Pro, Metal | 69f905bb, the M3.5 audit's frozen commit (2026-11-02) | Lane 3's bench rounds of every Reference scene; `docs/audit/m3.5/performance.md`, L3-L01 |
+| `DATA_ANISOTROPY` (`src/assets/material.rs`) | 4x on the data Channels takes 126 µs off minification's lit pass against 16x | M4 Pro, Metal | b2fe7ae2 (2026-10-22, #257) | "Anisotropy candidates" below |
+| `INSTANCES_STREAMED_PER_FRAME` (`src/streaming/io.rs`) | Counting the Chunks that start or stop drawing beside those placed, at 32,768 a frame, `world`'s bench run wrote at most 44,684 Static Instances in a frame against `main`'s 91,333, and over 40,000 in 1 frame against 14 (150,994 against 215,515 and 1 against 48 at four times the path's speed); the CPU frame maximum read 6,463.9 to 8,239.0 µs against `main`'s 9,566.1 and 10,038.0, and the Fast travel's hold 10 frames against 4 | M4 Pro, Metal | e5c9c329 with #1243's change (2026-12-04) | `world`'s bench run with a per-frame probe, at the path's speed and at four times it, not quiet; two interleaved quiet rounds of `main` and the branch and the Baseline's run; "`world`'s slowest CPU frames: Chunk streaming piled into one frame" below |
+| `grow_frame_staging_to_largest` (`src/render/renderer.rs`, called by `State::new` for `world`) | Growing the frame staging's three mapped slots on a frame cost 3.8 to 4.0 ms at 16 MiB, 6.9 to 7.3 ms at 32 MiB and 13.5 to 14.1 ms at the 66,541,092-byte bound, and set the traversal's CPU maximum; created at the bound with the State, the traversal's maximum read 10.3 to 13.0 ms against `main`'s 24.2 to 48.2 ms, over three interleaved quiet rounds | M4 Pro, Metal | 8f817893 with #755's change (2026-11-11) | "The traversal's CPU maximum: the frame staging grew on the frame" below |
+| `LOADS_PER_FRAME` (`src/streaming/io.rs`) | With the Instance cap at 32,768, `world`'s Far field fills in 222 frames at 1 load a frame and 121 at 2, where `main`, at 3, fills in 102; the slowest CPU frame read 6,400.3 µs at 1 and 6,805.4 and 7,069.0 µs at 2, so the count is 2 | M4 Pro, Metal | cf7bf020 with #1243's change (2026-12-04) | `world`'s bench run with #1243's per-frame probe, the count read from the environment, three quiet runs; "`world`'s slowest CPU frames: Chunk streaming piled into one frame" below |
+| `SETTLED_UPDATES` (`src/render/probe_update_pass.rs`) | `house` frame 1320 drawn alone, against the same frame held for 512 updates of each Cascade after every frame before it, at a hysteresis of 0.1: after 40 updates 38.0% of the colour channels differ, by up to 2 steps; after 48, 15.0%, after 56, 7.9% and after 64, 2.2%, by one step each; frame 300, lit by the lamp, 31.6%, 13.1%, 6.7% and 1.7%. Alone against after every frame before it: 14,048 pixels of frame 1320 and 24,618 of frame 300 beyond the Golden tolerance at 40, none of them, of frame 750, of `town`'s 59, 300 and 500, of `crowd`'s 59 or of `world`'s 59 and 300 from 48 on; 64 is the first multiple of 8 that leaves them as near as 112 did at 0.5. `world`'s 599 leaves 12 pixels by up to 6 steps at 48 and 64 alike. At a hysteresis of 0.5 (#1123, 2026-11-30) 112 left 6.1% of frame 1320's channels a step off | M4 Pro, Metal | 2d0d79ee with #1125's change (2026-11-30) | `praxis capture <scene> --probes --frame <n>` at 640×360, the hold's updates set in a measuring build that can also draw every frame before the one it reads back |
+| `PROBE_HYSTERESIS_PER_UPDATE` and the finest Cascade's share of the frames in `cascade_in_turn` (`src/render/probe_update_pass.rs`) | The least that one of `house`'s three steps makes of its change in 32 Ticks, on the finest Cascade, of the mean of what a room's Probes hold or of its texels: with 2 frames of 3, 0.587 at a hysteresis of 0.5, 0.805 at 0.2, 0.858 at 0.1 and 0.902 at 0; with 3 of 4, 0.678, 0.875, 0.915 and 0.943, 0.896 at 0.15 and 0.930 at 0.05; with 5 of 6, 0.747, 0.920, 0.946 and 0.965. The frames drawn before the step, 120 above, set where in the update's cycle it falls: over each count from 89 to 120, with 3 of 4 and 0.1, the lamp's and the door's make at least 0.914 and the sun's 0.982 of the texels' change and 0.898 of the mean's, which moves by 5%; over 13 counts with 2 of 3 and 0 the lamp's and the door's fall to 0.891. The next Cascade's Probes in the room, updated once in 64 frames at most, first 35 frames after the step, make nine tenths of the lamp's and the door's change in 91 frames, in over 119 and 140 with 2 of 3 and 0.5; the widest two have none there. Of `crowd`'s pixels that hold still without the Probes, 0.0116% of the pairs of successive frames are over one 8-bit step apart with them, against 0.0042% with 2 of 3 and 0.5, by at most 6 steps in both; of `town`'s in two views none, against 16 pairs of 28,954,485 | M4 Pro, Metal | 2d0d79ee with #1125's change (2026-11-30) | The convergence tests of `src/render/probe_update_pass.rs` with the hysteresis, the share and the frames drawn before the step read from the environment; for the pairs, 64 frames of the scene with the camera held at frame 59 (`town`'s at 300 too) at 640×360 |
+| `probe_ray_directions` (`src/render/probe_update_pass.rs`) | `house` held still before its first Tick, its Probes held converged and then read over 64 frames at 160×90: the Fibonacci set, fixed, leaves every colour channel of the yard's and room B's views within one 8-bit step of its median, 1,728 of room B's 43,200 a step off as its bounces settle; turned at random each update, it leaves them 2 and 21 steps off, 35,603 channels over one. A stealthy set of 128 points with every spherical harmonic to degree 15 suppressed (S(ℓ) at most 7.5 × 10⁻⁷ on each, against 1 for random points; 1.3 × 10⁻⁶ for a second set from another start) leaves them 1 and 1 step off fixed, and 2 and 22, 33,331 channels over one, turned. Ticks to nine tenths of each step's change on the finest Cascade, the tests' two measures, 120 frames before the step, the sun's, the lamp's and the door's: the Fibonacci set fixed 29, 29 and 29, turned none within 48, 30 and none; the stealthy set fixed 22, 29 and 29, turned none, 29 and none. Over each count of frames before the step from 89 to 120, fixed sets: the least share of the sun's step in room B's mean is 0.899 for the Fibonacci set about Y, 0.901 and −1.82 for it turned two fixed ways, and 0.949 and 0.870 for two stealthy sets of different starts, while the texels' share holds at 0.973 or more in all five; the step moves room B's converged mean from 0.3% up to 5.0% down as each set's fixed error falls, so that share follows the set drawn, not its kind. The door's least share is 0.910 to 0.919 for the three Fibonacci sets and 0.922 and 0.924 for the stealthy ones, the lamp's 0.913 to 0.916 for all | M4 Pro, Metal | 1e2641ae with #1126's change (2026-12-02) | The flicker test and the convergence tests with the ray set, a fixed turn of it, a turn each update and the frames before the step read from the environment; times from every Tick to 48 after the step, each against a hold at its frame |
 | `LOD_ERROR_MARGIN` (`src/render/shaders/shadow_mask.wgsl`) | `orrery` frame 59 at 2560×1440: 870 shadow mask pixels differ from LOD 0 forced at a margin of 1.0, 522 at 1.5 and 500 at 2.0 and at 3.0, against 4,100 with a pixel's width along the ray and 16,426 with no rule. With time held at frame 59 and the camera 2.25 m further back along its view, where a sphere has just stepped to LOD 1: 1,759 at 1.0, 714 at 2.0 with two triangles of patch on that sphere, and 623 at 3.0, 4.0, 8.0 and 1,000.0; 6 m back, where the next steps: 2,285, 761 and 711. Over the 33 frames from 0 to 8 m back, 3.0 and 1,000.0 read the same count on every frame. `world`'s frames 59, 300 and 599 change by no pixel from no rule at 3.0, at 2560×1440 and at 640×360, and `pbr-sweep`'s Golden keeps specks on its spheres at 1.5 that 2.0 clears | M4 Pro, Metal | 34cea25e (2026-11-16, #880) | `praxis shadow-mask-difference orrery <png> 2560x1440 --frame <n>`, a build per margin; for the camera further back, a probe that advances no Tick past frame 59 and moves the camera back 0.25 m a frame; `praxis capture world` at each rule and `praxis difference` of the pairs |
-| `FAR_GROUND_DEPTH_METRES` (`src/scenes/world.rs`) | `world` frames 59 and 1500 at 2560×1440, with the ground past the View distance, 1,024 km from the world's middle to its edge, given another Material: it shows in 107,414 and 107,233 pixels, one band under the horizon, at 0.5, 0.1 and 0.02 m under the tiles, and on frame 59 as many pixels show the background without it; at 0.005 m it shows in 107,414 and 2,538,251, through the tiles. Reaching 102.4 km, it shows in 104,854 and 104,673 pixels, a row fewer, at 0.05, 0.01 and 0.002 m, and through the tiles at 0.0005 m | M4 Pro, Metal | 13fa4920 with #815's change (2026-11-18) | A probe that draws the ground past the View distance with `slate` and reads its reach and its depth from the environment; `praxis capture world <png> 2560x1440 --frame 59,1500` at each depth, and `praxis difference` against the capture that draws it with `grass` |
-| `WHOLE_VIEW_ARRAY_BYTES` (`src/assets/material.rs`) | wgpu's zero-fill of a new Texture class's array took 6.6 to 7.1 µs of `submit` and 18.0 to 21.5 µs of GPU a MiB (two 2,048² classes of 64 slices, 672 MiB: 4.4 and 12.1 ms; of 128 slices, 1,344 MiB: 9.6 and 28.9 ms); a view of the slices placed on every array instead cost 509 to 510 bind group builds a traversal against 173 to 175, and `world`'s `encode` median 4 to 30 µs | M4 Pro, Metal | f24809ca with the change (2026-11-22, #988) | "The traversal's fill frame" below |
-| `LoadStaging::keep_slots` (`src/render/staging.rs`, called by `State::new` for `world`) | Taking a `StagingBelt` buffer for each Texture write cost 90.6 to 108.9 µs a MiB written, 1.07 to 1.29 ms a frame of the Far field's fill on average and 12.8 ms in one frame, beside a copy of 70.3 to 83.8 µs a MiB; into a kept slot it reads 1.8 to 1.9 µs a frame, and `world`'s CPU p99 3,538.6 to 3,753.0 µs against `main`'s 5,062.5 to 5,524.6 over three interleaved quiet rounds | M4 Pro, Metal | e8922330 with the change (2026-11-23, #989) | "`world`'s CPU p99: a fill frame's Texture writes created and zeroed their staging" below |
-| `StaticTlas`'s `PREFER_FAST_TRACE` (`src/render/acceleration_structures.rs`) | Created with `PREFER_FAST_BUILD` instead, the frame before a build's submit read 1,566 and 1,702 µs over its neighbours at the median against 1,303 to 1,348, the traversal held 53 and 51 frames past 12 ms of GPU against 31 to 34, and its GPU frame median read 6,582.6 and 6,599.2 µs against 6,436.0 to 6,482.9 | M4 Pro, Metal | ba5ec6d2 with a probe (2026-12-08, #1059) | "The traversal's GPU frame maximum: a static TLAS build runs beside the frame before it" below |
+| `FAR_GROUND_DEPTH_METRES` (`src/scenes/world.rs`) | `world` frames 59 and 1500 at 2560×1440, with the ground past the View distance, 1,024 km from the world's middle to its edge, given another Material: it shows in 107,414 and 107,233 pixels, one band under the horizon, at 0.5, 0.1 and 0.02 m under the tiles, and on frame 59 as many pixels show the background without it; at 0.005 m it shows in 107,414 and 2,538,251, through the tiles. Reaching 102.4 km, it shows in 104,854 and 104,673 pixels, a row fewer, at 0.05, 0.01 and 0.002 m, and through the tiles at 0.0005 m | M4 Pro, Metal | 796cf3a6 with #815's change (2026-11-18) | A probe that draws the ground past the View distance with `slate` and reads its reach and its depth from the environment; `praxis capture world <png> 2560x1440 --frame 59,1500` at each depth, and `praxis difference` against the capture that draws it with `grass` |
+| `WHOLE_VIEW_ARRAY_BYTES` (`src/assets/material.rs`) | wgpu's zero-fill of a new Texture class's array took 6.6 to 7.1 µs of `submit` and 18.0 to 21.5 µs of GPU a MiB (two 2,048² classes of 64 slices, 672 MiB: 4.4 and 12.1 ms; of 128 slices, 1,344 MiB: 9.6 and 28.9 ms); a view of the slices placed on every array instead cost 509 to 510 bind group builds a traversal against 173 to 175, and `world`'s `encode` median 4 to 30 µs | M4 Pro, Metal | 65b9e1a3 with the change (2026-11-22, #988) | "The traversal's fill frame" below |
+| `LoadStaging::keep_slots` (`src/render/staging.rs`, called by `State::new` for `world`) | Taking a `StagingBelt` buffer for each Texture write cost 90.6 to 108.9 µs a MiB written, 1.07 to 1.29 ms a frame of the Far field's fill on average and 12.8 ms in one frame, beside a copy of 70.3 to 83.8 µs a MiB; into a kept slot it reads 1.8 to 1.9 µs a frame, and `world`'s CPU p99 3,538.6 to 3,753.0 µs against `main`'s 5,062.5 to 5,524.6 over three interleaved quiet rounds | M4 Pro, Metal | b24abd40 with the change (2026-11-23, #989) | "`world`'s CPU p99: a fill frame's Texture writes created and zeroed their staging" below |
+| `StaticTlas`'s `PREFER_FAST_TRACE` (`src/render/acceleration_structures.rs`) | Created with `PREFER_FAST_BUILD` instead, the frame before a build's submit read 1,566 and 1,702 µs over its neighbours at the median against 1,303 to 1,348, the traversal held 53 and 51 frames past 12 ms of GPU against 31 to 34, and its GPU frame median read 6,582.6 and 6,599.2 µs against 6,436.0 to 6,482.9 | M4 Pro, Metal | 0a4e0131 with a probe (2026-12-08, #1059) | "The traversal's GPU frame maximum: a static TLAS build runs beside the frame before it" below |
 
 ## The traversal's GPU frame maximum after the static TLAS cull: a 113K-entry build on a 12 ms frame (2026-12-13, #1059)
 
@@ -58,7 +58,7 @@ profile reads the traversal again, and a frame past 16,667 µs reopens it.
 It affects `world`'s traversal, the one Reference run whose static TLAS is
 large and rebuilt in flight.
 
-Apple M4 Pro, macOS 27.2.1, Metal, a release build of `60413e5b` with a
+Apple M4 Pro, macOS 27.2.1, Metal, a release build of `caab8d7d` with a
 probe that writes a row per frame with its passes, its CPU stages and the
 entries of the build it submits, at 2560×1440, on AC power under
 `caffeinate -dims`, from 17:49 to 18:05 CET, after three quiet preflight
@@ -82,7 +82,7 @@ before and after each run.
 
 12 ms no longer separates the frames beside a build from the rest: most
 frames on the diagonal read about 12 ms. Against one traversal of the same
-cull rule on `fab68ea3` (2026-12-12), before the contact term merged, the
+cull rule on `6c881ce8` (2026-12-12), before the contact term merged, the
 GPU frame median reads 10,251.8 to 10,463.3 µs against 7,513, and
 `shadow_mask_pass`, which records the contact pass, 4,144 to 4,241 µs at the
 median against 2,288. One traversal of a build that has the contact term
@@ -129,8 +129,8 @@ under `caffeinate -dims`, in two quiet turns on 2026-12-08, each after three
 quiet preflight reads in a row. Runs 1 and 2 and the run with the Probes off
 (`praxis traverse --no-probes`) ran from 11:20 to 11:29 UTC, run 3, the two
 fast-build runs and the three bench runs from 14:11 to 14:26, all from one
-binary of `ba5ec6d2` (wgpu 30.0.2) with a probe; the last traversal, at
-14:26, from a binary of `49f94eaa` (wgpu 31) with the same probe. A third
+binary of `0a4e0131` (wgpu 30.0.2) with a probe; the last traversal, at
+14:26, from a binary of `52c5e76a` (wgpu 31) with the same probe. A third
 traversal of the first turn and its second run without Probes overlapped
 three compiler processes and a virtual machine at a core, and are left out.
 The probe writes a row per frame with its GPU frame, its passes, its CPU
@@ -141,7 +141,7 @@ after the run before; none lists a busy process.
 
 ### Where the frames fall
 
-| `praxis traverse` | Run 1 | Run 2 | Run 3 | Probes off | `49f94eaa` |
+| `praxis traverse` | Run 1 | Run 2 | Run 3 | Probes off | `52c5e76a` |
 |---|---:|---:|---:|---:|---:|
 | GPU frame maximum, µs | 14,978.2 | 15,865.3 | 13,807.4 | 10,607.0 | 15,729.2 |
 | Its frame | 19315 | 25832 | 21609 | 27969 | 25829 |
@@ -226,7 +226,7 @@ the bench runs, not interleaved with it. On the M4 Pro the flag buys nothing
 at a build and costs 1.5 to 2.5% of the frame at the median; the RTX 2070
 SUPER is not measured.
 
-Six frames past 12 ms in the fast-build runs and one at `49f94eaa` are beside
+Six frames past 12 ms in the fast-build runs and one at `52c5e76a` are beside
 no build. In each the timed passes read their usual lengths and the frame
 holds time no pass accounts for: a wait of 2.7 to 10.8 ms ahead of culling
 phase one or of the depth pre-pass, or a `dynamic_tlas_build` of 2.3 to
@@ -285,7 +285,7 @@ may pass, against 15,463.5 µs at M5.5's exit. The top three offenders are `town
 maximum on its bench segment, at 97% and 95% of their bounds (#1060).
 
 Apple M4 Pro, macOS 27.2.1, wgpu 30.0.2 on Metal (wgpu-core vendored), a
-release build of `0488122b` (source hash `25a5ec61`, not dirty), the Probes
+release build of `bbe1da38` (source hash `25a5ec61`, not dirty), the Probes
 on as they ship. `praxis bench <dir> --no-publish` ran at 2560×1440 with 4x
 MSAA, 248 warm-up and 1,800 measured frames per scene (`world` 3,352), under
 `caffeinate -dims`, on AC power, with no other praxis process. Four rounds of
@@ -308,8 +308,8 @@ the measured frames, `world`'s `triangles_drawn` moved from 188,366 to
 `helmet`, `normal-tangent` and `pbr-sweep`, every round alike: their
 Baselines before were recorded ahead of #1247, which changed what a Probe
 ray's hit on a metal bounces. lavapipe's twelve come whole from `main`'s CI
-run on `060db23b` (its `bench-publish` artifact, run 47502319896), whose
-source hash equals `0488122b`'s; none of their counters moved. The RTX 2070
+run on `921db671` (its `bench-publish` artifact, run 47502319896), whose
+source hash equals `bbe1da38`'s; none of their counters moved. The RTX 2070
 SUPER's are re-recorded by #1232, reported there, not gated.
 
 ### Measurements
@@ -437,7 +437,7 @@ The traversal, `praxis traverse` at 16:36 UTC:
 - **Culling**: both phases' per-slot stages read 395.7 µs at the median on
   `world` and 396.4 µs on `town`, under 1 ms.
 - **`crowd`'s dynamic TLAS**, the line criterion 13 names for a cause outside
-  the Probes: its CPU median reads 369.5 µs (34% of 1.1 ms) since 8939a75a (2026-12-05,
+  the Probes: its CPU median reads 369.5 µs (34% of 1.1 ms) since 6bf4516e (2026-12-05,
   #1261).
 
 ### Top three offenders
@@ -541,7 +541,7 @@ along X and Z. Past them each candidate is 32 × 16 × 32 Probes, 14 spacings of
 reach along X and Z and 6 along Y: 64 m (896 m, 384 m), 64 and 192 m (2,688 m,
 1,152 m), and 192 m alone. The 262,144 rays a frame do not change: an outer
 Cascade takes one of 24 updates from the finest Cascade, or one of 48 each where
-there are two, so the 24 m Cascade keeps its rate. Each variant is `3dc3b22d`
+there are two, so the 24 m Cascade keeps its rate. Each variant is `ff9144c1`
 with the spacings array and that schedule changed.
 
 Apple M4 Pro, macOS 27.2.1, wgpu 30.0.2 on Metal, on AC power with no other
@@ -625,7 +625,7 @@ Budgets as at M5's exit (#602), the traversal's GPU frame maximum (#1059), and
 from stamping quiet (#1060).
 
 Apple M4 Pro, macOS 27.2.1, wgpu 30.0.2 on Metal (wgpu-core vendored), a
-release build of `78f2291e` (source hash `bbc81ee5`, not dirty). `praxis
+release build of `b99afda5` (source hash `bbc81ee5`, not dirty). `praxis
 bench <dir> --no-publish` ran at 2560×1440 with 4x MSAA, 248 warm-up and
 1,800 measured frames per scene (`world` 3,352), under `caffeinate -dims`, on
 AC power, with no other praxis process. Nine rounds of every scene ran, at
@@ -648,7 +648,7 @@ stamps all twelve quiet; round 8 stamps eleven, `world` not quiet on its
 spread alone, and of the two rounds that stamp eleven it reads the lower load,
 1.12 against 1.46. The owner accepted round 8 as the Baselines on 2026-11-25,
 `world` not stamped quiet (#1010). Against the Baselines before, recorded at
-`f806b46c`, the counters over frames 8 to 72 are equal on every scene. Over the
+`0b651e8e`, the counters over frames 8 to 72 are equal on every scene. Over the
 measured frames, `world`'s moved: `instances_drawn` 11,015 to 11,009,
 `triangles_drawn`
 187,358 to 187,206, `bytes_read` 160,874,780 to 160,939,893, `late_mips` 12 to
@@ -657,9 +657,9 @@ measured frames, `world`'s moved: `instances_drawn` 11,015 to 11,009,
 7 round to round. The Aliasing counters moved on `town`, `aliasing_rmse`
 5,258 to 5,260 and `aliasing_p99` 18,006 to 18,068, and on `world`,
 `aliasing_rmse` 4,249 to 4,246, every round alike. lavapipe's eleven come
-whole from `main`'s CI run on `78f2291e` (its `bench-publish` artifact, run
+whole from `main`'s CI run on `b99afda5` (its `bench-publish` artifact, run
 45586254870); none of their counters moved. The RTX 2070 SUPER's were
-re-recorded at `92927566` by #1050 and are reported, not gated.
+re-recorded at `0f14a922` by #1050 and are reported, not gated.
 
 ### Measurements
 
@@ -799,7 +799,7 @@ them by design.
   `culling_phase_two_triangles` on `normal-tangent` and `pbr-sweep` (+5.6% and
   +7.0%). `town`'s and `world`'s `culling_phase_two_slots` read within 0.3 µs
   of theirs. Three changes
-  since `f806b46c` touch culling, #1017, #1045 and #1048, and which one moved
+  since `0b651e8e` touch culling, #1017, #1045 and #1048, and which one moved
   it is not placed.
 - `town`'s round 4 run stamps quiet yet reads a CPU frame maximum of 17,850.8
   µs, over 16,667 µs, with a p99 of 3,690.0 µs; no other round's `town` reads
@@ -807,7 +807,7 @@ them by design.
   process at a scene's start and end only.
 - `world`'s `dynamic_tlas_build` p99 reads 1,208.6 µs against 1,000; its Budget
   bounds the median alone, 65.2 µs.
-- The RTX 2070 SUPER's Baselines, at `92927566` (#1050): `world`'s CPU frame
+- The RTX 2070 SUPER's Baselines, at `0f14a922` (#1050): `world`'s CPU frame
   p99 reads 7,243.9 µs on Vulkan and 9,084.8 µs on DX12, and `town`'s and
   `world`'s dynamic TLAS CPU medians 1,343.2 to 1,696.2 µs, over the 6 ms and
   1.1 ms Budgets, which gate the M4 Pro only. Vulkan `town`'s
@@ -841,7 +841,7 @@ staging to 268,435,452 of its Budget's 268,435,456 bytes.
 
 Apple M4 Pro, Metal, release builds, 2560×1440, on AC power under
 `caffeinate -dims`, in one quiet turn after three quiet preflight reads in a
-row: `world`'s bench of `e5c55a8d` (`main`; `e8922330`, the change's base,
+row: `world`'s bench of `c6a373e3` (`main`; `b24abd40`, the change's base,
 differs from it in no file under `src`) and of the change, three rounds
 after a warm-up, the order alternating, then three runs of each with the
 probe, interleaved. The probe adds a row per bench frame and times the steps
@@ -982,10 +982,10 @@ follow a widened view.
 Apple M4 Pro, Metal, release builds, 2560×1440, on AC power under
 `caffeinate -dims`, in two quiet turns, each after three quiet preflight
 reads in a row. The first turn ran one probe binary of the change's first
-form on `b9cb5185`, whose environment switch picks what a view spans: the
+form on `d8e52890`, whose environment switch picks what a view spans: the
 array, as on `main`, the control below; the slices placed, on every array;
 or the array up to 2^25 texels. The second turn ran release builds of
-`f24809ca` (`main`) and of the change, and the change with the probe. The
+`65b9e1a3` (`main`) and of the change, and the change with the probe. The
 probe adds a row per traversal frame with the texture pool's bytes, a line
 per submit whose textures wgpu-core zero-filled with the time
 `initialize_texture_memory` took, and each pass's timestamps for a frame
@@ -1097,7 +1097,7 @@ frame and gate (#602), and the far-field fill's `stream_chunks`, which sets
 `world`'s CPU p99 (#989).
 
 Apple M4 Pro, macOS 27.2.1, wgpu 30.0.2 on Metal (vendored), a release build
-of `f806b46c`. `praxis bench <dir> --no-publish` ran at 2560×1440 with 4x
+of `0b651e8e`. `praxis bench <dir> --no-publish` ran at 2560×1440 with 4x
 MSAA, 248 warm-up and 1,800 measured frames per scene (`world` 3,352), under
 `caffeinate -dims`, on AC power, with no other praxis process. A first quiet
 turn ran `town` alone on a rested machine at 21:52 UTC, then three rounds of
@@ -1122,8 +1122,8 @@ to 18,006), and fell on `orrery` (4,646 to 4,032 and 10,873 to 7,026),
 `pbr-sweep` (12,038 to 11,143 and 27,908 to 17,344), `helmet` (16,101 to
 16,096 and 46,549 to 46,516) and `normal-tangent` (19,057 to 19,053 and
 36,832 to 36,623). lavapipe's eleven come whole
-from `main`'s CI run on `f806b46c` (its `bench-publish` artifact); none of
-their counters moved. The RTX 2070 SUPER's were re-recorded at `62052fe8` by
+from `main`'s CI run on `0b651e8e` (its `bench-publish` artifact); none of
+their counters moved. The RTX 2070 SUPER's were re-recorded at `a59e08f3` by
 #825 and are reported, not gated.
 
 ### Measurements
@@ -1291,7 +1291,7 @@ Ranked by their share of the bound each breaches or nears:
 - `helmet`'s GPU frame reads 6,951.7 to 6,977.6 µs against 6,733.5 µs in its
   Baseline before, and its shadow-ray time 5,413.9 to 5,443.3 µs against
   5,165.0 (+4.8 to 5.4%).
-- The RTX 2070 SUPER's `world` Baselines, at `62052fe8`, read a CPU frame
+- The RTX 2070 SUPER's `world` Baselines, at `a59e08f3`, read a CPU frame
   p99 of 12,319.8 µs on Vulkan and 10,126.1 µs on DX12, over criterion 1's
   6 ms, which is gated on the M4 Pro only. No ratio between the adapters is
   quoted: their Baselines come from different engine sources.
@@ -1313,8 +1313,8 @@ now size it.
 
 Apple M4 Pro, Metal, release builds, 2026-11-15, each run behind the quiet
 gate (one-minute load under 2, four GPU load reads at 5% or under), which
-opened for every one. The probe ran on `b2fe0a38` and on it with the
-change, three runs each, interleaved; `world`'s bench on `94273c1f` and on
+opened for every one. The probe ran on `b82e9b1e` and on it with the
+change, three runs each, interleaved; `world`'s bench on `a4322644` and on
 it with the change, three rounds each, the order rotated.
 
 ### The probe
@@ -1396,8 +1396,8 @@ Meshes. `world`'s slowest frame reads 10,959.6 µs in its Baseline, so
 1,937.8 µs left hold 3.5 loads. The fixed cost is ticketed (#851): without
 it the same figures give 10 loads a frame.
 
-Apple M4 Pro, Metal, a release build of `c42712e5` with the cap and a probe,
-2026-11-14, before `cbbad8c6` put LOD chains in the Mesh Blob; a Mesh's load
+Apple M4 Pro, Metal, a release build of `6d9521a6` with the cap and a probe,
+2026-11-14, before `3ede01fe` put LOD chains in the Mesh Blob; a Mesh's load
 writes its LOD 0 alone after it, as before.
 
 ### The probe
@@ -1487,7 +1487,7 @@ At 3 loads a frame the Fast travel's arrival loads three Chunks a frame
 where it loaded four, and `world`'s slowest frame reads 7,828.2 to
 8,179.8 µs against its Baseline's 10,959.6 µs, with no Late Chunk and the
 hold as short. Three runs of `praxis bench <dir> world --no-publish`, a
-release build of `cbbad8c6` with this change: the first at a one-minute
+release build of `3ede01fe` with this change: the first at a one-minute
 load of 12.13 after the gate had stayed shut four minutes, the second and
 third behind the quiet gate; the third's record alone stamps quiet.
 
@@ -1523,7 +1523,7 @@ it, set aside while other ready Chunks load. On three quiet runs, the
 16.8 ms, every frame of the hold under 16,667 µs, and the hold 23.9 to
 26.4 ms against 25.9 to 30.2 ms.
 
-Apple M4 Pro, Metal, release builds of `main` at `4e3a8793` and of the
+Apple M4 Pro, Metal, release builds of `main` at `fa61f749` and of the
 branch, `praxis bench <dir> world --no-publish`, each run behind the quiet
 gate (charger, 1-min load under 1.5, four reads of GPU load at 5% or under).
 
@@ -1598,7 +1598,7 @@ in its pool, instead of every Instance. Frees made to fit a load take only
 entries no loaded Chunk uses, so on the traversal those frames write no
 loaded Chunk's range again. The Fast travel's hold stays within its 50 ms.
 
-Apple M4 Pro, Metal, release builds of `main` at `3c908961` and of the
+Apple M4 Pro, Metal, release builds of `main` at `889f9050` and of the
 branch, `praxis traverse`, each run behind the quiet gate (charger, 1-min
 load under 1.5, four reads of GPU load at 5% or under), the order of the two
 alternating by round.
@@ -1638,7 +1638,7 @@ travel's arrival frame (#773) and the traversal's slowest frames, which
 write every loaded Chunk's Instances again after a pool frees (#776).
 
 Apple M4 Pro, macOS 27.2.1, wgpu 30.0.1 on Metal, a release build of
-`d454229c`. The engine is identical at `79d80cd8`, as the commits between
+`926ba9a2`. The engine is identical at `efa518bc`, as the commits between
 change only tests, docs and the sweep script. `praxis bench <dir>
 --no-publish` ran at 2560×1440 with 4x MSAA, 248 warm-up and 1,800
 measured frames per scene (`world` 3,352), rays on then off, under
@@ -1825,7 +1825,7 @@ counting Placements: a frame's loads never wrote more than 100,036
 Instances, under its 131,072, and what the rewrite writes grows with what
 is loaded, not with what the frame loads. The rewrite's cost is #776's.
 
-Apple M4 Pro, Metal, a release build of `06d5e20a` with #753's per-frame
+Apple M4 Pro, Metal, a release build of `39796ebb` with #753's per-frame
 probe and a count of prepare's Chunk writes by source, one `praxis
 traverse` run. The counts do not depend on load: frame for frame, the
 Instances written match #755's three quiet runs on 28,866 to 28,911 of
@@ -1926,7 +1926,7 @@ or of `world`'s bench creates staging: each run logs one resize, in
 10.3 to 13.0 ms. The slowest frame is the one that grew the slots to the
 bound on `main`, now a Chunk-load frame whose `upload` is 1.1 to 1.2 ms.
 
-Apple M4 Pro, Metal, release builds of `27d88d5c` (`main`) and of the
+Apple M4 Pro, Metal, release builds of `8f817893` (`main`) and of the
 change, interleaved, each run after four quiet preflight reads in a row
 (one-minute load 1.02 to 1.48, GPU load 0 to 2%, no busy process).
 
@@ -1967,7 +1967,7 @@ and wrote 95 MB. The Fast travel's arrival loaded nine Chunks in one frame,
 the main thread for a Chunk is now its Resident tail, and a frame's Chunk
 loads place at most 131,072 Instances.
 
-Apple M4 Pro, Metal, a release build of `addc1305` with a probe (`tracing`
+Apple M4 Pro, Metal, a release build of `d635a561` with a probe (`tracing`
 lines around each step and the per-frame Frame stats of `bench::run`),
 `praxis bench <dir> --no-publish world`, while Bitdefender held 55 to 88%
 of a core and the one-minute load sat at 3.8 to 7.7: the steps' sizes are
@@ -2009,7 +2009,7 @@ quiet rounds below, the hold's slowest frame read 15.7 to 17.2 ms.
 
 ### Three interleaved quiet rounds against `main`
 
-Release builds of `main` at `9bcee573` and of this change on it, each
+Release builds of `main` at `02a57662` and of this change on it, each
 with the per-frame probe, `praxis bench <dir> --no-publish world` then
 `praxis traverse`, interleaved over three rounds under `caffeinate -dims`
 on AC power, 2026-11-10. Each run started after four quiet preflight reads
@@ -2090,7 +2090,7 @@ within criterion 1's bounds. Criterion 1 as a whole still fails on
 `world`'s CPU maximum, 24.4 to 39.4 ms, which is #743's.
 
 Apple M4 Pro, macOS 27.0.1, Metal, release builds of `main` at
-`addc1305` and of this change on it. `praxis bench <dir> --no-publish
+`d635a561` and of this change on it. `praxis bench <dir> --no-publish
 world town` at 2560×1440 with 4x MSAA, the builds interleaved over three
 rounds, each run, the probes' included, started once preflight read
 quiet four times in a row (one-minute loads 1.17 to 1.49, GPU load 1%),
@@ -2244,7 +2244,7 @@ over (below). The top three offenders are `world`'s CPU maximum (#743),
 `town`'s GPU frame and gate (#602) and `world`'s CPU p99 (#744).
 
 Apple M4 Pro, macOS 27.0.1, wgpu 30.0.1 on Metal, a release build of
-`99409bc8`: `main` at `dfc827b9` plus the traversal's table of each kind
+`99409bc8`: `main` at `ebf2bd3e` plus the traversal's table of each kind
 of GPU memory and ADR text, the engine unchanged. `praxis bench <dir>
 --no-publish` at 2560×1440 with 4x MSAA, 248 warm-up and 1,800 measured
 frames per scene (`world` 3,352), rays on then off, under `caffeinate
@@ -2394,7 +2394,7 @@ frame (#183), `town`'s GPU frame and gate (#602), and `town`'s CPU frame
 below.
 
 Apple M4 Pro, macOS 27.0.1, wgpu 30.0.1 on Metal, release builds of
-`a7a5f65f` for the first round and of `8a1bfc2c` for the others, whose
+`39993033` for the first round and of `8a1bfc2c` for the others, whose
 source differs only in comments and tests; the tree held further test,
 comment and doc edits, so every Provenance reads `dirty`. `praxis bench
 <dir> --no-publish` at 2560×1440 with 4x MSAA, 248 warm-up and 1,800
@@ -2574,7 +2574,7 @@ dynamic-query code is not the offender: the shadow mask pass does not run
 in the gate's frames. The cause is #183's, unfixed here.
 
 Apple M4 Pro, macOS 27.0.1, wgpu 30.0.1 on Metal, AC power, release
-builds of `bbadbcce` with measurement patches, not committed. One patch
+builds of `c1f69488` with measurement patches, not committed. One patch
 wrote each frame's raw timestamps. One set environment switches that
 made the views past a count in each Channel's binding array repeat its
 Layer 0, for the lit pass's bind group and the depth passes' apart,
@@ -2729,7 +2729,7 @@ dispatch of 3.7 million pixels, where their latency hides behind other
 pixels' work, into a dispatch of a few thousand workgroups, where it does
 not. That costs about as much as the occupancy it saves. Two smaller
 findings: on main, #425's search costs `town` about 0.7 ms, not 0.87,
-and main without it still reads 0.15 to 0.26 ms over a9c640b3. No Metal tool here
+and main without it still reads 0.15 to 0.26 ms over 5595772c. No Metal tool here
 reports a kernel's register count. The code and its probes stay on
 `prototype/440-retrace-in-second-dispatch`; nothing merged changes.
 
@@ -2737,7 +2737,7 @@ Apple M4 Pro, macOS 27.0.1, wgpu 30.0.1 on Metal, on AC power with no
 other praxis process, load average 1.6 to 4.9 except one run at 7.5.
 `praxis bench <dir> --skip-aliasing town` at 2560×1440 with 4x MSAA,
 1,800 measured frames, release builds interleaved two rounds at a time.
-The builds are a9c640b3 (#425's parent), main at 572875c6, main with
+The builds are 5595772c (#425's parent), main at 12ee4522, main with
 `build_shadow_mask` passing no other samples to `surface_word` (pre-#425
 behaviour on main), and the prototype. The prototype carries a pipeline
 override, `PROBE`, read from an environment variable; each bit compiles
@@ -2747,7 +2747,7 @@ cell gives the rounds' medians, lowest to highest, from the bench JSON;
 
 | Build | `shadow_mask_pass` | GPU frame |
 |---|---:|---:|
-| a9c640b3, before #425 | 11,067–11,117 | 19,067–19,120 |
+| 5595772c, before #425 | 11,067–11,117 | 19,067–19,120 |
 | main | 11,945–12,046 | 19,941–19,977 |
 | main, no other samples searched | 11,264–11,327 | 19,256–19,287 |
 | Prototype | 12,186–12,231 | 20,165–20,225 |
@@ -2798,7 +2798,7 @@ latency.
   shadow-mask kernel a `maxTotalThreadsPerThreadgroup` of 1,024, so on
   the M4 Pro that limit says nothing of registers. Instruments' Metal
   System Trace records `graphics-compiler-spill-events`: the shadow mask
-  pass spills 16 bytes per event, the same on a9c640b3 and on main, so
+  pass spills 16 bytes per event, the same on 5595772c and on main, so
   #425 adds no spills. `xctrace` from the command line records only the
   "RT Unit Active" GPU counter, with no occupancy. The register count is
   therefore unknown, and the ablation above stands in for it.
@@ -2807,8 +2807,8 @@ latency.
   56, some lighter and some darker. They are lone pixels, as a ray's
   verdict flipped by rounding leaves. They were not traced further, as
   the form does not ship.
-- **Main against a9c640b3.** With the search off, main reads 0.2 ms over
-  a9c640b3 on `town`. The only other shader change between them is
+- **Main against 5595772c.** With the search off, main reads 0.2 ms over
+  5595772c on `town`. The only other shader change between them is
   #441's per-light range subtraction. This was not measured apart.
 
 What would win it back is a way to trace those rays where their latency
@@ -2832,7 +2832,7 @@ Baseline moves.
 
 Apple M4 Pro, macOS 27.0.1, wgpu 30.0.1 on Metal, the test's release
 binary in a loop with a patch, not committed, that printed a frame's
-raw timestamps when a render pass read 0 ns. On `main` at `099b76bc`,
+raw timestamps when a render pass read 0 ns. On `main` at `3f5325dd`,
 2 of 460 runs read a pass at 0 ns, both the pre-pass; a third failed on
 its CPU times, a separate flake (#420). One failing frame, in ns
 from culling phase one's start:
@@ -2887,7 +2887,7 @@ the town at the flocks' height, so every ray towards the sun from below
 crosses it.
 
 Apple M4 Pro, macOS 27.0.1, wgpu 30.0.1 on Metal, release builds of
-`main` at a227b9cb and of this change on it. `praxis bench <dir>
+`main` at 070b459c and of this change on it. `praxis bench <dir>
 --skip-aliasing` at 2560×1440 with 4x MSAA, 1,800 measured frames, the
 builds interleaved over three rounds, crowd's refit form in three rounds
 of its own, no other praxis process, load average 1.9 to 6.4. The table
@@ -2945,7 +2945,7 @@ The recommendation is to accept the comparison as not applying, and to
 ticket the per-pixel level 0 as a small exact saving of about 40 µs.
 
 Apple M4 Pro, macOS 27.0.1, wgpu 30.0.1 on Metal, release builds of
-`f84329a5`. `praxis bench <dir> --skip-aliasing <scene>` at 2560×1440
+`a2b84095`. `praxis bench <dir> --skip-aliasing <scene>` at 2560×1440
 with 4x MSAA, 248 warm-up and 1,800 measured frames, rays on and then
 off. A probe patch, not committed, recorded each culling stage and the
 pyramid's level 0 in compute passes of their own, each with its own
@@ -3108,7 +3108,7 @@ its tile; the prototype loaded those pixels' samples again from the
 depth target instead. Level 0 matches the CPU reduction at 37×23 and
 64×48, and every image of the gallery is identical to the bit.
 
-Release builds of `a00280dc` (`main`) and the branch, `praxis bench
+Release builds of `6c6c129a` (`main`) and the branch, `praxis bench
 <dir> --skip-aliasing <scenes>` in three interleaved rounds on the M4
 Pro, `town`, helmet and uv-grid in one batch and the other scenes in a
 second, with load averages of 2.1 to 3.6 and no other session benching.
@@ -3139,7 +3139,7 @@ script as above:
 
 No round's pyramid line strayed more than 2.7 µs from its variant's
 median. The prototype's 41 µs on `town` timed level 0 in a pass of its
-own on `f84329a5`; these lines are the whole pass. Every scene
+own on `a2b84095`; these lines are the whole pass. Every scene
 makes one more heap allocation a frame: setting a compute pipeline in
 wgpu-hal 30.0.1's Metal backend takes its workgroup memory sizes out of
 the encoder's state and copies the new pipeline's into the emptied
@@ -3171,7 +3171,7 @@ TLAS 619 to 665 µs, with the GPU lines unchanged. That patch is an
 option for the owner, on the issue.
 
 Apple M4 Pro, macOS 27.0.1, wgpu 30.0.1 on Metal, release builds of
-`main` at a5280dce and of this change on it, each with a measurement patch,
+`main` at 977eb744 and of this change on it, each with a measurement patch,
 not committed, that logged each CPU stage's median and p95 over the
 measured frames (`FrameStats::cpu_times`, the systems summed per frame).
 `praxis bench <dir> --skip-aliasing town` at 2560×1440 with 4x MSAA,
@@ -3256,7 +3256,7 @@ stays about 7 ms over its 12 ms Budget; the options at the end are
 the owner's.
 
 Apple M4 Pro, macOS 27.0.1, wgpu 30.0.1 on Metal, release builds of
-`99fdb38e`. `praxis bench <dir> --skip-aliasing` at 2560×1440 with 4x
+`9af79722`. `praxis bench <dir> --skip-aliasing` at 2560×1440 with 4x
 MSAA, 248 warm-up and 1,800 measured frames, rays on then off, read as
 shadow-ray time (GPU frame with rays minus without) and the shadow mask
 pass's line. A probe patch, not committed, added pipeline overrides
@@ -3396,7 +3396,7 @@ on uv-grid, 1,236 against 1,235 on the helmet, 8,946 against 8,844 on
 `town`, the medians of all nine rounds.
 
 A last interleaved round on the committed shader, two rounds against
-`main` at `a5280dce`, read 4,720 against 5,798 µs on the helmet, 1,807
+`main` at `977eb744`, read 4,720 against 5,798 µs on the helmet, 1,807
 against 1,674 on uv-grid and 10,271 against 12,683 on `town`, whose
 `main` rounds (14,133 and 11,233) ran at load 8 to 21. The M4 Pro
 Baselines' shadow-ray, GPU frame and shadow mask pass lines are taken
@@ -3450,7 +3450,7 @@ still move between two levels for another reason, below, and its
 options are #409.
 
 Apple M4 Pro, macOS 27.0.1, wgpu 30.0.1 on Metal, release build of
-`99fdb38e` with a measurement patch, not committed, that wrote each
+`9af79722` with a measurement patch, not committed, that wrote each
 frame's raw timestamps to a CSV file. `praxis bench <dir> --skip-aliasing
 <scene>` at 2560×1440 with 4x MSAA, 248 warm-up and 1,800 measured
 frames, rays on, with Chrome and WindowServer loading the GPU 12–27%.
@@ -3557,7 +3557,7 @@ owner kept every Budget, so the top three offenders are ticketed: #183,
 sources' published times (#406).
 
 Apple M4 Pro, macOS 27.0.1, wgpu 30.0.1 on Metal, release build of
-`515c33be`. `praxis bench <dir>` at 2560×1440 with 4x MSAA, 248 warm-up
+`05b19d51`. `praxis bench <dir>` at 2560×1440 with 4x MSAA, 248 warm-up
 and 1,800 measured frames per scene, each scene with shadow rays on and
 then off. Four runs back to back, 16:48 to 17:03. Load average fell
 from 23.8 at the first run's start (a verify had just finished) to 2.7
@@ -3774,7 +3774,7 @@ M1's upload copies, misses the top three and is closed. `town`'s gate,
 ## Queued `town` frames keep their pass overlap since the shadow mask pass dispatched indirectly (2026-10-30, #382)
 
 **Verdict.** The overlap #378 saw queued frames lose is back on `main`,
-so the engine needs no fix. Since #387 (`7442717a`), with two frames in
+so the engine needs no fix. Since #387 (`2550e643`), with two frames in
 flight, `town`'s lit pass starts beside the shadow mask pass again, the
 Froxel pass starts beside culling phase one, and the passes span what
 they span with one frame in flight. The lever is the shadow mask pass's
@@ -3799,7 +3799,7 @@ pass with only direct dispatches would cost `town`'s queued frames 0.4
 to 1.2 ms of GPU frame again, and a bench against the Baseline shows it.
 
 Apple M4 Pro, macOS 27.0.1, wgpu 30.0.1 on Metal, release builds of
-`17a7fa91` (#383), `14e3446e` (#385), `7442717a` (#387) and `7f318ffd`
+`c3f0ca47` (#383), `3a3822ff` (#385), `2550e643` (#387) and `3ad76fed`
 (`main`), each with a measurement patch, not committed. The patch logged
 each pass's median start and end over all but the first 100 frames,
 counted from culling phase one's start, plus each frame's raw
@@ -3878,7 +3878,7 @@ so the engine's runtime keeps blocking, and the owner chose option 1
 below: `praxis bench` alone spin-waits.
 
 Apple M4 Pro (8 performance and 4 efficiency cores), macOS 27.0.1, wgpu
-30.0.1 on Metal, release build of `102b22c3` with a measurement patch,
+30.0.1 on Metal, release build of `19df94fa` with a measurement patch,
 not committed. The patch timed the multiply-add chain at each frame's
 start (after the wait), after `update` and after `render`, read the core
 number from `TPIDR_EL0`'s low bits (cores 0–3 are the efficiency
@@ -4058,10 +4058,10 @@ of the arcs, at the cost of blurring the resolved checks; that is a
 choice of filter, a technique decision, not a defect to fix here.
 
 Apple M4 Pro, macOS 27.0.1, wgpu 30.0.1 on Metal, release build of
-`7442717a`, and of `7442717a` with a measurement patch, not committed,
+`2550e643`, and of `2550e643` with a measurement patch, not committed,
 that replaces the lit pass's albedo sample with a variant chosen by an
 environment variable and reads the colour sampler's anisotropy from
-another. Its control, today's sample at 16x, matches `7442717a`'s
+another. Its control, today's sample at 16x, matches `2550e643`'s
 capture pixel for pixel. Every image is `praxis capture minification` at
 the Golden's frame, 59, at 2560×1440 or at 7680×4320 reduced to
 2560×1440 with a box in linear light (`magick -colorspace RGB -filter box
@@ -4096,7 +4096,7 @@ two exact references:
 
 | Image | Moiré | RMSE against exact, 3x box | RMSE against exact, 1x |
 |---|---:|---:|---:|
-| Capture, `7442717a` | 6.21 | 1.68 | 1.44 |
+| Capture, `2550e643` | 6.21 | 1.68 | 1.44 |
 | Exact, 3x box (the reference) | 6.01 | 0 | 1.17 |
 | Exact, 1x | 6.35 | 1.17 | 0 |
 | Hardware sample, 3x box (the ticket's reference) | 6.00 | 0.48 | 1.24 |
@@ -4360,7 +4360,7 @@ previous frame when frames queue (it reads 0), and is exposed when the
 GPU is idle at the frame's start.
 
 Apple M4 Pro, macOS 27.0.1, wgpu 30.0.1 on Metal, release builds of
-`main` at 4ef4f7d3 (base) and of this change (split), with measurement
+`main` at 36d905b6 (base) and of this change (split), with measurement
 patches, not committed. The patches logged the median interval between
 frames over all but the first 100 frames, each CPU stage's median and
 each frame's raw pass timestamps. Switches, by environment variable,
@@ -4470,7 +4470,7 @@ so they do not sum to the GPU frame. The GPU frame and the gate are the
 figures to judge.
 
 Apple M4 Pro, macOS 27.0.1, wgpu 30.0.1 on Metal, release builds of `main`
-at 5d03cf2 with a measurement patch, not committed. The patch logged each
+at e3706b6 with a measurement patch, not committed. The patch logged each
 CPU stage's median and each frame's lit and tonemapping timestamps. It
 took frames in flight from an environment variable, with the readback
 ring and staging sized for three, which adds 33,552,512 bytes to
@@ -4573,7 +4573,7 @@ shadow rays on, the bug #369 names: the normals pass reads no flat input,
 so which fragments merge (#348) depends on the triangles the draw holds.
 
 Apple M4 Pro, macOS 27.0.1, wgpu 30.0.1 on Metal, release builds of the
-prototype (M) and of `main` at 7525b7d (A). `praxis bench <dir> town` at
+prototype (M) and of `main` at b88d835 (A). `praxis bench <dir> town` at
 2560×1440 with 4x MSAA, 1,800 measured frames, three rounds, each M then
 A, no other GPU work. Medians per round, in µs:
 
@@ -4634,7 +4634,7 @@ it was found, and only the M4 Pro was measured. The rule is in ADR 0019's
 Consequences.
 
 Apple M4 Pro, macOS 27.0.1, wgpu 30.0.1 on Metal, release build at
-`5f0f5f8`. The experiments are `src/render/coverage_tests.rs`: a raster
+`1a8fba1`. The experiments are `src/render/coverage_tests.rs`: a raster
 of quads with sides of 0.3 to 1.5 px at 256×256 whose fragment stage
 writes each sample's triangle ID into a multisampled ID target, read back
 per sample; the ID is `primitive_index` unless a row says otherwise. The
@@ -5165,7 +5165,7 @@ off. The GPU frame, the CPU frame and the gate are over their Budgets.
 ## The crowd's two forms (2026-10-26, #209)
 
 Apple M4 Pro, macOS 27.0.1, wgpu 30.0.1 on Metal, release builds of
-#209's second part on `66b5b57`. `praxis bench <dir> crowd` and
+#209's second part on `bf85f77`. `praxis bench <dir> crowd` and
 `praxis bench <dir> --crowd-form refit` at 2560×1440 with 4x MSAA, 248
 warm-up and 1,800 measured frames, four rounds alternating the forms.
 Load average 4.2 to 5.5, with a browser playing video: GPU medians agree
@@ -5256,7 +5256,7 @@ per figure, and the heap allocations wgpu-core makes per entry.
 ## Shadow rays: from the lit pass to a shadow mask (2026-10-23, #260)
 
 Apple M4 Pro, macOS 27.0.1, wgpu 30.0.1 on Metal, release builds of main at
-`d12da41` and of #260's branch on it. `praxis bench` at 2560×1440 with 4x
+`e198bcb` and of #260's branch on it. `praxis bench` at 2560×1440 with 4x
 MSAA, 248 warm-up and 1800 measured frames. Four binaries, each scene's
 rays on and off for main and the branch, run interleaved in three rounds
 in rotated order, on a machine otherwise idle. Medians over the rounds of
@@ -5301,7 +5301,7 @@ but texture-wall, and within 5% for main's orrery, pbr-sweep and helmet.
   first version kept an inline fallback in `fs_main` for lights past the
   mask's bits, which no Reference scene reached. With that fallback the lit
   pass took 1,362 to 4,611 µs, against 429 to 754 µs without it (two
-  rounds each on uv-grid, pbr-sweep, shadows and the helmet, at `470221e`).
+  rounds each on uv-grid, pbr-sweep, shadows and the helmet, at `6fd3e2b`).
   The owner chose a fixed capacity of 59 lights per pixel over the
   fallback, with the overflow counted and warned
   ([decision](https://github.com/gariasf/praxis/issues/17#issuecomment-6369952061)).
@@ -5309,7 +5309,7 @@ but texture-wall, and within 5% for main's orrery, pbr-sweep and helmet.
   8 bytes per pixel. The two new passes add 43 or 44 heap allocations a
   frame (279 to 322 on most scenes).
 - **`crowd`.** #274 added it after this A/B. Its M4 Pro Baseline is 12,861 µs
-  on main at `0743418` and 3,283 µs on this branch on it: lit pass 11,339
+  on main at `178e9f4` and 3,283 µs on this branch on it: lit pass 11,339
   µs against a shadow mask pass of 1,174. These are Baselines, not an
   interleaved A/B.
 - **`town`.** On #206's branch, with inline rays, the GPU frame median was
@@ -5391,7 +5391,7 @@ puts both forms to the owner, who picks M7's.
 ## The dynamic TLAS's build on the orrery (2026-10-23, #204)
 
 Apple M4 Pro, macOS 27.0.1, wgpu 30.0.1 on Metal, release builds of
-`3b79286` (#266) and of main at `79cdabb` (#264). `praxis bench` at
+`3b79286` (#266) and of main at `b54ab92` (#264). `praxis bench` at
 2560×1440 with 4x MSAA, 248 warm-up and 1800 measured frames. The machine
 carried an antivirus scan and the owner's interactive use: GPU p95 ran 1.0
 to 1.3 times the median; the orrery's three runs agreed within 1.5% at the
@@ -5437,7 +5437,7 @@ dynamic TLAS from their five entries.
 ## Anisotropy candidates (2026-10-22, #184)
 
 Apple M4 Pro, macOS 27.0.1, wgpu 30.0.1 on Metal, release builds of
-`064d2ba`, and of `064d2ba` with a measurement patch, not committed, that
+`dbb8f87`, and of `dbb8f87` with a measurement patch, not committed, that
 gives each Material Channel its own sampler and reads each sampler's
 anisotropy from an environment variable. `praxis bench <dir> minification`
 at 2560×1440 with 4x MSAA, 248 warm-up and 1800 measured frames, three
@@ -5454,7 +5454,7 @@ pass on Apple's tile-based GPU.
 
 | Variant | Anisotropy: albedo, normal, metallic-roughness, occlusion, emissive | Lit pass µs (3 rounds) | GPU frame µs (3 rounds) |
 |---|---|---|---|
-| `064d2ba`: one sampler | 16, 16, 16, 16, 16 | 556.7 / 557.2 / 557.5 | 1,274.3 / 1,274.2 / 1,274.8 |
+| `dbb8f87`: one sampler | 16, 16, 16, 16, 16 | 556.7 / 557.2 / 557.5 | 1,274.3 / 1,274.2 / 1,274.8 |
 | Patch at 16x | 16, 16, 16, 16, 16 | 557.5 / 558.0 / 557.8 | 1,272.7 / 1,272.8 / 1,274.9 |
 | 8x | 8, 8, 8, 8, 8 | 446.5 / 446.9 / 454.0 | 1,162.6 / 1,163.2 / 1,193.5 |
 | 4x | 4, 4, 4, 4, 4 | 368.8 / 368.0 / 369.5 | 1,085.6 / 1,082.9 / 1,088.5 |
@@ -5468,7 +5468,7 @@ pass on Apple's tile-based GPU.
 | Occlusion and emissive 1x | 16, 16, 16, 1, 1 | 561.2 / 557.3 / 557.5 | 1,285.2 / 1,274.1 / 1,274.4 |
 
 - The patch alone costs nothing: five samplers at 16x time as one, and
-  their capture matches `064d2ba`'s Golden pixel for pixel.
+  their capture matches `dbb8f87`'s Golden pixel for pixel.
 - 16x costs 214 µs of the lit pass, 38% of it (557.2 against 343.0 µs at
   1x, medians of the rounds' medians), as M2's exit measured in a single
   pass without MSAA (222 µs). Over 1x, 2x costs nothing, 4x 26 µs and 8x
@@ -5476,11 +5476,11 @@ pass on Apple's tile-based GPU.
 - The 1×1 Textures' anisotropy costs nothing. The Channels' costs
   overlap: albedo alone at 16x costs 42 µs over 1x everywhere, but
   dropping it to 1x from 16x everywhere saves 84 µs.
-- Against `064d2ba`: 8x saves 110 µs; colour 16x with data 8x 74 µs, data
+- Against `dbb8f87`: 8x saves 110 µs; colour 16x with data 8x 74 µs, data
   4x 126 µs, data 2x 158 µs. Data 4x saves 1.1% of ADR 0013's 12 ms GPU
   Budget.
 
-Captures at the Golden's size, 640×360, against `064d2ba`'s Golden:
+Captures at the Golden's size, 640×360, against `dbb8f87`'s Golden:
 
 | Variant | Pixels changed | Beyond 1 step | Largest step |
 |---|---|---|---|
@@ -5495,7 +5495,7 @@ width. The Golden's size hides some of it: colour 16x with data 8x
 changes 221 pixels at 640×360 (0.1%) but 273,950 at 1440p (7.4%), whose
 pixels sample finer mips that still hold the bumps.
 
-Images, on the `pr-images` branch at `2a87cbb`: `064d2ba`'s
+Images, on the `pr-images` branch at `2a87cbb`: `dbb8f87`'s
 [Golden](https://raw.githubusercontent.com/gariasf/praxis/2a87cbb5201eda665cb141a7ccf8a722226677d2/257/golden.png)
 and, at 640×360, [8x](https://raw.githubusercontent.com/gariasf/praxis/2a87cbb5201eda665cb141a7ccf8a722226677d2/257/8x.png),
 [colour 16x, data 4x](https://raw.githubusercontent.com/gariasf/praxis/2a87cbb5201eda665cb141a7ccf8a722226677d2/257/colour-16x-data-4x.png)
@@ -5554,7 +5554,7 @@ are that sampler's.
 ## M2 exit (2026-10-19, #154)
 
 Apple M4 Pro, macOS 27.0.1, wgpu 30.0.1 on Metal, release build of
-`507cff5`. `praxis bench` at 1440p, 248 warm-up and 1800 measured frames
+`ba87632`. `praxis bench` at 1440p, 248 warm-up and 1800 measured frames
 per scene, one pass (the main pass), no MSAA yet. Load average 2.4 to 3.2
 during the runs.
 
@@ -5616,7 +5616,7 @@ at p95. At load 6 to 10 (#153) it sat at the line.
 `State::new` per scene, from its `state_init` span (a local patch logs
 span closes; not committed): the median of five launches of `praxis
 bench <dir> --ci <scene>` per build, interleaved, at load 1.9 to 2.7.
-M1's build (`610fb4f`) decodes glTF and PNG sources. M2's dev launch
+M1's build (`c48376d`) decodes glTF and PNG sources. M2's dev launch
 checks the Cook keys of what the scene loads, then loads its Blobs. M2's
 shipping build (`--no-default-features`) only loads Blobs.
 
@@ -5748,7 +5748,7 @@ CI's `praxis cook` of every scene takes 40 s on Linux.
 ## Helmet main pass: the Mesh, not the Textures (2026-10-19, #102)
 
 Apple M4 Pro, macOS 27.0.1, wgpu 30.0.1 on Metal, release builds of
-`7d271dc` plus one local measurement patch per variant, none committed.
+`556adfc` plus one local measurement patch per variant, none committed.
 `praxis bench <dir> helmet` at 1440p, as M1 exit, run interleaved: each
 round runs every variant once. Load average 9 to 18.
 
@@ -5761,7 +5761,7 @@ pixels the helmets cover.
 
 | Variant | Patch | GPU main pass µs (3 runs) |
 |---|---|---|
-| RGBA8, no mips | the build before #150 (`da8c5e9`) | 578.4 / 578.3 / 578.1 |
+| RGBA8, no mips | the build before #150 (`ec1e7a6`) | 578.4 / 578.3 / 578.1 |
 | Full mip chain | none: BC7, BC5, BC4 with mips (#150) | 581.9 / 581.7 / 581.0 |
 | Mip 0 only | sampler `lod_max_clamp: 0.0` | 579.7 / 579.8 / 579.4 |
 | Cooked Mesh | the helmet's Mesh Blob decoded into today's vertex | 357.8 / 357.4 / 357.7 |
@@ -5798,7 +5798,7 @@ the vertex to 28 bytes, which this measurement does not include.
 ## M1 exit (2026-10-14, #123)
 
 Apple M4 Pro, macOS 27.0.1, wgpu 30.0.1 on Metal, release build of
-`c340c94`. `praxis bench` at 1440p, 248 warm-up and 1800 measured frames
+`ef8abd1`. `praxis bench` at 1440p, 248 warm-up and 1800 measured frames
 per scene, one pass (the main pass), no MSAA yet. Load average 5 to 6 during
 the runs, with a browser holding about two cores.
 
@@ -5867,7 +5867,7 @@ Ranked by their share of a Budget, one per budgeted metric:
 ## M0 exit (2026-10-13, #38)
 
 Apple M4 Pro, macOS, wgpu 30.0.1 on Metal, release build of
-`ac2bdec`. `praxis bench` at 1440p, 248 warm-up and 1800 measured frames
+`754ed98`. `praxis bench` at 1440p, 248 warm-up and 1800 measured frames
 per scene, one pass (the main pass), no MSAA yet. Load average 11 during the runs.
 
 ### Measurements

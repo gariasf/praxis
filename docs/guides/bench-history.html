@@ -117,7 +117,7 @@ dl.reading dd { margin: 0 0 4px; color: var(--ink-soft); font-size: 16px; }
   <div class="eyebrow">Praxis &middot; after the frame &middot; <code>src/bench/history.rs</code> &middot; <code>docs/bench/index.html</code></div>
   <h1>The Bench history</h1>
   <p class="definition">Every bench run kept as a <span class="concept" data-term="Bench record" data-tip="One bench run's measurements of one Reference scene, with where and when it ran: the source it measured, the adapter, backend and driver, the harness version, and whether the machine was quiet. A Baseline is a Bench record chosen to judge changes against. CI also publishes a release build's record beside lavapipe's: the binary's size and the build's wall time.">Bench record</span> on the orphan <code>bench-history</code> branch, a JSON file at a path that is its key, the source hash of the paths that can change a measurement, the adapter, the backend and the scene; the clean, release-profile, quiet runs of <code>main</code>'s source form each machine's <span class="concept" data-term="Series" data-tip="The Bench records of one Reference scene on one adapter and backend, taken on `main`&#39;s source by a quiet machine (lavapipe&#39;s, which read no GPU time, from any machine), in source order. Quiet means preflight warned of nothing at the bench&#39;s start, the scene&#39;s GPU frames held steady, each against the frames around it since 2026-11-11, or, since 2026-12-03, every other scene published with it, at least one, held steady while it did not, and, since 2026-11-08, no process outside praxis held half a core or more at the scene&#39;s start or end. Each record holds every metric its bench measured. A chart draws one metric of it, and its Suspects are judged one timing at a time.">Series</span>, which every publish rebuilds and marks its <span class="concept" data-term="Suspect" data-tip="A Bench record on a Series whose CPU or GPU frame median sits outside the median of the 3 to 8 records before it on its line, ± the larger of 4 median absolute deviations and 3% for the CPU frame, 1.25% for the GPU frame, unless it only continues a Suspect among those 8, on the same side and within that Suspect's tolerance of its median. Only the records since the last Harness version, scene content, imported or re-measured Baseline, or commit a Verdict pinned judge it. A Suspect is a candidate, not a Regression: the sweep confirms or clears it.">Suspects</span> on, a page draws, and a nightly sweep re-benches, bisects and files as <span class="concept" data-term="Regression" data-tip="A commit a Verdict pinned that no re-measured Baseline of its scene covers. The sweep opens one needs-triage issue for it per scene, naming every judged timing the commit made slower there, and records the issue on the Verdict.">Regressions</span>.</p>
-  <p class="describes"><b>Describes</b> <code>main</code> at 70664e3d (2026-12-05). A change to what a Bench record holds, to where one lands, to how a Series is judged or to what the sweep does rewrites this page and moves the commit; nothing is appended. <b>Read first:</b> <a href="bench.html">The bench</a> for what a run measures and how the Baselines gate, <a href="frame-stats.html">Frame stats</a> for the metrics a record holds.</p>
+  <p class="describes"><b>Describes</b> <code>main</code> at 96e63c80 (2026-12-05). A change to what a Bench record holds, to where one lands, to how a Series is judged or to what the sweep does rewrites this page and moves the commit; nothing is appended. <b>Read first:</b> <a href="bench.html">The bench</a> for what a run measures and how the Baselines gate, <a href="frame-stats.html">Frame stats</a> for the metrics a record holds.</p>
   <aside class="interface" aria-labelledby="interface">
     <h2 id="interface">Interface</h2>
     <dl>
@@ -733,8 +733,8 @@ struct SeriesRow&lt;'record&gt; {
 const CPU_FRAME_SMALLEST_SHIFT: f64 = 0.03;
 
 /// The GPU frame's: above the farthest an M4 Pro benched row lies from the
-/// median of its scene's other nights, minification at 8bc34eb1 against
-/// 91fda48b, ec4dfd7c and 075919da, and under the smallest step it must
+/// median of its scene's other nights, minification at 69f905bb against
+/// 7e424b50, 345b17a2 and 2976d452, and under the smallest step it must
 /// catch (measured: `docs/performance.md`, Measurements behind the code).
 const GPU_FRAME_SMALLEST_SHIFT: f64 = 0.0125;
 
@@ -810,7 +810,7 @@ fn smallest_shift(metric: &amp;str) -&gt; f64 {
 <pre class="code"><code>/// The commit that started publishing Bench records: every Baseline
 /// committed up to it is imported, every bench since has published its
 /// own, and a Baseline committed since is re-recorded.
-const HISTORY_STARTED: &amp;str = "3c6b9d92";
+const HISTORY_STARTED: &amp;str = "f53bd916";
 
 /// The commits on `main` before `HISTORY_STARTED` that changed what a
 /// metric means, oldest first, and what changed. Each starts the Harness
@@ -818,39 +818,39 @@ const HISTORY_STARTED: &amp;str = "3c6b9d92";
 /// first was measured under version 1.
 const HARNESS_BREAKS: [(&amp;str, &amp;str); 9] = [
     (
-        "926fcc18",
+        "c0ef6e23",
         "gpu_main_pass_microseconds spans the culling pass's start to the main pass's end",
     ),
     (
-        "0b29a3c0",
+        "75a1aeba",
         "the GPU stats readback ring's own CPU time, allocations and memory join the metrics",
     ),
     (
-        "80227bca",
+        "6faa0dd3",
         "gpu_frame_microseconds is the dynamic TLAS build plus the span of the frame's passes",
     ),
     (
-        "c5a12eb2",
+        "0eff3ad7",
         "gpu_frame_microseconds spans its passes' earliest start to their latest end",
     ),
     (
-        "800c0d21",
+        "d87c96ad",
         "the dynamic TLAS build counts from the end of the frame before's last pass",
     ),
     (
-        "5264094f",
+        "86987dd8",
         "gpu_memory_bytes leaves out the GPU stats readback",
     ),
     (
-        "958ed4e9",
+        "5ab7a0f3",
         "the bench spin-waits on hardware adapters, so CPU times are at full clock",
     ),
     (
-        "a5280dce",
+        "977eb744",
         "a render pass's time counts from the end of the passes before it",
     ),
     (
-        "a00280dc",
+        "6c6c129a",
         "the depth passes count only from the passes they wait on",
     ),
 ];</code></pre>
@@ -1429,7 +1429,7 @@ pub(super) fn filing(verdict: &amp;Verdict, verdicts: &amp;[Verdict]) -&gt; Fili
   </dl>
   <h3>History</h3>
   <p class="note">The history began as a decision to keep every bench run rather than only the Baselines a PR chose to commit: a record keyed by the source it measured, the Harness version numbered backwards over the Baselines' eras by an import, the quiet rule, the Series the page draws, and a Suspect rule over a window of medians, which the volume that first narrated it covered. The sweep's re-bench and bisect followed, with the Verdict kept on the branch and a pinned commit starting its Series' line, then the filing of a pinned Regression as one issue per scene, the nightly import of Baselines re-measured since the history started, and the one-minute load average in the quiet test, then the busy processes at each scene's start and end; the GPU frame spread came to be judged against each frame's neighbours, once the world's camera path had kept every record of it on a hardware adapter off its Series. Experiments, published from a branch under a name against the Series record of their merge base, and the release build's record CI publishes beside lavapipe's, had no volume; the key dropped the Harness version into the record, and the quieter-record rule learnt to hold a Series record against a tagged one. The Night's directory, first laid out by the sweep's script and read by the bisect, moved whole into the binary, the script keeping the builds, waits and time cap; the cap first counted a night's builds and the waits after them, until those moved to an allowance of their own. Both timings once shared one smallest shift of 3%, for a Suspect and a hold alike, which no GPU frame step the M4 Pro's nights showed could reach; the GPU frame's came down to its measured spread. Rows came to hold each system's and stage's CPU time and both Hitch counts, and the counters grew to 24 with the late Far proxies and the Instance slots in use. The RTX 2070 SUPER ran a sweep of its own, under Task Scheduler, which came to start only once the PC sat idle and then to re-record its Baselines' moved counters in a pull request it opened; the PC was rarely on, so that sweep stopped, and the counter re-record stayed as a command a session runs. This page describes the mechanism as it is, from the code.</p>
-  <footer class="sources">Written from <code>src/bench/history.rs</code>, <code>src/bench/history/suspects.rs</code>, <code>src/bench/history/verdicts.rs</code>, <code>src/bench/history/night.rs</code>, <code>src/bench/history/import.rs</code>, <code>src/bench/history/rerecord.rs</code>, <code>src/bench/provenance.rs</code>, <code>src/bench/mod.rs</code>, <code>src/bench/counters.rs</code>, <code>src/bin/praxis.rs</code>, <code>scripts/sweep.sh</code>, <code>.github/workflows/ci.yml</code>, <code>docs/bench/index.html</code>, <code>bench/baselines/</code>, the tests named above, <code>CONTEXT.md</code>, ADRs 0013 and 0024, the <code>bench-history</code> branch at 58063327, and the sources above, all at <code>main</code> 70664e3d.</footer>
+  <footer class="sources">Written from <code>src/bench/history.rs</code>, <code>src/bench/history/suspects.rs</code>, <code>src/bench/history/verdicts.rs</code>, <code>src/bench/history/night.rs</code>, <code>src/bench/history/import.rs</code>, <code>src/bench/history/rerecord.rs</code>, <code>src/bench/provenance.rs</code>, <code>src/bench/mod.rs</code>, <code>src/bench/counters.rs</code>, <code>src/bin/praxis.rs</code>, <code>scripts/sweep.sh</code>, <code>.github/workflows/ci.yml</code>, <code>docs/bench/index.html</code>, <code>bench/baselines/</code>, the tests named above, <code>CONTEXT.md</code>, ADRs 0013 and 0024, the <code>bench-history</code> branch at 58063327, and the sources above, all at <code>main</code> 96e63c80.</footer>
 </section>
 
 <nav class="series" aria-label="Praxis field guides"><a href="bench.html">Previous: The bench</a><a href="index.html">All field guides</a><a href="light-units.html">Next: Light units</a></nav>
