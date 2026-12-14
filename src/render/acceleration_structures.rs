@@ -605,6 +605,13 @@ impl StaticTlas {
             }
             crate::stats::probe("st.start", probe_started);
         }
+        crate::stats::probe_count("st.spent_lists", self.spent_changes.len() as u64);
+        crate::stats::probe_count(
+            "st.spent_entries",
+            (self.spent_changes.iter())
+                .map(|changes| changes.capacity() as u64)
+                .sum(),
+        );
         update
     }
 

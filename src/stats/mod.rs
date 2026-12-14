@@ -38,6 +38,10 @@ pub fn probe(name: &'static str, started: ProbeStart) {
     PROBE_FAULTS.with(|counts| counts.borrow_mut().push((name, faults)));
 }
 
+pub fn probe_count(name: &'static str, count: u64) {
+    PROBE_FAULTS.with(|counts| counts.borrow_mut().push((name, count)));
+}
+
 /// The process's page faults so far, every thread's.
 #[cfg(unix)]
 pub fn page_faults() -> u64 {
