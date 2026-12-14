@@ -266,7 +266,7 @@ pub struct StaticTlas {
     /// the bound one's are those its last build lacked.
     behind: [Vec<ChangeBatch>; 2],
     /// Change lists both TLASes have taken, emptied, which later frames'
-    /// changes fill in place of fresh ones, the largest first; at most
+    /// changes fill in place of fresh ones, the largest taken first; at most
     /// `SPENT_CHANGE_LISTS`.
     spent_changes: Vec<Vec<EntryChange>>,
     /// The number of the newest Frame data it took.
@@ -466,8 +466,8 @@ struct Work {
     tlas: AnchoredTlas,
     build: Option<wgpu::CommandBuffer>,
     time: Duration,
-    /// The largest change lists it took after the other TLAS, emptied, as
-    /// many as the static TLAS lacked when it started.
+    /// The largest change lists it took after the other TLAS, emptied, at
+    /// most as many as the static TLAS lacked when it started.
     spent_changes: Vec<Vec<EntryChange>>,
 }
 
@@ -629,10 +629,10 @@ impl StaticTlas {
         let mut writes_left: usize = (frame.instance_writes.iter())
             .map(|write| write.instances.len())
             .sum();
-        let largest =
+        let largest_index =
             (0..self.spent_changes.len()).max_by_key(|&index| self.spent_changes[index].capacity());
         let mut changes =
-            largest.map_or_else(Vec::new, |index| self.spent_changes.swap_remove(index));
+            largest_index.map_or_else(Vec::new, |index| self.spent_changes.swap_remove(index));
         let mut starts_build = false;
         let was_leaving_out = !self.left_out.is_empty();
         let judged_from = self.judge_again_once_strayed(&frame.camera, at_once);
@@ -2418,10 +2418,14 @@ pub(crate) mod tests {
                 .collect()
         };
         assert!(triangle.update(&mut tlas, LOAD_ANCHOR, vec![(0, instance, false)]));
-        let first = lists_holding_changes(&tlas);
-        assert_eq!(first.len(), 1, "both TLASes took the frame's changes");
+        let lists_after_first_frame = lists_holding_changes(&tlas);
+        assert_eq!(
+            lists_after_first_frame.len(),
+            1,
+            "both TLASes took the frame's changes"
+        );
         assert!(triangle.update(&mut tlas, LOAD_ANCHOR, vec![(1, instance, false)]));
-        assert_eq!(lists_holding_changes(&tlas), first);
+        assert_eq!(lists_holding_changes(&tlas), lists_after_first_frame);
         assert_eq!(slots_held(&tlas), [0, 1]);
     }
 
