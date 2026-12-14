@@ -40,6 +40,12 @@ pub struct Stability {
     /// The last held frame, counted from the stop, with a pixel's excess
     /// change over `STEP_SIZE`.
     pub last_step: Option<u32>,
+    /// The pairs in motion with a pixel's excess change over `STEP_SIZE`.
+    pub moving_steps: u32,
+    /// With `PRAXIS_STABILITY_CONVERGED` set, the moving part scored against
+    /// the path at the same size with its Probes held until they converge on
+    /// every frame, so its excess change is the Probes' steps in motion.
+    pub converged: Option<Box<Stability>>,
 }
 
 /// Renders `path` at `Configuration::CI`'s size, the size `Aliasing`
@@ -107,7 +113,23 @@ pub fn stability(
             Ok(())
         },
     )?;
-    Ok(scorer.finish())
+    let converged = if std::env::var_os("PRAXIS_STABILITY_CONVERGED").is_some() {
+        let mut converged_scorer = Scorer::new(path, &small, width as usize);
+        let moving = &every_frame[..stop as usize];
+        render(1, moving, moving, &mut |converged| {
+            converged_scorer.add_settled(&converged);
+            Ok(())
+        })?;
+        converged_scorer.write_series("converged")?;
+        Some(Box::new(converged_scorer.finish()))
+    } else {
+        None
+    };
+    scorer.write_series("references")?;
+    Ok(Stability {
+        converged,
+        ..scorer.finish()
+    })
 }
 
 /// Scores the references' frames, in order, against `small`'s.
@@ -127,6 +149,10 @@ struct Scorer<'small> {
     moving_largest: f64,
     held_largest: f64,
     last_step: Option<u32>,
+    moving_steps: u32,
+    /// Each scored pair's later frame, largest and 99th percentile excess
+    /// change.
+    series: Vec<(usize, f64, f64)>,
 }
 
 impl<'small> Scorer<'small> {
@@ -147,7 +173,25 @@ impl<'small> Scorer<'small> {
             moving_largest: 0.0,
             held_largest: 0.0,
             last_step: None,
+            moving_steps: 0,
+            series: Vec::new(),
         }
+    }
+
+    /// Writes the series, as CSV, to `<name>.csv` in the directory
+    /// `PRAXIS_STABILITY_SERIES` names, if it is set.
+    fn write_series(&self, name: &str) -> anyhow::Result<()> {
+        let Some(directory) = std::env::var_os("PRAXIS_STABILITY_SERIES") else {
+            return Ok(());
+        };
+        let mut csv = String::from("frame,largest,p99\n");
+        for (frame, largest, ninety_ninth_percentile) in &self.series {
+            csv += &format!("{frame},{largest:.6},{ninety_ninth_percentile:.6}\n");
+        }
+        let file =
+            std::path::Path::new(&directory).join(format!("{}-{name}.csv", self.path.name()));
+        std::fs::write(file, csv)?;
+        Ok(())
     }
 
     /// Scores the next frame of the moving reference, three times the small
@@ -196,9 +240,12 @@ impl<'small> Scorer<'small> {
             self.moving_squared_sum += squared.iter().sum::<f64>();
             self.moving_pixels += squared.len() as u64;
             self.moving_largest = self.moving_largest.max(largest);
+            self.moving_steps += u32::from(largest > STEP_SIZE);
             let ninety_ninth_percentile = percentile(squared, 0.99).sqrt();
             self.moving_worst_p99 = self.moving_worst_p99.max(ninety_ninth_percentile);
+            self.series.push((frame, largest, ninety_ninth_percentile));
         } else {
+            self.series.push((frame, largest, 0.0));
             self.held_largest = self.held_largest.max(largest);
             if largest > STEP_SIZE {
                 self.last_step = Some((frame - stop) as u32);
@@ -223,6 +270,8 @@ impl<'small> Scorer<'small> {
             held_pairs: (self.frame as u32).saturating_sub(stop + 1),
             held_largest: millionths(self.held_largest),
             last_step: self.last_step,
+            moving_steps: self.moving_steps,
+            converged: None,
         }
     }
 }
@@ -256,7 +305,24 @@ impl std::fmt::Display for Stability {
             "| {name} | held | {} | | | {} | {last_step} |",
             self.held_pairs,
             white(self.held_largest),
-        )
+        )?;
+        write!(
+            formatter,
+            "\nmoving pairs with a step over {STEP_SIZE}: {}",
+            self.moving_steps
+        )?;
+        if let Some(converged) = &self.converged {
+            write!(
+                formatter,
+                "\n| {name} | moving, converged reference | {} | {} | {} | {} | {} pairs |",
+                converged.moving_pairs,
+                white(converged.moving_rmse),
+                white(converged.moving_worst_p99),
+                white(converged.moving_largest),
+                converged.moving_steps,
+            )?;
+        }
+        Ok(())
     }
 }
 
@@ -322,6 +388,8 @@ mod tests {
                 held_pairs: 240,
                 held_largest: 0,
                 last_step: None,
+                moving_steps: 0,
+                converged: None,
             }
         );
     }

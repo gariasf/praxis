@@ -511,11 +511,12 @@ fn structs_shared_with_the_cpu_match_their_rust_twins() {
             lookup_first,
             _pad_lookup_first,
             lookup_last,
-            _pad_lookup_last,
+            hand_off_unfilled,
         }),
         twin!(ProbeUpdateUniform {
             updated_cascade,
             cycle,
+            entering_first,
         }),
         twin!(ProbeRayEdge {
             midpoint,

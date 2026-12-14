@@ -110,8 +110,26 @@ fn probe_illuminance(cascade: u32, cage: ProbeCage, belongings: BelongingBlend, 
     );
     return CageLight(
         probe_blend(cage.from_first, normal, moments, shares, irradiance, moved) / PROBE_LIGHT_SCALE,
-        usable_share(belongings, held, moments)
+        usable_share(belongings, held, moments) * filled_share(cascade, cage)
     );
+}
+
+// Whether a corner's Probe has been filled where it stands, or the lookup reads every Probe as filled.
+fn probe_corner_filled(cascade: u32, cage: ProbeCage, corner: u32) -> bool {
+    let probe = cage.first + probe_cage_corner(corner);
+    let filled = probe_filled(probe, probe_cascades[cascade].filled_first, probe_cascades[cascade].filled_end);
+    return filled || probe_cascades[cascade].hand_off_unfilled == 0u;
+}
+
+// The trilinear share of a cage its filled Probes hold; the rest goes to the next coarser Cascade.
+fn filled_share(cascade: u32, cage: ProbeCage) -> f32 {
+    var share = 0.0;
+    for (var corner = 0u; corner < 8u; corner++) {
+        let axis_weights = 1.0 - abs(vec3<f32>(probe_cage_corner(corner)) - cage.from_first);
+        let trilinear = saturate(axis_weights.x * axis_weights.y * axis_weights.z);
+        share += select(0.0, trilinear, probe_corner_filled(cascade, cage, corner));
+    }
+    return saturate(share);
 }
 
 // Where the optimizer moved a corner's Probe from its grid point, in spacings.
@@ -127,5 +145,6 @@ fn probe_moments_toward(cascade: u32, cage: ProbeCage, corner: u32, moved: vec3<
     let direction = select(vec3<f32>(0.0, 0.0, 1.0), from_probe * inverseSqrt(length_squared), length_squared > 0.0);
     let stored = stored_probe(cage.first + probe_cage_corner(corner), probe_cascades[cascade].scroll);
     let coordinates = probe_map_coordinates(stored, direction, PROBE_DEPTH_MOMENTS_SIDE_TEXELS);
-    return textureSampleLevel(probe_depth_moments, probe_sampler, coordinates, cascade, 0.0).rg;
+    let moments = textureSampleLevel(probe_depth_moments, probe_sampler, coordinates, cascade, 0.0).rg;
+    return select(vec2<f32>(DISABLED_PROBE_DEPTH, 0.0), moments, probe_corner_filled(cascade, cage, corner));
 }

@@ -89,7 +89,9 @@ pub struct ProbeCascade {
     pub lookup_first: [f32; 3],
     pub _pad_lookup_first: u32,
     pub lookup_last: [f32; 3],
-    pub _pad_lookup_last: u32,
+    /// Non-zero where the lookup gives the share of a Probe not filled to the
+    /// next coarser Cascade.
+    pub hand_off_unfilled: u32,
 }
 
 /// The Cascade the frame updates, and the cycles of updates it had before.
@@ -98,6 +100,9 @@ pub struct ProbeCascade {
 pub struct ProbeUpdateUniform {
     pub updated_cascade: u32,
     pub cycle: u32,
+    /// Non-zero where the schedule gives the Probes not filled the first
+    /// slots, which then take every one of them.
+    pub entering_first: u32,
 }
 
 /// What the update counts on the GPU: its hits whose fetched triangle misses
@@ -114,6 +119,48 @@ pub(crate) struct ProbeUpdateCounts {
     pub(crate) probes_moved: u32,
 }
 
+/// The remedies for the steps Probes entering a Cascade make, each switched
+/// on by its environment variable being set.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct EntrySwitches {
+    /// `PRAXIS_PROBE_ENTERING_FIRST`: the schedule updates the Probes that
+    /// entered by a step before any other, as Snowdrop does
+    /// [ref:kuenlin-2024-snowdrop-probe-cascades].
+    pub(crate) entering_first: bool,
+    /// `PRAXIS_PROBE_WARM_START`: a Probe not yet filled starts from the
+    /// coarser Cascade's light, which the lookup reads at the shaded point,
+    /// so the lookup reads the Cascade out to its reach.
+    pub(crate) warm_start: bool,
+    /// `PRAXIS_PROBE_TRACKING_WINDOW`: the lookup's region stops short of the
+    /// planes a driving-speed camera leaves unfilled
+    /// [ref:majercik-2021-ddgi-tracking-window].
+    pub(crate) tracking_window: bool,
+    /// `PRAXIS_PROBE_FORWARD_PULL`: each Cascade stands ahead of the camera by
+    /// the distance it covered over the Cascade's cycle of updates
+    /// [ref:kuenlin-2024-snowdrop-cascade-placement].
+    pub(crate) forward_pull: bool,
+}
+
+impl EntrySwitches {
+    pub(crate) fn from_environment() -> EntrySwitches {
+        let set = |name| std::env::var_os(name).is_some();
+        EntrySwitches {
+            entering_first: set("PRAXIS_PROBE_ENTERING_FIRST"),
+            warm_start: set("PRAXIS_PROBE_WARM_START"),
+            tracking_window: set("PRAXIS_PROBE_TRACKING_WINDOW"),
+            forward_pull: set("PRAXIS_PROBE_FORWARD_PULL"),
+        }
+    }
+}
+
+/// Frames of a cycle of each Cascade's updates at `cascade_in_turn`'s shares:
+/// 8 updates at 3 of 4, 1 of 8 and 1 of 16 frames.
+const CYCLE_FRAMES: [usize; CASCADE_COUNT] = [11, 64, 128, 128];
+
+/// Spacings the tracking window takes off the lookup's reach along X and Z:
+/// the planes a camera at 15 m/s leaves unfilled over a cycle, rounded up.
+const TRACKING_WINDOW_SPACINGS: [f32; CASCADE_COUNT] = [3.0, 6.0, 4.0, 2.0];
+
 /// A Cascade's place in the frame and its updates so far.
 #[derive(Clone, Copy)]
 struct CascadeUpdates {
@@ -122,6 +169,9 @@ struct CascadeUpdates {
     /// the cycle, `None` where it filled no Probe.
     cycle_places: [Option<CascadePlace>; UPDATES_PER_CYCLE as usize],
     count: u64,
+    /// With entering first, the place of its last update, which filled every
+    /// Probe of it.
+    filled_place: Option<CascadePlace>,
 }
 
 /// The Cascades it updates, its pipelines and the buffers its groups bind.
@@ -165,6 +215,10 @@ pub struct ProbeUpdatePass {
     arrival: Option<u64>,
     /// With the `probe_update` Render switch off.
     frozen: bool,
+    switches: EntrySwitches,
+    /// The camera's World position on each frame outside a hold, the
+    /// latest last, as far back as the longest cycle.
+    camera_history: std::collections::VecDeque<glam::DVec3>,
 }
 
 impl ProbeUpdatePass {
@@ -536,11 +590,14 @@ impl ProbeUpdatePass {
                 place: CascadePlace::about([0; 3], [0.0; 3], spacing_metres),
                 cycle_places: [None; UPDATES_PER_CYCLE as usize],
                 count: 0,
+                filled_place: None,
             }),
             updated_cascade: 0,
             held_updates: None,
             arrival: None,
             frozen,
+            switches: EntrySwitches::from_environment(),
+            camera_history: std::collections::VecDeque::with_capacity(CYCLE_FRAMES[3] + 1),
         }
     }
 
@@ -549,6 +606,7 @@ impl ProbeUpdatePass {
     pub(crate) fn reset(&mut self, arrival: u64) {
         for updates in &mut self.cascade_updates {
             updates.cycle_places.fill(None);
+            updates.filled_place = None;
         }
         self.arrival = Some(arrival);
     }
@@ -624,14 +682,52 @@ impl ProbeUpdatePass {
         frame: &'frame FrameData,
     ) -> impl Iterator<Item = (&'frame wgpu::Buffer, u64, &'frame [u8])> + Clone {
         let (camera_anchor, camera_offset) = (frame.camera.anchor, frame.camera.offset);
+        let camera_position = glam::IVec3::from(camera_anchor).as_dvec3()
+            * crate::render::instance::ANCHOR_CELL_SIZE
+            + glam::Vec3::from(camera_offset).as_dvec3();
+        if self.held_updates.is_none() {
+            if self.camera_history.len() > CYCLE_FRAMES[3] {
+                self.camera_history.pop_front();
+            }
+            self.camera_history.push_back(camera_position);
+        }
+        let switches = self.switches;
         for (cascade, spacing_metres) in CASCADE_SPACINGS_METRES.into_iter().enumerate() {
+            let pull = if switches.forward_pull {
+                let history = &self.camera_history;
+                let back = history.len().saturating_sub(1 + CYCLE_FRAMES[cascade]);
+                camera_position - history.get(back).copied().unwrap_or(camera_position)
+            } else {
+                glam::DVec3::ZERO
+            };
+            let (place_anchor, place_offset) = anchor_and_offset(camera_position + pull);
             let updates = &mut self.cascade_updates[cascade];
-            let place = CascadePlace::about(camera_anchor, camera_offset, spacing_metres);
+            let place = CascadePlace::about(place_anchor, place_offset, spacing_metres);
             updates.place = place;
             let (anchor, offset) = anchor_and_offset(place.centre());
-            let (filled_first, filled_end) = place.probes_also_in(&updates.cycle_places);
-            let (lookup_first, lookup_last) =
-                place.lookup_box(camera_anchor, camera_offset, filled_first, filled_end);
+            let (filled_first, filled_end) = match updates.filled_place {
+                Some(filled_place) if switches.entering_first => {
+                    place.probes_also_in(&[Some(filled_place)])
+                }
+                _ => place.probes_also_in(&updates.cycle_places),
+            };
+            let mut reach = crate::render::probes::LOOKUP_REACH_SPACINGS;
+            if switches.tracking_window {
+                reach[0] -= TRACKING_WINDOW_SPACINGS[cascade];
+                reach[2] -= TRACKING_WINDOW_SPACINGS[cascade];
+            }
+            let (lookup_filled_first, lookup_filled_end) = if switches.warm_start {
+                ([0; 3], crate::render::probes::PROBE_COUNTS)
+            } else {
+                (filled_first, filled_end)
+            };
+            let (lookup_first, lookup_last) = place.lookup_box_within(
+                reach,
+                camera_anchor,
+                camera_offset,
+                lookup_filled_first,
+                lookup_filled_end,
+            );
             let first_from_camera = place.first_from(camera_anchor, camera_offset).as_vec3();
             self.cascade_uniforms[cascade] = ProbeCascade {
                 anchor,
@@ -643,6 +739,7 @@ impl ProbeUpdatePass {
                 first_from_camera: first_from_camera.to_array(),
                 lookup_first,
                 lookup_last,
+                hand_off_unfilled: u32::from(switches.warm_start),
                 ..ProbeCascade::default()
             };
         }
@@ -654,9 +751,15 @@ impl ProbeUpdatePass {
             })
             .unwrap_or_else(|| cascade_in_turn(updates.sum()));
         let cycle = self.cascade_updates[self.updated_cascade].count / UPDATES_PER_CYCLE;
+        let updated = &self.cascade_uniforms[self.updated_cascade];
+        let filled: u32 = (0..3)
+            .map(|axis| updated.filled_end[axis].saturating_sub(updated.filled_first[axis]))
+            .product();
+        let entering_first = switches.entering_first && PROBE_COUNT - filled <= PROBES_PER_FRAME;
         self.uniform = ProbeUpdateUniform {
             updated_cascade: self.updated_cascade as u32,
             cycle: cycle as u32,
+            entering_first: u32::from(entering_first),
         };
         let uniforms = [
             (&*self.uniform_buffer, 0, bytemuck::bytes_of(&self.uniform)),
@@ -696,7 +799,8 @@ impl ProbeUpdatePass {
         recorder: &mut FrameRecorder,
     ) {
         encoder.clear_buffer(&self.counts, 0, None);
-        if !self.frozen || first_unfilled(&self.cascade_uniforms).is_some() {
+        let recorded = !self.frozen || first_unfilled(&self.cascade_uniforms).is_some();
+        if recorded {
             self.record_update(encoder, ray_scene, timestamps);
             recorder.counters.draw_calls += 3;
             recorder.counters.probes_updated[self.updated_cascade] = PROBES_PER_FRAME;
@@ -705,6 +809,8 @@ impl ProbeUpdatePass {
         let updates = &mut self.cascade_updates[self.updated_cascade];
         updates.cycle_places[(updates.count % UPDATES_PER_CYCLE) as usize] = Some(updates.place);
         updates.count += 1;
+        updates.filled_place =
+            (recorded && self.uniform.entering_first != 0).then_some(updates.place);
         if let Some(held_updates) = &mut self.held_updates {
             held_updates[self.updated_cascade] += 1;
             recorder.counters.probe_hold_frames = held_updates.iter().sum();
@@ -717,6 +823,7 @@ impl ProbeUpdatePass {
         if !traces_arrival || ray_scene.awaits_its_first_static_build() {
             for updates in &mut self.cascade_updates {
                 updates.cycle_places.fill(None);
+                updates.filled_place = None;
             }
         }
     }

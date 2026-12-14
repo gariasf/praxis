@@ -136,6 +136,7 @@ impl CascadePlace {
     /// `offset` from its `anchor`'s corner, which it moves with while the
     /// camera keeps under a spacing a cycle of updates, and within the Probes
     /// from `filled_first` to short of `filled_end`.
+    #[cfg(test)]
     pub(crate) fn lookup_box(
         self,
         anchor: [i32; 3],
@@ -143,8 +144,26 @@ impl CascadePlace {
         filled_first: [u32; 3],
         filled_end: [u32; 3],
     ) -> ([f32; 3], [f32; 3]) {
+        self.lookup_box_within(
+            LOOKUP_REACH_SPACINGS,
+            anchor,
+            offset,
+            filled_first,
+            filled_end,
+        )
+    }
+
+    /// `lookup_box` with the lookup reading `reach` spacings from the camera.
+    pub(crate) fn lookup_box_within(
+        self,
+        reach: [f32; 3],
+        anchor: [i32; 3],
+        offset: [f32; 3],
+        filled_first: [u32; 3],
+        filled_end: [u32; 3],
+    ) -> ([f32; 3], [f32; 3]) {
         let camera = -self.first_from(anchor, offset) / self.spacing_metres;
-        let reach = glam::Vec3::from(LOOKUP_REACH_SPACINGS).as_dvec3();
+        let reach = glam::Vec3::from(reach).as_dvec3();
         let filled_first = glam::UVec3::from(filled_first).as_dvec3();
         let filled_last = glam::UVec3::from(filled_end).as_dvec3() - 1.0;
         (
