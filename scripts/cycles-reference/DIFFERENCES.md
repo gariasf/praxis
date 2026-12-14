@@ -69,7 +69,9 @@ bounce alone, Cycles' light falls by 38% from about 1.8 m above the floor to
 about 0.3 m, while praxis's rises by 35%, from 0.30 EV over Cycles' to
 1.41 EV over it (mean exposed luminance in bands of 80 rows, x 1520 to 1920
 at 2560×1440). At columns 1700 to 1740, praxis is 1.38 EV over Cycles at
-0.3 m. Cycles' own irradiance half a metre into the room,
+0.3 m (praxis's figures at 89d95f66; at fd8203cd, under the export's
+atmosphere, 1.02 EV there and 1.01 EV over x 1520 to 1920). Cycles' own
+irradiance half a metre into the room,
 where the Probes stand, is twice the wall's, which is 0.99 EV of that gap.
 The other 0.39 EV is light the lowest Probes hold beyond Cycles' at their
 place, which the wall takes from its Probe: the finest Cascade's Probe at
@@ -119,6 +121,13 @@ are, move neither mean by 0.02 EV.
 
 Over a metre above the floor, where the gallery reads the sun patch's
 bounce, praxis stays within 0.5 EV.
+
+The lit pass takes each Probe's light as it stands, not carried to the
+fragment by its gradient as a ray's hit takes it (#1408). Carried, room B's
+window wall reads 0.06 EV over Cycles at 0.3 m (fd8203cd, columns 1700 to
+1740), but `house`'s table wall at frame 180, which the held light puts
+0.08 EV over Cycles, reads 0.39 EV over, and its Wall residual rises from
+9.0 to 12.7 steps.
 
 The Probes' light is reflected as the ambient's is, E/π times the base
 colour, so no surface reflects another's light specularly. Cycles renders
