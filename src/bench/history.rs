@@ -263,6 +263,7 @@ struct StoredRecord {
     gpu_frame_microseconds: Option<Spread>,
     gate_microseconds: Option<Spread>,
     shadow_ray_microseconds: Option<Spread>,
+    contact_term_microseconds: Option<Spread>,
     #[serde(default)]
     gpu_pass_microseconds: BTreeMap<String, Spread>,
     #[serde(default)]
@@ -510,6 +511,7 @@ struct SeriesRow<'record> {
     gpu_frame_microseconds: Option<Spread>,
     gate_microseconds: Option<Spread>,
     shadow_ray_microseconds: Option<Spread>,
+    contact_term_microseconds: Option<Spread>,
     gpu_pass_median_microseconds: BTreeMap<&'record str, f64>,
     cpu_time_microseconds: BTreeMap<&'record str, Spread>,
     cpu_frame_hitches: Option<u64>,
@@ -1244,6 +1246,7 @@ impl<'record> SeriesRow<'record> {
             gpu_frame_microseconds: record.gpu_frame_microseconds,
             gate_microseconds: record.gate_microseconds,
             shadow_ray_microseconds: record.shadow_ray_microseconds,
+            contact_term_microseconds: record.contact_term_microseconds,
             gpu_pass_median_microseconds: record
                 .gpu_pass_microseconds
                 .iter()

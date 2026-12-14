@@ -45,7 +45,8 @@ use crate::stats::{
 /// The bend pass runs in frames that bend Meshes, and the BLAS refit, timed
 /// from the end of the bend pass to the start of the marker after it, in
 /// those frames with the crowd's refit form; phase two's depth pass, the
-/// shadow mask pass and the contact pass only with shadow rays on, the Probe
+/// shadow mask pass and the contact pass only with shadow rays on, the
+/// contact pass only with the contact term on as well, the Probe
 /// update only with the Probes on, and the sky pass only in frames with a
 /// sky. The rebuild form, an oracle, times neither its rebuild nor its build.
 pub(crate) const TIMED_PASSES: [&str; 17] = [
@@ -89,6 +90,10 @@ pub struct RenderSwitches {
     /// TLAS (ADR 0020), for the lit pass to read, rather than light every
     /// pixel the light faces.
     pub shadow_rays: bool,
+    /// Whether the contact pass finds the Contact term, by which the lit
+    /// pass scales indirect light, with shadow rays on, as it ships. Off, the
+    /// pass does not run and the lit pass applies no term.
+    pub contact_term: bool,
     /// Whether a compute pass after the frame's others counts into the GPU
     /// stats the pixels where the frame drew a surface at the first sample,
     /// with the point lights the surface's Froxel lists and those whose
@@ -183,6 +188,7 @@ impl Default for RenderSwitches {
             culling: true,
             froxel_lights: true,
             shadow_rays: true,
+            contact_term: true,
             count_point_lights: false,
             crowd_form: CrowdForm::Proxies,
             residency: false,
@@ -199,14 +205,19 @@ impl Default for RenderSwitches {
 impl RenderSwitches {
     /// What shaders read of the switches, by the name of the WGSL `override`
     /// that every shader module declares for it, with its value as a pipeline
-    /// sets it: a switch each, and `INDIRECT_VIEW`, whether `buffer_view` is
-    /// the indirect view.
-    pub(crate) fn constants(&self) -> [(&'static str, f64); 4] {
+    /// sets it: a switch each, `CONTACT_TERM` whether the lit pass applies the
+    /// Contact term, so `contact_term` with shadow rays on, and
+    /// `INDIRECT_VIEW`, whether `buffer_view` is the indirect view.
+    pub(crate) fn constants(&self) -> [(&'static str, f64); 5] {
         let indirect_view = self.buffer_view == Some(BufferView::Indirect);
         [
             ("CULLING", f64::from(u8::from(self.culling))),
             ("FROXEL_LIGHTS", f64::from(u8::from(self.froxel_lights))),
             ("SHADOW_RAYS", f64::from(u8::from(self.shadow_rays))),
+            (
+                "CONTACT_TERM",
+                f64::from(u8::from(self.shadow_rays && self.contact_term)),
+            ),
             ("INDIRECT_VIEW", f64::from(u8::from(indirect_view))),
         ]
     }
@@ -419,6 +430,8 @@ pub struct Renderer {
     /// Whether the frame traces shadow rays, which the shadow mask pass,
     /// the contact pass and phase two's depth pass run for.
     shadow_rays: bool,
+    /// Whether the contact pass runs, with shadow rays on.
+    contact_term: bool,
     depth_pyramid_pass: DepthPyramidPass,
     tonemapping_pass: TonemappingPass,
     /// With the `count_point_lights` Render switch on.
@@ -731,6 +744,7 @@ impl Renderer {
             shadow_mask_pass,
             contact_pass,
             shadow_rays: switches.shadow_rays,
+            contact_term: switches.contact_term,
             depth_pyramid_pass,
             tonemapping_pass,
             light_count_pass,
@@ -1051,8 +1065,13 @@ impl Renderer {
                 self.ray_scene.bind_group(),
                 &mut timestamps,
             );
-            self.contact_pass
-                .record(&mut encoder, &self.bound_targets.contact, &mut timestamps);
+            if self.contact_term {
+                self.contact_pass.record(
+                    &mut encoder,
+                    &self.bound_targets.contact,
+                    &mut timestamps,
+                );
+            }
         }
         // Here, not at the frame's start: rewriting the tables waits for the
         // frame before's lit pass and Probe update, which read them.

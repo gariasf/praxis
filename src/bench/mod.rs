@@ -223,9 +223,13 @@ pub struct Measurements {
     /// ADR 0019's gate, with shadow rays off: from the start of culling
     /// phase one to the latest end of the passes up to the lit pass.
     pub gate_microseconds: Spread,
-    /// Each frame's GPU frame with shadow rays on, less the same frame's
-    /// with them off.
+    /// Each frame's GPU frame with shadow rays on and the contact term off,
+    /// less the same frame's with shadow rays off.
     pub shadow_ray_microseconds: Spread,
+    /// Each frame's GPU frame, less the same frame's with the contact term
+    /// off. Absent from Baselines recorded before results carried it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contact_term_microseconds: Option<Spread>,
     /// With the Probes on, the GPU frame with their update frozen: the
     /// update costs the GPU frame's median less this one's. Absent with the
     /// Probes off.
@@ -789,10 +793,10 @@ impl std::fmt::Display for Finding {
 }
 
 /// Renders `scene` for `configuration`'s warm-up and measured frames, as
-/// `switches` set, with the Probes on again with their update frozen, and
-/// again with shadow rays off, and returns the measured frames' medians and
-/// p95s, and the counter frames' counters. The world's run lasts as
-/// `Configuration::for_scene` says.
+/// `switches` set, with the Probes on again with their update frozen, again
+/// with the contact term off and again with shadow rays off, and returns the
+/// measured frames' medians and p95s, and the counter frames' counters. The
+/// world's run lasts as `Configuration::for_scene` says.
 pub fn run(
     context: &GpuContext,
     scene: ReferenceScene,
@@ -818,6 +822,15 @@ pub fn run(
             render_run(context, scene, configuration, frozen)
         })
         .transpose()?;
+    let (frames_without_contact_term, _) = render_run(
+        context,
+        scene,
+        configuration,
+        RenderSwitches {
+            contact_term: false,
+            ..switches
+        },
+    )?;
     let (frames_without_rays, _) = render_run(
         context,
         scene,
@@ -834,6 +847,7 @@ pub fn run(
         adapter.backend,
         configuration,
         &frames,
+        &frames_without_contact_term,
         &frames_without_rays,
     )?;
     measurements
@@ -949,15 +963,17 @@ fn render_run(
 }
 
 /// The Measurements of `frames`, a `configuration` run of `scene` on
-/// `adapter` through `backend`, and of `frames_without_rays`, the same run
-/// with shadow rays off, which fail unless every frame of both read back
-/// its GPU stats.
+/// `adapter` through `backend`, of `frames_without_contact_term`, the same
+/// run with the contact term off, and of `frames_without_rays`, with shadow
+/// rays off, which fail unless every frame of all three read back its GPU
+/// stats.
 fn measure(
     scene: ReferenceScene,
     adapter: String,
     backend: wgpu::Backend,
     configuration: Configuration,
     frames: &[FrameStats],
+    frames_without_contact_term: &[FrameStats],
     frames_without_rays: &[FrameStats],
 ) -> anyhow::Result<Measurements> {
     let gpu_stats = |frames: &[FrameStats]| {
@@ -972,10 +988,22 @@ fn measure(
     };
     let (gpu_frames, gpu_frames_without_rays) =
         (gpu_stats(frames)?, gpu_stats(frames_without_rays)?);
+    gpu_stats(frames_without_contact_term)?;
     let warm_up_frames = configuration.warm_up_frames as usize;
     let (measured, measured_gpu) = (&frames[warm_up_frames..], &gpu_frames[warm_up_frames..]);
     let measured_without_rays = &gpu_frames_without_rays[warm_up_frames..];
     let microseconds = |time: Duration| time.as_secs_f64() * 1e6;
+    let path_frame_difference = |with: &[FrameStats], without: &[FrameStats]| {
+        let pairs =
+            path_frame_times(with, warm_up_frames).zip(path_frame_times(without, warm_up_frames));
+        spread(
+            pairs
+                .map(|(with_time, without_time)| {
+                    microseconds(with_time) - microseconds(without_time)
+                })
+                .collect(),
+        )
+    };
     let pass_spreads = |frames: &[GpuFrameStats], passes: &[usize]| {
         passes
             .iter()
@@ -1043,12 +1071,11 @@ fn measure(
                 .map(|gpu| microseconds(gpu.gate_time))
                 .collect(),
         ),
-        shadow_ray_microseconds: spread(
-            path_frame_times(frames, warm_up_frames)
-                .zip(path_frame_times(frames_without_rays, warm_up_frames))
-                .map(|(with, without)| microseconds(with) - microseconds(without))
-                .collect(),
+        shadow_ray_microseconds: path_frame_difference(
+            frames_without_contact_term,
+            frames_without_rays,
         ),
+        contact_term_microseconds: Some(path_frame_difference(frames, frames_without_contact_term)),
         frozen_probes_gpu_frame_microseconds: None,
         lit_pass_wait_microseconds: Some(spread(
             measured_without_rays
@@ -1136,8 +1163,8 @@ fn path_frame_times(
 /// One line, `key=value` pairs after the scene name: the CPU frame's
 /// median, p95, p99 and maximum, the dynamic TLAS's CPU median, the same
 /// four of the GPU frame and the gate, the median and p95 of shadow-ray time
-/// and, when measured, of the lit pass's wait and of both culling phases'
-/// per-slot stages, each pass's median, the
+/// and, when measured, of the contact term's, of the lit pass's wait and of
+/// both culling phases' per-slot stages, each pass's median, the
 /// counters, the aliasing figures when measured, then the Fast travel's
 /// hold, the frames until traced and the BLAS compaction's waits, where the
 /// measured frames had them.
@@ -1171,6 +1198,13 @@ impl std::fmt::Display for Measurements {
             " shadow_ray_us median={:.1} p95={:.1}",
             self.shadow_ray_microseconds.median, self.shadow_ray_microseconds.p95
         )?;
+        if let Some(time) = self.contact_term_microseconds {
+            write!(
+                formatter,
+                " contact_term_us median={:.1} p95={:.1}",
+                time.median, time.p95
+            )?;
+        }
         if let Some(wait) = self.lit_pass_wait_microseconds {
             write!(
                 formatter,
@@ -1219,11 +1253,12 @@ impl std::fmt::Display for Measurements {
 }
 
 /// Compares `current` with its `baseline` and the Budgets. The CPU frame's,
-/// the GPU frame's, each pass's, the gate's and shadow-ray time's medians
-/// count against Baselines; counters count too, aliasing's included, but the
-/// late mips, which depend on when the IO pool's reads land, the TLAS
-/// build's allocations, which the heap allocations already hold, and the
-/// Probes updated and their rays, the Probe update's fixed size, are
+/// the GPU frame's, each pass's, the gate's, shadow-ray time's and, where
+/// both hold it, the contact term's medians count against Baselines;
+/// counters count too, aliasing's included, but the late mips, which depend
+/// on when the IO pool's reads land, the TLAS build's allocations, which the
+/// heap allocations already hold, and the Probes updated and their rays, the
+/// Probe update's fixed size, are
 /// reported only. Against the Budgets, each rule of `BudgetRule::all`
 /// counts; a p95 no rule names is reported only, as it moves with one slow frame.
 /// Runs that measured as many frames compare their
@@ -1345,6 +1380,19 @@ pub fn compare(
         ),
     ] {
         check_regression(&mut findings, metric, current, baseline, noise_floor);
+    }
+    if let (Some(current), Some(baseline)) = (
+        current.contact_term_microseconds,
+        baseline.contact_term_microseconds,
+    ) {
+        let metric = "contact_term_microseconds";
+        check_regression(
+            &mut findings,
+            metric,
+            current.median,
+            baseline.median,
+            noise_floor,
+        );
     }
     for rule in BudgetRule::all().filter(|rule| rule.is_time()) {
         check_budget(&mut findings, rule, current, budgets);
@@ -1728,6 +1776,12 @@ mod tests {
                 p99: None,
                 maximum: None,
             },
+            contact_term_microseconds: Some(Spread {
+                median: 300.0,
+                p95: 320.0,
+                p99: None,
+                maximum: None,
+            }),
             frozen_probes_gpu_frame_microseconds: None,
             lit_pass_wait_microseconds: None,
             gate_pass_microseconds: BTreeMap::new(),
@@ -2282,14 +2336,28 @@ mod tests {
     }
 
     /// The gate answers to ADR 0019's 6 ms and to its Baseline, and
-    /// shadow-ray time to its Baseline.
+    /// shadow-ray time and the contact term's to their Baselines.
     #[test]
-    fn the_gate_fails_over_6_ms_and_both_lines_against_their_baselines() {
+    fn the_gate_fails_over_6_ms_and_its_lines_against_their_baselines() {
         let mut slower = baseline();
         slower.gate_microseconds.median = 1700.0;
         slower.shadow_ray_microseconds.median = 600.0;
+        let contact_term = slower.contact_term_microseconds.as_mut();
+        contact_term
+            .expect("the Baseline times the contact term")
+            .median = 400.0;
         assert_eq!(
             verdicts(&slower, &baseline(), CompareMode::Local),
+            [
+                ("gate_microseconds", Verdict::Fail),
+                ("shadow_ray_microseconds", Verdict::Fail),
+                ("contact_term_microseconds", Verdict::Fail)
+            ]
+        );
+        let mut before_the_split = baseline();
+        before_the_split.contact_term_microseconds = None;
+        assert_eq!(
+            verdicts(&slower, &before_the_split, CompareMode::Local),
             [
                 ("gate_microseconds", Verdict::Fail),
                 ("shadow_ray_microseconds", Verdict::Fail)
@@ -2652,6 +2720,34 @@ mod tests {
         frames
     }
 
+    /// `frames`, with the contact term off: a GPU frame of 280 µs.
+    fn frames_without_contact_term(configuration: Configuration) -> Vec<FrameStats> {
+        let mut frames = frames(configuration);
+        for stats in &mut frames {
+            let gpu = stats.gpu.as_mut().expect("every frame has GPU stats");
+            gpu.frame_time = Duration::from_micros(280);
+        }
+        frames
+    }
+
+    #[test]
+    fn the_contact_terms_time_stays_out_of_shadow_ray_time() {
+        let configuration = Configuration::REFERENCE;
+        let measurements = measure(
+            ReferenceScene::PbrSweep,
+            "Apple M4 Pro".to_owned(),
+            wgpu::Backend::Metal,
+            configuration,
+            &frames(configuration),
+            &frames_without_contact_term(configuration),
+            &frames_without_rays(configuration),
+        )
+        .expect("every frame read back its GPU stats");
+        assert_eq!(measurements.shadow_ray_microseconds.median, 30.0);
+        let contact_term = measurements.contact_term_microseconds;
+        assert_eq!(contact_term.map(|time| time.median), Some(20.0));
+    }
+
     #[test]
     fn every_run_counts_its_measured_frames_and_the_counter_frames() {
         let measurements = |configuration| {
@@ -2660,6 +2756,7 @@ mod tests {
                 "Apple M4 Pro".to_owned(),
                 wgpu::Backend::Metal,
                 configuration,
+                &frames(configuration),
                 &frames(configuration),
                 &frames_without_rays(configuration),
             )
@@ -2810,6 +2907,7 @@ mod tests {
             wgpu::Backend::Metal,
             configuration,
             &frames,
+            &frames,
             &frames_without_rays(configuration),
         )
         .expect("every frame read back its GPU stats");
@@ -2853,6 +2951,7 @@ mod tests {
             wgpu::Backend::Metal,
             configuration,
             &frames,
+            &frames,
             &frames_without_rays(configuration),
         )
         .expect("every frame read back its GPU stats");
@@ -2879,6 +2978,7 @@ mod tests {
             "Apple M4 Pro".to_owned(),
             wgpu::Backend::Metal,
             configuration,
+            &self::frames(configuration),
             &self::frames(configuration),
             &frames_without_rays(configuration),
         )
@@ -2912,6 +3012,7 @@ mod tests {
             wgpu::Backend::Metal,
             configuration,
             &frames,
+            &frames,
             &frames_without_rays(configuration),
         )
         .expect("every frame read back its GPU stats");
@@ -2941,6 +3042,7 @@ mod tests {
             wgpu::Backend::Metal,
             configuration,
             &frames,
+            &frames,
             &frames_without_rays(configuration),
         )
         .expect("every frame read back its GPU stats");
@@ -2949,10 +3051,10 @@ mod tests {
     }
 
     /// The runs with and without shadow rays hold for different frames
-    /// after one Fast travel, so their shadow-ray time pairs frames by
-    /// their camera path's frame.
+    /// after one Fast travel, so the times their differences give pair
+    /// frames by their camera path's frame.
     #[test]
-    fn shadow_ray_time_pairs_the_runs_frames_by_their_path_frame() {
+    fn shadow_ray_and_contact_term_times_pair_the_runs_frames_by_their_path_frame() {
         let configuration = Configuration::REFERENCE;
         let mut with_rays = frames(configuration);
         let mut without_rays = frames_without_rays(configuration);
@@ -2978,16 +3080,23 @@ mod tests {
         };
         slower(&mut with_rays, 403, 1300);
         slower(&mut without_rays, 402, 1250);
-        let measurements = measure(
-            ReferenceScene::World,
-            "Apple M4 Pro".to_owned(),
-            wgpu::Backend::Metal,
-            configuration,
-            &with_rays,
-            &without_rays,
-        )
-        .expect("every frame read back its GPU stats");
-        assert_eq!(measurements.shadow_ray_microseconds.maximum, Some(50.0));
+        let measurements = |without_contact_term: &[FrameStats]| {
+            measure(
+                ReferenceScene::World,
+                "Apple M4 Pro".to_owned(),
+                wgpu::Backend::Metal,
+                configuration,
+                &with_rays,
+                without_contact_term,
+                &without_rays,
+            )
+            .expect("every frame read back its GPU stats")
+        };
+        let rays_alone = measurements(&with_rays);
+        assert_eq!(rays_alone.shadow_ray_microseconds.maximum, Some(50.0));
+        let contact_term_alone = measurements(&without_rays);
+        let contact_term = contact_term_alone.contact_term_microseconds;
+        assert_eq!(contact_term.and_then(|time| time.maximum), Some(50.0));
     }
 
     #[test]
@@ -3090,30 +3199,25 @@ mod tests {
         let without_rays = frames_without_rays(configuration);
         let mut frames = frames(configuration);
         frames[40].gpu = None;
-        let scene = ReferenceScene::PbrSweep;
-        let adapter = "Apple M4 Pro".to_owned();
-        assert!(
-            measure(
-                scene,
-                adapter.clone(),
-                wgpu::Backend::Metal,
-                configuration,
-                &frames,
-                &without_rays
-            )
-            .is_err()
-        );
-        assert!(
-            measure(
-                scene,
-                adapter,
-                wgpu::Backend::Metal,
-                configuration,
-                &without_rays,
-                &frames
-            )
-            .is_err()
-        );
+        let runs = [
+            [&frames, &without_rays, &without_rays],
+            [&without_rays, &frames, &without_rays],
+            [&without_rays, &without_rays, &frames],
+        ];
+        for [with_rays, without_contact_term, without_rays] in runs {
+            assert!(
+                measure(
+                    ReferenceScene::PbrSweep,
+                    "Apple M4 Pro".to_owned(),
+                    wgpu::Backend::Metal,
+                    configuration,
+                    with_rays,
+                    without_contact_term,
+                    without_rays
+                )
+                .is_err()
+            );
+        }
     }
 
     #[test]
@@ -3198,6 +3302,7 @@ mod tests {
                 wgpu::Backend::Metal,
                 configuration,
                 frames,
+                frames,
                 &frames_without_rays(configuration),
             )
             .expect("every frame read back its GPU stats")
@@ -3236,6 +3341,7 @@ mod tests {
                 "Apple M4 Pro".to_owned(),
                 wgpu::Backend::Metal,
                 configuration,
+                frames,
                 frames,
                 &frames_without_rays(configuration),
             )
