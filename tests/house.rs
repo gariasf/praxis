@@ -120,8 +120,9 @@ fn the_sun_patch_and_the_wall_by_the_lamp_are_lit_and_the_floor_and_wall_beyond_
 
 /// `house`'s first Golden frame looks into room A with its door shut and its
 /// lamp off, which no light reaches: lit by the Probes, no pixel reads more
-/// than the dither's one 8-bit step; with them off, the constant ambient
-/// lights every pixel.
+/// than two 8-bit steps, the dither's one and the haze of the 2 to 3 m of air
+/// before the walls, which the sky's tables light as open air; with them off,
+/// the constant ambient lights every pixel.
 #[test]
 fn no_surface_inside_a_cascade_reads_a_constant_ambient() {
     let frames = [ROOM_A_DARK_FRAME];
@@ -136,12 +137,12 @@ fn no_surface_inside_a_cascade_reads_a_constant_ambient() {
     };
     let lit_brightest = brightest_channels(&lit[0]).into_iter().max();
     assert!(
-        lit_brightest <= Some(1),
+        lit_brightest <= Some(2),
         "lit by the Probes a pixel reads {lit_brightest:?}"
     );
     let ambient_darkest = brightest_channels(&ambient[0]).into_iter().min();
     assert!(
-        ambient_darkest > Some(1),
+        ambient_darkest > Some(2),
         "with the constant ambient a pixel reads {ambient_darkest:?}"
     );
 }
@@ -150,12 +151,11 @@ const HOUSE_CENTRE: DVec3 = DVec3::new(32.0, 0.0, 32.0);
 
 /// A Probe 1.5 m above the open yard holds the sky light, the sky pass's
 /// illuminance on level ground under the sun 36.7° up, in the texels that
-/// face up, within 10% in red, 5% in green and 2% in blue: a miss reads the
-/// sky in its direction, and the Probe's 128 rays, weighed by their cosines to
-/// these texels 8.1° off the zenith, read 5.0%, 2.4% and 0.7% over the
-/// sky-view table's illuminance on level ground with nothing in the way,
-/// where the sky pass's 256 directions read 2.7%, 1.5% and 0.3% under it; on
-/// the M4 Pro they hold 7.4%, 3.9% and 0.9% over. In those that face down it
+/// face up, within 10% in red, 7% in green and 4% in blue: a miss reads the
+/// sky in its direction, which the Probe's 128 rays, weighed by their cosines
+/// to these texels 8.1° off the zenith, and the sky pass's 256 directions
+/// sample differently, most in red, where the haze about the sun is the
+/// largest share of the sky; on the M4 Pro they hold 6.8%, 5.0% and 2.4% over. In those that face down it
 /// holds what the sunlit yard sends back: in each channel its grass's base
 /// colour times the sky's light and the sun's at the ground, the luminous
 /// solar constant through the atmosphere, times the cosine of its angle from
@@ -204,8 +204,8 @@ fn a_probe_holds_the_sky_from_above_in_the_open_and_less_under_the_roof() {
     let mean_of = |texels, probe| colour_of(texels, probe)[1];
     let (up, down) = ([8 * 7 + 3, 8 * 7 + 4], [3, 4]);
     let (east, west) = ([8 * 3 + 7, 8 * 4 + 7], [8 * 3, 8 * 4]);
-    let sky_lux = [4_597.0, 8_805.0, 18_051.0];
-    let sun_lux = [120_799.0, 105_642.0, 85_128.0];
+    let sky_lux = [15_237.0, 17_616.0, 24_019.0];
+    let sun_lux = [103_159.0, 90_224.0, 72_649.0];
     let sunlit_ground_lux =
         [0, 1, 2].map(|channel| sky_lux[channel] + sun_lux[channel] * 0.6 / 1.01f32.sqrt());
     let (grass, plaster) = ([0.10, 0.26, 0.06], [0.65, 0.62, 0.56]);
@@ -218,7 +218,7 @@ fn a_probe_holds_the_sky_from_above_in_the_open_and_less_under_the_roof() {
 
     let open_up = mean_of(up, open);
     let open_up_colour = colour_of(up, open);
-    let up_tolerances = [0.10, 0.05, 0.02];
+    let up_tolerances = [0.10, 0.07, 0.04];
     for ((held, sky_lux), tolerance) in open_up_colour.iter().zip(sky_lux).zip(up_tolerances) {
         assert!(
             (held / sky_lux - 1.0).abs() < tolerance,

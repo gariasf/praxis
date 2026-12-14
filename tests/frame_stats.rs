@@ -383,7 +383,9 @@ fn capture_reports_the_pbr_sweep_frame_stats() {
 /// TLAS before its first build, then of every 16 frames the finest's in 12, the
 /// next one's in 2 and each wider one's in 1. The last frame is then held, its
 /// frames counted, one update each, until each Cascade has had 64, and no Tick
-/// runs in them: room A, whose lamp would come on, stays dark. On house,
+/// runs in them: room A, whose lamp would come on, stays dark, no pixel over
+/// the dither's step and the haze's, which the sky's tables give the air
+/// before its walls as if it stood in the open. On house,
 /// whose walls are boxes scaled apart along each axis and whose door is a
 /// Moving Instance, no hit fetches a triangle that misses its point; with the
 /// switch off, none.
@@ -479,7 +481,7 @@ fn the_probes_switch_counts_four_cascades_and_each_frame_updates_as_many_probes_
         .iter()
         .flat_map(|pixel| &pixel[..3]))
     .max();
-    assert!(brightest <= Some(&1), "{brightest:?}");
+    assert!(brightest <= Some(&2), "{brightest:?}");
     assert!(off.iter().all(|stats| stats.probe_hold_frames == 0) && off.len() == 60);
     let disabled = |stats: &praxis::FrameStats| stats.gpu.unwrap().probes_disabled;
     assert_eq!((disabled(&on[0]), disabled(last_off)), (0, 0));

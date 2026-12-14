@@ -119,9 +119,10 @@ mod tests {
 
     /// From the open yard, with the Cascade centred about the camera, a camera
     /// aimed at the Probe 2.5 m above the grass finds a sphere at the
-    /// middle of the frame, lit by the sky's 4,597, 8,805 and 18,051 lx where
-    /// it faces up and, where it faces the sunlit grass, by 7,672, 18,688 and
-    /// 4,132 lx: its top the bluer and its bottom the greener.
+    /// middle of the frame, lit by the sky where it faces up and by the sunlit
+    /// grass where it faces down: its top the bluer, and green the larger
+    /// share of its bottom, as the sky, brighter than the grass sends back,
+    /// can out-green it.
     #[test]
     fn a_sphere_stands_at_a_probe_bright_where_it_faces_the_sky() {
         let context = match pollster::block_on(GpuContext::headless()) {
@@ -185,8 +186,10 @@ mod tests {
             channels(&with_spheres, 0.8 * radius_pixels),
             channels(&with_spheres, -0.8 * radius_pixels),
         );
+        let green_share =
+            |pixel: [i32; 3]| f64::from(pixel[1]) / f64::from(pixel.iter().sum::<i32>());
         assert!(
-            bottom[1] > top[1] + 4 && bottom[2] < top[2] - 4,
+            green_share(bottom) > green_share(top) + 0.05 && bottom[2] < top[2] - 4,
             "the sphere's top reads {top:?}, its bottom {bottom:?}"
         );
     }

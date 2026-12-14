@@ -14730,6 +14730,28 @@ section = "ebruneton/precomputed_atmospheric_scattering at commit 34f14e7 (BSD-3
 quote = '''constexpr int TRANSMITTANCE_TEXTURE_WIDTH = 256; constexpr int TRANSMITTANCE_TEXTURE_HEIGHT = 64; [...] constexpr int SCATTERING_TEXTURE_R_SIZE = 32; constexpr int SCATTERING_TEXTURE_MU_SIZE = 128; constexpr int SCATTERING_TEXTURE_MU_S_SIZE = 32; constexpr int SCATTERING_TEXTURE_NU_SIZE = 8; constexpr int SCATTERING_TEXTURE_WIDTH = SCATTERING_TEXTURE_NU_SIZE * SCATTERING_TEXTURE_MU_S_SIZE; constexpr int SCATTERING_TEXTURE_HEIGHT = SCATTERING_TEXTURE_MU_SIZE; constexpr int SCATTERING_TEXTURE_DEPTH = SCATTERING_TEXTURE_R_SIZE; constexpr int IRRADIANCE_TEXTURE_WIDTH = 64; constexpr int IRRADIANCE_TEXTURE_HEIGHT = 16; [...] constexpr double kSunAngularRadius = 0.00935 / 2.0; [...] // 300 Dobson units of ozone'''
 checked = 2026-12-09
 
+["bruneton-2017-34f14e7-mie-from-optical-depth"]
+url = "https://github.com/ebruneton/precomputed_atmospheric_scattering/blob/34f14e745cff948f4ca3157d1b62a445ffa7286f/atmosphere/demo/demo.cc#L230-L271"
+section = "ebruneton/precomputed_atmospheric_scattering at commit 34f14e7 (BSD-3-Clause), atmosphere/demo/demo.cc, Demo::InitModel, L230-L234, L241 and L260-L271: the aerosols' density falls off by the scale height from 1 at the ground, where their extinction is kMieAngstromBeta over the scale height times the wavelength in µm to the power -kMieAngstromAlpha, so their optical depth straight up is kMieAngstromBeta at any wavelength when kMieAngstromAlpha is 0; they scatter 0.9 of it"
+quote = '''constexpr double kMieScaleHeight = 1200.0;
+constexpr double kMieAngstromAlpha = 0.0;
+constexpr double kMieAngstromBeta = 5.328e-3;
+constexpr double kMieSingleScatteringAlbedo = 0.9;
+constexpr double kMiePhaseFunctionG = 0.8; [...]
+DensityProfileLayer mie_layer(0.0, 1.0, -1.0 / kMieScaleHeight, 0.0, 0.0); [...]
+double lambda = static_cast<double>(l) * 1e-3;  // micro-meters
+double mie =
+    kMieAngstromBeta / kMieScaleHeight * pow(lambda, -kMieAngstromAlpha); [...]
+mie_scattering.push_back(mie * kMieSingleScatteringAlbedo);
+mie_extinction.push_back(mie);'''
+checked = 2026-12-12
+
+["nasa-earth-observatory-aerosol-optical-depth"]
+url = "https://science.nasa.gov/earth/earth-observatory/global-maps/aerosol-optical-depth"
+section = "NASA Earth Observatory, Global Maps, Aerosol Optical Depth (MODIS on Terra, monthly averages), the map's description"
+quote = '''Satellite measurements of aerosols, called aerosol optical thickness, are based on the fact that the particles change the way the atmosphere reflects and absorbs visible and infrared light. An optical thickness of less than 0.1 (palest yellow) indicates a crystal clear sky with maximum visibility, whereas a value of 1 (reddish brown) indicates very hazy conditions.'''
+checked = 2026-12-12
+
 ["bauer-2019-rdr2-sky-scattering"]
 url = "https://advances.realtimerendering.com/s2019/slides_public_release.pptx"
 section = "Bauer (Rockstar Games), Creating the Atmospheric World of Red Dead Redemption 2, SIGGRAPH 2019 Advances in Real-Time Rendering, PPTX slides 61 and 62 (Main Viewport: Sky Scattering), slide text and speaker notes"

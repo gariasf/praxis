@@ -182,7 +182,8 @@ construction:
   volume of 32 × 32 texels across the view by 32 slices of distance out to
   32 km, and dims every channel by the same mean transmittance. Its air takes
   the sun wherever the planet does not shade it, so a building's shadow
-  leaves the air in front of it lit. Cycles traces the medium along each ray,
+  leaves the air in front of it lit, and the air inside a shut room hazes
+  its walls as open air would: in `house`'s dark room A, by one 8-bit step. Cycles traces the medium along each ray,
   dims each channel by its own transmittance, and shades the air with the
   scene.
 - **The sun's disc.** praxis draws it. Cycles' sun is a point, so its

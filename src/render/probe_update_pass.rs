@@ -1028,11 +1028,12 @@ mod tests {
     /// How many Probes of `first` and of `second`, moved by `shift`, stand at
     /// one place, how many of them one alone disables, the largest difference
     /// between the light the others hold, in lux, and the share of the texels'
-    /// channels of all that differ by over 10 lx.
+    /// channels of all that differ by over `changed_over_lx`.
     fn difference(
         first: &ProbeCapture,
         second: &ProbeCapture,
         shift: DVec3,
+        changed_over_lx: f32,
     ) -> (usize, usize, f32, f64) {
         let (mut shared, mut switched) = (0, 0);
         let mut largest: f32 = 0.0;
@@ -1053,7 +1054,7 @@ mod tests {
                 let difference = (held - expected).abs();
                 largest = largest.max(if same_state { difference } else { 0.0 });
                 channels += 1;
-                changed += usize::from(difference > 10.0);
+                changed += usize::from(difference > changed_over_lx);
             }
         }
         let changed = changed as f64 / f64::from(channels);
@@ -1076,13 +1077,13 @@ mod tests {
     /// still holds keeps the light it held before the walk, and after the 8
     /// updates from the last step's on, 11 frames, each Probe holds what it does
     /// in a Cascade that stood there from the start: within 550 lx, of the sky's
-    /// 10,000 lx, and in all but 3.5 in 100 of the texels' channels within
-    /// 10 lx, as a hit past the finest Cascade takes a wider one's light until a
-    /// step brings the finest's Probes to it. That wider one carries its light
-    /// to the hit over up to its own spacing, so it differs most from the
-    /// finest's: on the M4 Pro the most is 512 lx, of 14,608, at a yard Probe
-    /// whose ground hits stand where the finest Cascade gives way, and 3.2 in
-    /// 100 of the channels differ by over 10 lx.
+    /// 17,600 lx, and in all but 3.5 in 100 of the texels' channels within
+    /// 20 lx, two steps of RGBA16F above 16,384, as a hit past the finest
+    /// Cascade takes a wider one's light until a step brings the finest's
+    /// Probes to it. That wider one carries its light to the hit over up to its
+    /// own spacing, so it differs most from the finest's: on the M4 Pro the
+    /// most is 192 lx, of 19,472, at a yard Probe, and 0.59 in 100 of the
+    /// channels differ by over 20 lx.
     #[test]
     fn a_probe_keeps_its_light_as_the_cascade_steps_and_one_that_enters_takes_its_own_in_11_frames()
     {
@@ -1095,12 +1096,14 @@ mod tests {
 
         let kept = [15_376, 14_400, 13_456, 11_760, 11_760];
         for ((frame, capture), kept) in frames.iter().zip(&walked).skip(1).zip(kept) {
-            let (shared, switched, largest, changed) = difference(&walked[0], capture, DVec3::ZERO);
+            let (shared, switched, largest, changed) =
+                difference(&walked[0], capture, DVec3::ZERO, 20.0);
             assert_eq!((shared, switched), (kept, 0), "frame {frame}");
             assert!(largest <= 550.0, "frame {frame}: {largest} lx");
             assert!(changed < 0.035, "frame {frame}: {changed} of the channels");
         }
-        let (shared, switched, largest, changed) = difference(&walked[5], &stood[0], DVec3::ZERO);
+        let (shared, switched, largest, changed) =
+            difference(&walked[5], &stood[0], DVec3::ZERO, 20.0);
         assert_eq!((shared, switched), (32 * 16 * 32, 0));
         assert!(largest <= 550.0, "filled: {largest} lx");
         assert!(changed < 0.035, "filled: {changed} of the channels");
@@ -1108,7 +1111,7 @@ mod tests {
 
     /// The walk 100 km away leaves each Probe the light it leaves it at the
     /// origin: within 1 lx, under a Golden's 8-bit step of the sky's
-    /// 10,000 lx, and on the M4 Pro to the bit.
+    /// 17,600 lx, and on the M4 Pro to the bit.
     #[test]
     fn a_cascade_100_km_away_holds_the_light_it_holds_at_the_origin() {
         let Some(context) = gpu_context() else {
@@ -1117,7 +1120,7 @@ mod tests {
         let frames = [185];
         let (near, _) = still_house(&context, DVec3::ZERO, &walk, &frames);
         let (far, _) = still_house(&context, FAR_SHIFT, &walk, &frames);
-        let (shared, switched, largest, changed) = difference(&near[0], &far[0], FAR_SHIFT);
+        let (shared, switched, largest, changed) = difference(&near[0], &far[0], FAR_SHIFT, 10.0);
         assert_eq!((shared, switched, changed), (32 * 16 * 32, 0, 0.0));
         assert!(largest <= 1.0, "{largest} lx");
     }
@@ -1130,10 +1133,10 @@ mod tests {
     /// it held before, over the frames that update each twice, but for the
     /// few rays that leave a hit by 320 m's rounding offset on one side and
     /// by metres' on the other: none changes a texel by over 1,940 lx, under
-    /// a twentieth of the 45,250 lx sunlit plaster sends back in red, and
+    /// a twentieth of what sunlit plaster sends back in red, and
     /// fewer than 1 in 100 of the texels' channels change by over 10 lx,
     /// those of a Probe one disables among them. On the M4 Pro the most is
-    /// 760 lx, and 33 in 10,000 change so.
+    /// 672 lx, and 44 in 10,000 change so.
     #[test]
     fn the_probes_hold_their_light_across_the_frame_that_binds_a_re_anchored_static_tlas() {
         let Some(context) = gpu_context() else {
@@ -1153,7 +1156,8 @@ mod tests {
             .collect();
         assert_eq!(builds, [0, 1, 160]);
         for (frame, capture) in frames.iter().zip(&captures).skip(1) {
-            let (shared, _, largest, changed) = difference(&captures[0], capture, DVec3::ZERO);
+            let (shared, _, largest, changed) =
+                difference(&captures[0], capture, DVec3::ZERO, 10.0);
             assert_eq!(shared, 32 * 15 * 32, "frame {frame}");
             assert!(largest < 1_940.0, "frame {frame}: {largest} lx");
             assert!(changed < 0.01, "frame {frame}: {changed} of the channels");
