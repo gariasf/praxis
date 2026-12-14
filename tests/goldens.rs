@@ -31,7 +31,9 @@
 //! fails instead of skipping. `PRAXIS_GOLDENS_SCENES` names the scenes to
 //! compare, comma-separated, each as `<scene>` or one of its checked frames
 //! as `<scene>@<frame>`; CI's Goldens shards (`scripts/ci-test-shard.sh`)
-//! split every scene and frame between them, each once.
+//! split every scene and frame between them, each once. A Golden frame
+//! named alone is still drawn after the scene's Golden frames before it,
+//! along the route its Golden was recorded on.
 //!
 //! `README.md` shows each scene's Metal Golden by linking it, and a test here
 //! fails when its links and the scenes checked disagree.
@@ -195,14 +197,28 @@ fn reference_scenes_match_their_goldens() {
             .copied()
             .filter(|frame| frames.contains(frame))
             .collect();
-        if golden_frames.is_empty() {
+        let Some(&last_frame) = golden_frames.last() else {
             print_seconds(scene, frames, started);
             continue;
-        }
+        };
         let golden_frames = golden_frames.as_slice();
-        let lit = golden_captures(scene, golden_frames, glam::DVec3::ZERO);
-        let shifted = golden_captures(scene, golden_frames, FAR_SHIFT);
-        let lod_0 = capture_frames(scene, glam::DVec3::ZERO, golden_frames, lod_0_forced());
+        let route = route_to(scene, last_frame);
+        // Matches `praxis::golden_captures`, which draws the first Golden
+        // frame on a device of its own.
+        let golden_captures_route: Vec<u32> = (route.iter().copied())
+            .filter(|frame| {
+                golden_frames.contains(frame) || scene.golden_frames().first() != Some(frame)
+            })
+            .collect();
+        let lit = captures_along(&golden_captures_route, golden_frames, |route| {
+            golden_captures(scene, route, glam::DVec3::ZERO)
+        });
+        let shifted = captures_along(&golden_captures_route, golden_frames, |route| {
+            golden_captures(scene, route, FAR_SHIFT)
+        });
+        let lod_0 = captures_along(&route, golden_frames, |route| {
+            capture_frames(scene, glam::DVec3::ZERO, route, lod_0_forced())
+        });
         for (((&frame, lit), shifted), lod_0) in
             golden_frames.iter().zip(&lit).zip(&shifted).zip(&lod_0)
         {
@@ -344,6 +360,27 @@ fn golden_captures(
     .into_iter()
     .map(|pixels| image::RgbaImage::from_raw(WIDTH, HEIGHT, pixels).expect("WIDTH × HEIGHT pixels"))
     .collect()
+}
+
+/// The Golden frames of `scene` up to `last_frame`, which `update_goldens`
+/// draws on one route with LOD 0 forced.
+fn route_to(scene: ReferenceScene, last_frame: u32) -> Vec<u32> {
+    (scene.golden_frames().iter().copied())
+        .filter(|&frame| frame <= last_frame)
+        .collect()
+}
+
+/// The captures of `frames` among those `capture` returns, one per frame of
+/// `route`.
+fn captures_along(
+    route: &[u32],
+    frames: &[u32],
+    capture: impl FnOnce(&[u32]) -> Vec<image::RgbaImage>,
+) -> Vec<image::RgbaImage> {
+    (route.iter().zip(capture(route)))
+        .filter(|(frame, _)| frames.contains(frame))
+        .map(|(_, capture)| capture)
+        .collect()
 }
 
 /// The name of `scene`'s Golden at `frame`, without its extension: its

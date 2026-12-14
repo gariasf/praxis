@@ -34,10 +34,10 @@ shift
 case "$shard" in
   goldens-1) goldens_shard 'world@599,texture-wall' ;;
   goldens-2) goldens_shard 'world@300,far-coplanar' ;;
-  goldens-3) goldens_shard 'world@59,normal-tangent,shadows' ;;
+  goldens-3) goldens_shard 'world@59,normal-tangent,shadows,orrery' ;;
   goldens-4) goldens_shard 'town,crowd' ;;
-  goldens-5) goldens_shard 'house,minification' ;;
-  goldens-6) goldens_shard 'world@1500,pbr-sweep,orrery,uv-grid,helmet' ;;
+  goldens-5) goldens_shard 'house,minification,pbr-sweep,uv-grid' ;;
+  goldens-6) goldens_shard 'world@1500,helmet' ;;
   world) tests=("${world[@]}") ;;
   frame-stats) tests=("${frame_stats[@]}") ;;
   others)
