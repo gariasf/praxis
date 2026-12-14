@@ -652,6 +652,10 @@ pub const MAIN_PASS_INPUTS: BindGroupDefinition = BindGroupDefinition {
             wgpu::ShaderStages::FRAGMENT,
         ),
         probe_texture("probe_irradiance", wgpu::ShaderStages::FRAGMENT),
+        probe_texture(
+            "probe_irradiance_gradient",
+            wgpu::ShaderStages::FRAGMENT,
+        ),
         probe_texture("probe_depth_moments", wgpu::ShaderStages::FRAGMENT),
         probe_states(wgpu::ShaderStages::FRAGMENT),
         filtering_sampler("probe_sampler", wgpu::ShaderStages::FRAGMENT),

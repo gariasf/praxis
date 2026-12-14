@@ -85,6 +85,7 @@ struct SkyInputs {
 struct ProbeInputs {
     cascades_buffer: wgpu::Buffer,
     irradiance: wgpu::TextureView,
+    irradiance_gradient: wgpu::TextureView,
     depth_moments: wgpu::TextureView,
     states: wgpu::Buffer,
     sampler: wgpu::Sampler,
@@ -282,6 +283,7 @@ impl MainPass {
                 ProbeInputs {
                     cascades_buffer: probe_update.cascades_buffer().clone(),
                     irradiance: Cascades::layers(cascades.irradiance()),
+                    irradiance_gradient: Cascades::layers(cascades.irradiance_gradient()),
                     depth_moments: Cascades::layers(cascades.depth_moments()),
                     states: cascades.states().clone(),
                     sampler: cascades.sampler().clone(),
@@ -313,6 +315,10 @@ impl MainPass {
             [
                 ("probe_cascades", probes.cascades_buffer.as_entire_binding()),
                 ("probe_irradiance", view(&probes.irradiance)),
+                (
+                    "probe_irradiance_gradient",
+                    view(&probes.irradiance_gradient),
+                ),
                 ("probe_depth_moments", view(&probes.depth_moments)),
                 ("probe_states", probes.states.as_entire_binding()),
                 (
