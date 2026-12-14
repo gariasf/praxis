@@ -1,7 +1,7 @@
 # Audit lane 4, scalability and reality check against the milestones ahead
 
 The lane's table, prepared by readers and decided with the owner on
-2026-11-02, at the frozen commit `8bc34eb18fcfb79307193551e96619316aef566c`.
+2026-11-02, at the frozen commit `69f905bb2dc097eabd170bfa71992125b97fffcc`.
 Every `path:line` is at that commit. Three read-only readers at high effort
 shared the tree: R, the render module's capacities; A, assets, cook and the
 Capability floor; W, world, simulation and the remaining ADRs. The readers

@@ -66,7 +66,7 @@ Every hit's fetched triangle was checked to hold the hit, on the final binary, a
 ### Run conditions
 
 - **Adapter:** Apple M4 Pro, Metal, macOS 27.2.1 (Mac16,8).
-- **Source:** `prototype/1006-probe-ray-pricing` at `14d1f08d91e6511542dbb7b1b53250ca81cfc142`, source hash `eb94bfc7c16802c19405a4152a1c929f85df7a52`, clean. It branches from `3d557f81`: the frozen commit `e5c55a8d` plus two commits that change no engine source. meshopt 0.7 is in it, so the Far proxies are 0.7's.
+- **Source:** `prototype/1006-probe-ray-pricing` at `14d1f08d91e6511542dbb7b1b53250ca81cfc142`, source hash `eb94bfc7c16802c19405a4152a1c929f85df7a52`, clean. It branches from `1ff0d5bd`: the frozen commit `c6a373e3` plus two commits that change no engine source. meshopt 0.7 is in it, so the Far proxies are 0.7's.
 - **Runs:** 19 variants in 3 interleaved rounds, 57 runs, 2026-11-23 14:21 to 15:09 CET, release build, 2560×1440, 248 warm-up and 600 measured frames with the camera held. The build-with-frames-waited row was taken at 15:10, three rounds of the bench's 64 counter frames.
 - **Power:** `pmset -g batt` read `AC Power` before every run; `pmset -g log` shows AC from 11:29 with no switch and no sleep.
 - **Load:** one-minute load average 1.54 to 2.70 at the runs' starts; GPU load 0 to 2% at 52 starts, 7, 7, 10, 18 and 57% at the others.

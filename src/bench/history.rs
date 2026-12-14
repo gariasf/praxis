@@ -442,8 +442,8 @@ type MedianOf = fn(&SeriesRow) -> Option<f64>;
 const CPU_FRAME_SMALLEST_SHIFT: f64 = 0.03;
 
 /// The GPU frame's: above the farthest an M4 Pro benched row lies from the
-/// median of its scene's other nights, minification at 8bc34eb1 against
-/// 91fda48b, ec4dfd7c and 075919da, and under the smallest step it must
+/// median of its scene's other nights, minification at 69f905bb against
+/// 7e424b50, 345b17a2 and 2976d452, and under the smallest step it must
 /// catch (measured: `docs/performance.md`, Measurements behind the code).
 const GPU_FRAME_SMALLEST_SHIFT: f64 = 0.0125;
 

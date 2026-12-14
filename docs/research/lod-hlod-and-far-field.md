@@ -104,6 +104,6 @@ Sources: SIGGRAPH Advances talks (Haar and Aaltonen 2015, Karis 2021, Frostbite 
 - Whether the M4 Pro's alpha-to-coverage pattern dithers by pixel or grows monotonically; Metal's documentation does not say.
 - Flat against hierarchical culling on one scene; no source compares them.
 - The hardware behind Nanite's InstanceCull figure and its unit, read as microseconds from the pass total.
-- That the flat cull's per-slot stages scale linearly past `town`'s 254,256 slots; `world`'s M4 Pro Baseline (as of `07ee2fdf`) gives them 394.3 µs median over a median 307,263 slots in use in its timed frames, about 1.28 ns a slot.
+- That the flat cull's per-slot stages scale linearly past `town`'s 254,256 slots; `world`'s M4 Pro Baseline (as of `55c9f234`) gives them 394.3 µs median over a median 307,263 slots in use in its timed frames, about 1.28 ns a slot.
 - Impostor or HLOD GPU time at a stated resolution and hardware.
 - Shipped far-field schemes of The Witcher 3, Red Dead Redemption 2 and Ghost of Tsushima; nothing beyond session overviews was found.

@@ -21,7 +21,7 @@ const BASELINES_DIRECTORY: &str = "bench/baselines";
 /// The commit that started publishing Bench records: every Baseline
 /// committed up to it is imported, every bench since has published its
 /// own, and a Baseline committed since is re-recorded.
-const HISTORY_STARTED: &str = "3c6b9d92";
+const HISTORY_STARTED: &str = "f53bd916";
 
 /// The commits on `main` before `HISTORY_STARTED` that changed what a
 /// metric means, oldest first, and what changed. Each starts the Harness
@@ -29,39 +29,39 @@ const HISTORY_STARTED: &str = "3c6b9d92";
 /// first was measured under version 1.
 const HARNESS_BREAKS: [(&str, &str); 9] = [
     (
-        "926fcc18",
+        "c0ef6e23",
         "gpu_main_pass_microseconds spans the culling pass's start to the main pass's end",
     ),
     (
-        "0b29a3c0",
+        "75a1aeba",
         "the GPU stats readback ring's own CPU time, allocations and memory join the metrics",
     ),
     (
-        "80227bca",
+        "6faa0dd3",
         "gpu_frame_microseconds is the dynamic TLAS build plus the span of the frame's passes",
     ),
     (
-        "c5a12eb2",
+        "0eff3ad7",
         "gpu_frame_microseconds spans its passes' earliest start to their latest end",
     ),
     (
-        "800c0d21",
+        "d87c96ad",
         "the dynamic TLAS build counts from the end of the frame before's last pass",
     ),
     (
-        "5264094f",
+        "86987dd8",
         "gpu_memory_bytes leaves out the GPU stats readback",
     ),
     (
-        "958ed4e9",
+        "5ab7a0f3",
         "the bench spin-waits on hardware adapters, so CPU times are at full clock",
     ),
     (
-        "a5280dce",
+        "977eb744",
         "a render pass's time counts from the end of the passes before it",
     ),
     (
-        "a00280dc",
+        "6c6c129a",
         "the depth passes count only from the passes they wait on",
     ),
 ];
@@ -490,7 +490,7 @@ mod tests {
     use crate::bench::Counter;
     use crate::bench::provenance::HARNESS_VERSION;
 
-    /// pbr-sweep's first Baseline, as `591433d7` committed it.
+    /// pbr-sweep's first Baseline, as `880f43f4` committed it.
     const FIRST_BASELINE: &str = r#"{
   "scene": "pbr-sweep",
   "adapter": "Apple M4 Pro",
@@ -522,7 +522,7 @@ mod tests {
 
     fn commit(harness_version: u32) -> BaselineCommit<'static> {
         BaselineCommit {
-            commit: "591433d7",
+            commit: "880f43f4",
             source_hash: "4b825dc6".to_owned(),
             committed_unix_seconds: 1_791_871_200,
             harness_version,
@@ -555,7 +555,7 @@ mod tests {
                 stored.provenance.harness_version,
                 stored.committed_unix_seconds,
             ),
-            (Some(IMPORTED_SOURCE), "591433d7", 1, 1_791_871_200)
+            (Some(IMPORTED_SOURCE), "880f43f4", 1, 1_791_871_200)
         );
         let row = serde_json::to_value(SeriesRow::of(&stored)).unwrap();
         assert_eq!(row["cpu_frame_microseconds"]["median"], 33.041);

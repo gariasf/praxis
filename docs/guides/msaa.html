@@ -117,7 +117,7 @@ dl.reading dd { margin: 0 0 4px; color: var(--ink-soft); font-size: 16px; }
   <div class="eyebrow">Praxis &middot; concept &middot; <code>src/render/targets.rs</code></div>
   <h1>MSAA</h1>
   <p class="definition">Multisample antialiasing: the rasteriser tests each triangle's coverage and depth at four sample positions in every pixel, the fragment shader runs once per pixel for each triangle that covers any of them and its colour lands in the samples that triangle covers, and the resolve averages the four, so a triangle's edge blends into what lies behind it in proportion to the samples it covers, while what varies inside a triangle is shaded at one point per pixel.</p>
-  <p class="describes"><b>Describes</b> <code>main</code> at 060db23b (2026-12-05). A concept the pages lean on; a change to how Praxis multisamples rewrites this page and moves the commit. <b>Pages that use it:</b> <a href="depth-prepass.html">The depth pre-pass</a>, <a href="lit-pass.html">The lit pass</a>, <a href="shadow-mask.html">The shadow mask pass</a>.</p>
+  <p class="describes"><b>Describes</b> <code>main</code> at 921db671 (2026-12-05). A concept the pages lean on; a change to how Praxis multisamples rewrites this page and moves the commit. <b>Pages that use it:</b> <a href="depth-prepass.html">The depth pre-pass</a>, <a href="lit-pass.html">The lit pass</a>, <a href="shadow-mask.html">The shadow mask pass</a>.</p>
   <aside class="interface" aria-labelledby="interface">
     <h2 id="interface">In the frame</h2>
     <dl>
@@ -286,7 +286,7 @@ resolved = avg(s) / (1 &minus; Y(avg(s))) = &Sigma; w<sub>i</sub> c<sub>i</sub> 
   </dl>
   <h3>History</h3>
   <p class="note">The main pass has drawn at 4x MSAA since ADR 0019 chose it. The third milestone moved its colour to fp16 and resolved it weighted by luminance, gave the shadow mask a second surface per pixel and per-sample verdicts at shadow edges so shadows respect coverage, and found and stopped the M4 Pro's fragment merging. The fifth milestone drew Thin Primitives and small Instances a pixel wide with the samples they keep written as a mask, in place of the alpha-to-coverage ADR 0019 had planned. The merging, with its measurement, is on <a href="metal-quirks.html#merging">Metal quirks</a>, and the wires' narrative in <a href="reference-scenes.html">The Reference scenes</a>; the weighted resolve is <a href="hdr-target.html">The HDR target</a>'s.</p>
-  <footer class="sources">Written from <code>src/render/targets.rs</code>, <code>src/render/main_pass.rs</code>, <code>src/render/shaders/main.wgsl</code>, <code>hdr.wgsl</code>, <code>shadow_mask.wgsl</code>, <code>buffer_view.wgsl</code>, <code>light_count.wgsl</code>, the tests named above, <code>common.wgsl</code>, ADRs 0008, 0019, 0021 and 0027, and the sources above, all at <code>main</code> 060db23b.</footer>
+  <footer class="sources">Written from <code>src/render/targets.rs</code>, <code>src/render/main_pass.rs</code>, <code>src/render/shaders/main.wgsl</code>, <code>hdr.wgsl</code>, <code>shadow_mask.wgsl</code>, <code>buffer_view.wgsl</code>, <code>light_count.wgsl</code>, the tests named above, <code>common.wgsl</code>, ADRs 0008, 0019, 0021 and 0027, and the sources above, all at <code>main</code> 921db671.</footer>
 </section>
 
 <nav class="series" aria-label="Praxis field guides"><a href="light-units.html">Previous: Light units</a><a href="index.html">All field guides</a><a href="metal-quirks.html">Next: Metal quirks</a></nav>

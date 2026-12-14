@@ -1,6 +1,6 @@
 # Texel density spread: how far a Primitive's UVs are from its cooked mean
 
-Measured 2026-11-11 on `main` at d454229c, for #760: every Mesh the cook reads, the Reference scenes' generated Meshes and the manifest's two glTF sources.
+Measured 2026-11-11 on `main` at 926ba9a2, for #760: every Mesh the cook reads, the Reference scenes' generated Meshes and the manifest's two glTF sources.
 
 Dated note, 2026-12-08: the ladder was renumbered on 2026-12-08 ([decision](https://github.com/gariasf/praxis/issues/17#issuecomment-7509104624)), and this note keeps the numbers of its writing. Its M7 (world content) is now four milestones, M7 to M10: authored content is M8's.
 
