@@ -221,6 +221,14 @@ const JUDGING_FRAMES: u32 = 8;
 /// `JUDGING_FRAMES`, for a camera that moves no faster.
 const JUDGING_SLACK_METRES: f64 = JUDGED_AGAIN_PAST_METRES + ANCHOR_CELL_SIZE;
 
+/// Spent change lists the static TLAS keeps for later frames' changes: the
+/// largest.
+const SPENT_CHANGE_LISTS: usize = 4;
+
+/// Bytes of the changes a frame's static writes can make from which they
+/// fill a spent change list in place of a fresh one.
+const SPENT_CHANGE_LIST_LEAST_BYTES: usize = 64 * 1024;
+
 /// Bytes a TLAS build uploads per filled entry on `backend`: the backend's
 /// own instance record, which wgpu-core converts each to and stages
 /// [ref:wgpu-31-tlas-instance-staging].
@@ -262,6 +270,11 @@ pub struct StaticTlas {
     /// The entry changes each TLAS's entries lack, by TLAS, oldest first;
     /// the bound one's are those its last build lacked.
     behind: [Vec<ChangeBatch>; 2],
+    /// Change lists both TLASes have taken, emptied, the largest of which a
+    /// later frame's changes fill in place of a fresh one; past
+    /// `SPENT_CHANGE_LISTS`, the smallest go to the next worker, which frees
+    /// them.
+    spent_changes: Vec<Vec<EntryChange>>,
     /// The number of the newest Frame data it took.
     frame: u64,
     capacity: u32,
@@ -406,6 +419,12 @@ fn push_change(changes: &mut Vec<EntryChange>, change: EntryChange, room: usize)
     changes.push(change);
 }
 
+/// Splits all but the `SPENT_CHANGE_LISTS` largest of `lists` off them.
+fn split_off_smallest_lists(lists: &mut Vec<Vec<EntryChange>>) -> Vec<Vec<EntryChange>> {
+    lists.sort_unstable_by_key(|changes| std::cmp::Reverse(changes.capacity()));
+    lists.split_off(SPENT_CHANGE_LISTS.min(lists.len()))
+}
+
 /// What a judged static Instance's `StaticInstance` is made again from.
 #[derive(Clone, Copy)]
 struct JudgedPlacement {
@@ -459,6 +478,9 @@ struct Work {
     tlas: AnchoredTlas,
     build: Option<wgpu::CommandBuffer>,
     time: Duration,
+    /// The change lists of at least `SPENT_CHANGE_LIST_LEAST_BYTES` it took
+    /// after the other TLAS, emptied.
+    spent_changes: Vec<Vec<EntryChange>>,
 }
 
 /// The entry changes of one frame, and whether one of them starts a build:
@@ -525,6 +547,7 @@ impl StaticTlas {
             bound_index: 0,
             spare: Some(Spare::Idle(spare)),
             behind: [Vec::new(), Vec::new()],
+            spent_changes: Vec::new(),
             frame: 0,
             capacity,
             entry_by_slot: Vec::new(),
@@ -570,6 +593,8 @@ impl StaticTlas {
                     starts_build: starts_build || wait,
                 });
             }
+        } else if changes.capacity() > 0 {
+            self.spent_changes.push(changes);
         }
         let mut update = StaticTlasUpdate::default();
         if let Some(Spare::Submitted { .. }) = self.spare {
@@ -613,18 +638,26 @@ impl StaticTlas {
         mesh_pool: &MeshPool,
         at_once: bool,
     ) -> (Vec<EntryChange>, bool) {
-        let mut writes_left: usize = (frame.instance_writes.iter())
+        let mut static_writes_left: usize = (frame.instance_writes.iter())
+            .filter(|write| !write.moving)
             .map(|write| write.instances.len())
             .sum();
-        let mut changes = Vec::new();
+        let largest_index = (0..self.spent_changes.len())
+            .max_by_key(|&index| self.spent_changes[index].capacity())
+            .filter(|&index| {
+                static_writes_left * size_of::<EntryChange>() >= SPENT_CHANGE_LIST_LEAST_BYTES
+                    && self.spent_changes[index].capacity() >= static_writes_left
+            });
+        let mut changes =
+            largest_index.map_or_else(Vec::new, |index| self.spent_changes.swap_remove(index));
         let mut starts_build = false;
         let was_leaving_out = !self.left_out.is_empty();
         let judged_from = self.judge_again_once_strayed(&frame.camera, at_once);
         for write in &frame.instance_writes {
             let instances = &frame.instances[write.instances.clone()];
             for (slot, instance) in (write.first_slot..).zip(instances) {
-                let room = writes_left;
-                writes_left -= 1;
+                let room = static_writes_left;
+                static_writes_left -= usize::from(!write.moving);
                 // A freed slot's Instance has no Mesh, so no BLAS.
                 let blas = (!write.moving)
                     .then(|| {
@@ -756,6 +789,7 @@ impl StaticTlas {
         let work = worker
             .join()
             .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
+        self.spent_changes.extend(work.spent_changes);
         self.spare = Some(match work.build {
             Some(build) => {
                 queue.submit(std::iter::once(build));
@@ -807,6 +841,7 @@ impl StaticTlas {
         let filled_entries = u64::from(self.end) - self.free_entries.len() as u64;
         let uploaded_bytes = filled_entries * self.entry_upload_bytes;
         let device = records_build.then(|| device.clone());
+        let evicted_changes = split_off_smallest_lists(&mut self.spent_changes);
         let worker = std::thread::Builder::new()
             .name("Static TLAS Worker".to_string())
             .spawn(move || {
@@ -816,7 +851,15 @@ impl StaticTlas {
                 for change in batches.iter().flat_map(|batch| batch.changes.iter()) {
                     tlas.apply(change);
                 }
-                drop(batches);
+                drop(evicted_changes);
+                let mut spent_changes: Vec<Vec<EntryChange>> = (batches.into_iter())
+                    .filter_map(|batch| Arc::try_unwrap(batch.changes).ok())
+                    .filter(|changes| {
+                        changes.capacity() * size_of::<EntryChange>()
+                            >= SPENT_CHANGE_LIST_LEAST_BYTES
+                    })
+                    .collect();
+                spent_changes.iter_mut().for_each(Vec::clear);
                 if moved {
                     tlas.place_every_entry();
                 }
@@ -835,6 +878,7 @@ impl StaticTlas {
                     tlas,
                     build,
                     time: started.elapsed(),
+                    spent_changes,
                 }
             })
             .expect("the OS starts a thread");
@@ -1820,23 +1864,10 @@ pub(crate) mod tests {
             camera_anchor: [i32; 3],
             writes: Vec<(u32, InstanceData, bool)>,
         ) -> bool {
-            let mut frame = FrameData {
+            let frame = FrameData {
                 number: tlas.frame + 1,
-                camera: CameraUniform {
-                    anchor: camera_anchor,
-                    ..CameraUniform::default()
-                },
-                ..FrameData::default()
+                ..frame_writing(camera_anchor, writes)
             };
-            for (slot, instance, moving) in writes {
-                let index = frame.instances.len();
-                frame.instances.push(instance);
-                frame.instance_writes.push(InstanceWrite {
-                    first_slot: slot,
-                    instances: index..index + 1,
-                    moving,
-                });
-            }
             self.update_from(tlas, &frame)
         }
 
@@ -1879,6 +1910,29 @@ pub(crate) mod tests {
                 wait,
             )
         }
+    }
+
+    /// Frame data that writes each of `writes`, a slot, its Instance and
+    /// whether it is a Moving Instance, seen from a camera in
+    /// `camera_anchor`.
+    fn frame_writing(camera_anchor: [i32; 3], writes: Vec<(u32, InstanceData, bool)>) -> FrameData {
+        let mut frame = FrameData {
+            camera: CameraUniform {
+                anchor: camera_anchor,
+                ..CameraUniform::default()
+            },
+            ..FrameData::default()
+        };
+        for (slot, instance, moving) in writes {
+            let index = frame.instances.len();
+            frame.instances.push(instance);
+            frame.instance_writes.push(InstanceWrite {
+                first_slot: slot,
+                instances: index..index + 1,
+                moving,
+            });
+        }
+        frame
     }
 
     /// Each Instance the bound static TLAS holds, by the slot its entry is
@@ -2377,6 +2431,140 @@ pub(crate) mod tests {
                 "the box at {position} sets no cell under its centre"
             );
         }
+    }
+
+    /// The fewest static writes whose changes fill a spent change list.
+    fn writes_filling_a_spent_list() -> usize {
+        SPENT_CHANGE_LIST_LEAST_BYTES.div_ceil(size_of::<EntryChange>())
+    }
+
+    /// Writes of `count` static `instance`s, in slots from `first_slot`.
+    fn static_writes(
+        first_slot: u32,
+        count: usize,
+        instance: InstanceData,
+    ) -> Vec<(u32, InstanceData, bool)> {
+        (first_slot..)
+            .take(count)
+            .map(|slot| (slot, instance, false))
+            .collect()
+    }
+
+    /// Where each of the static TLAS's spent change lists keeps its changes.
+    fn spent_lists(tlas: &StaticTlas) -> Vec<*const EntryChange> {
+        (tlas.spent_changes.iter())
+            .map(|changes| changes.as_ptr())
+            .collect()
+    }
+
+    #[test]
+    fn a_frames_many_changes_fill_the_list_both_tlases_took_from_an_earlier_one() {
+        let Some(triangle) = Triangle::new() else {
+            return;
+        };
+        let context = &triangle.context;
+        let many = writes_filling_a_spent_list();
+        let capacity = 2 * many as u32;
+        let mut tlas = StaticTlas::new(
+            &context.device,
+            &gpu_memory(context),
+            &context.queue,
+            capacity,
+        );
+        let instance = triangle.instance(LOAD_ANCHOR, [0.0; 3], glam::Mat3::IDENTITY);
+        assert!(triangle.update(&mut tlas, LOAD_ANCHOR, static_writes(0, many, instance)));
+        let lists_after_first_frame = spent_lists(&tlas);
+        assert_eq!(
+            lists_after_first_frame.len(),
+            1,
+            "both TLASes took the frame's changes"
+        );
+        let second_frame = static_writes(many as u32, many, instance);
+        assert!(triangle.update(&mut tlas, LOAD_ANCHOR, second_frame));
+        assert_eq!(spent_lists(&tlas), lists_after_first_frame);
+        assert!(tlas.spent_changes.iter().all(Vec::is_empty));
+        assert_eq!(slots_held(&tlas), (0..capacity).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn frames_the_largest_spent_list_is_not_for_leave_it_to_later_frames() {
+        let Some(triangle) = Triangle::new() else {
+            return;
+        };
+        let context = &triangle.context;
+        let many = writes_filling_a_spent_list();
+        let capacity = 5 * many as u32;
+        let mut tlas = StaticTlas::new(
+            &context.device,
+            &gpu_memory(context),
+            &context.queue,
+            capacity,
+        );
+        let instance = triangle.instance(LOAD_ANCHOR, [0.0; 3], glam::Mat3::IDENTITY);
+        assert!(triangle.update(&mut tlas, LOAD_ANCHOR, static_writes(0, many, instance)));
+        let lists_after_first_frame = spent_lists(&tlas);
+        let few = static_writes(many as u32, 1, instance);
+        triangle.update_once(&mut tlas, frame_writing(LOAD_ANCHOR, few), false);
+        assert_eq!(spent_lists(&tlas), lists_after_first_frame, "few changes");
+        let more = static_writes(many as u32 + 1, 2 * many, instance);
+        triangle.update_once(&mut tlas, frame_writing(LOAD_ANCHOR, more), false);
+        assert_eq!(
+            spent_lists(&tlas),
+            lists_after_first_frame,
+            "more changes than it holds"
+        );
+        for _ in 0..3 {
+            triangle.update_once(&mut tlas, frame_writing(LOAD_ANCHOR, Vec::new()), true);
+        }
+        assert!(
+            tlas.behind.iter().all(Vec::is_empty),
+            "both TLASes took every change"
+        );
+        assert!(
+            (tlas.spent_changes.iter()).all(|changes| changes.capacity() >= many),
+            "the few changes' list is freed"
+        );
+        assert_eq!(tlas.spent_changes.len(), 2);
+        let as_many = static_writes(3 * many as u32 + 1, many, instance);
+        triangle.update_once(&mut tlas, frame_writing(LOAD_ANCHOR, as_many), false);
+        assert_eq!(
+            spent_lists(&tlas),
+            lists_after_first_frame,
+            "a frame either list holds takes the larger"
+        );
+    }
+
+    #[test]
+    fn a_frame_whose_writes_change_no_entry_gives_back_the_spent_list_it_took() {
+        let Some(triangle) = Triangle::new() else {
+            return;
+        };
+        let context = &triangle.context;
+        let many = writes_filling_a_spent_list();
+        let mut tlas = StaticTlas::new(
+            &context.device,
+            &gpu_memory(context),
+            &context.queue,
+            many as u32,
+        );
+        let instance = triangle.instance(LOAD_ANCHOR, [0.0; 3], glam::Mat3::IDENTITY);
+        assert!(triangle.update(&mut tlas, LOAD_ANCHOR, static_writes(0, many, instance)));
+        let lists_after_first_frame = spent_lists(&tlas);
+        let left_out = static_writes(many as u32, many, instance);
+        triangle.update_once(&mut tlas, frame_writing(LOAD_ANCHOR, left_out), false);
+        assert_eq!(tlas.instances_left_out(), many as u32);
+        assert_eq!(spent_lists(&tlas), lists_after_first_frame);
+    }
+
+    #[test]
+    fn the_static_tlas_keeps_its_largest_spent_lists() {
+        let mut lists: Vec<Vec<EntryChange>> = [3, 9, 1, 7, 5, 2].map(Vec::with_capacity).into();
+        let evicted = split_off_smallest_lists(&mut lists);
+        let capacities = |lists: &[Vec<EntryChange>]| -> Vec<usize> {
+            lists.iter().map(Vec::capacity).collect()
+        };
+        assert_eq!(capacities(&lists), [9, 7, 5, 3]);
+        assert_eq!(capacities(&evicted), [2, 1]);
     }
 
     /// Without waiting, a frame never records a build: the worker builds the
