@@ -108,17 +108,17 @@ fn probe_illuminance(cascade: u32, cage: ProbeCage, belongings: BelongingBlend, 
         stored[0].rgb, stored[1].rgb, stored[2].rgb, stored[3].rgb,
         stored[4].rgb, stored[5].rgb, stored[6].rgb, stored[7].rgb
     );
-    return CageLight(
-        probe_blend(cage.from_first, normal, moments, shares, irradiance, moved) / PROBE_LIGHT_SCALE,
-        usable_share(belongings, held, moments) * filled_share(cascade, cage)
-    );
+    var share = usable_share(belongings, held, moments);
+    if PROBE_HAND_OFF_UNFILLED {
+        share *= filled_share(cascade, cage);
+    }
+    return CageLight(probe_blend(cage.from_first, normal, moments, shares, irradiance, moved) / PROBE_LIGHT_SCALE, share);
 }
 
-// Whether a corner's Probe has been filled where it stands, or the lookup reads every Probe as filled.
+// Whether a corner's Probe has been filled where it stands.
 fn probe_corner_filled(cascade: u32, cage: ProbeCage, corner: u32) -> bool {
     let probe = cage.first + probe_cage_corner(corner);
-    let filled = probe_filled(probe, probe_cascades[cascade].filled_first, probe_cascades[cascade].filled_end);
-    return filled || probe_cascades[cascade].hand_off_unfilled == 0u;
+    return probe_filled(probe, probe_cascades[cascade].filled_first, probe_cascades[cascade].filled_end);
 }
 
 // The trilinear share of a cage its filled Probes hold; the rest goes to the next coarser Cascade.
@@ -146,5 +146,8 @@ fn probe_moments_toward(cascade: u32, cage: ProbeCage, corner: u32, moved: vec3<
     let stored = stored_probe(cage.first + probe_cage_corner(corner), probe_cascades[cascade].scroll);
     let coordinates = probe_map_coordinates(stored, direction, PROBE_DEPTH_MOMENTS_SIDE_TEXELS);
     let moments = textureSampleLevel(probe_depth_moments, probe_sampler, coordinates, cascade, 0.0).rg;
-    return select(vec2<f32>(DISABLED_PROBE_DEPTH, 0.0), moments, probe_corner_filled(cascade, cage, corner));
+    if PROBE_HAND_OFF_UNFILLED && !probe_corner_filled(cascade, cage, corner) {
+        return vec2<f32>(DISABLED_PROBE_DEPTH, 0.0);
+    }
+    return moments;
 }

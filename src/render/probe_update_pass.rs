@@ -89,9 +89,7 @@ pub struct ProbeCascade {
     pub lookup_first: [f32; 3],
     pub _pad_lookup_first: u32,
     pub lookup_last: [f32; 3],
-    /// Non-zero where the lookup gives the share of a Probe not filled to the
-    /// next coarser Cascade.
-    pub hand_off_unfilled: u32,
+    pub _pad_lookup_last: u32,
 }
 
 /// The Cascade the frame updates, and the cycles of updates it had before.
@@ -608,6 +606,7 @@ impl ProbeUpdatePass {
             updates.cycle_places.fill(None);
             updates.filled_place = None;
         }
+        self.camera_history.clear();
         self.arrival = Some(arrival);
     }
 
@@ -739,7 +738,6 @@ impl ProbeUpdatePass {
                 first_from_camera: first_from_camera.to_array(),
                 lookup_first,
                 lookup_last,
-                hand_off_unfilled: u32::from(switches.warm_start),
                 ..ProbeCascade::default()
             };
         }

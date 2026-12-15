@@ -38,10 +38,12 @@ fn is_selected(probe_index: u32) -> bool {
 
 // With entering first, a Probe not filled takes a slot before the selected ones.
 fn goes_first(probe_index: u32) -> bool {
+    if probe_update.entering_first == 0u {
+        return false;
+    }
     let cascade = probe_update.updated_cascade;
     let probe = probe_stored_at(probe_at(probe_index), probe_cascades[cascade].scroll);
-    let filled = probe_filled(probe, probe_cascades[cascade].filled_first, probe_cascades[cascade].filled_end);
-    return probe_update.entering_first != 0u && !filled;
+    return !probe_filled(probe, probe_cascades[cascade].filled_first, probe_cascades[cascade].filled_end);
 }
 
 // Gives the frame's slots to the selected Probes of the Cascade it updates in index order, from the Probe

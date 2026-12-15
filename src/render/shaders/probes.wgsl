@@ -10,7 +10,6 @@ struct ProbeCascade {
     first_from_camera: vec3<f32>,
     lookup_first: vec3<f32>,
     lookup_last: vec3<f32>,
-    hand_off_unfilled: u32,
 }
 
 struct ProbeUpdateUniform {

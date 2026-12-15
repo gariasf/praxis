@@ -713,6 +713,10 @@ impl ShaderModule {
             SAMPLE_OFFSETS.len(),
             sample_offsets.join(", ")
         ));
+        source.push_str(&format!(
+            "const PROBE_HAND_OFF_UNFILLED: bool = {};\n",
+            crate::render::probe_update_pass::EntrySwitches::from_environment().warm_start
+        ));
         for (switch, _) in RenderSwitches::default().constants() {
             source.push_str(&format!("override {switch}: bool;\n"));
         }

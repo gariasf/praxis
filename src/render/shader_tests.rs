@@ -511,7 +511,7 @@ fn structs_shared_with_the_cpu_match_their_rust_twins() {
             lookup_first,
             _pad_lookup_first,
             lookup_last,
-            hand_off_unfilled,
+            _pad_lookup_last,
         }),
         twin!(ProbeUpdateUniform {
             updated_cascade,
