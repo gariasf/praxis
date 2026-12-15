@@ -4,7 +4,7 @@
 # Usage: prototype-1373/stability.sh <output directory> <path> [<variant>...]
 # Set PRAXIS_STABILITY_CONVERGED=1 to score motion against a reference
 # converged on every frame.
-set -eu
+set -eu -o pipefail
 output_directory=$1; motion_path=$2; shift 2
 variants=($@)
 (( $#variants )) || variants=(main entering_first warm_start tracking_window forward_pull)

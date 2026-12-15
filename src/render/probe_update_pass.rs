@@ -151,12 +151,11 @@ impl EntrySwitches {
     }
 }
 
-/// Frames of a cycle of each Cascade's updates at `cascade_in_turn`'s shares:
-/// 8 updates at 3 of 4, 1 of 8 and 1 of 16 frames.
+/// Frames of a cycle of each Cascade's updates at `cascade_in_turn`'s shares.
 const CYCLE_FRAMES: [usize; CASCADE_COUNT] = [11, 64, 128, 128];
 
 /// Spacings the tracking window takes off the lookup's reach along X and Z:
-/// the planes a camera at 15 m/s leaves unfilled over a cycle, rounded up.
+/// the planes a camera at the stability measure's speed leaves unfilled over a cycle.
 const TRACKING_WINDOW_SPACINGS: [f32; CASCADE_COUNT] = [3.0, 6.0, 4.0, 2.0];
 
 /// A Cascade's place in the frame and its updates so far.
