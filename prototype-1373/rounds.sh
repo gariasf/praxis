@@ -14,7 +14,7 @@ set -u
 results=${1:?results directory}
 shift
 variants=("$@")
-[ ${#variants[@]} -gt 0 ] || variants=(main entering_first warm_start tracking_window forward_pull)
+[ ${#variants[@]} -gt 0 ] || variants=(main entering_first warm_start tracking_window forward_pull entering_first+tracking_window entering_first+forward_pull)
 rounds=${ROUNDS:-3}
 backends=${BACKENDS:-default}
 quiet_wait_seconds=${QUIET_WAIT_SECONDS:-300}
@@ -62,7 +62,7 @@ for backend in $backends; do
     done
 done
 
-rows='^\| (GPU frame|`probe_update`|`lit_pass`) \|'
+rows='^([*][*]\w+[*][*] on|[|] (GPU frame|`probe_update`|`lit_pass`) [|])'
 for report in "$results"/*/*.md; do
     echo "== ${report#"$results"/}"
     grep -E "$rows" "$report"
