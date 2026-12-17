@@ -137,6 +137,9 @@ pub(crate) struct EntrySwitches {
     /// the distance it covered over the Cascade's cycle of updates
     /// [ref:kuenlin-2024-snowdrop-cascade-placement].
     pub(crate) forward_pull: bool,
+    /// `PRAXIS_PROBE_SPEED_WINDOW`: the tracking window, sized by the
+    /// distance the camera covered over each Cascade's cycle of updates.
+    pub(crate) speed_window: bool,
 }
 
 impl EntrySwitches {
@@ -147,6 +150,7 @@ impl EntrySwitches {
             warm_start: set("PRAXIS_PROBE_WARM_START"),
             tracking_window: set("PRAXIS_PROBE_TRACKING_WINDOW"),
             forward_pull: set("PRAXIS_PROBE_FORWARD_PULL"),
+            speed_window: set("PRAXIS_PROBE_SPEED_WINDOW"),
         }
     }
 }
@@ -157,6 +161,15 @@ const CYCLE_FRAMES: [usize; CASCADE_COUNT] = [11, 64, 128, 128];
 /// Spacings the tracking window takes off the lookup's reach along X and Z:
 /// the planes a camera at the stability measure's speed leaves unfilled over a cycle.
 const TRACKING_WINDOW_SPACINGS: [f32; CASCADE_COUNT] = [3.0, 6.0, 4.0, 2.0];
+
+/// The lookup's reach along each axis, in spacings of `spacing_metres`, less
+/// the planes a camera that moved `travel` over a cycle left behind its updates.
+fn speed_window_reach(travel: glam::DVec3, spacing_metres: f32) -> [f32; 3] {
+    let window = (travel.abs() / f64::from(spacing_metres)).ceil().as_vec3();
+    (glam::Vec3::from(crate::render::probes::LOOKUP_REACH_SPACINGS) - window)
+        .max(glam::Vec3::ZERO)
+        .to_array()
+}
 
 /// A Cascade's place in the frame and its updates so far.
 #[derive(Clone, Copy)]
@@ -691,10 +704,11 @@ impl ProbeUpdatePass {
         }
         let switches = self.switches;
         for (cascade, spacing_metres) in CASCADE_SPACINGS_METRES.into_iter().enumerate() {
+            let history = &self.camera_history;
+            let back = history.len().saturating_sub(1 + CYCLE_FRAMES[cascade]);
+            let travel = camera_position - history.get(back).copied().unwrap_or(camera_position);
             let pull = if switches.forward_pull {
-                let history = &self.camera_history;
-                let back = history.len().saturating_sub(1 + CYCLE_FRAMES[cascade]);
-                camera_position - history.get(back).copied().unwrap_or(camera_position)
+                travel
             } else {
                 glam::DVec3::ZERO
             };
@@ -713,6 +727,9 @@ impl ProbeUpdatePass {
             if switches.tracking_window {
                 reach[0] -= TRACKING_WINDOW_SPACINGS[cascade];
                 reach[2] -= TRACKING_WINDOW_SPACINGS[cascade];
+            }
+            if switches.speed_window {
+                reach = speed_window_reach(travel, spacing_metres);
             }
             let (lookup_filled_first, lookup_filled_end) = if switches.warm_start {
                 ([0; 3], crate::render::probes::PROBE_COUNTS)
@@ -1073,6 +1090,23 @@ mod tests {
     use crate::scenes::ReferenceScene;
     use crate::scenes::house::{DOOR_OPENS_AT_TICK, LAMP_SWITCHES_ON_AT_TICK, SUN_STEPS_AT_TICK};
     use crate::stats::FrameStats;
+
+    #[test]
+    fn the_speed_window_takes_the_planes_a_cycle_crossed_off_the_reach() {
+        let [reach_x, reach_y, reach_z] = crate::render::probes::LOOKUP_REACH_SPACINGS;
+        assert_eq!(
+            speed_window_reach(dvec3(0.4, 0.0, -2.5), 1.0),
+            [reach_x - 1.0, reach_y, reach_z - 3.0]
+        );
+        assert_eq!(
+            speed_window_reach(dvec3(-6.0, 9.0, 0.0), 3.0),
+            [reach_x - 2.0, reach_y - 3.0, reach_z]
+        );
+        assert_eq!(
+            speed_window_reach(dvec3(0.0, 0.0, 500.0), 1.0),
+            [reach_x, reach_y, 0.0]
+        );
+    }
 
     /// The Goldens test's, 1563 whole Anchor cells on X and Z.
     const FAR_SHIFT: DVec3 = dvec3(100_032.0, 0.0, 100_032.0);

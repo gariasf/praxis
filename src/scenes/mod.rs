@@ -96,7 +96,7 @@ pub enum ReferenceScene {
 }
 
 /// A Motion path: a camera path through a Reference scene at eye height
-/// along a street, at `MOTION_PATH_METRES_PER_FRAME`, then holding still for
+/// along a street, at `motion_path_metres_per_frame`, then holding still for
 /// `MOTION_PATH_HELD_FRAMES`, which the bench's stability measure renders.
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 pub enum MotionPath {
@@ -109,6 +109,20 @@ pub enum MotionPath {
 
 /// Driving speed, in metres a frame at 60 Hz.
 const MOTION_PATH_METRES_PER_FRAME: f64 = 15.0 / 60.0;
+/// How far `town`'s avenue path moves before it stops.
+const TOWN_STREET_METRES: f64 = 60.0;
+
+/// The Motion paths' metres a frame: `PRAXIS_STABILITY_METRES_PER_FRAME`
+/// when it is set, else driving speed.
+fn motion_path_metres_per_frame() -> f64 {
+    static METRES_PER_FRAME: std::sync::OnceLock<f64> = std::sync::OnceLock::new();
+    *METRES_PER_FRAME.get_or_init(|| {
+        std::env::var("PRAXIS_STABILITY_METRES_PER_FRAME")
+            .ok()
+            .and_then(|value| value.parse().ok())
+            .unwrap_or(MOTION_PATH_METRES_PER_FRAME)
+    })
+}
 /// The frames a Motion path holds still after it stops.
 pub const MOTION_PATH_HELD_FRAMES: u32 = 240;
 
@@ -138,9 +152,9 @@ impl MotionPath {
     /// on none after.
     pub fn stop_frame(self) -> u32 {
         match self {
-            Self::TownStreet => 240,
+            Self::TownStreet => (TOWN_STREET_METRES / motion_path_metres_per_frame()).ceil() as u32,
             Self::WorldStreet => {
-                (self.scene().load_radius_metres() / MOTION_PATH_METRES_PER_FRAME).ceil() as u32
+                (self.scene().load_radius_metres() / motion_path_metres_per_frame()).ceil() as u32
             }
         }
     }
@@ -152,7 +166,7 @@ impl MotionPath {
             Self::WorldStreet => world::street_start(),
         };
         let heading = -glam::DVec3::Z;
-        let travelled = MOTION_PATH_METRES_PER_FRAME * f64::from(frame.min(self.stop_frame()));
+        let travelled = motion_path_metres_per_frame() * f64::from(frame.min(self.stop_frame()));
         let position = start + heading * travelled;
         Camera {
             ev100: self.scene().ev100(frame),
