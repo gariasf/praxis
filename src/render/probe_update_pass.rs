@@ -164,6 +164,18 @@ const TRACKING_WINDOW_SPACINGS: [f32; CASCADE_COUNT] = [3.0, 6.0, 4.0, 2.0];
 
 /// The lookup's reach along each axis, in spacings of `spacing_metres`, less
 /// the planes a camera that moved `travel` over a cycle left behind its updates.
+/// Spacings a frame the speed window's reach grows back by: the lookup's
+/// edge fades over `CASCADE_FADE_SPACINGS`, so a point's share moves slowly.
+const SPEED_WINDOW_REGROWTH_SPACINGS: f32 = 1.0 / 16.0;
+
+/// `target`, where it is shorter than `previous`, else `previous` grown by
+/// `SPEED_WINDOW_REGROWTH_SPACINGS` up to it.
+fn regrown_reach(previous: [f32; 3], target: [f32; 3]) -> [f32; 3] {
+    glam::Vec3::from(target)
+        .min(glam::Vec3::from(previous) + SPEED_WINDOW_REGROWTH_SPACINGS)
+        .to_array()
+}
+
 fn speed_window_reach(travel: glam::DVec3, spacing_metres: f32) -> [f32; 3] {
     let window = (travel.abs() / f64::from(spacing_metres)).ceil().as_vec3();
     (glam::Vec3::from(crate::render::probes::LOOKUP_REACH_SPACINGS) - window)
@@ -229,6 +241,8 @@ pub struct ProbeUpdatePass {
     /// The camera's World position on each frame outside a hold, the
     /// latest last, as far back as the longest cycle.
     camera_history: std::collections::VecDeque<glam::DVec3>,
+    /// Each Cascade's lookup reach under the speed window, as it grows back.
+    speed_window_reaches: [[f32; 3]; CASCADE_COUNT],
 }
 
 impl ProbeUpdatePass {
@@ -608,6 +622,7 @@ impl ProbeUpdatePass {
             frozen,
             switches: EntrySwitches::from_environment(),
             camera_history: std::collections::VecDeque::with_capacity(CYCLE_FRAMES[3] + 1),
+            speed_window_reaches: [crate::render::probes::LOOKUP_REACH_SPACINGS; CASCADE_COUNT],
         }
     }
 
@@ -619,6 +634,7 @@ impl ProbeUpdatePass {
             updates.filled_place = None;
         }
         self.camera_history.clear();
+        self.speed_window_reaches = [crate::render::probes::LOOKUP_REACH_SPACINGS; CASCADE_COUNT];
         self.arrival = Some(arrival);
     }
 
@@ -729,7 +745,13 @@ impl ProbeUpdatePass {
                 reach[2] -= TRACKING_WINDOW_SPACINGS[cascade];
             }
             if switches.speed_window {
-                reach = speed_window_reach(travel, spacing_metres);
+                if self.held_updates.is_none() {
+                    self.speed_window_reaches[cascade] = regrown_reach(
+                        self.speed_window_reaches[cascade],
+                        speed_window_reach(travel, spacing_metres),
+                    );
+                }
+                reach = self.speed_window_reaches[cascade];
             }
             let (lookup_filled_first, lookup_filled_end) = if switches.warm_start {
                 ([0; 3], crate::render::probes::PROBE_COUNTS)
@@ -1105,6 +1127,22 @@ mod tests {
         assert_eq!(
             speed_window_reach(dvec3(0.0, 0.0, 500.0), 1.0),
             [reach_x, reach_y, 0.0]
+        );
+    }
+
+    #[test]
+    fn the_speed_window_shrinks_at_once_and_grows_back_slowly() {
+        assert_eq!(
+            regrown_reach([10.0, 6.0, 14.0], [4.0, 6.0, 14.0]),
+            [4.0, 6.0, 14.0]
+        );
+        assert_eq!(
+            regrown_reach([4.0, 6.0, 0.0], [14.0, 6.0, 14.0]),
+            [
+                4.0 + SPEED_WINDOW_REGROWTH_SPACINGS,
+                6.0,
+                SPEED_WINDOW_REGROWTH_SPACINGS
+            ]
         );
     }
 
