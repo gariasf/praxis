@@ -517,6 +517,7 @@ fn structs_shared_with_the_cpu_match_their_rust_twins() {
             updated_cascade,
             cycle,
             entering_first,
+            young_first,
         }),
         twin!(ProbeRayEdge {
             midpoint,

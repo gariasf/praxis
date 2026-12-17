@@ -101,6 +101,9 @@ pub struct ProbeUpdateUniform {
     /// Non-zero where the schedule gives the Probes not filled the first
     /// slots, which then take every one of them.
     pub entering_first: u32,
+    /// Non-zero where the filled Probes with fewer than
+    /// `PROBE_YOUNG_UPDATES` take the slots after those.
+    pub young_first: u32,
 }
 
 /// What the update counts on the GPU: its hits whose fetched triangle misses
@@ -140,6 +143,12 @@ pub(crate) struct EntrySwitches {
     /// `PRAXIS_PROBE_SPEED_WINDOW`: the tracking window, sized by the
     /// distance the camera covered over each Cascade's cycle of updates.
     pub(crate) speed_window: bool,
+    /// `PRAXIS_PROBE_YOUNG_FIRST`: after the Probes not filled, those filled
+    /// that have had few updates since entering go before the rest.
+    pub(crate) young_first: bool,
+    /// `PRAXIS_PROBE_SHARES_FOLLOW_REACH`: a Cascade's share of the frames
+    /// shrinks with the part of it the speed window lets the lookup read.
+    pub(crate) shares_follow_reach: bool,
 }
 
 impl EntrySwitches {
@@ -151,6 +160,8 @@ impl EntrySwitches {
             tracking_window: set("PRAXIS_PROBE_TRACKING_WINDOW"),
             forward_pull: set("PRAXIS_PROBE_FORWARD_PULL"),
             speed_window: set("PRAXIS_PROBE_SPEED_WINDOW"),
+            young_first: set("PRAXIS_PROBE_YOUNG_FIRST"),
+            shares_follow_reach: set("PRAXIS_PROBE_SHARES_FOLLOW_REACH"),
         }
     }
 }
@@ -174,6 +185,40 @@ fn regrown_reach(previous: [f32; 3], target: [f32; 3]) -> [f32; 3] {
     glam::Vec3::from(target)
         .min(glam::Vec3::from(previous) + SPEED_WINDOW_REGROWTH_SPACINGS)
         .to_array()
+}
+
+/// Each Cascade's share of the frames at `cascade_in_turn`'s.
+const CASCADE_SHARES: [f32; CASCADE_COUNT] = [0.75, 0.125, 0.0625, 0.0625];
+
+/// The least part of its share a Cascade the lookup reads none of keeps.
+const SHARE_FLOOR: f32 = 0.125;
+
+/// Each Cascade's share scaled by the part of its full lookup box `reaches`
+/// read, down to `SHARE_FLOOR` of it.
+fn weights_by_reach(reaches: [[f32; 3]; CASCADE_COUNT]) -> [f32; CASCADE_COUNT] {
+    let full = glam::Vec3::from(crate::render::probes::LOOKUP_REACH_SPACINGS);
+    std::array::from_fn(|cascade| {
+        let read = (glam::Vec3::from(reaches[cascade]) / full).element_product();
+        CASCADE_SHARES[cascade] * read.max(SHARE_FLOOR)
+    })
+}
+
+/// The Cascade the frame updates: each gains its weight's part of the
+/// weights' sum in `credits`, and the one with the most spends one.
+fn cascade_by_credit(credits: &mut [f32; CASCADE_COUNT], weights: [f32; CASCADE_COUNT]) -> usize {
+    let total: f32 = weights.iter().sum();
+    for (credit, weight) in credits.iter_mut().zip(weights) {
+        *credit += weight / total;
+    }
+    let chosen = (0..CASCADE_COUNT)
+        .max_by(|&first, &second| {
+            credits[first]
+                .total_cmp(&credits[second])
+                .then(second.cmp(&first))
+        })
+        .unwrap_or(0);
+    credits[chosen] -= 1.0;
+    chosen
 }
 
 fn speed_window_reach(travel: glam::DVec3, spacing_metres: f32) -> [f32; 3] {
@@ -243,6 +288,8 @@ pub struct ProbeUpdatePass {
     camera_history: std::collections::VecDeque<glam::DVec3>,
     /// Each Cascade's lookup reach under the speed window, as it grows back.
     speed_window_reaches: [[f32; 3]; CASCADE_COUNT],
+    /// Each Cascade's credit toward its next frame, as `cascade_by_credit` keeps it.
+    cascade_credits: [f32; CASCADE_COUNT],
 }
 
 impl ProbeUpdatePass {
@@ -623,6 +670,7 @@ impl ProbeUpdatePass {
             switches: EntrySwitches::from_environment(),
             camera_history: std::collections::VecDeque::with_capacity(CYCLE_FRAMES[3] + 1),
             speed_window_reaches: [crate::render::probes::LOOKUP_REACH_SPACINGS; CASCADE_COUNT],
+            cascade_credits: [0.0; CASCADE_COUNT],
         }
     }
 
@@ -785,7 +833,14 @@ impl ProbeUpdatePass {
                 let held_updates = self.held_updates?;
                 (0..CASCADE_COUNT).min_by_key(|&cascade| held_updates[cascade])
             })
-            .unwrap_or_else(|| cascade_in_turn(updates.sum()));
+            .unwrap_or_else(|| {
+                if switches.shares_follow_reach {
+                    let weights = weights_by_reach(self.speed_window_reaches);
+                    cascade_by_credit(&mut self.cascade_credits, weights)
+                } else {
+                    cascade_in_turn(updates.sum())
+                }
+            });
         let cycle = self.cascade_updates[self.updated_cascade].count / UPDATES_PER_CYCLE;
         let updated = &self.cascade_uniforms[self.updated_cascade];
         let filled: u32 = (0..3)
@@ -796,6 +851,7 @@ impl ProbeUpdatePass {
             updated_cascade: self.updated_cascade as u32,
             cycle: cycle as u32,
             entering_first: u32::from(entering_first),
+            young_first: u32::from(switches.young_first),
         };
         let uniforms = [
             (&*self.uniform_buffer, 0, bytemuck::bytes_of(&self.uniform)),
@@ -1128,6 +1184,32 @@ mod tests {
             speed_window_reach(dvec3(0.0, 0.0, 500.0), 1.0),
             [reach_x, reach_y, 0.0]
         );
+    }
+
+    #[test]
+    fn credits_give_each_cascade_its_weights_share_of_frames() {
+        let picks = |weights: [f32; CASCADE_COUNT]| {
+            let mut credits = [0.0; CASCADE_COUNT];
+            let mut counts = [0; CASCADE_COUNT];
+            for _ in 0..64 {
+                counts[cascade_by_credit(&mut credits, weights)] += 1;
+            }
+            counts
+        };
+        assert_eq!(picks(CASCADE_SHARES), [48, 8, 4, 4]);
+        assert_eq!(picks([0.25, 0.25, 0.25, 0.25]), [16, 16, 16, 16]);
+        assert_eq!(picks([0.0, 0.5, 0.25, 0.25]), [0, 32, 16, 16]);
+    }
+
+    #[test]
+    fn a_cascade_read_less_has_less_weight_down_to_a_floor() {
+        let full = [crate::render::probes::LOOKUP_REACH_SPACINGS; CASCADE_COUNT];
+        assert_eq!(weights_by_reach(full), CASCADE_SHARES);
+        let mut finest_unread = full;
+        finest_unread[0] = [0.0, 6.0, 0.0];
+        let weights = weights_by_reach(finest_unread);
+        assert_eq!(weights[0], CASCADE_SHARES[0] * SHARE_FLOOR);
+        assert_eq!(weights[1..], CASCADE_SHARES[1..]);
     }
 
     #[test]

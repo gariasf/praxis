@@ -112,6 +112,16 @@ const MOTION_PATH_METRES_PER_FRAME: f64 = 15.0 / 60.0;
 /// How far `town`'s avenue path moves before it stops.
 const TOWN_STREET_METRES: f64 = 60.0;
 
+/// The directions a Motion path's held camera turns through, one a frame,
+/// with `PRAXIS_STABILITY_LOOK_AROUND` set: ahead, right, behind, left and up.
+const LOOK_AROUND_HEADINGS: [glam::DVec3; 5] = [
+    glam::DVec3::NEG_Z,
+    glam::DVec3::X,
+    glam::DVec3::Z,
+    glam::DVec3::NEG_X,
+    glam::DVec3::new(0.0, 0.8, -0.6),
+];
+
 /// The Motion paths' metres a frame: `PRAXIS_STABILITY_METRES_PER_FRAME`
 /// when it is set, else driving speed.
 fn motion_path_metres_per_frame() -> f64 {
@@ -165,8 +175,14 @@ impl MotionPath {
             Self::TownStreet => town::STREET_START,
             Self::WorldStreet => world::street_start(),
         };
-        let heading = -glam::DVec3::Z;
-        let travelled = motion_path_metres_per_frame() * f64::from(frame.min(self.stop_frame()));
+        let stop = self.stop_frame();
+        let looking_around = std::env::var_os("PRAXIS_STABILITY_LOOK_AROUND").is_some();
+        let heading = if looking_around && frame > stop {
+            LOOK_AROUND_HEADINGS[((frame - stop) as usize) % LOOK_AROUND_HEADINGS.len()]
+        } else {
+            -glam::DVec3::Z
+        };
+        let travelled = motion_path_metres_per_frame() * f64::from(frame.min(stop));
         let position = start + heading * travelled;
         Camera {
             ev100: self.scene().ev100(frame),

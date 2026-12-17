@@ -8,8 +8,8 @@ import statistics
 import sys
 
 STEP_SIZE = 0.01
-print("| path | variant | held largest | last held step | moving rmse | worst p99 | largest | pairs over 0.05 | median pair's largest |")
-print("|---|---|---:|---|---:|---:|---:|---:|---:|")
+print("| path | variant | held largest | last held step | off settled | last off settled | moving rmse | worst p99 | largest | pairs over 0.05 | median pair's largest |")
+print("|---|---|---:|---|---:|---|---:|---:|---:|---:|---:|")
 for root in map(pathlib.Path, sys.argv[1:]):
     for table in sorted(root.glob("*/*/table.md")):
         variant_directory = table.parent
@@ -20,6 +20,8 @@ for root in map(pathlib.Path, sys.argv[1:]):
             continue
         held = held_lines[0].strip("|").split("|")
         held_largest, last_step = held[5].strip(), held[6].strip()
+        settling = [line.strip("|").split("|") for line in lines if "| held, off settled |" in line]
+        off_settled, last_off = (settling[0][5].strip(), settling[0][6].strip()) if settling else ("", "")
         converged = [line for line in lines if "converged reference" in line]
         moving = ["", "", "", "", ""]
         if converged:
@@ -34,4 +36,4 @@ for root in map(pathlib.Path, sys.argv[1:]):
                 str(sum(value > 0.05 for value in largest)),
                 f"{statistics.median(largest):.6f}",
             ]
-        print(f"| {motion_path} | {variant} | {held_largest} | {last_step} | " + " | ".join(moving) + " |")
+        print(f"| {motion_path} | {variant} | {held_largest} | {last_step} | {off_settled} | {last_off} | " + " | ".join(moving) + " |")

@@ -8,8 +8,13 @@ const PROBE_RETEST_CLASSES: u32 = 4u;
 // A class alone gives each slot a Probe of its own.
 const_assert PROBE_COUNT / PROBE_RETEST_CLASSES >= PROBES_PER_FRAME;
 
+// A filled Probe with fewer updates since it entered goes young first.
+const PROBE_YOUNG_UPDATES: u32 = 4u;
+const_assert PROBE_YOUNG_UPDATES <= PROBE_RELOCATION_ITERATIONS;
+
 struct BlockCounts {
     first: u32,
+    young: u32,
     selected: u32,
     selected_before_next: u32,
     disabled: u32,
@@ -46,6 +51,16 @@ fn goes_first(probe_index: u32) -> bool {
     return !probe_filled(probe, probe_cascades[cascade].filled_first, probe_cascades[cascade].filled_end);
 }
 
+// With young first, a filled Probe of few updates takes a slot after those that go first.
+fn goes_young(probe_index: u32) -> bool {
+    if probe_update.young_first == 0u {
+        return false;
+    }
+    let word = probe_word_at(probe_index);
+    let state = probe_state_of(word);
+    return (state == PROBE_FILLING || state == PROBE_FILLED) && probe_iterations_of(word) < PROBE_YOUNG_UPDATES;
+}
+
 // Gives the frame's slots to the selected Probes of the Cascade it updates in index order, from the Probe
 // after the last slot's of the frame that updated that Cascade before.
 @compute @workgroup_size(PROBE_SCHEDULE_BLOCKS)
@@ -53,11 +68,13 @@ fn schedule_probes(@builtin(local_invocation_index) block: u32) {
     let cascade = probe_update.updated_cascade;
     let first_probe = cascade * PROBE_COUNT + block * PROBES_PER_BLOCK;
     let end_probe = first_probe + PROBES_PER_BLOCK;
-    var counts = BlockCounts(0u, 0u, 0u, 0u, 0u);
+    var counts = BlockCounts(0u, 0u, 0u, 0u, 0u, 0u);
     for (var probe_index = first_probe; probe_index < end_probe; probe_index++) {
         let first = goes_first(probe_index);
-        let selected = is_selected(probe_index) && !first;
+        let young = !first && goes_young(probe_index);
+        let selected = is_selected(probe_index) && !first && !young;
         counts.first += u32(first);
+        counts.young += u32(young);
         counts.selected += u32(selected);
         counts.selected_before_next += u32(selected && probe_index < probe_schedule.next_probes[cascade]);
         counts.disabled += u32(probe_state(probe_index) == PROBE_DISABLED);
@@ -69,11 +86,14 @@ fn schedule_probes(@builtin(local_invocation_index) block: u32) {
 
     var selected_before_block = 0u;
     var first_before_block = 0u;
-    var total = BlockCounts(0u, 0u, 0u, 0u, 0u);
+    var young_before_block = 0u;
+    var total = BlockCounts(0u, 0u, 0u, 0u, 0u, 0u);
     for (var other = 0u; other < PROBE_SCHEDULE_BLOCKS; other++) {
         selected_before_block += select(0u, block_counts[other].selected, other < block);
         first_before_block += select(0u, block_counts[other].first, other < block);
+        young_before_block += select(0u, block_counts[other].young, other < block);
         total.first += block_counts[other].first;
+        total.young += block_counts[other].young;
         total.selected += block_counts[other].selected;
         total.selected_before_next += block_counts[other].selected_before_next;
         total.disabled += block_counts[other].disabled;
@@ -81,6 +101,7 @@ fn schedule_probes(@builtin(local_invocation_index) block: u32) {
     }
     var rank = selected_before_block;
     var first_rank = first_before_block;
+    var young_rank = total.first + young_before_block;
     for (var probe_index = first_probe; probe_index < end_probe; probe_index++) {
         if goes_first(probe_index) {
             if first_rank < PROBES_PER_FRAME {
@@ -89,10 +110,17 @@ fn schedule_probes(@builtin(local_invocation_index) block: u32) {
             first_rank++;
             continue;
         }
+        if goes_young(probe_index) {
+            if young_rank < PROBES_PER_FRAME {
+                probe_schedule.slots[young_rank] = probe_index;
+            }
+            young_rank++;
+            continue;
+        }
         if !is_selected(probe_index) {
             continue;
         }
-        let slot = total.first + (rank + total.selected - total.selected_before_next) % total.selected;
+        let slot = total.first + total.young + (rank + total.selected - total.selected_before_next) % total.selected;
         rank++;
         if slot < PROBES_PER_FRAME {
             probe_schedule.slots[slot] = probe_index;

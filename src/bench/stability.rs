@@ -42,6 +42,12 @@ pub struct Stability {
     pub last_step: Option<u32>,
     /// The pairs in motion with a pixel's excess change over `STEP_SIZE`.
     pub moving_steps: u32,
+    /// The largest distance of a held frame's pixel from the settled
+    /// reference's, the root mean square of its channels in linear light.
+    pub settled_largest: u64,
+    /// The last held frame, counted from the stop, with a pixel farther than
+    /// `STEP_SIZE` from the settled reference's.
+    pub last_unsettled: Option<u32>,
     /// With `PRAXIS_STABILITY_CONVERGED` set, the moving part scored against
     /// the path at the same size with its Probes held until they converge on
     /// every frame, so its excess change is the Probes' steps in motion.
@@ -150,6 +156,11 @@ struct Scorer<'small> {
     held_largest: f64,
     last_step: Option<u32>,
     moving_steps: u32,
+    settled_largest: f64,
+    last_unsettled: Option<u32>,
+    /// Each held frame's largest and 99th percentile distance from the
+    /// settled reference.
+    settling: Vec<(usize, f64, f64)>,
     /// Each scored pair's later frame, largest and 99th percentile excess
     /// change.
     series: Vec<(usize, f64, f64)>,
@@ -174,6 +185,9 @@ impl<'small> Scorer<'small> {
             held_largest: 0.0,
             last_step: None,
             moving_steps: 0,
+            settled_largest: 0.0,
+            last_unsettled: None,
+            settling: Vec::new(),
             series: Vec::new(),
         }
     }
@@ -184,13 +198,15 @@ impl<'small> Scorer<'small> {
         let Some(directory) = std::env::var_os("PRAXIS_STABILITY_SERIES") else {
             return Ok(());
         };
-        let mut csv = String::from("frame,largest,p99\n");
-        for (frame, largest, ninety_ninth_percentile) in &self.series {
-            csv += &format!("{frame},{largest:.6},{ninety_ninth_percentile:.6}\n");
+        for (series, file_name) in [(&self.series, name), (&self.settling, "settling")] {
+            let mut csv = String::from("frame,largest,p99\n");
+            for (frame, largest, ninety_ninth_percentile) in series {
+                csv += &format!("{frame},{largest:.6},{ninety_ninth_percentile:.6}\n");
+            }
+            let file = std::path::Path::new(&directory)
+                .join(format!("{}-{file_name}.csv", self.path.name()));
+            std::fs::write(file, csv)?;
         }
-        let file =
-            std::path::Path::new(&directory).join(format!("{}-{name}.csv", self.path.name()));
-        std::fs::write(file, csv)?;
         Ok(())
     }
 
@@ -212,6 +228,28 @@ impl<'small> Scorer<'small> {
     fn add(&mut self, reference: Vec<[f64; 3]>) {
         let frame = self.frame;
         self.frame += 1;
+        if frame >= self.stop {
+            let small = &self.small[frame];
+            let squared: Vec<f64> = (0..reference.len())
+                .map(|pixel| {
+                    let squared: f64 = (0..3)
+                        .map(|channel| {
+                            let small_channel = self.linear[small[pixel * 4 + channel] as usize];
+                            (small_channel - reference[pixel][channel]).powi(2)
+                        })
+                        .sum();
+                    squared / 3.0
+                })
+                .collect();
+            let largest = squared.iter().copied().fold(0.0, f64::max).sqrt();
+            let ninety_ninth_percentile = percentile(squared, 0.99).sqrt();
+            self.settling
+                .push((frame, largest, ninety_ninth_percentile));
+            self.settled_largest = self.settled_largest.max(largest);
+            if largest > STEP_SIZE {
+                self.last_unsettled = Some((frame - self.stop) as u32);
+            }
+        }
         let Some(previous) = self.previous.replace(reference) else {
             return;
         };
@@ -271,6 +309,8 @@ impl<'small> Scorer<'small> {
             held_largest: millionths(self.held_largest),
             last_step: self.last_step,
             moving_steps: self.moving_steps,
+            settled_largest: millionths(self.settled_largest),
+            last_unsettled: self.last_unsettled,
             converged: None,
         }
     }
@@ -279,13 +319,14 @@ impl<'small> Scorer<'small> {
 impl std::fmt::Display for Stability {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let white = |millionths: u64| format!("{:.6}", millionths as f64 / 1e6);
-        let last_step = match self.last_step {
+        let at_frame = |frame: Option<u32>| match frame {
             Some(frame) => format!(
                 "frame {frame} ({:.2} s)",
                 f64::from(frame) * SIXTY_HERTZ.as_secs_f64()
             ),
             None => "none".to_owned(),
         };
+        let last_step = at_frame(self.last_step);
         let name = self.path.name();
         writeln!(
             formatter,
@@ -305,6 +346,13 @@ impl std::fmt::Display for Stability {
             "| {name} | held | {} | | | {} | {last_step} |",
             self.held_pairs,
             white(self.held_largest),
+        )?;
+        write!(
+            formatter,
+            "\n| {name} | held, off settled | {} | | | {} | {} |",
+            self.held_pairs + 1,
+            white(self.settled_largest),
+            at_frame(self.last_unsettled),
         )?;
         write!(
             formatter,
@@ -389,9 +437,29 @@ mod tests {
                 held_largest: 0,
                 last_step: None,
                 moving_steps: 0,
+                settled_largest: 0,
+                last_unsettled: None,
                 converged: None,
             }
         );
+    }
+
+    /// After the stop pixel 0 reads grey 128 for 40 held frames, then black
+    /// as the settled reference does all along.
+    #[test]
+    fn a_held_frame_off_the_settled_reference_reads_until_it_settles() {
+        let stop = MotionPath::TownStreet.stop_frame();
+        let small = town_frames(|frame, pixel| {
+            if pixel == 0 && (stop..stop + 40).contains(&frame) {
+                128
+            } else {
+                0
+            }
+        });
+        let stability = scored(&small, &town_frames(|_, _| 0));
+        let grey_128 = linear_table()[128];
+        assert_eq!(stability.settled_largest, (grey_128 * 1e6).round() as u64);
+        assert_eq!(stability.last_unsettled, Some(39));
     }
 
     /// Pixel 0 turns white on frame 10 and black again on 11; the

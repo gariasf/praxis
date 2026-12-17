@@ -16,6 +16,7 @@ struct ProbeUpdateUniform {
     updated_cascade: u32,
     cycle: u32,
     entering_first: u32,
+    young_first: u32,
 }
 
 // The state index of the Probe each slot of a frame's update traces, and of the one each Cascade's next
