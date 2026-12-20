@@ -1,3 +1,5 @@
+const_assert PROBE_FADE_IN_UPDATES <= PROBE_RELOCATION_ITERATIONS;
+
 // The cage of `cascade` a surface at `position`, from the camera, is read at, `bias` spacings off it.
 fn probe_cage_about(cascade: u32, position: vec3<f32>, bias: vec3<f32>) -> ProbeCage {
     let from_first = position - probe_cascades[cascade].first_from_camera;
@@ -54,15 +56,25 @@ fn cascades_illuminance(
 // What a surface facing `normal` takes from the Probes of `cage`, of `cascade`, by their belonging, each Probe's
 // light as the module's `probe_irradiance_along` reads it.
 fn probe_illuminance(cascade: u32, cage: ProbeCage, belongings: BelongingBlend, normal: vec3<f32>) -> CageLight {
+    let words = array<u32, 8>(
+        probe_word_of_corner(cascade, cage, 0u),
+        probe_word_of_corner(cascade, cage, 1u),
+        probe_word_of_corner(cascade, cage, 2u),
+        probe_word_of_corner(cascade, cage, 3u),
+        probe_word_of_corner(cascade, cage, 4u),
+        probe_word_of_corner(cascade, cage, 5u),
+        probe_word_of_corner(cascade, cage, 6u),
+        probe_word_of_corner(cascade, cage, 7u)
+    );
     let moved = array<vec3<f32>, 8>(
-        probe_moved_at(cascade, cage, 0u),
-        probe_moved_at(cascade, cage, 1u),
-        probe_moved_at(cascade, cage, 2u),
-        probe_moved_at(cascade, cage, 3u),
-        probe_moved_at(cascade, cage, 4u),
-        probe_moved_at(cascade, cage, 5u),
-        probe_moved_at(cascade, cage, 6u),
-        probe_moved_at(cascade, cage, 7u)
+        probe_moved_by(words[0]),
+        probe_moved_by(words[1]),
+        probe_moved_by(words[2]),
+        probe_moved_by(words[3]),
+        probe_moved_by(words[4]),
+        probe_moved_by(words[5]),
+        probe_moved_by(words[6]),
+        probe_moved_by(words[7])
     );
     let stored = array<vec4<f32>, 8>(
         probe_irradiance_along(cascade, cage, 0u, normal, moved[0]),
@@ -94,7 +106,7 @@ fn probe_illuminance(cascade: u32, cage: ProbeCage, belongings: BelongingBlend, 
         u32(round(stored[6].a)),
         u32(round(stored[7].a))
     );
-    let shares = array<f32, 8>(
+    var shares = array<f32, 8>(
         belonging_share(belongings, held[0]),
         belonging_share(belongings, held[1]),
         belonging_share(belongings, held[2]),
@@ -112,6 +124,15 @@ fn probe_illuminance(cascade: u32, cage: ProbeCage, belongings: BelongingBlend, 
     if PROBE_HAND_OFF_UNFILLED {
         share *= filled_share(cascade, cage);
     }
+    if PROBE_FADE_IN_UPDATES != 0u {
+        var faded_in_share = 0.0;
+        for (var corner = 0u; corner < 8u; corner++) {
+            let faded_in = probe_faded_in(words[corner]);
+            shares[corner] *= faded_in;
+            faded_in_share += probe_corner_trilinear(cage, corner) * faded_in;
+        }
+        share *= saturate(faded_in_share);
+    }
     return CageLight(probe_blend(cage.from_first, normal, moments, shares, irradiance, moved) / PROBE_LIGHT_SCALE, share);
 }
 
@@ -121,21 +142,30 @@ fn probe_corner_filled(cascade: u32, cage: ProbeCage, corner: u32) -> bool {
     return probe_filled(probe, probe_cascades[cascade].filled_first, probe_cascades[cascade].filled_end);
 }
 
+fn probe_corner_trilinear(cage: ProbeCage, corner: u32) -> f32 {
+    let axis_weights = 1.0 - abs(vec3<f32>(probe_cage_corner(corner)) - cage.from_first);
+    return saturate(axis_weights.x * axis_weights.y * axis_weights.z);
+}
+
 // The trilinear share of a cage its filled Probes hold; the rest goes to the next coarser Cascade.
 fn filled_share(cascade: u32, cage: ProbeCage) -> f32 {
     var share = 0.0;
     for (var corner = 0u; corner < 8u; corner++) {
-        let axis_weights = 1.0 - abs(vec3<f32>(probe_cage_corner(corner)) - cage.from_first);
-        let trilinear = saturate(axis_weights.x * axis_weights.y * axis_weights.z);
-        share += select(0.0, trilinear, probe_corner_filled(cascade, cage, corner));
+        share += select(0.0, probe_corner_trilinear(cage, corner), probe_corner_filled(cascade, cage, corner));
     }
     return saturate(share);
 }
 
-// Where the optimizer moved a corner's Probe from its grid point, in spacings.
-fn probe_moved_at(cascade: u32, cage: ProbeCage, corner: u32) -> vec3<f32> {
+// The part of its weight a Probe of `word` has: the updates since it entered over PROBE_FADE_IN_UPDATES, up to
+// all of it; a disabled Probe's is all, as the usable share already leaves it out.
+fn probe_faded_in(word: u32) -> f32 {
+    let updates = min(probe_iterations_of(word), PROBE_FADE_IN_UPDATES);
+    return select(f32(updates) / f32(PROBE_FADE_IN_UPDATES), 1.0, probe_state_of(word) == PROBE_DISABLED);
+}
+
+fn probe_word_of_corner(cascade: u32, cage: ProbeCage, corner: u32) -> u32 {
     let stored = stored_probe(cage.first + probe_cage_corner(corner), probe_cascades[cascade].scroll);
-    return probe_moved_by(probe_states[probe_index_of(cascade, stored)]);
+    return probe_states[probe_index_of(cascade, stored)];
 }
 
 // At the Probe itself the point lies within any depth, so any texel serves.

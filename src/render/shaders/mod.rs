@@ -717,6 +717,10 @@ impl ShaderModule {
             "const PROBE_HAND_OFF_UNFILLED: bool = {};\n",
             crate::render::probe_update_pass::EntrySwitches::from_environment().warm_start
         ));
+        source.push_str(&format!(
+            "const PROBE_FADE_IN_UPDATES: u32 = {}u;\n",
+            crate::render::probe_update_pass::EntrySwitches::from_environment().fade_in_updates
+        ));
         for (switch, _) in RenderSwitches::default().constants() {
             source.push_str(&format!("override {switch}: bool;\n"));
         }

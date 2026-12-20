@@ -162,6 +162,10 @@ pub(crate) struct EntrySwitches {
     /// `PRAXIS_PROBE_SPEED_WINDOW_DEAD_ZONE`: the speed window takes off the
     /// reach only the spacings a cycle crossed past the first, unrounded.
     pub(crate) speed_window_dead_zone: bool,
+    /// `PRAXIS_PROBE_FADE_IN=updates`: a Probe's weight in the lookup grows
+    /// over its first updates since entering, the rest going to the next
+    /// coarser Cascade; unset, zero, which leaves it whole.
+    pub(crate) fade_in_updates: u32,
 }
 
 impl EntrySwitches {
@@ -190,6 +194,10 @@ impl EntrySwitches {
                 })
                 .unwrap_or_default(),
             speed_window_dead_zone: set("PRAXIS_PROBE_SPEED_WINDOW_DEAD_ZONE"),
+            fade_in_updates: std::env::var("PRAXIS_PROBE_FADE_IN")
+                .ok()
+                .and_then(|value| value.parse().ok())
+                .unwrap_or(0),
             probe_centre_shift_place: std::env::var("PRAXIS_PROBE_CENTRE_SHIFT_ONLY")
                 .map_or(true, |part| part == "place"),
             probe_centre_shift_lookup: std::env::var("PRAXIS_PROBE_CENTRE_SHIFT_ONLY")
