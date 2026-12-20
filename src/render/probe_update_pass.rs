@@ -149,6 +149,19 @@ pub(crate) struct EntrySwitches {
     /// `PRAXIS_PROBE_SHARES_FOLLOW_REACH`: a Cascade's share of the frames
     /// shrinks with the part of it the speed window lets the lookup read.
     pub(crate) shares_follow_reach: bool,
+    /// `PRAXIS_PROBE_SPEED_WINDOW_REGROWTH`: spacings a frame the speed
+    /// window's reach grows back by, `SPEED_WINDOW_REGROWTH_SPACINGS` unset.
+    pub(crate) speed_window_regrowth_spacings: f32,
+    /// `PRAXIS_PROBE_CENTRE_SHIFT=x,y,z`: metres the Cascades and their lookup
+    /// box stand off the camera, which still draws from where it is.
+    pub(crate) probe_centre_shift: [f64; 3],
+    /// `PRAXIS_PROBE_CENTRE_SHIFT_ONLY=place|lookup`: the shift moves only the
+    /// Cascades or only their lookup box; unset, both.
+    pub(crate) probe_centre_shift_place: bool,
+    pub(crate) probe_centre_shift_lookup: bool,
+    /// `PRAXIS_PROBE_SPEED_WINDOW_DEAD_ZONE`: the speed window takes off the
+    /// reach only the spacings a cycle crossed past the first, unrounded.
+    pub(crate) speed_window_dead_zone: bool,
 }
 
 impl EntrySwitches {
@@ -162,6 +175,25 @@ impl EntrySwitches {
             speed_window: set("PRAXIS_PROBE_SPEED_WINDOW"),
             young_first: set("PRAXIS_PROBE_YOUNG_FIRST"),
             shares_follow_reach: set("PRAXIS_PROBE_SHARES_FOLLOW_REACH"),
+            speed_window_regrowth_spacings: std::env::var("PRAXIS_PROBE_SPEED_WINDOW_REGROWTH")
+                .ok()
+                .and_then(|value| value.parse().ok())
+                .unwrap_or(SPEED_WINDOW_REGROWTH_SPACINGS),
+            probe_centre_shift: std::env::var("PRAXIS_PROBE_CENTRE_SHIFT")
+                .ok()
+                .and_then(|value| {
+                    let metres: Vec<f64> = value
+                        .split(',')
+                        .filter_map(|part| part.parse().ok())
+                        .collect();
+                    <[f64; 3]>::try_from(metres).ok()
+                })
+                .unwrap_or_default(),
+            speed_window_dead_zone: set("PRAXIS_PROBE_SPEED_WINDOW_DEAD_ZONE"),
+            probe_centre_shift_place: std::env::var("PRAXIS_PROBE_CENTRE_SHIFT_ONLY")
+                .map_or(true, |part| part == "place"),
+            probe_centre_shift_lookup: std::env::var("PRAXIS_PROBE_CENTRE_SHIFT_ONLY")
+                .map_or(true, |part| part == "lookup"),
         }
     }
 }
@@ -173,17 +205,15 @@ const CYCLE_FRAMES: [usize; CASCADE_COUNT] = [11, 64, 128, 128];
 /// the planes a camera at the stability measure's speed leaves unfilled over a cycle.
 const TRACKING_WINDOW_SPACINGS: [f32; CASCADE_COUNT] = [3.0, 6.0, 4.0, 2.0];
 
-/// The lookup's reach along each axis, in spacings of `spacing_metres`, less
-/// the planes a camera that moved `travel` over a cycle left behind its updates.
 /// Spacings a frame the speed window's reach grows back by: the lookup's
 /// edge fades over `CASCADE_FADE_SPACINGS`, so a point's share moves slowly.
 const SPEED_WINDOW_REGROWTH_SPACINGS: f32 = 1.0 / 16.0;
 
 /// `target`, where it is shorter than `previous`, else `previous` grown by
-/// `SPEED_WINDOW_REGROWTH_SPACINGS` up to it.
-fn regrown_reach(previous: [f32; 3], target: [f32; 3]) -> [f32; 3] {
+/// `regrowth_spacings` up to it.
+fn regrown_reach(previous: [f32; 3], target: [f32; 3], regrowth_spacings: f32) -> [f32; 3] {
     glam::Vec3::from(target)
-        .min(glam::Vec3::from(previous) + SPEED_WINDOW_REGROWTH_SPACINGS)
+        .min(glam::Vec3::from(previous) + regrowth_spacings)
         .to_array()
 }
 
@@ -221,8 +251,16 @@ fn cascade_by_credit(credits: &mut [f32; CASCADE_COUNT], weights: [f32; CASCADE_
     chosen
 }
 
-fn speed_window_reach(travel: glam::DVec3, spacing_metres: f32) -> [f32; 3] {
-    let window = (travel.abs() / f64::from(spacing_metres)).ceil().as_vec3();
+/// The lookup's reach along each axis, in spacings of `spacing_metres`, less
+/// the planes a camera that moved `travel` over a cycle left behind its updates;
+/// with `dead_zone`, less the spacings it moved past the first.
+fn speed_window_reach(travel: glam::DVec3, spacing_metres: f32, dead_zone: bool) -> [f32; 3] {
+    let spacings = travel.abs() / f64::from(spacing_metres);
+    let window = if dead_zone {
+        (spacings - 1.0).max(glam::DVec3::ZERO).as_vec3()
+    } else {
+        spacings.ceil().as_vec3()
+    };
     (glam::Vec3::from(crate::render::probes::LOOKUP_REACH_SPACINGS) - window)
         .max(glam::Vec3::ZERO)
         .to_array()
@@ -776,7 +814,20 @@ impl ProbeUpdatePass {
             } else {
                 glam::DVec3::ZERO
             };
-            let (place_anchor, place_offset) = anchor_and_offset(camera_position + pull);
+            let shift = glam::DVec3::from(switches.probe_centre_shift);
+            let place_shift = if switches.probe_centre_shift_place {
+                shift
+            } else {
+                glam::DVec3::ZERO
+            };
+            let lookup_shift = if switches.probe_centre_shift_lookup {
+                shift
+            } else {
+                glam::DVec3::ZERO
+            };
+            let (place_anchor, place_offset) =
+                anchor_and_offset(camera_position + place_shift + pull);
+            let (lookup_anchor, lookup_offset) = anchor_and_offset(camera_position + lookup_shift);
             let updates = &mut self.cascade_updates[cascade];
             let place = CascadePlace::about(place_anchor, place_offset, spacing_metres);
             updates.place = place;
@@ -796,7 +847,8 @@ impl ProbeUpdatePass {
                 if self.held_updates.is_none() {
                     self.speed_window_reaches[cascade] = regrown_reach(
                         self.speed_window_reaches[cascade],
-                        speed_window_reach(travel, spacing_metres),
+                        speed_window_reach(travel, spacing_metres, switches.speed_window_dead_zone),
+                        switches.speed_window_regrowth_spacings,
                     );
                 }
                 reach = self.speed_window_reaches[cascade];
@@ -808,8 +860,8 @@ impl ProbeUpdatePass {
             };
             let (lookup_first, lookup_last) = place.lookup_box_within(
                 reach,
-                camera_anchor,
-                camera_offset,
+                lookup_anchor,
+                lookup_offset,
                 lookup_filled_first,
                 lookup_filled_end,
             );
@@ -1173,15 +1225,32 @@ mod tests {
     fn the_speed_window_takes_the_planes_a_cycle_crossed_off_the_reach() {
         let [reach_x, reach_y, reach_z] = crate::render::probes::LOOKUP_REACH_SPACINGS;
         assert_eq!(
-            speed_window_reach(dvec3(0.4, 0.0, -2.5), 1.0),
+            speed_window_reach(dvec3(0.4, 0.0, -2.5), 1.0, false),
             [reach_x - 1.0, reach_y, reach_z - 3.0]
         );
         assert_eq!(
-            speed_window_reach(dvec3(-6.0, 9.0, 0.0), 3.0),
+            speed_window_reach(dvec3(-6.0, 9.0, 0.0), 3.0, false),
             [reach_x - 2.0, reach_y - 3.0, reach_z]
         );
         assert_eq!(
-            speed_window_reach(dvec3(0.0, 0.0, 500.0), 1.0),
+            speed_window_reach(dvec3(0.0, 0.0, 500.0), 1.0, false),
+            [reach_x, reach_y, 0.0]
+        );
+    }
+
+    #[test]
+    fn the_speed_windows_dead_zone_leaves_a_walk_the_whole_reach() {
+        let [reach_x, reach_y, reach_z] = crate::render::probes::LOOKUP_REACH_SPACINGS;
+        assert_eq!(
+            speed_window_reach(dvec3(0.4, 0.0, -2.5), 1.0, true),
+            [reach_x, reach_y, reach_z - 1.5]
+        );
+        assert_eq!(
+            speed_window_reach(dvec3(-6.0, 1.5, 0.0), 3.0, true),
+            [reach_x - 1.0, reach_y, reach_z]
+        );
+        assert_eq!(
+            speed_window_reach(dvec3(0.0, 0.0, 500.0), 1.0, true),
             [reach_x, reach_y, 0.0]
         );
     }
@@ -1215,16 +1284,12 @@ mod tests {
     #[test]
     fn the_speed_window_shrinks_at_once_and_grows_back_slowly() {
         assert_eq!(
-            regrown_reach([10.0, 6.0, 14.0], [4.0, 6.0, 14.0]),
+            regrown_reach([10.0, 6.0, 14.0], [4.0, 6.0, 14.0], 0.25),
             [4.0, 6.0, 14.0]
         );
         assert_eq!(
-            regrown_reach([4.0, 6.0, 0.0], [14.0, 6.0, 14.0]),
-            [
-                4.0 + SPEED_WINDOW_REGROWTH_SPACINGS,
-                6.0,
-                SPEED_WINDOW_REGROWTH_SPACINGS
-            ]
+            regrown_reach([4.0, 6.0, 0.0], [14.0, 6.0, 14.0], 0.25),
+            [4.25, 6.0, 0.25]
         );
     }
 
