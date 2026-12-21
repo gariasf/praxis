@@ -14219,7 +14219,7 @@ checked = 2026-11-29
 
 ["nvidia-rtxgi-f33e496-licence"]
 url = "https://github.com/NVIDIAGameWorks/RTXGI-DDGI/blob/f33e496ca31b3f0eec1c4e2cbaa8bb620e337fa6/License.txt#L1"
-section = "NVIDIA RTXGI-DDGI SDK at commit f33e496 (2024-02-05), License.txt (L1, L27): the SDK is under NVIDIA's RTX SDKs licence; only the licence and the docs folder were read, no shader code"
+section = "NVIDIA RTXGI-DDGI SDK at commit f33e496 (2024-02-05), License.txt (L1, L27): the SDK is under NVIDIA's RTX SDKs licence; the licence, the docs folder and the shader lines other entries cite were read, and no code was copied"
 quote = '''NVIDIA RTX SDKs LICENSE [...] (b) Modify and create derivative works of sample source code delivered in the [...] SDK, and'''
 checked = 2026-12-03
 
@@ -14234,6 +14234,12 @@ url = "https://github.com/NVIDIAGameWorks/RTXGI-DDGI/blob/f33e496ca31b3f0eec1c4e
 section = "NVIDIA RTXGI-DDGI SDK at commit f33e496 (2024-02-05), rtxgi-sdk/shaders/ddgi/ProbeRelocationCS.hlsl, DDGIProbeRelocationCS (L202-L212), and rtxgi-sdk/include/rtxgi/ddgi/DDGIVolume.h, DDGIVolumeDesc (L151-L152)"
 quote = '''else if (closestFrontfaceDistance < volume.probeMinFrontfaceDistance) [...] // Don't move the probe if moving towards the farthest frontface will also bring us closer to the nearest frontface [...] if (dot(closestFrontfaceDirection, farthestFrontfaceDirection) <= 0.f) [...] // Ensures the probe never moves through the farthest frontface farthestFrontfaceDirection *= min(farthestFrontfaceDistance, 1.f); [...] // Probe relocation will maintain a minimum world-space distance from front facing surfaces float probeMinFrontfaceDistance = 1.f;'''
 checked = 2026-12-11
+
+["nvidia-rtxgi-f33e496-relocation-crossing"]
+url = "https://github.com/NVIDIAGameWorks/RTXGI-DDGI/blob/f33e496ca31b3f0eec1c4e2cbaa8bb620e337fa6/rtxgi-sdk/shaders/ddgi/ProbeRelocationCS.hlsl#L195"
+section = "NVIDIA RTXGI-DDGI SDK at commit f33e496 (2024-02-05), rtxgi-sdk/shaders/ddgi/ProbeRelocationCS.hlsl, DDGIProbeRelocationCS (L195-L201)"
+quote = '''if (closestBackfaceIndex != -1 && ((float)backfaceCount / numRays) > volume.probeFixedRayBackfaceThreshold) { // If at least one backface triangle is hit AND backfaces are hit by enough probe rays, // assume the probe is inside geometry and move it outside of the geometry. float3 closestBackfaceDirection = DDGIGetProbeRayDirection(closestBackfaceIndex, volume); fullOffset = offset + (closestBackfaceDirection * (closestBackfaceDistance + volume.probeMinFrontfaceDistance * 0.5f)); }'''
+checked = 2026-12-21
 
 ["nvidia-rtxgi-f33e496-relocated-probe-sampling"]
 url = "https://github.com/NVIDIAGameWorks/RTXGI-DDGI/blob/f33e496ca31b3f0eec1c4e2cbaa8bb620e337fa6/rtxgi-sdk/shaders/ddgi/Irradiance.hlsl#L81"

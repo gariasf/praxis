@@ -97,7 +97,8 @@ const PROBE_RELOCATION_STEP_SPACINGS: f32 = 0.2;
 const PROBE_RELOCATION_SPREAD_COSINE: f32 = 0.5;
 
 // A crossing moves a Probe along the closest back face's direction by twice its distance less the fewest
-// PROBE_CROSSING_SCALE_STEP, from one up to before PROBE_CROSSING_STEP_END, that keep it within the offset limit.
+// PROBE_CROSSING_SCALE_STEP, from one up to before PROBE_CROSSING_STEP_END, that keep it within the offset limit,
+// and by half PROBE_RELOCATION_FRONT_FACE_SPACINGS at least [ref:nvidia-rtxgi-f33e496-relocation-crossing].
 const PROBE_CROSSING_SCALE_STEP: f32 = 0.01;
 const PROBE_CROSSING_STEP_END: u32 = 100u;
 
@@ -144,7 +145,8 @@ fn relocated_offset(
     if 4u * back_faces > sampled {
         for (var step = 1u; step < PROBE_CROSSING_STEP_END; step++) {
             let scale = 2.0 - f32(step) * PROBE_CROSSING_SCALE_STEP;
-            let candidate = moved + closest_back.direction * closest_back.distance * scale;
+            let crossing = max(closest_back.distance * scale, 0.5 * PROBE_RELOCATION_FRONT_FACE_SPACINGS);
+            let candidate = moved + closest_back.direction * crossing;
             if all(abs(candidate) < limit) {
                 return candidate;
             }
