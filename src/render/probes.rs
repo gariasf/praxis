@@ -173,7 +173,7 @@ impl CascadePlace {
 }
 
 /// The World position at `offset` from the corner of `anchor`.
-fn anchored_position(anchor: [i32; 3], offset: [f32; 3]) -> glam::DVec3 {
+pub(crate) fn anchored_position(anchor: [i32; 3], offset: [f32; 3]) -> glam::DVec3 {
     glam::IVec3::from(anchor).as_dvec3() * ANCHOR_CELL_SIZE + glam::Vec3::from(offset).as_dvec3()
 }
 

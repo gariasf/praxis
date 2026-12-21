@@ -11,7 +11,7 @@ use crate::render::interior_volumes::{
 use crate::render::light_grid::LightGrid;
 use crate::render::probes::{
     CASCADE_COUNT, CASCADE_SPACINGS_METRES, CascadePlace, Cascades, IRRADIANCE_SIDE_TEXELS,
-    PROBE_COUNT,
+    PROBE_COUNT, anchored_position,
 };
 use crate::render::ray_scene::RayScene;
 use crate::render::readback::FrameTimestamps;
@@ -165,6 +165,9 @@ pub struct ProbeUpdatePass {
     arrival: Option<u64>,
     /// With the `probe_update` Render switch off.
     frozen: bool,
+    /// How far the lookup box stands off the camera: the
+    /// `probe_lookup_shift_millimetres` Render switch.
+    lookup_shift_metres: glam::DVec3,
 }
 
 impl ProbeUpdatePass {
@@ -173,7 +176,7 @@ impl ProbeUpdatePass {
     /// triangle and Primitive from `mesh_pool`'s and its Material's Bounce
     /// colour from `material_pool`'s, and a miss's sky from `sky_pass`'s
     /// sky-view table; `frozen`, once every Cascade is filled, as `record`
-    /// says.
+    /// says; its lookup box `lookup_shift_metres` off the camera.
     #[expect(clippy::too_many_arguments)]
     pub fn new(
         device: &wgpu::Device,
@@ -184,6 +187,7 @@ impl ProbeUpdatePass {
         material_pool: &MaterialPool,
         sky_pass: &SkyPass,
         frozen: bool,
+        lookup_shift_metres: glam::DVec3,
     ) -> ProbeUpdatePass {
         let cascades = Cascades::new(device, memory);
         let buffer = |label, size, usage, mapped_at_creation| {
@@ -541,6 +545,7 @@ impl ProbeUpdatePass {
             held_updates: None,
             arrival: None,
             frozen,
+            lookup_shift_metres,
         }
     }
 
@@ -624,6 +629,13 @@ impl ProbeUpdatePass {
         frame: &'frame FrameData,
     ) -> impl Iterator<Item = (&'frame wgpu::Buffer, u64, &'frame [u8])> + Clone {
         let (camera_anchor, camera_offset) = (frame.camera.anchor, frame.camera.offset);
+        let (lookup_anchor, lookup_offset) = if self.lookup_shift_metres == glam::DVec3::ZERO {
+            (camera_anchor, camera_offset)
+        } else {
+            anchor_and_offset(
+                anchored_position(camera_anchor, camera_offset) + self.lookup_shift_metres,
+            )
+        };
         for (cascade, spacing_metres) in CASCADE_SPACINGS_METRES.into_iter().enumerate() {
             let updates = &mut self.cascade_updates[cascade];
             let place = CascadePlace::about(camera_anchor, camera_offset, spacing_metres);
@@ -631,7 +643,7 @@ impl ProbeUpdatePass {
             let (anchor, offset) = anchor_and_offset(place.centre());
             let (filled_first, filled_end) = place.probes_also_in(&updates.cycle_places);
             let (lookup_first, lookup_last) =
-                place.lookup_box(camera_anchor, camera_offset, filled_first, filled_end);
+                place.lookup_box(lookup_anchor, lookup_offset, filled_first, filled_end);
             let first_from_camera = place.first_from(camera_anchor, camera_offset).as_vec3();
             self.cascade_uniforms[cascade] = ProbeCascade {
                 anchor,

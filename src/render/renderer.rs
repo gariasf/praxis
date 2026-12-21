@@ -139,6 +139,10 @@ pub struct RenderSwitches {
     /// place of the frame's. `None`, as it ships, the target keeps the
     /// frame's display colour.
     pub buffer_view: Option<BufferView>,
+    /// Millimetres the Probes' lookup box stands off the camera along each
+    /// World axis, with the Probes on; the Cascades still stand about the
+    /// camera, which draws from where it is. Zero, as it ships.
+    pub probe_lookup_shift_millimetres: [i32; 3],
 }
 
 /// How the shapes the GPU bends Meshes to each frame reach the TLAS (ADR
@@ -198,6 +202,7 @@ impl Default for RenderSwitches {
             probe_update: true,
             probe_view: false,
             buffer_view: None,
+            probe_lookup_shift_millimetres: [0; 3],
         }
     }
 }
@@ -646,6 +651,7 @@ impl Renderer {
                 &material_pool,
                 &sky_pass,
                 !switches.probe_update,
+                glam::IVec3::from(switches.probe_lookup_shift_millimetres).as_dvec3() / 1000.0,
             )
         });
         let probe_view = (probe_update.as_ref())
