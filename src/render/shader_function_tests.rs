@@ -3202,8 +3202,10 @@ fn a_probes_state_follows_its_sampled_rays_and_their_share_on_back_faces() {
 /// One iteration of DDGI 2021's optimizer (Majercik et al. 2021, Listing 4
 /// [ref:majercik-2021-ddgi-probe-relocation-listing]), from an offset in spacings: past
 /// a quarter of its sampled rays on back faces a Probe crosses the closest, by
-/// the largest of 1.99 to 1.01 times its distance, in hundredths, that keeps
-/// it within half a spacing on every axis, or stays; else, with a front face
+/// the largest of 1.99 to 1.01 times its distance, in hundredths, but no less
+/// than 0.15 spacings, half the front-face gate, as RTXGI crosses
+/// [ref:nvidia-rtxgi-f33e496-relocation-crossing], that keeps it within half a
+/// spacing on every axis, or stays; else, with a front face
 /// nearer than 0.3 spacings, as RTXGI gates the step
 /// [ref:nvidia-rtxgi-f33e496-relocation-front-face-gate], it steps toward the
 /// farthest front face by 0.2 spacings or that face's distance if nearer,
@@ -3224,6 +3226,13 @@ fn one_iteration_moves_a_probe_out_of_geometry_and_off_a_close_front_face() {
             40,
             [down, none, none],
             [0.0, -0.199, 0.0],
+        ),
+        (
+            "on the face",
+            [0.0; 3],
+            40,
+            [([1.0, 0.0, 0.0], 0.001), none, none],
+            [0.15, 0.0, 0.0],
         ),
         (
             "inside, to the limit",
