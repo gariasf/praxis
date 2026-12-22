@@ -18,7 +18,8 @@ pub const LOOKUP_SHIFT_CAPTURE_SIZE: (u32, u32) = (1280, 720);
 /// size; alpha does not count.
 pub fn share_off_by_more_than(reference: &[u8], shifted: &[u8], steps: u8) -> f64 {
     let pixels = reference.len() / 4;
-    let off = (reference.chunks_exact(4).zip(shifted.chunks_exact(4)))
+    let off = (reference.as_chunks::<4>().0.iter())
+        .zip(shifted.as_chunks::<4>().0)
         .filter(|(before, after)| {
             (before[..3].iter().zip(&after[..3])).any(|(old, new)| old.abs_diff(*new) > steps)
         })
