@@ -209,7 +209,7 @@ impl LookupCentre {
     pub(crate) fn follow(&mut self, camera: glam::DVec3, lag: glam::DVec3) -> glam::DVec3 {
         let strayed = (camera - self.target).abs().cmpgt(lag);
         self.target = glam::DVec3::select(strayed, camera, self.target);
-        let slide = (camera - self.camera).abs() * LOOKUP_SLIDE_SPEED;
+        let slide = glam::DVec3::splat(camera.distance(self.camera) * LOOKUP_SLIDE_SPEED);
         self.camera = camera;
         let slid = self.centre + (self.target - self.centre).clamp(-slide, slide);
         self.centre = camera + (slid - camera).clamp(-lag, lag);
@@ -514,6 +514,25 @@ mod tests {
         }
         let jumped = walked + dvec3(100.0, 0.0, 0.0);
         assert_eq!(centre.follow(jumped, lag).x, jumped.x);
+    }
+
+    /// A box behind a camera that strayed past its lag along Z goes on
+    /// closing on it while the camera turns and walks along X.
+    #[test]
+    fn a_lookup_box_closes_on_a_camera_that_turns() {
+        let lag = dvec3(2.0, 0.0, 2.0);
+        let mut centre = LookupCentre::at(DVec3::ZERO);
+        let mut walked = DVec3::ZERO;
+        for _ in 0..9 {
+            walked.z += 0.25;
+            centre.follow(walked, lag);
+        }
+        let mut followed = DVec3::ZERO;
+        for _ in 0..10 {
+            walked.x += 0.25;
+            followed = centre.follow(walked, lag);
+        }
+        assert_eq!(followed.z, walked.z);
     }
 
     #[test]
