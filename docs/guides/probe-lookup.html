@@ -116,16 +116,16 @@ dl.reading dd { margin: 0 0 4px; color: var(--ink-soft); font-size: 16px; }
   <div class="series-home"><a href="index.html">&larr; Praxis engine reference</a></div>
   <div class="eyebrow">Praxis &middot; the frame &middot; <code>src/render/shaders/probes.wgsl</code></div>
   <h1>The probe lookup</h1>
-  <p class="definition">How the lit pass, and a probe ray's hit in the Probe update, take a point's indirect light from the <span class="concept" data-term="Probe" data-tip="A point of a Cascade that holds the indirect light arriving there from every direction and how far the surfaces around it lie, refreshed from rays over frames (Temporal class b). One whose own rays put it inside geometry is disabled: it lights nothing, and the Probe update passes it over but to find that it has left.">Probes</span> with the <code>probes</code> <span class="concept" data-term="Render switches" data-tip="The variants a Renderer is created with and keeps: whether Instances are culled, whether lights are culled into Froxels or all reach every pixel, whether shadow rays are traced, whether a pass counts each lit pixel's point lights, the form the crowd scene's deforming meshes take in the TLAS, whether Textures hold back the mips finer than their Resident tails (residency), whether a frame waits for the static TLAS's worker, as captures do, the LOD every Instance draws where one is forced, rather than the one selected for it, whether the Cascades of Probes are created and updated and light the lit pass (probes), whether their update goes on once every Cascade is filled or stops there, frozen, the Probes keeping what they hold while their Cascades follow the camera (probe_update, what a bench prices the update against), whether the lit pass draws a sphere at each Probe of the finest lit by what the Probe holds, a disabled one's magenta (the probe view, probe_view), and which Buffer view, if any, a pass draws over the target. Their defaults are what ships; scene content such as ambient and background is not a switch.">Render switch</span> on, as Praxis ships: from the finest <span class="concept" data-term="Cascade" data-tip="One camera-centred grid of Probes at one spacing. It follows the camera in whole spacings, and a Probe keeps its place in the Game world for as long as the Cascade holds it. Cascades nest, each coarser and wider than the one inside it: a point takes the finest that holds it, whose light gives way to the next one's near its edge and where its Cage has no usable Probe, and past the last the sky's.">Cascade</span> that holds the point, the irradiance its <span class="concept" data-term="Cage" data-tip="The eight Probes of a Cascade around a shaded point or a ray's hit: the lit pass and the Probe update blend the light of those usable there, not disabled and of the point's own belonging or, near an Opening, of the one past it, by weights that sum to one, and the next Cascade gives the share of a belonging none of them is of.">cage</span> of eight Probes holds along its normal, each weighted by where it stands, whether it can see the point and whether it is of the point's belonging, the light giving way to the next Cascade's near the edge and where the cage has no usable Probe; past the last Cascade, the sky light alone.</p>
-  <p class="describes"><b>Describes</b> <code>main</code> at 6fbec51a (2026-12-03). A change to the lookup rewrites this page and moves the commit; nothing is appended. <b>Read first:</b> <a href="probe-update.html">The Probe update</a> for the Cascades, their maps and what fills them, <a href="lit-pass.html">The lit pass</a> for the fragment stage the lookup runs in and the ambient term it replaces, <a href="camera-relative-placement.html">Camera-relative placement</a> for the Anchor and offset the Cascades are placed by.</p>
+  <p class="definition">How the lit pass, and a probe ray's hit in the Probe update, take a point's indirect light from the <span class="concept" data-term="Probe" data-tip="A point of a Cascade that holds the indirect light arriving there from every direction, that light's translational gradient (how it changes as the Probe moves along each direction) and how far the surfaces around it lie, refreshed from rays over frames (Temporal class b). It stands at the middle of its cell of the Cascade's grid, or, where its first updates since it entered found it inside static geometry or crowded by a front face, within half a spacing of it, where those updates moved it. One whose own rays put it inside geometry is disabled: it lights nothing, and the Probe update passes it over but to find that it has left.">Probes</span> with the <code>probes</code> <span class="concept" data-term="Render switches" data-tip="The variants a Renderer is created with and keeps: whether Instances are culled, whether lights are culled into Froxels or all reach every pixel, whether shadow rays are traced, whether the contact pass finds the Contact term with them (`contact_term`, what a bench prices the term against), whether a pass counts each lit pixel&#x27;s point lights, the form the `crowd` scene&#x27;s deforming meshes take in the TLAS, whether Textures hold back the mips finer than their Resident tails (residency), whether a frame waits for the static TLAS&#x27;s worker, as captures do, the LOD every Instance draws where one is forced, rather than the one selected for it, whether the Cascades of Probes are created and updated and light the lit pass (`probes`), whether their update goes on once every Cascade is filled or stops there, frozen, the Probes keeping what they hold while their Cascades follow the camera (`probe_update`, what a bench prices the update against), whether the lit pass draws a sphere at each Probe of the finest lit by what the Probe holds, a disabled one&#x27;s magenta (the probe view, `probe_view`), and which Buffer view, if any, a pass draws over the target, the indirect view having the lit pass write the Probes&#x27; light alone. Their defaults are what ships; scene content such as ambient and background is not a switch.">Render switch</span> on, as Praxis ships: from the finest <span class="concept" data-term="Cascade" data-tip="One camera-centred grid of Probes at one spacing. It follows the camera in whole spacings, and a Probe keeps its place in the Game world for as long as the Cascade holds it. Cascades nest, each coarser and wider than the one inside it: a point takes the finest that holds it, whose light gives way to the next one's near its edge and where its Cage has no usable Probe, and past the last the sky's.">Cascade</span> that holds the point, the irradiance its <span class="concept" data-term="Cage" data-tip="The eight Probes of a Cascade around a shaded point or a ray's hit: the lit pass and the Probe update blend the light of those usable there, not disabled and of the point's own belonging or, near an Opening, of the one past it, by weights that sum to one, and the next Cascade gives the share of a belonging none of them is of.">cage</span> of eight Probes holds along its normal, each weighted by where it stands, whether it can see the point and whether it is of the point's belonging, the light giving way to the next Cascade's near the edge and where the cage has no usable Probe; past the last Cascade, the sky light alone. The lit pass darkens what it takes by the contact term.</p>
+  <p class="describes"><b>Describes</b> <code>main</code> at 25d6e890 (2026-12-22). A change to the lookup rewrites this page and moves the commit; nothing is appended. <b>Read first:</b> <a href="probe-update.html">The Probe update</a> for the Cascades, their maps and what fills them, <a href="lit-pass.html">The lit pass</a> for the fragment stage the lookup runs in and the ambient term it replaces, <a href="camera-relative-placement.html">Camera-relative placement</a> for the Anchor and offset the Cascades are placed by.</p>
   <aside class="interface" aria-labelledby="interface">
     <h2 id="interface">Interface</h2>
     <dl>
       <dt>Runs</dt><dd>Every frame with the <code>probes</code> Render switch on, its default, which <code>--no-probes</code> turns off for <code>praxis capture</code>, <code>bench</code> and <code>traverse</code>: in the lit pass's fragment stage, <code>fs_main</code> and <code>fs_thin_main</code> of the <code>MAIN_WITH_PROBES</code> module, once for each pixel a triangle covers; and in the Probe update's trace, <code>trace_probe_rays</code> of the <code>PROBE_TRACE</code> module, at each probe ray's hit. Off, the lit pass runs the <code>MAIN</code> module, whose same entry points read no Probe.</dd>
-      <dt>Reads</dt><dd>The Cascades' uniform, <code>probe_cascades</code>, for each Cascade's spacing, its lowest Probe from the camera, where its textures store that Probe and the box the lookup reads of it; the Cascades' irradiance and depth moments, an array texture each with a layer a Cascade, as the frame before's Probe update left them, 16 bilinear samples for each Cascade a point reads, through one sampler; the boxes and Openings of the frame's Interior volumes; the scene's ambient illuminance, for a point past the last Cascade.</dd>
-      <dt>Writes</dt><dd>Nothing of its own: the irradiance it returns takes the constant ambient's place in the lit pass's sum, and at a hit it is part of the light the hit sends back.</dd>
-      <dt>Bind groups</dt><dd>Group 3, main pass inputs, with six bindings more: <code>probe_cascades</code>, <code>probe_irradiance</code>, <code>probe_depth_moments</code>, <code>probe_sampler</code>, <code>interior_boxes</code> and <code>interior_openings</code>, rebuilt with the group's targets on resize. With the Probes off the group's layout leaves them out. The trace's group, <code>PROBE_TRACE_INPUTS</code>, holds the same six for a hit.</dd>
-      <dt>Shader</dt><dd><code>src/render/shaders/probe_lookup.wgsl</code> for the walk over the Cascades and the reads, a part of <code>MAIN_WITH_PROBES</code> and of <code>PROBE_TRACE</code>; <code>src/render/shaders/probe_light.wgsl</code>, the lit pass's call to it; and <code>src/render/shaders/probes.wgsl</code> for the cage, the blend across Cascades, the weights and where a map is sampled. A point's belonging comes from the Interior volumes' parts.</dd>
+      <dt>Reads</dt><dd>The Cascades' uniform, <code>probe_cascades</code>, for each Cascade's spacing, its lowest Probe from the camera, where its textures store that Probe and the box the lit pass reads of it; the Cascades' irradiance and depth moments, an array texture each with a layer a Cascade, and each Probe's state word, for where the Probe stands, as the frame before's Probe update left them: 16 bilinear samples, through one sampler, and eight words for each Cascade a point reads; at a hit eight samples more, of the irradiance's gradient; the boxes and Openings of the frame's Interior volumes; the scene's ambient illuminance, which under a sky is the sky's on level ground, for a point past the last Cascade.</dd>
+      <dt>Writes</dt><dd>Nothing of its own: the irradiance it returns takes the constant ambient's place in the lit pass's sum, scaled by the contact term, and at a hit it is part of the light the hit sends back.</dd>
+      <dt>Bind groups</dt><dd>Group 3, main pass inputs, with seven bindings more: <code>probe_cascades</code>, <code>probe_irradiance</code>, <code>probe_depth_moments</code>, <code>probe_states</code>, <code>probe_sampler</code>, <code>interior_boxes</code> and <code>interior_openings</code>, rebuilt with the group's targets on resize. With the Probes off the group's layout leaves them out. The trace's group, <code>PROBE_TRACE_INPUTS</code>, holds the same seven for a hit, and <code>probe_irradiance_gradient</code>.</dd>
+      <dt>Shader</dt><dd><code>src/render/shaders/probe_lookup.wgsl</code> for the walk over the Cascades and the reads, a part of <code>MAIN_WITH_PROBES</code> and of <code>PROBE_TRACE</code>; <code>src/render/shaders/probe_light.wgsl</code>, the lit pass's call to it, the box it reads and how it reads a Probe's light, which <code>src/render/shaders/probe_trace.wgsl</code> gives for a hit; and <code>src/render/shaders/probes.wgsl</code> for the cage, the blend across Cascades, the weights and where a map is sampled. A point's belonging comes from the Interior volumes' parts.</dd>
       <dt>Counted</dt><dd>Nothing of its own: its time is the lit pass's and, at a hit, the Probe update's, and it creates no buffer or texture, so GPU memory holds nothing of it.</dd>
       <dt>Files</dt><dd><code>src/render/shaders/probe_lookup.wgsl</code>, <code>src/render/shaders/probe_light.wgsl</code>, <code>src/render/shaders/ambient_light.wgsl</code>, <code>src/render/shaders/probes.wgsl</code></dd>
     </dl>
@@ -152,22 +152,28 @@ dl.reading dd { margin: 0 0 4px; color: var(--ink-soft); font-size: 16px; }
   <h2>What it shows</h2>
   <p class="key-idea">Where the sky can reach a surface, the Probes give it about what the constant ambient gave; where a roof or a wall keeps the sky out, they give it only what comes in through the openings.</p>
   <div class="compare">
-    <figure><img src="img/probe-lookup/house-frame-1320.png" alt="Room B of the house: plaster walls, a wooden floor with a bright patch of sun from the window, a ball and a crate, all evenly lit" width="640" height="360"><figcaption><b>Without.</b> Room B, frame 1320 of <code>house</code>, with <code>--no-probes</code>: the constant ambient lights every surface alike.</figcaption></figure>
-    <figure><img src="img/probe-lookup/house-frame-1320-probes.png" alt="The same room much darker: the sun patch stays bright, the floor and walls around it fall dark and warm" width="640" height="360"><figcaption><b>With the Probes.</b> The same frame, as Praxis ships: the room takes what its window lets in, the sky and the light the sun patch sends back.</figcaption></figure>
+    <figure><img src="img/probe-lookup/house-frame-1320.png" alt="Room B of the house: plaster walls, a wooden floor with a bright patch of sun from the window, a ball and a crate, all evenly lit" width="640" height="360"><figcaption><b>Without.</b> Room B, frame 1320 of <code>house</code>, with <code>--no-probes</code>: one ambient illuminance lights every surface alike.</figcaption></figure>
+    <figure><img src="img/probe-lookup/house-frame-1320-probes.png" alt="The same room much darker: the sun patch stays bright, the floor and walls around it fall dark and warm" width="640" height="360"><figcaption><b>With the Probes.</b> The same frame: the room takes what its window lets in, the sky and the light the sun patch sends back.</figcaption></figure>
     <figure><img src="img/probe-lookup/house-frame-750.png" alt="The house from its yard: grass, a red ball, a crate, the house's wall with its open door" width="640" height="360"><figcaption><b>Without.</b> The yard, frame 750, with <code>--no-probes</code>.</figcaption></figure>
     <figure><img src="img/probe-lookup/house-frame-750-probes.png" alt="The same yard: the grass and the sky do not change, the house's wall takes a faint green, the doorway and the window read darker" width="640" height="360"><figcaption><b>With the Probes.</b> In the open the grass keeps its light, and the house's wall takes a trace of the lit grass's green; the rooms beyond the doorway and the window read darker.</figcaption></figure>
   </div>
-  <p class="note"><code>house</code> captured at 1280&times;720 on the Apple M4 Pro and shown at 640&times;360, with <code>--frame 1320</code> and <code>--frame 750</code>, the pictures without with <code>--no-probes</code>.</p>
-  <p>A Probe's rays read the sky where they escape; where they hit, what the hit sends back: its emissive and, by its <span class="concept" data-term="Bounce colour" data-tip="The one diffuse colour (the base colour less its metal's share, so none of a metal's) and emissive that a ray's hit reads for an Instance: the mean of its Mesh's Materials, or of the Material its Renderable or Placement overrides them with; a Shadow proxy's is that of the Renderable it stands for.">Bounce colour</span>, the sun's light, that of up to four lamps the <span class="concept" data-term="Light grid" data-tip="World-space cells around the camera, two spacings of a Cascade wide, each listing the point lights that reach it but those kept out of the Probe update, read at a ray's hit as a fragment reads its Froxel.">Light grid</span> lists there where they reach it, and what the Probes about it held the frame before (<a href="probe-update.html">The Probe update</a>, <a href="light-grid.html">The Light grid</a>). Each update so carries light one bounce further: room B's sunlit patch and its window light the room around them, which stays far darker than the constant ambient left it. A surface that no light reaches through the openings reads as dark as the Probes around it are.</p>
+  <p class="note"><code>house</code> captured at 1280&times;720 on the Apple M4 Pro and shown at 640&times;360, with <code>--frame 1320</code> and <code>--frame 750</code>, the pictures without with <code>--no-probes</code>. The pictures are of <code>main</code> at 6fbec51a, whose <code>house</code> has a constant ambient of 10,000 lx for its sky, no haze and no contact term, and whose Probes all stand on their grid points; they show what the lookup does to a room, not the sky, the sun or the yard's exposure of the commit above.</p>
+  <p>A Probe's rays read the sky where they escape, by their direction in a scene that has one; where they hit, what the hit sends back: its emissive and, by its <span class="concept" data-term="Bounce colour" data-tip="The one diffuse colour (the base colour less its metal's share, so none of a metal's) and emissive of a Material, which a ray's hit reads for the Primitive it hit, or for the Material its Instance's Renderable or Placement overrides the Mesh's with; a Shadow proxy's is that of the Renderable it stands for.">Bounce colour</span>, the sun's light, that of up to four lamps the <span class="concept" data-term="Light grid" data-tip="World-space cells around the camera, two spacings of a Cascade wide, each listing the point lights that reach it but those kept out of the Probe update, read at a ray's hit as a fragment reads its Froxel.">Light grid</span> lists there where they reach it, and what the Probes about it held the frame before (<a href="probe-update.html">The Probe update</a>, <a href="light-grid.html">The Light grid</a>). Each update so carries light one bounce further: room B's sunlit patch and its window light the room around them, which stays far darker than one ambient for every surface leaves it. A surface that no light reaches through the openings reads as dark as the Probes around it are.</p>
 </section>
 
 <section class="part prose" id="entry">
   <div class="part-mark">2 &middot; <code>MAIN_WITH_PROBES</code>, <code>PROBE_TRACE</code></div>
   <h2>A shader module of its own</h2>
   <p class="key-idea">The lit pass's fragment stage calls <code>indirect_illuminance</code> for a point's indirect light, and a shader part defines it: the main module's part returns the constant ambient, and <code>MAIN_WITH_PROBES</code>'s asks the Probes through <code>cascades_illuminance</code>, which the Probe update's trace calls at a hit too. The switch picks the module when the pipelines are created, so with it off the stage reads no Probe and its group 3 holds no Probe binding.</p>
-<pre class="code"><code>let luminance = ambient_luminance(surface, indirect_illuminance(in.camera_relative_position, normal, view_direction)) + outgoing_luminance
-    + surface.emissive;</code></pre>
-  <p class="code-source"><code>lit</code>, <code>main.wgsl</code>, the same in both modules.</p>
+<pre class="code"><code>var indirect = indirect_illuminance(in.camera_relative_position, normal, view_direction);
+if CONTACT_TERM {
+    indirect *= multi_bounce(textureLoad(contact, vec2&lt;u32&gt;(in.clip_position.xy), 0).r, surface.base_color);
+}
+let luminance = sky_aerial_perspective(
+    in.camera_relative_position,
+    ambient_luminance(surface, indirect) + outgoing_luminance + surface.emissive
+);</code></pre>
+  <p class="code-source"><code>lit</code>, <code>main.wgsl</code>, the same in both modules. <code>multi_bounce</code> and the haze of <code>sky_aerial_perspective</code> are read below (Into the lit pass's sum, and a hit's).</p>
 <pre class="code"><code>// The constant ambient in place of the Probes.
 fn indirect_illuminance(position: vec3&lt;f32&gt;, normal: vec3&lt;f32&gt;, view_direction: vec3&lt;f32&gt;) -&gt; vec3&lt;f32&gt; {
     return light.ambient_illuminance.rgb;
@@ -190,6 +196,10 @@ pub const MAIN_WITH_PROBES: ShaderModule = ShaderModule {
         INTERIOR_VOLUMES,
         INTERIOR_BELONGING,
         PROBE_LOOKUP,
+        ATMOSPHERE,
+        SKY_LOOKUP,
+        SKY_VIEW,
+        part!("sky_draw.wgsl"),
         part!("probe_light.wgsl"),
         part!("main.wgsl"),
     ],
@@ -211,6 +221,8 @@ pub const PROBE_TRACE: ShaderModule = ShaderModule {
         SHADING,
         LIGHT_GRID,
         HIT_SHADING,
+        ATMOSPHERE,
+        SKY_VIEW,
         part!("probe_trace.wgsl"),
     ],
     instance_capacity: None,
@@ -225,14 +237,14 @@ let shader = match probe_update {
     None =&gt; shaders::MAIN,
 }
 .create_with_unbounded_loops(device);</code></pre>
-  <p class="code-source"><code>MainPass::new</code>, <code>src/render/main_pass.rs</code>. <code>MAIN_PASS_INPUTS_WITHOUT_PROBES</code> names the group's three other bindings.</p>
-  <p>The Renderer creates the main pass after the Probe update, so the pass holds, in <code>ProbeInputs</code>, the update's Cascades buffer, views of every layer of its two textures, their sampler and the buffers of the frame's Interior boxes and Openings, and builds the group from them in <code>target_groups</code>, with the shadow mask, each time the targets are made.</p>
+  <p class="code-source"><code>MainPass::new</code>, <code>src/render/main_pass.rs</code>. <code>MAIN_PASS_INPUTS_WITHOUT_PROBES</code> names the group's nine other bindings: the meshlet records, the shadow mask's two, the sky's five and the contact term.</p>
+  <p>The Renderer creates the main pass after the Probe update, so the pass holds, in <code>ProbeInputs</code>, the update's Cascades buffer, views of every layer of its irradiance and depth moments, their sampler, the Probes' states and the buffers of the frame's Interior boxes and Openings, and builds the group from them in <code>target_groups</code>, with the shadow mask and the contact term, each time the targets are made.</p>
 </section>
 
 <section class="part prose" id="cascades">
   <div class="part-mark">3 &middot; <code>cascades_illuminance</code></div>
   <h2>Finest Cascade first</h2>
-  <p class="key-idea">Four Cascades of 32 &times; 16 &times; 32 Probes, 1, 3, 8 and 24 m apart, are each read in a box about the camera. A point takes the finest whose box holds it, and each coarser one gives what the finer ones leave: near a box's edge, and where a cage has no usable Probe. What all four leave, past the last, is the sky's.</p>
+  <p class="key-idea">Four Cascades of 32 &times; 16 &times; 32 Probes, 1, 3, 8 and 24 m apart, are each read in a box about a centre that stays put until the camera strays two spacings from it. A point takes the finest whose box holds it, and each coarser one gives what the finer ones leave: near a box's edge, and where a cage has no usable Probe. What all four leave, past the last, is the sky's.</p>
 <pre class="code"><code>// The illuminance a surface at `position`, from the camera, facing `normal` and seen from along
 // `view_direction`, a unit vector, has from the Probes of its own belonging and, near an Opening, of the one
 // past it: those of the finest Cascade that holds it, giving way to the next near its edge and where its cage has
@@ -246,7 +258,7 @@ fn cascades_illuminance(
     let bias = probe_sample_bias(normal, view_direction);
     let belongings = interior_blend(position);
     // The bias, under a quarter of a spacing long, can bring the point into a Cascade that much nearer.
-    let reached = abs(position) / (LOOKUP_REACH_SPACINGS + 0.25);
+    let reached = abs(position) / (read_reach_spacings() + 0.25);
     let narrowest_metres = max(reached.x, max(reached.y, reached.z));
     var blend = CascadeBlend(vec3&lt;f32&gt;(0.0), 1.0, 1.0);
     for (var cascade = 0u; cascade &lt; CASCADE_COUNT; cascade++) {
@@ -264,7 +276,7 @@ fn cascades_illuminance(
     return blend_outside(blend, outside);
 }</code></pre>
   <p class="code-source"><code>cascades_illuminance</code>, <code>probe_lookup.wgsl</code>.</p>
-  <p>The loop first skips the Cascades too fine to reach the point. A box reaches 14, 6 and 14 of its spacings from the camera along X, Y and Z, and the sample point lies under a quarter of a spacing off the surface (The sample point and its cage), so a Cascade whose spacing is no more than the point's largest distance from the camera over those reaches, each a quarter longer, holds it nowhere. The others are read finest first. A cage gives its share of the point's light and keeps the rest for the next; once nothing is left the loop returns, so a point inside the finest box, past its fade, with a usable Probe of each of its belongings reads one Cascade, sixteen samples.</p>
+  <p>The loop first skips the Cascades too fine to reach the point. A box reaches no farther than 14, 6 and 14 of its spacings from the camera along X, Y and Z, which <code>read_reach_spacings</code> gives, and the sample point lies under a quarter of a spacing off the surface (The sample point and its cage), so a Cascade whose spacing is no more than the point's largest distance from the camera over those reaches, each a quarter longer, holds it nowhere. The others are read finest first. A cage gives its share of the point's light and keeps the rest for the next; once nothing is left the loop returns, so a point inside the finest box, past its fade, with a usable Probe of each of its belongings reads one Cascade, sixteen samples.</p>
 <pre class="code"><code>// The light of the Cascades read so far, finest first, and how much of a point's the coarser ones and the light
 // past them, which a cage with no usable Probe hands nothing, are left to give.
 struct CascadeBlend {
@@ -295,48 +307,97 @@ fn blend_outside(blend: CascadeBlend, outside: vec3&lt;f32&gt;) -&gt; vec3&lt;f3
 /// [ref:majercik-2021-ddgi-tracking-window].
 const LOOKUP_MARGIN_SPACINGS: f32 = 1.5;
 
+/// How far the camera may stray from each Cascade's lookup box, in its
+/// spacings along each axis, before the box moves to it, as a scrolling
+/// volume moves once its anchor is a spacing off
+/// [ref:nvidia-rtxgi-f33e496-scroll-trigger]. None for the last, whose fade
+/// lies past `world`'s Load radius and whose reach must stay past it.
+pub(crate) const LOOKUP_LAGS_SPACINGS: [[f32; 3]; CASCADE_COUNT] =
+    [[2.0, 0.0, 2.0], [2.0, 0.0, 2.0], [2.0, 0.0, 2.0], [0.0; 3]];
+
+/// How many times the camera's speed a lookup box slides toward it at.
+const LOOKUP_SLIDE_SPEED: f64 = 2.0;
+
 /// How far from the camera along each axis the lookup reads a Cascade, in
-/// spacings.
+/// spacings: its box's reach about its centre and its lag.
 pub(crate) const LOOKUP_REACH_SPACINGS: [f32; 3] = [
     (PROBE_COUNTS[0] - 1) as f32 / 2.0 - LOOKUP_MARGIN_SPACINGS,
     (PROBE_COUNTS[1] - 1) as f32 / 2.0 - LOOKUP_MARGIN_SPACINGS,
     (PROBE_COUNTS[2] - 1) as f32 / 2.0 - LOOKUP_MARGIN_SPACINGS,
 ];</code></pre>
-<pre class="code"><code>/// The box the lookup reads of it, in Probe indices: about the camera at
-/// `offset` from its `anchor`'s corner, which it moves with while the
-/// camera keeps under a spacing a cycle of updates, and within the Probes
-/// from `filled_first` to short of `filled_end`.
+<pre class="code"><code>/// The box the lookup reads of it, in Probe indices: about `centre`, a
+/// World position, short by `lag_spacings` of reaching
+/// `LOOKUP_REACH_SPACINGS` from it, and within the Probes from
+/// `filled_first` to short of `filled_end`.
 pub(crate) fn lookup_box(
     self,
-    anchor: [i32; 3],
-    offset: [f32; 3],
+    centre: glam::DVec3,
+    lag_spacings: [f32; 3],
     filled_first: [u32; 3],
     filled_end: [u32; 3],
 ) -&gt; ([f32; 3], [f32; 3]) {
-    let camera = -self.first_from(anchor, offset) / self.spacing_metres;
-    let reach = glam::Vec3::from(LOOKUP_REACH_SPACINGS).as_dvec3();
+    let centre = (centre - self.first_probe()) / self.spacing_metres;
+    let reach = glam::Vec3::from(LOOKUP_REACH_SPACINGS).as_dvec3()
+        - glam::Vec3::from(lag_spacings).as_dvec3();
     let filled_first = glam::UVec3::from(filled_first).as_dvec3();
     let filled_last = glam::UVec3::from(filled_end).as_dvec3() - 1.0;
     (
-        (camera - reach).max(filled_first).as_vec3().to_array(),
-        (camera + reach).min(filled_last).as_vec3().to_array(),
+        (centre - reach).max(filled_first).as_vec3().to_array(),
+        (centre + reach).min(filled_last).as_vec3().to_array(),
     )
 }</code></pre>
   <p class="code-source"><code>src/render/probes.rs</code>.</p>
-  <p>The box is the CPU's, in each Cascade's uniform: the camera's place in Probe indices, 14, 6 and 14 spacings either side, cut to the Probes that stood in every place of the Cascade's last cycle of 8 updates, which are filled. It moves with the camera while the camera moves under a spacing a cycle, and its edge stops a spacing and a half short of the outermost Probes: half a spacing, as the Cascade's centre strays that far from the camera, and one more for the plane that may still fill after a step. The last Cascade's box reaches 336 m along X and Z and 144 m along Y; its last two spacings, <code>CASCADE_FADE_SPACINGS</code>, fade it to the sky.</p>
+<pre class="code"><code>/// Its World position the frame the camera stands at `camera`, with a lag
+/// of `lag` metres along each axis.
+pub(crate) fn follow(&amp;mut self, camera: glam::DVec3, lag: glam::DVec3) -&gt; glam::DVec3 {
+    let strayed = (camera - self.target).abs().cmpgt(lag);
+    self.target = glam::DVec3::select(strayed, camera, self.target);
+    let slide = glam::DVec3::splat(camera.distance(self.camera) * LOOKUP_SLIDE_SPEED);
+    self.camera = camera;
+    let slid = self.centre + (self.target - self.centre).clamp(-slide, slide);
+    self.centre = camera + (slid - camera).clamp(-lag, lag);
+    self.centre
+}</code></pre>
+  <p class="code-source"><code>LookupCentre::follow</code>, <code>src/render/probes.rs</code>, which the Probe update's <code>frame_uploads</code> calls for each Cascade each frame.</p>
+  <p>The box is the CPU's, in each Cascade's uniform: 12, 6 and 12 spacings either side of a centre, cut to the Probes that stood in every place of the Cascade's last cycle of 8 updates, which are filled. The centre follows the camera at once along Y. Along X and Z it stays where it is while the camera strays under two spacings from it, <code>LOOKUP_LAGS_SPACINGS</code>; past that it takes the camera's place for its target and slides there at twice the camera's speed, never more than the two spacings behind, and stops when the camera does. The box so reaches 10 to 14 spacings from the camera along X and Z, and the walls beside a camera that stands or strays a little keep the Cascade they read. A camera that jumps takes the centre with it. The box stops a spacing and a half short of the Cascade's outermost Probes: half a spacing, as the Cascade's centre strays that far from the camera, and one more for the plane that may still fill after a step.</p>
+  <p>The last Cascade's box has no lag: it stands about the camera and reaches 336 m along X and Z and 144 m along Y, and its last two spacings, <code>CASCADE_FADE_SPACINGS</code>, fade it to the sky.</p>
+<pre class="code"><code>// A hit reads each Cascade's filled Probes out to `LOOKUP_REACH_SPACINGS` from the camera itself, not from its lookup
+// box.
+fn read_box_first(cascade: u32) -&gt; vec3&lt;f32&gt; {
+    let filled_first = vec3&lt;f32&gt;(probe_cascades[cascade].filled_first);
+    return max(camera_in_cascade(cascade) - LOOKUP_REACH_SPACINGS, filled_first);
+}
+
+fn read_box_last(cascade: u32) -&gt; vec3&lt;f32&gt; {
+    let filled_last = vec3&lt;f32&gt;(probe_cascades[cascade].filled_end) - 1.0;
+    return min(camera_in_cascade(cascade) + LOOKUP_REACH_SPACINGS, filled_last);
+}
+
+fn read_reach_spacings() -&gt; vec3&lt;f32&gt; {
+    return LOOKUP_REACH_SPACINGS;
+}
+
+// The camera in Probe indices of `cascade`.
+fn camera_in_cascade(cascade: u32) -&gt; vec3&lt;f32&gt; {
+    return -probe_cascades[cascade].first_from_camera / probe_cascades[cascade].spacing_metres;
+}</code></pre>
+  <p class="code-source"><code>probe_trace.wgsl</code>; the lit pass's <code>read_box_first</code> and <code>read_box_last</code> in <code>probe_light.wgsl</code> give the uniform's <code>lookup_first</code> and <code>lookup_last</code>.</p>
+  <p>A hit does not read that box. It reads the filled Probes within 14, 6 and 14 spacings of the camera itself, so what the Probes hold does not depend on the path the camera took.</p>
 </section>
 
 <section class="part prose" id="cage">
   <div class="part-mark">4 &middot; <code>probe_sample_bias</code>, <code>probe_cage</code></div>
   <h2>The sample point and its cage</h2>
   <p class="key-idea">The lookup reads the Probes not at the surface but a little off it, toward the camera and along the normal, where a Probe's depth estimate is steadier; the eight Probes around that point are its cage, and how far inside the box the point lies is the Cascade's share.</p>
-<pre class="code"><code>// The cage of `cascade` a surface at `position`, from the camera, is read at, `bias` spacings off it.
+<pre class="code"><code>// The cage of `cascade` a surface at `position`, from the camera, is read at, `bias` spacings off it. A module
+// holding this part gives `read_box_first`, `read_box_last` and `read_reach_spacings`: the box of each Cascade it
+// reads, and how far from the camera that box may reach.
 fn probe_cage_about(cascade: u32, position: vec3&lt;f32&gt;, bias: vec3&lt;f32&gt;) -&gt; ProbeCage {
     let from_first = position - probe_cascades[cascade].first_from_camera;
     return probe_cage(
         from_first / probe_cascades[cascade].spacing_metres + bias,
-        probe_cascades[cascade].lookup_first,
-        probe_cascades[cascade].lookup_last
+        read_box_first(cascade),
+        read_box_last(cascade)
     );
 }</code></pre>
   <p class="code-source"><code>probe_cage_about</code>, <code>probe_lookup.wgsl</code>.</p>
@@ -362,29 +423,36 @@ fn probe_cage(grid: vec3&lt;f32&gt;, lookup_first: vec3&lt;f32&gt;, lookup_last:
     return ProbeCage(vec3&lt;u32&gt;(first), grid - first, share);
 }</code></pre>
   <p class="code-source"><code>probes.wgsl</code>.</p>
-  <p><code>probe_cage</code> floors the point's place in Probe indices and holds it one short of the last Probe on each axis, so a point on the last plane still has a cage; <code>from_first</code> is the point's place from the cage's first Probe, each coordinate in [0, 1] inside. The share is the point's distance inside the box from its nearest face, over two spacings, held to [0, 1]: 1 two spacings and more inside, 0 on a face and past it. While no Probe is filled the box is empty, its last corner short of its first, and every point's share is 0.</p>
+  <p><code>probe_cage</code> floors the point's place in Probe indices and holds it one short of the last Probe on each axis, so a point on the last plane still has a cage; <code>from_first</code> is the point's place from the cage's first grid point, each coordinate in [0, 1] inside. The cage is of grid points: a Probe the optimizer moved keeps its corner and stands up to half a spacing off it (<a href="probe-update.html">The Probe update</a>). The share is the point's distance inside the box from its nearest face, over two spacings, held to [0, 1]: 1 two spacings and more inside, 0 on a face and past it. While no Probe is filled the box is empty, its last corner short of its first, and every point's share is 0.</p>
 </section>
 
 <section class="part prose" id="reads">
-  <div class="part-mark">5 &middot; <code>stored_probe</code>, <code>probe_map_coordinates</code></div>
+  <div class="part-mark">5 &middot; <code>probe_moved_at</code>, <code>probe_map_coordinates</code></div>
   <h2>Sixteen samples</h2>
-  <p class="key-idea">Each Probe of a cage is read twice, both bilinear, in its Cascade's layer: its depth moments in the direction from it toward the sample point, for the visibility, and its irradiance in the direction of the normal, for the light and, in its alpha, its belonging. Each sample stays half a texel inside the Probe's own map.</p>
-<pre class="code"><code>// At the Probe itself the point lies within any depth, so any texel serves.
-fn probe_moments_toward(cascade: u32, cage: ProbeCage, corner: u32) -&gt; vec2&lt;f32&gt; {
-    let from_probe = cage.from_first - vec3&lt;f32&gt;(probe_cage_corner(corner));
+  <p class="key-idea">Each Probe of a cage is read twice, both bilinear, in its Cascade's layer: its depth moments in the direction from where it stands toward the sample point, for the visibility, and its irradiance in the direction of the normal, for the light and, in its alpha, its belonging. Each map has a gutter a texel wide that repeats the texels across the octahedron's folds, so one hardware sample reads a map without a seam.</p>
+<pre class="code"><code>// Where the optimizer moved a corner's Probe from its grid point, in spacings.
+fn probe_moved_at(cascade: u32, cage: ProbeCage, corner: u32) -&gt; vec3&lt;f32&gt; {
+    let stored = stored_probe(cage.first + probe_cage_corner(corner), probe_cascades[cascade].scroll);
+    return probe_moved_by(probe_states[probe_index_of(cascade, stored)]);
+}
+
+// At the Probe itself the point lies within any depth, so any texel serves.
+fn probe_moments_toward(cascade: u32, cage: ProbeCage, corner: u32, moved: vec3&lt;f32&gt;) -&gt; vec2&lt;f32&gt; {
+    let from_probe = cage.from_first - vec3&lt;f32&gt;(probe_cage_corner(corner)) - moved;
     let length_squared = dot(from_probe, from_probe);
     let direction = select(vec3&lt;f32&gt;(0.0, 0.0, 1.0), from_probe * inverseSqrt(length_squared), length_squared &gt; 0.0);
     let stored = stored_probe(cage.first + probe_cage_corner(corner), probe_cascades[cascade].scroll);
     let coordinates = probe_map_coordinates(stored, direction, PROBE_DEPTH_MOMENTS_SIDE_TEXELS);
     return textureSampleLevel(probe_depth_moments, probe_sampler, coordinates, cascade, 0.0).rg;
-}
-
-fn probe_irradiance_along(cascade: u32, cage: ProbeCage, corner: u32, normal: vec3&lt;f32&gt;) -&gt; vec4&lt;f32&gt; {
+}</code></pre>
+  <p class="code-source"><code>probe_lookup.wgsl</code>.</p>
+<pre class="code"><code>fn probe_irradiance_along(cascade: u32, cage: ProbeCage, corner: u32, normal: vec3&lt;f32&gt;, moved: vec3&lt;f32&gt;) -&gt; vec4&lt;f32&gt; {
     let stored = stored_probe(cage.first + probe_cage_corner(corner), probe_cascades[cascade].scroll);
     let coordinates = probe_map_coordinates(stored, normal, PROBE_IRRADIANCE_SIDE_TEXELS);
     return textureSampleLevel(probe_irradiance, probe_sampler, coordinates, cascade, 0.0);
 }</code></pre>
-  <p class="code-source"><code>probe_moments_toward</code> and <code>probe_irradiance_along</code>, <code>probe_lookup.wgsl</code>.</p>
+  <p class="code-source"><code>probe_light.wgsl</code>, the lit pass's: a Probe's light as the Probe holds it.</p>
+  <p>A Probe the Probe update moved off its grid point, out of a wall or away from a surface that crowds it, keeps its offset in its state word, 9 bits an axis in 256ths of a spacing. The lookup reads the eight words first, and takes the direction to the sample point from where each Probe stands, as its rays left from there.</p>
 <pre class="code"><code>// Where the textures store `probe`, which a step of its Cascade does not move: its cell of the Game world's
 // grid, wrapped at the Cascade's counts [ref:majercik-2021-ddgi-tracking-window]. `scroll` is where they
 // store the lowest Probe.
@@ -393,20 +461,35 @@ fn stored_probe(probe: vec3&lt;u32&gt;, scroll: vec3&lt;u32&gt;) -&gt; vec3&lt;u
 }</code></pre>
   <p class="code-source"><code>probes.wgsl</code>.</p>
   <p>The textures store a Probe by its cell of the Game world's grid, wrapped at the Cascade's counts, so a step of the Cascade moves no texel: <code>stored_probe</code> turns a Probe's place in its Cascade into its place in the textures from <code>scroll</code>, where they store the lowest Probe.</p>
-<pre class="code"><code>// Half a texel or more inside the map: the maps lie edge to edge, so a tap past one reads its neighbour.
-fn probe_map_coordinates(stored: vec3&lt;u32&gt;, direction: vec3&lt;f32&gt;, side: u32) -&gt; vec2&lt;f32&gt; {
-    let side_texels = f32(side);
-    let in_map = clamp(
-        (octahedral_encode(direction) + 1.0) * 0.5 * side_texels,
-        vec2&lt;f32&gt;(0.5),
-        vec2&lt;f32&gt;(side_texels - 0.5)
+<pre class="code"><code>// In maps: X then levels across, Z then levels down.
+fn probe_map_place(stored: vec3&lt;u32&gt;) -&gt; vec2&lt;u32&gt; {
+    return vec2&lt;u32&gt;(
+        stored.y % PROBE_MAP_LEVELS_ACROSS * PROBE_COUNTS.x + stored.x,
+        stored.y / PROBE_MAP_LEVELS_ACROSS * PROBE_COUNTS.z + stored.z
     );
-    let probe_map_origin = vec2&lt;f32&gt;(vec2&lt;u32&gt;((stored.y * PROBE_COUNTS.x + stored.x) * side, stored.z * side));
-    let texture_size = vec2&lt;f32&gt;(vec2&lt;u32&gt;(PROBE_COUNTS.x * PROBE_COUNTS.y, PROBE_COUNTS.z) * side);
-    return (probe_map_origin + in_map) / texture_size;
+}
+
+// The first texel of the map of the Probe stored at `stored`, `side` texels wide inside a gutter one wide.
+fn probe_map_origin(stored: vec3&lt;u32&gt;, side: u32) -&gt; vec2&lt;u32&gt; {
+    return probe_map_place(stored) * (side + 2u) + 1u;
+}
+
+// The texel of a Cascade's texture where the map of the Probe stored at `stored` holds the light from
+// `direction`, a unit vector.
+fn probe_texel_facing(stored: vec3&lt;u32&gt;, direction: vec3&lt;f32&gt;, side: u32) -&gt; vec2&lt;u32&gt; {
+    let map_texel = min(vec2&lt;u32&gt;((octahedral_encode(direction) + 1.0) * 0.5 * f32(side)), vec2&lt;u32&gt;(side - 1u));
+    return probe_map_origin(stored, side) + map_texel;
+}
+
+// A tap past the map's edge reads its gutter [ref:majercik-2019-ddgi-probe-encoding].
+fn probe_map_coordinates(stored: vec3&lt;u32&gt;, direction: vec3&lt;f32&gt;, side: u32) -&gt; vec2&lt;f32&gt; {
+    let in_map = (octahedral_encode(direction) + 1.0) * 0.5 * f32(side);
+    let texture_size = vec2&lt;f32&gt;(PROBE_MAP_GRID * (side + 2u));
+    return (vec2&lt;f32&gt;(probe_map_origin(stored, side)) + in_map) / texture_size;
 }</code></pre>
   <p class="code-source"><code>probes.wgsl</code>.</p>
-  <p>A direction's octahedral coordinates, each from &minus;1 to 1, scaled to the map's 8 or 16 texels, are a position in texels within the map, a texel's centre at half a texel past its corner as <code>probe_map_direction</code> places it. The maps of a Cascade lie edge to edge in its layer, the levels side by side across it, so a bilinear tap past a map's edge would blend in the next Probe's map, light from a spacing away. The position is clamped half a texel inside, where a tap reads its own map alone, then moved to the map's corner in the layer and divided by the layer's size.</p>
+  <p>A direction's octahedral coordinates, each from &minus;1 to 1, scaled to the map's 8 or 16 texels, are a position in texels within the map, a texel's centre at half a texel past its corner as <code>probe_map_direction</code> places it. The position is moved to the map's first texel in the layer and divided by the layer's size. The 16 levels of a Cascade lie 8 across its layer and 2 down, each map with a gutter a texel wide about it: 2,560 &times; 640 texels of irradiance and 4,608 &times; 1,152 of depth moments a layer.</p>
+  <p>The octahedron folds the lower hemisphere's directions along the square's edge, so two directions a hair apart either side of a fold lie at mirrored places of it. The Probe update writes into each gutter texel the bits of the texel the fold mirrors there (<a href="probe-update.html">The Probe update</a>), so a tap that falls past the edge reads the light from just across the fold, and none reads the next Probe's map.</p>
   <p>Every sample is <code>textureSampleLevel</code> at level 0, which WGSL allows under any control flow, so the samples sit behind the walk's branches: a Cascade the point lies outside of takes none.</p>
 </section>
 
@@ -452,8 +535,9 @@ let irradiance = array&lt;vec3&lt;f32&gt;, 8&gt;(
     stored[4].rgb, stored[5].rgb, stored[6].rgb, stored[7].rgb
 );
 return CageLight(
-    probe_blend(cage.from_first, normal, moments, shares, irradiance) / PROBE_LIGHT_SCALE,
-    usable_share(belongings, held, moments)</code></pre>
+    probe_blend(cage.from_first, normal, moments, shares, irradiance, moved) / PROBE_LIGHT_SCALE,
+    usable_share(belongings, held, moments)
+);</code></pre>
   <p class="code-source"><code>probe_illuminance</code>, <code>probe_lookup.wgsl</code>.</p>
 <pre class="code"><code>// [ref:patry-2021-got-interior-mask-blend]
 fn belonging_share(blend: BelongingBlend, held: u32) -&gt; f32 {
@@ -481,17 +565,21 @@ fn usable_share(blend: BelongingBlend, held: array&lt;u32, 8&gt;, moments: array
 <section class="part prose" id="weights">
   <div class="part-mark">7 &middot; <code>probe_weight</code>, <code>probe_visibility</code></div>
   <h2>The weights</h2>
-  <p class="key-idea">Each Probe's weight is the product of three: how near it stands, how far it lies above the surface's plane, and whether, by what it holds, it can see the point. A weight too small to trust is crushed toward nothing, a disabled Probe's is none, and each is taken times its belonging's share and divided by the eight's sum.</p>
+  <p class="key-idea">Each Probe's weight is the product of three: how near it stands, how far it lies above the surface's plane, and whether, by what it holds, it can see the point, a bound that counts cubed. A weight too small to trust is crushed toward nothing, a disabled Probe's is none, and each is taken times its belonging's share and divided by the eight's sum.</p>
 <pre class="code"><code>// [ref:leblanc-conte-2025-acs-probe-weights]
 const PROBE_CRUSH_THRESHOLD: f32 = 0.2;
 
-// Snowdrop's weight [ref:kuenlin-2024-snowdrop-probe-sampling], and none from a disabled Probe.
-fn probe_weight(corner: u32, from_first: vec3&lt;f32&gt;, normal: vec3&lt;f32&gt;, moments: vec2&lt;f32&gt;) -&gt; f32 {
-    let to_probe = vec3&lt;f32&gt;(probe_cage_corner(corner)) - from_first;
-    let axis_weights = 1.0 - abs(to_probe);
+// Snowdrop's weight [ref:kuenlin-2024-snowdrop-probe-sampling] with the bound cubed
+// [ref:majercik-2019-ddgi-chebyshev-contrast], and none from a disabled Probe: trilinear about the grid point, the
+// rest toward the Probe where `moved` puts it [ref:nvidia-rtxgi-f33e496-relocated-probe-sampling].
+fn probe_weight(corner: u32, from_first: vec3&lt;f32&gt;, normal: vec3&lt;f32&gt;, moments: vec2&lt;f32&gt;, moved: vec3&lt;f32&gt;) -&gt; f32 {
+    let to_grid_point = vec3&lt;f32&gt;(probe_cage_corner(corner)) - from_first;
+    let axis_weights = 1.0 - abs(to_grid_point);
     let trilinear = saturate(axis_weights.x * axis_weights.y * axis_weights.z) + 1e-5;
+    let to_probe = to_grid_point + moved;
     let wrap = saturate((dot(to_probe, normal) + 1.0) * 0.5);
-    let visibility = probe_visibility(length(to_probe), moments);
+    let bound = probe_visibility(length(to_probe), moments);
+    let visibility = bound * bound * bound;
     let seen = max(wrap * wrap * visibility, 1e-6);
     let crushed = select(
         seen,
@@ -501,7 +589,7 @@ fn probe_weight(corner: u32, from_first: vec3&lt;f32&gt;, normal: vec3&lt;f32&gt
     return select(crushed * trilinear, 0.0, moments.x &lt; 0.0);
 }</code></pre>
   <p class="code-source"><code>probes.wgsl</code>.</p>
-  <p>This is Snowdrop's weight, read from its published listing. Trilinear: one minus the distance along each axis, multiplied, plus 1e-5 so that a cage the point sits on a face of keeps a little of each Probe. A wrap of the height: the Probe's signed distance in spacings from the plane through the sample point parallel to the surface, mapped from &minus;1 to 1 onto 0 to 1 and squared, so a Probe a spacing behind the surface counts for nothing and one in the plane for a quarter; a plain dot product of the normal and the direction to the Probe can rule out all eight. Visibility: Chebyshev's bound on the depth the Probe holds toward the point. The product is held at 1e-6 or more, and one under 0.2, the threshold Snowdrop and Assassin's Creed Shadows use, becomes w&sup3; / 0.2&sup2;, continuous at 0.2 and falling fast below it: faint light the visibility lets through stops counting. A disabled Probe holds a mean depth of &minus;1 toward every direction, which no traced distance is, and weighs nothing.</p>
+  <p>This is Snowdrop's weight, read from its published listing, with DDGI's cube of the visibility and each Probe taken where it stands. Trilinear, about the Probe's grid point whether or not the Probe has moved: one minus the distance along each axis, multiplied, plus 1e-5 so that a cage the point sits on a face of keeps a little of each Probe. A wrap of the height, toward the Probe itself: its signed distance in spacings from the plane through the sample point parallel to the surface, mapped from &minus;1 to 1 onto 0 to 1 and squared, so a Probe a spacing behind the surface counts for nothing and one in the plane for a quarter; a plain dot product of the normal and the direction to the Probe can rule out all eight. Visibility: Chebyshev's bound on the depth the Probe holds toward the point, cubed, so a Probe that half sees the point keeps an eighth of its weight and one that sees it whole keeps all. The product is held at 1e-6 or more, and one under 0.2, the threshold Snowdrop and Assassin's Creed Shadows use, becomes w&sup3; / 0.2&sup2;, continuous at 0.2 and falling fast below it: faint light the visibility lets through stops counting. A disabled Probe holds a mean depth of &minus;1 toward every direction, which no traced distance is, and weighs nothing.</p>
 <pre class="code"><code>// Chebyshev's one-tailed bound [ref:lauritzen-2007-vsm-chebyshev]; fp16 moments can leave σ² below 0.
 fn probe_visibility(distance: f32, moments: vec2&lt;f32&gt;) -&gt; f32 {
     let variance = max(moments.y - moments.x * moments.x, 0.0);
@@ -511,31 +599,23 @@ fn probe_visibility(distance: f32, moments: vec2&lt;f32&gt;) -&gt; f32 {
   <p class="code-source"><code>probes.wgsl</code>.</p>
   <p>The depth moments are the mean &mu; and mean square of the distance, in spacings, the Probe's rays travelled around that direction, so &sigma;&sup2; = E(x&sup2;) &minus; &mu;&sup2;. A point no farther than the mean is seen. Past it, the one-tailed Chebyshev inequality bounds the share of the Probe's view that reaches as far as the point by &sigma;&sup2; / (&sigma;&sup2; + (t &minus; &mu;)&sup2;), as a variance shadow map bounds the light reaching a receiver. Both moments are stored in fp16, whose rounding can leave E(x&sup2;) a hair under &mu;&sup2;, so &sigma;&sup2; is held at 0; a point past the mean with no variance is then unseen, and the bias keeps a surface's own points short of it.</p>
 <pre class="code"><code>let weights = array&lt;f32, 8&gt;(
-    shares[0] * probe_weight(0u, from_first, normal, moments[0]),
-    shares[1] * probe_weight(1u, from_first, normal, moments[1]),
-    shares[2] * probe_weight(2u, from_first, normal, moments[2]),
-    shares[3] * probe_weight(3u, from_first, normal, moments[3]),
-    shares[4] * probe_weight(4u, from_first, normal, moments[4]),
-    shares[5] * probe_weight(5u, from_first, normal, moments[5]),
-    shares[6] * probe_weight(6u, from_first, normal, moments[6]),
-    shares[7] * probe_weight(7u, from_first, normal, moments[7])
-);
-let weighted = weights[0] * irradiance[0] + weights[1] * irradiance[1] + weights[2] * irradiance[2]
-    + weights[3] * irradiance[3] + weights[4] * irradiance[4] + weights[5] * irradiance[5]
-    + weights[6] * irradiance[6] + weights[7] * irradiance[7];
-let weight_sum = weights[0] + weights[1] + weights[2] + weights[3] + weights[4] + weights[5]
-    + weights[6] + weights[7];
-// The smallest weight times the smallest share, 2⁻²⁴, is 1.5e-29, so only a cage of no weight, which lights
-// nothing, meets the bound.
-return weighted / max(weight_sum, 1e-30);</code></pre>
+    shares[0] * probe_weight(0u, from_first, normal, moments[0], moved[0]),
+    shares[1] * probe_weight(1u, from_first, normal, moments[1], moved[1]),
+    shares[2] * probe_weight(2u, from_first, normal, moments[2], moved[2]),
+    shares[3] * probe_weight(3u, from_first, normal, moments[3], moved[3]),
+    shares[4] * probe_weight(4u, from_first, normal, moments[4], moved[4]),
+    shares[5] * probe_weight(5u, from_first, normal, moments[5], moved[5]),
+    shares[6] * probe_weight(6u, from_first, normal, moments[6], moved[6]),
+    shares[7] * probe_weight(7u, from_first, normal, moments[7], moved[7])
+);</code></pre>
   <p class="code-source"><code>probe_blend</code>, <code>probes.wgsl</code>, each Probe written out by its corner's number, as Metal does not unroll a loop over a fragment's work.</p>
 </section>
 
 <section class="part prose" id="sum">
   <div class="part-mark">8 &middot; <code>ambient_luminance</code>, <code>hit_indirect_illuminance</code></div>
   <h2>Into the lit pass's sum, and a hit's</h2>
-  <p class="key-idea">The blend is irradiance in lux; the lit pass reflects it exactly as it reflected the constant ambient, so diffuse and rough specular light read the Probes alike, and a hit reflects it by its Bounce colour, so each update of the Probes carries light one bounce further.</p>
-  <p>A Probe stores irradiance times <code>PROBE_LIGHT_SCALE</code>, 0.0625, so <code>probe_illuminance</code> divides the blend back to lux. <code>lit</code> passes what <code>cascades_illuminance</code> returns to <code>ambient_luminance</code>, E/&pi; times the base colour, darkened by the Material's occlusion Channel, which glTF applies to indirect light only (<a href="lit-pass.html">The lit pass</a>): a dielectric's diffuse lobe and a metal's specular one each reflect about that much of light arriving from all around. A fragment past every Cascade's box takes the scene's ambient illuminance, the sky light alone, which is what every fragment takes with the Probes off.</p>
+  <p class="key-idea">The blend is irradiance in lux; the lit pass scales it by the contact term and reflects it as it reflects the constant ambient, so diffuse and rough specular light read the Probes alike, and a hit reflects it by its Bounce colour, so each update of the Probes carries light one bounce further.</p>
+  <p>A Probe stores irradiance times <code>PROBE_LIGHT_SCALE</code>, 0.0625, so <code>probe_illuminance</code> divides the blend back to lux. <code>lit</code> multiplies what <code>cascades_illuminance</code> returns by <span class="concept" data-term="Contact term" data-tip="The share of indirect light that reaches a pixel's nearest surface past geometry within the finest Cascade's spacing, found each frame from the depth target and the Surface normals (Temporal class a), by which the lit pass scales indirect light; direct light keeps its traced shadows. It darkens what the Probes, spaced wider, cannot: under a ball, at a wall's foot.">the contact term</span>'s visibility at the pixel, raised for the light the surfaces about it give back (<code>multi_bounce</code>, GTAO's fit in visibility and albedo): the Probes stand a metre and more apart, and the contact term is the darkening between surfaces closer than that (<a href="contact-pass.html">The contact pass</a>). The product goes to <code>ambient_luminance</code>, E/&pi; times the base colour, darkened by the Material's occlusion Channel, which glTF applies to indirect light only (<a href="lit-pass.html">The lit pass</a>): a dielectric's diffuse lobe and a metal's specular one each reflect about that much of light arriving from all around. The sum of that, the direct light and the emissive is then hazed over the air before the fragment. A fragment past every Cascade's box takes the scene's ambient illuminance, the sky light alone, which is what every fragment takes with the Probes off: in <code>house</code>, <code>town</code> and <code>world</code> the sky's illuminance on level ground, which the sky pass writes each frame, and 10,000 lx in the scenes with no sky.</p>
 <pre class="code"><code>// The light the Probes held, the frame before
 // [ref:majercik-2019-ddgi-multiple-bounces], at a hit at `from_camera`
 // facing `normal`, met along `direction`. Past the Cascades it
@@ -546,6 +626,7 @@ fn hit_indirect_illuminance(from_camera: vec3&lt;f32&gt;, normal: vec3&lt;f32&gt
     let last = CASCADE_COUNT - 1u;
     let none_filled = any(probe_cascades[last].filled_first + 1u &gt;= probe_cascades[last].filled_end);
     let outside = select(light.ambient_illuminance.rgb, vec3&lt;f32&gt;(0.0), none_filled);
+    hit_lookup_bias = probe_sample_bias(facing, -direction);
     return cascades_illuminance(from_camera, facing, -direction, outside);
 }</code></pre>
   <p class="code-source"><code>probe_trace.wgsl</code>.</p>
@@ -556,6 +637,18 @@ fn lookup_normal(normal: vec3&lt;f32&gt;, direction: vec3&lt;f32&gt;) -&gt; vec3
 }</code></pre>
   <p class="code-source"><code>hit_shading.wgsl</code>.</p>
   <p>At a probe ray's hit the trace asks the same Cascades for the light the Probes held the frame before, and <code>shade_hit</code> reflects it by the hit's Bounce colour, its diffuse colour over &pi;, which a metal has none of. The Probes are read along the hit's normal, or against the ray where the hit's triangle spans no area, as a zero normal has no octahedral coordinates. Past the Cascades a hit takes the sky's light, and while no cage of the last Cascade is filled none, so the first updates of a room no light reaches store no sky in it.</p>
+<pre class="code"><code>// A Probe's light along `normal`, carried to the hit along `normal` from where the optimizer moved the Probe by its
+// translational gradient [ref:ward-heckbert-1992-gradient-interpolation].
+fn probe_irradiance_along(cascade: u32, cage: ProbeCage, corner: u32, normal: vec3&lt;f32&gt;, moved: vec3&lt;f32&gt;) -&gt; vec4&lt;f32&gt; {
+    let stored = stored_probe(cage.first + probe_cage_corner(corner), probe_cascades[cascade].scroll);
+    let coordinates = probe_map_coordinates(stored, normal, PROBE_IRRADIANCE_SIDE_TEXELS);
+    let held = textureSampleLevel(probe_irradiance, probe_sampler, coordinates, cascade, 0.0);
+    let gradient = textureSampleLevel(probe_irradiance_gradient, probe_sampler, coordinates, cascade, 0.0).rgb;
+    let steps = probe_carry_steps(cage.from_first - moved, hit_lookup_bias, corner, normal);
+    return vec4&lt;f32&gt;(probe_light_carried(held.rgb, gradient, steps), held.a);
+}</code></pre>
+  <p class="code-source"><code>probe_trace.wgsl</code>, the trace's <code>probe_irradiance_along</code>.</p>
+  <p>A hit reads each Probe's light where the hit lies, not where the Probe stands: the Probe update keeps, beside each texel of irradiance, how that light changes for each spacing the Probe moves along the texel's direction, and the hit adds that change over its own distance from the Probe along the normal, less the bias, held at none or more. The lit pass takes the light as held (Why this way).</p>
 </section>
 
 <section class="part prose" id="tests">
@@ -568,21 +661,31 @@ fn lookup_normal(normal: vec3&lt;f32&gt;, direction: vec3&lt;f32&gt;) -&gt; vec3
     <tbody>
       <tr><td><code>with_the_probes_on_the_ground_under_the_roof_darkens_and_the_open_ground_does_not</code></td><td><code>src/render/main_pass.rs</code></td><td><code>house</code>, 34 frames at 320&times;180, which fill every Cascade, each view held still and the static TLAS waited for, both at the rooms' exposure: room B's floor 0.6 m past the sun patch reads under a quarter of its level with the Probes off, the yard's grass in the ball's shadow over 85% of its own, and the floor darker than the grass</td></tr>
       <tr><td><code>the_floor_takes_the_constant_ambient_until_the_probes_about_it_are_filled</code></td><td><code>src/render/main_pass.rs</code></td><td>a camera 1 km over <code>house</code> until every Cascade is filled, then in room B: its floor reads as with the Probes off, to a level, through the 8 frames that fill the finest Cascade, then under a quarter of that, and still on the frame the camera moves a metre and the Cascade steps</td></tr>
-      <tr><td><code>no_surface_inside_a_cascade_reads_a_constant_ambient</code></td><td><code>tests/house.rs</code></td><td><code>house</code>'s first Golden frame, room A with its door shut and its lamp off: lit by the Probes no pixel reads more than the dither's one 8-bit step; with them off every pixel reads above it</td></tr>
+      <tr><td><code>no_surface_inside_a_cascade_reads_a_constant_ambient</code></td><td><code>tests/house.rs</code></td><td><code>house</code>'s first Golden frame, room A with its door shut and its lamp off: lit by the Probes no pixel reads more than two 8-bit steps, the dither's one and the haze of the air before the walls; with them off every pixel reads above two</td></tr>
       <tr><td><code>a_cascades_share_falls_to_none_over_the_last_two_spacings_of_its_box</code></td><td><code>src/render/shader_function_tests.rs</code></td><td>a cage's first Probe and its Cascade's share at points inside a box, near its faces and past them: 1 two spacings and more inside, 0 on a face and past it, in proportion between, and 0 in an empty box</td></tr>
+      <tr><td><code>the_lookups_box_stands_about_its_centre_within_the_filled_probes</code></td><td><code>src/render/probes.rs</code></td><td>a Cascade with a lag of two spacings is read 12, 6 and 12 spacings about its centre, cut to the filled Probes, and nowhere while none is filled</td></tr>
+      <tr><td><code>a_lookup_box_stays_while_the_camera_strays_within_its_lag_but_up</code></td><td><code>src/render/probes.rs</code></td><td>a camera that strays within the lag along X and Z leaves the centre where it is; one that rises takes it along</td></tr>
+      <tr><td><code>a_lookup_box_slides_at_twice_the_cameras_speed_and_stops_with_it</code></td><td><code>src/render/probes.rs</code></td><td>past the lag the centre moves at most twice the camera's step a frame, trails it by the lag at most and stops when it does; a jump takes it to the camera at once</td></tr>
+      <tr><td><code>a_lookup_box_closes_on_a_camera_that_turns</code></td><td><code>src/render/probes.rs</code></td><td>a centre behind along Z goes on closing on a camera that turns and walks along X</td></tr>
       <tr><td><code>a_cascade_gives_its_share_of_what_the_finer_ones_leave</code></td><td><code>src/render/shader_function_tests.rs</code></td><td>two Cascades and the light past them: each gives its share of what the finer one leaves and the last light the rest, a uniform field comes back whatever the shares, and a cage with part of a point's light passes the rest of its share to the next Cascade and none of it to the last light</td></tr>
       <tr><td><code>an_evenly_lit_floor_takes_no_step_across_a_cascades_edge</code></td><td><code>src/render/renderer.rs</code></td><td>a floor across each Cascade's edge, 96 columns: under an open sky no column steps by a level; under a ceiling that no wider Cascade has Probes beneath, the floor goes dark past the Cascade's edge, or takes the sky past the last one's, by 32 levels or more and at most an eighth of that between two columns</td></tr>
       <tr><td><code>a_floor_the_last_cascade_has_no_usable_probe_for_fades_to_the_sky</code></td><td><code>src/render/renderer.rs</code></td><td>a floor whose Interior volume holds no Probe of the 24 m Cascade, under a sky of 10,000 lx: dark inside that Cascade's box and the sky's light past it, a change of 32 levels or more, at most an eighth of it between two columns</td></tr>
       <tr><td><code>a_probes_visibility_is_chebyshevs_one_tailed_bound_on_its_depth_moments</code></td><td><code>src/render/shader_function_tests.rs</code></td><td>the visibility at distances from 0 to 4 spacings against the bound's closed form, for variances above zero, zero, and below zero as fp16 can leave them</td></tr>
-      <tr><td><code>a_cages_weights_are_snowdrops_over_their_sum_and_sum_to_one</code></td><td><code>src/render/shader_function_tests.rs</code></td><td>each Probe's part of the blend, read as the blend of a field lit at that Probe alone, against an f64 reference of Snowdrop's weight times the Probe's share, at points across the cage, five normals, and depth moments that let all, none or every other Probe see the point, or disable every other one; the eight sum to one</td></tr>
+      <tr><td><code>a_cages_weights_are_snowdrops_over_their_sum_and_sum_to_one</code></td><td><code>src/render/shader_function_tests.rs</code></td><td>each Probe's part of the blend, read as the blend of a field lit at that Probe alone, against an f64 reference of Snowdrop's weight, its visibility cubed, times the Probe's share, with the Probes on their grid points and moved off them, at points across the cage, five normals, and depth moments that let all, none or every other Probe see the point, or disable every other one; the eight sum to one</td></tr>
+      <tr><td><code>an_occluded_probe_barely_moves_the_light_of_a_point_it_cannot_see</code></td><td><code>src/render/shader_function_tests.rs</code></td><td>a wall over a table, lit by the Probe above the table: the dark Probe beneath, whose depth moments spread as those of the Probe under <code>house</code>'s table do, moves the wall's light by 1% at most</td></tr>
       <tr><td><code>a_uniform_field_of_probes_returns_its_irradiance_at_any_point_and_normal</code></td><td><code>src/render/shader_function_tests.rs</code></td><td>the same cases with every Probe holding one irradiance, from 0.001 to fp16's largest: the blend returns it</td></tr>
       <tr><td><code>a_cage_of_disabled_probes_lights_nothing</code></td><td><code>src/render/shader_function_tests.rs</code></td><td>a cage of eight disabled Probes lights nothing, whatever they hold</td></tr>
       <tr><td><code>the_ground_beside_a_box_over_a_probe_reads_as_without_the_box</code></td><td><code>src/render/renderer.rs</code></td><td>a black box over a Probe disables it, and the ground 2 cm beside the box reads as with no box there, to a level of 8 bits</td></tr>
       <tr><td><code>a_cage_has_the_shares_of_the_belongings_its_usable_probes_are_of</code></td><td><code>src/render/shader_function_tests.rs</code></td><td>a cage with the one Probe of the point's belonging at each corner in turn, the one of the belonging past its Opening opposite and the rest of a third: its usable share with either, both or neither of the two disabled</td></tr>
       <tr><td><code>a_fragment_takes_no_light_from_a_probe_of_another_belonging</code></td><td><code>src/render/renderer.rs</code></td><td>a wall 4 cm thick whose far face emits: the ground 10 cm beyond it reads as with the face black, to a level of 8 bits, where the point and the Probes beside the face belong to different Interior volumes, or one of them to none</td></tr>
-      <tr><td><code>a_point_whose_cage_has_no_usable_probe_takes_the_next_cascades_light</code></td><td><code>src/render/interior_volumes.rs</code></td><td><code>house</code>'s wall between the rooms, 6 to 34 cm up beside room B's crate, whose cage holds its one Probe of room B above the ground inside the crate: the wall reads over 20 levels, from the next Cascade</td></tr>
-      <tr><td><code>a_probes_map_is_sampled_at_the_texel_facing_a_direction_inside_its_gutter</code></td><td><code>src/render/shader_function_tests.rs</code></td><td>for the first and last Probes, on maps of 8 and 16 texels, each texel's direction is sampled at that texel's centre in that Probe's map, and &minus;Z and +X at half a texel inside the edge</td></tr>
+      <tr><td><code>a_point_whose_cage_has_no_usable_probe_takes_the_next_cascades_light</code></td><td><code>src/render/interior_volumes.rs</code></td><td><code>house</code>'s wall between the rooms, 6 to 34 cm up beside room B's crate, in the cage whose one Probe of room B above the ground has its grid point inside the crate: the wall reads over 20 levels, with the door shut and no sun</td></tr>
+      <tr><td><code>a_probes_map_is_sampled_at_the_texel_facing_a_direction_inside_its_gutter</code></td><td><code>src/render/shader_function_tests.rs</code></td><td>for the first and last Probes, on maps of 8 and 16 texels inside their gutters, each texel's direction is sampled at that texel's centre in that Probe's map, and &minus;Z and +X at the map's edge, to 0.002 of a texel</td></tr>
+      <tr><td><code>a_probes_map_is_read_without_a_step_across_its_folded_edges</code></td><td><code>src/render/shader_function_tests.rs</code></td><td>a map holding each texel's own direction, its gutter filled by the fold, read toward two directions 0.0002 apart either side of each fold, of &minus;Z and of the equator: the two reads lie within 0.001</td></tr>
+      <tr><td><code>a_gutter_texel_duplicates_the_texel_the_octahedrons_fold_mirrors</code></td><td><code>src/render/shader_function_tests.rs</code></td><td>which texel each gutter texel repeats, on maps of 8 and 16: the one mirrored along the edge, and past a corner the opposite corner</td></tr>
+      <tr><td><code>each_gutter_texel_holds_the_bits_of_the_texel_its_edge_mirrors</code></td><td><code>src/render/renderer.rs</code></td><td>after frames that update the Probes over an emissive plane, every gutter texel of the irradiance and the depth moments holds the bits of the texel it repeats</td></tr>
       <tr><td><code>the_probes_are_read_along_a_hits_normal_or_against_its_ray_without_one</code></td><td><code>src/render/shader_function_tests.rs</code></td><td>a hit's normal is the direction the Probes are read along, or the ray's reverse where that normal is zero or too short</td></tr>
+      <tr><td><code>a_hit_is_carried_from_each_corner_of_its_cage_along_its_normal</code></td><td><code>src/render/shader_function_tests.rs</code></td><td>how far past each corner of its cage a hit lies along its normal, the bias left out, against the closed form</td></tr>
+      <tr><td><code>a_probes_light_is_carried_along_its_gradient_down_to_none</code></td><td><code>src/render/shader_function_tests.rs</code></td><td>a Probe's light carried by its gradient: as held with no steps or no gradient, by the steps times the gradient either way, and never below none</td></tr>
       <tr><td><code>capture_and_an_unpublished_bench_turn_the_probes_off</code></td><td><code>src/bin/praxis.rs</code></td><td><code>capture</code> keeps the Probes on; <code>--no-probes</code> turns them off for a capture and for a <code>bench</code> that publishes nothing, and is refused on a bench that publishes, beside <code>--probe-view</code> and on other commands</td></tr>
       <tr><td><code>every_module_parses_and_validates</code>, <code>every_binding_is_visible_to_exactly_the_stages_that_use_it</code></td><td><code>src/render/shader_tests.rs</code></td><td>the main module and the trace validate with the lookup's parts, and each binding is visible to exactly the stages that read it</td></tr>
       <tr><td>the Goldens</td><td><code>tests/goldens.rs</code></td><td>every Reference scene's <span class="concept" data-term="Golden" data-tip="A committed image that a Reference scene must reproduce within tolerance.">Golden</span> frames are captured with the Probes on, as Praxis ships, so the lookup's light is in each</td></tr>
@@ -595,25 +698,25 @@ fn lookup_normal(normal: vec3&lt;f32&gt;, direction: vec3&lt;f32&gt;) -&gt; vec3
 <section class="part prose" id="cost">
   <div class="part-mark">10 &middot; <code>praxis report bench/baselines/&lt;adapter&gt;</code></div>
   <h2>What it costs</h2>
-  <p class="key-idea">The lookup's time is the lit pass's, and no <span class="concept" data-term="Baseline" data-tip="The recorded measurements of a Reference scene on one adapter and backend: the reference machine, where Budgets are judged against it; CI's lavapipe, where only its counters are judged; or the RTX 2070 SUPER, the hardware floor benched for comparison, on Vulkan and on DX12.">Baseline</span> separates it: the M4 Pro's, recorded with the Probes on as Praxis ships, hold it in every lit pass, and the RTX 2070 SUPER's, recorded with them off, hold none.</p>
-  <p>What a fragment pays follows from where it lies. One inside the finest box, past its fade, with a usable Probe of each of its belongings, reads one Cascade: sixteen samples, the walk over the frame's Interior boxes and Openings, and the eight weights. In a fade, or where a cage has no usable Probe, it reads the next Cascade too, sixteen samples more, up to four Cascades; past every box it takes no sample. A hit in the Probe update pays the same, in the update's time.</p>
+  <p class="key-idea">The lookup's time is the lit pass's, and no <span class="concept" data-term="Baseline" data-tip="The recorded measurements of a Reference scene on one adapter and backend: the reference machine, where Budgets are judged against it; CI's lavapipe, where only its counters are judged; or the RTX 2070 SUPER, the hardware floor benched for comparison, on Vulkan and on DX12.">Baseline</span> separates it: every one is recorded with the Probes on, as Praxis ships, so every lit pass below holds the lookup.</p>
+  <p>What a fragment pays follows from where it lies. One inside the finest box, past its fade, with a usable Probe of each of its belongings, reads one Cascade: sixteen samples, eight state words, the walk over the frame's Interior boxes and Openings, and the eight weights. In a fade, or where a cage has no usable Probe, it reads the next Cascade too, as much again, up to four Cascades; past every box it takes no sample. A hit in the Probe update pays the same and eight samples of the gradient for each Cascade, in the update's time.</p>
   <div class="table-wrap">
   <table class="facts compact">
-    <thead><tr><th>Scene</th><th>Adapter</th><th>Probes</th><th class="n"><code>lit_pass</code></th><th class="n"><code>lit_pass</code>, rays off</th><th class="n">GPU frame</th></tr></thead>
+    <thead><tr><th>Scene</th><th>Adapter</th><th class="n"><code>lit_pass</code></th><th class="n"><code>lit_pass</code>, rays off</th><th class="n">GPU frame</th></tr></thead>
     <tbody>
-      <tr><td><code>house</code></td><td>Apple M4 Pro, Metal</td><td>on</td><td class="n">2,000.1</td><td class="n">1,969.7</td><td class="n">8,285.4</td></tr>
-      <tr><td><code>house</code></td><td>RTX 2070 SUPER, Vulkan</td><td>off</td><td class="n">421.9</td><td class="n">408.9</td><td class="n">3,021.6</td></tr>
-      <tr><td><code>house</code></td><td>RTX 2070 SUPER, DX12</td><td>off</td><td class="n">461.9</td><td class="n">437.7</td><td class="n">2,903.4</td></tr>
-      <tr><td><code>town</code></td><td>Apple M4 Pro, Metal</td><td>on</td><td class="n">4,429.5</td><td class="n">5,060.0</td><td class="n">19,673.0</td></tr>
-      <tr><td><code>town</code></td><td>RTX 2070 SUPER, Vulkan</td><td>off</td><td class="n">2,361.2</td><td class="n">2,115.6</td><td class="n">8,605.4</td></tr>
-      <tr><td><code>town</code></td><td>RTX 2070 SUPER, DX12</td><td>off</td><td class="n">2,503.1</td><td class="n">2,289.7</td><td class="n">8,077.6</td></tr>
-      <tr><td><code>world</code></td><td>Apple M4 Pro, Metal</td><td>on</td><td class="n">2,287.8</td><td class="n">2,297.6</td><td class="n">8,362.4</td></tr>
-      <tr><td><code>world</code></td><td>RTX 2070 SUPER, Vulkan</td><td>off</td><td class="n">542.3</td><td class="n">512.0</td><td class="n">3,785.9</td></tr>
-      <tr><td><code>world</code></td><td>RTX 2070 SUPER, DX12</td><td>off</td><td class="n">601.2</td><td class="n">567.2</td><td class="n">3,403.5</td></tr>
+      <tr><td><code>house</code></td><td>Apple M4 Pro, Metal</td><td class="n">1,884.7</td><td class="n">1,775.2</td><td class="n">12,519.3</td></tr>
+      <tr><td><code>house</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">962.9</td><td class="n">940.8</td><td class="n">4,025.3</td></tr>
+      <tr><td><code>house</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">1,024.0</td><td class="n">1,003.5</td><td class="n">4,183.0</td></tr>
+      <tr><td><code>town</code></td><td>Apple M4 Pro, Metal</td><td class="n">6,350.2</td><td class="n">6,357.8</td><td class="n">24,231.0</td></tr>
+      <tr><td><code>town</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">2,484.2</td><td class="n">2,246.7</td><td class="n">8,561.2</td></tr>
+      <tr><td><code>town</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">2,741.2</td><td class="n">2,502.9</td><td class="n">9,201.2</td></tr>
+      <tr><td><code>world</code></td><td>Apple M4 Pro, Metal</td><td class="n">1,977.4</td><td class="n">1,893.6</td><td class="n">12,585.2</td></tr>
+      <tr><td><code>world</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">978.0</td><td class="n">931.8</td><td class="n">4,723.2</td></tr>
+      <tr><td><code>world</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">1,095.7</td><td class="n">1,046.7</td><td class="n">4,976.4</td></tr>
     </tbody>
   </table>
   </div>
-  <p class="note">Medians in microseconds from <code>bench/baselines/apple-m4-pro</code>, <code>nvidia-geforce-rtx-2070-super</code> and <code>nvidia-geforce-rtx-2070-super-dx12</code> at the commit above, release builds at 2560&times;1440 with 4x MSAA over 1,800 measured frames, 3,352 on <code>world</code>, as <code>praxis report</code> prints them; rays off is the lit pass within ADR 0019's gate. The M4 Pro's were recorded on 2026-12-02 with the Probes on, so its lit pass holds the lookup, and on Metal the Probe update may run beside it; the RTX 2070 SUPER's on 2026-11-24, <code>house</code>'s on 2026-11-28, from earlier engine sources with the Probes off, so a row compares with the rows of its own adapter. CI's lavapipe Baselines, whose counters alone are judged, are left out. What the lookup itself adds, an A/B build measured on the M4 Pro:</p>
+  <p class="note">Medians in microseconds from <code>bench/baselines/apple-m4-pro</code>, <code>nvidia-geforce-rtx-2070-super</code> and <code>nvidia-geforce-rtx-2070-super-dx12</code> at the commit above, release builds at 2560&times;1440 with 4x MSAA over 1,800 measured frames, 3,352 on <code>world</code>, as <code>praxis report</code> prints them; rays off is the lit pass within ADR 0019's gate. The M4 Pro's were recorded on 2026-12-14, on a machine another Praxis process shared, from an engine source whose lit pass reads the Probes' offsets, the contact term and the haze and whose lookup box stands about the camera; on Metal the Probe update may run beside the lit pass. The RTX 2070 SUPER's were recorded on 2026-12-07 from an earlier engine source with none of the three, so a row compares with the rows of its own adapter. CI's lavapipe Baselines, whose counters alone are judged, are left out. What the lookup of 6fbec51a adds, an A/B build measured on the M4 Pro; that lookup reads no state word, clamps each sample inside its map and stands its box about the camera:</p>
   <div class="table-wrap">
   <table class="facts compact">
     <thead><tr><th><code>town</code>, Apple M4 Pro, 2560&times;1440, the Probes updating, medians of three rounds, &micro;s</th><th class="n">Without the lookup</th><th class="n">With it</th><th class="n">Difference</th></tr></thead>
@@ -624,24 +727,28 @@ fn lookup_normal(normal: vec3&lt;f32&gt;, direction: vec3&lt;f32&gt;) -&gt; vec3
     </tbody>
   </table>
   </div>
-  <p class="note">Medians of GPU time over three interleaved rounds of <code>praxis bench</code> on 2026-12-02, from one release build whose lit pass leaves the lookup out under an environment variable, its lookup and lit pass the same as at the commit above; each run was stamped not quiet, at a one-minute load of 2.2 to 2.5 from other work. The gate and the frame overlap with the Probe update on Metal, so their differences are not the lit pass's.</p>
+  <p class="note">Medians of GPU time over three interleaved rounds of <code>praxis bench</code> on 2026-12-02, from one release build whose lit pass leaves the lookup out under an environment variable, its lookup and lit pass those of 6fbec51a; each run was stamped not quiet, at a one-minute load of 2.2 to 2.5 from other work. The gate and the frame overlap with the Probe update on Metal, so their differences are not the lit pass's.</p>
 </section>
 
 <section class="part prose" id="why">
   <div class="part-mark">11 &middot; ADRs 0008, 0014, 0019, 0020</div>
   <h2>Why this way</h2>
-  <p><b>The shipped weights, not one of their own.</b> Every shipped lookup read that holds depth moments follows DDGI: a trilinear weight, a weight on the normal, a Chebyshev test, a sample point moved off the surface, and small weights crushed (<code>docs/research/probe-lookup-and-leaks.md</code>). Snowdrop's listing gives each of them as code, so the lookup is that listing's weights, with DDGI 2021's bias for the sample point, whose paper gives it as an equation.</p>
+  <p><b>The shipped weights, not one of their own.</b> Every shipped lookup read that holds depth moments follows DDGI: a trilinear weight, a weight on the normal, a Chebyshev test, a sample point moved off the surface, and small weights crushed (<code>docs/research/probe-lookup-and-leaks.md</code>). Snowdrop's listing gives each of them as code, so the lookup is that listing's weights, with DDGI 2021's bias for the sample point, whose paper gives it as an equation, and DDGI 2019's cube of the visibility, from the code published with its paper.</p>
+  <p><b>The visibility cubed.</b> A Probe that half sees a point, as one behind a thin wall can by its depth moments, loses most of its weight, and one that sees it whole loses none. In <code>house</code>, whose rooms share a wall 0.1 m thick, room A's lamp gives its own room's Probes 2,067 lx and room B's 0.024 lx with no Interior volume to part them (ADR 0020).</p>
+  <p><b>Trilinear about the grid, the rest toward the Probe.</b> NVIDIA's RTXGI samples relocated Probes so: its trilinear weight leaves the relocation out, and its distance and direction to each Probe take it in. The lookup does the same.</p>
   <p><b>The whole cage at the moved point.</b> DDGI 2021 adds its bias to the point for the visibility test; Assassin's Creed Shadows builds every Probe's weight at the offset position, and Snowdrop's listing reads one sampling position throughout. The lookup takes the moved point for the cage, its trilinear weights and its wraps too, so the Probes it weights are the ones whose visibility it reads (<code>docs/audit/deviations.md</code>).</p>
   <p><b>A wrap of the height, not DDGI 2019's soft threshold.</b> DDGI 2019 describes its normal weight as a soft threshold that falls off smoothly toward a zero dot product, without the formula in the paper. Snowdrop's wrap is written out, measures how far behind the surface's plane a Probe stands rather than its angle, and never rules out all eight.</p>
   <p><b>A shader module per switch, not a branch or a stand-in texture.</b> A uniform branch around the lit pass's shading cost the M4 Pro's main pass 10 to 12%; a branch on a pipeline constant would cost nothing, but the stage would still read the Probe bindings, and with the Probes off the Renderer creates no Cascade to bind. Stand-in textures would show in GPU memory and move every Baseline's counters. Splitting the stage's own function, so that a twin could call the lookup between its halves, moved ten of the gallery's images by one 8-bit step with the switch off, by how the Metal compiler rounds; calling one function that a part defines kept the stage whole, and its off form drew the gallery bit for bit as before the lookup.</p>
-  <p><b>Samples clamped inside the map, not a border.</b> DDGI packs its maps into an atlas &ldquo;with duplicated gutter regions to allow bilinear interpolation without any boundary artifacts&rdquo;. The Probe update writes the maps edge to edge with no border, and the lookup keeps its samples half a texel inside each, where they cannot reach a neighbour, at the price of the blend across the octahedron's seams.</p>
+  <p><b>A gutter about each map, read by one sample.</b> DDGI packs its maps into an atlas &ldquo;with duplicated gutter regions to allow bilinear interpolation without any boundary artifacts&rdquo;. Samples held half a texel inside a map step where two directions either side of a fold read mirrored texels, which drew two arcs across a ball in <code>house</code>. A read of four texels with the fold applied to those past an edge needs no gutter and gives the same image, and it took <code>house</code>'s lit pass on the M4 Pro from 2.0 to 4.2 ms. The levels lie eight across so the depth moments fit the Capability floor's 8,192 texels; one row of sixteen is 9,216.</p>
   <p><b>No ray in the lit pass.</b> A ray query left in the lit pass's shader cost it 0.9 to 3.9 ms on the M4 Pro even where it never ran (ADR 0019), and 8 rays a pixel at 2560&times;1440 is 29.5 million a frame (ADR 0020); the Probes carry visibility in their depth moments instead.</p>
   <p><b>Nested Cascades read finest first, faded at their edges.</b> DDGI 2021 reads its volumes in density order, fades each over its last grid cell and skips the rest once the weights reach one; the lookup does the same over a fade of two spacings, as Godot's SDFGI fades over two cells, since where the finest Cascade's edge crosses a wall the Cascades differ most and a wider fade shows it less (<code>docs/audit/deviations.md</code>). Up to 8 m apart the Probes read the ground of <code>world</code>'s street as they do 1 m apart, and 24 m is the finest whole-metre outer spacing that covers the 256 m Load radius.</p>
-  <p><b>A box about the camera, cut to the filled Probes.</b> A box that moves with the camera moves the edge where one Cascade gives way to the next with it, not by planes as the Cascade steps. Its bounds are those of the Probes that stood in every place of the last cycle of updates, so the lit pass reads no state per Probe to know which are filled.</p>
+  <p><b>A box that lags behind the camera, cut to the filled Probes.</b> A Cascade 3 m apart lights a car, a kerb or the foot of a wall differently from one 1 m apart. A box that moves with the camera slides that difference, in the band where one gives way to the next, over walls that stand still. One that stays until the camera strays two spacings keeps that band where it is while a camera looks about, and slides it only while the camera walks. NVIDIA's RTXGI moves a volume once its anchor is a spacing off in the same way. A fade of four spacings in place of the lag lowers the largest changes and raises the number of small ones. The last Cascade has no lag: its fade lies past <code>world</code>'s Load radius, and its reach must stay past it. The bounds are those of the Probes that stood in every place of the last cycle of updates, so the lookup tests no Probe's state to know which are filled.</p>
+  <p><b>A hit's box about the camera itself.</b> A hit that read the lagging box would store light that depends on the camera's path: a build that did so failed the tests that hold the Probes to the same light after a walk and 100 km out.</p>
+  <p><b>A pixel takes a Probe's light as held.</b> Carried by its gradient, as a hit takes it, the light leaves <code>house</code>'s wall over room A's table 0.39 EV brighter than Cycles draws it, where as held it is 0.08 EV brighter, and the wall's unevenness grows from 9.0 to 12.7 8-bit steps (<code>scripts/cycles-reference/DIFFERENCES.md</code>).</p>
   <p><b>The lowest Probe from the camera, and a skip.</b> The point is placed from the lowest Probe's offset from the camera, taken in f64 on the CPU, and the Cascades too fine to reach it are skipped first. Four Cascades read with the Anchor arithmetic in the shader and no skip added 668 &micro;s to <code>town</code>'s lit pass over one Cascade on the M4 Pro; with the offset and the skip, 372 &micro;s.</p>
   <p><b>The walk branches.</b> Its branches skip samples: with one Cascade, returning the ambient before the samples outside the filled Probes took 1.38 ms off <code>town</code>'s lit pass on the M4 Pro and cost <code>house</code> nothing.</p>
-  <p><b>The belonging in the irradiance's alpha.</b> The lookup samples the irradiance anyway, so a Probe's belonging costs it no read. Read from the Probes' state words, a buffer the update's compute pass writes, it held that whole pass behind the lit pass on Metal: 427 &micro;s more GPU frame on <code>house</code> and 466 &micro;s on <code>town</code>.</p>
-  <p><b>Disabled in the depth moments.</b> A disabled Probe's mean depth is &minus;1 toward every direction, so its weight is zero from what the lookup samples already, and the lit pass binds nothing more for it.</p>
+  <p><b>The belonging in the irradiance's alpha.</b> The lookup samples the irradiance anyway, so a Probe's belonging costs it no read of its own, and the Probe's state word has no bit to spare for it: two hold the state, three the optimizer's iterations and 27 the offset.</p>
+  <p><b>Disabled in the depth moments.</b> A disabled Probe's mean depth is &minus;1 toward every direction, so its weight is zero from what the lookup samples already.</p>
   <p><b>A cage with no usable Probe passes on to a Cascade, not to the sky.</b> A coarser Cascade's Probe of the point's belonging stands in the same Interior volume, while the sky's light would leak into a room; falling back to weights blind to belonging, as Ghost of Tsushima does where its mask leaves none, would light a room with the Probes past its wall (<code>docs/audit/deviations.md</code>).</p>
 </section>
 
@@ -649,10 +756,10 @@ fn lookup_normal(normal: vec3&lt;f32&gt;, direction: vec3&lt;f32&gt;) -&gt; vec3
   <div class="part-mark">12</div>
   <h2>Limits</h2>
   <p><b>Sky light past the last Cascade.</b> Past 336 m from the camera along X and Z and 144 m along Y, a point takes the scene's ambient illuminance, faded in over the last Cascade's last two spacings: no Probe holds what stands there.</p>
+  <p><b>The Cascades disagree near small things.</b> Where a box slides past a car or a kerb, the light there changes from the finer Cascade's to the coarser's: a grid 3 m apart does not resolve what one 1 m apart does. The lag makes it rarer, not smaller.</p>
   <p><b>A box's edge by planes at speed.</b> A camera that moves more than a spacing in a cycle of a Cascade's updates outruns its filled Probes: the box is cut to them, and its edge, with the fade to the next Cascade, moves by planes.</p>
-  <p><b>Dark where no Cascade has a usable Probe.</b> Where no Cascade's cage has a usable Probe of a point's belonging, the shares sum to under one and the point reads darker than its light; the sky does not stand in. Where the last of a point's own Probes leaves its cage, finer light meets coarser at the cage's face, which <code>house</code> shows faintly at the gap beside room B's crate.</p>
+  <p><b>Dark where no Cascade has a usable Probe.</b> Where no Cascade's cage has a usable Probe of a point's belonging, the shares sum to under one and the point reads darker than its light; the sky does not stand in. Where the last of a point's own Probes leaves its cage, finer light meets coarser at the cage's face.</p>
   <p><b>The normal's direction alone.</b> Rough specular reflection takes the irradiance along the normal, as diffuse does, not the light around the reflected direction.</p>
-  <p><b>No wrap at the seams.</b> Clamped inside its map, a sample near the octahedron's edges reads the edge texel, where a bordered map would blend across the seam.</p>
 </section>
 
 <section class="part prose" id="sources">
@@ -664,13 +771,15 @@ fn lookup_normal(normal: vec3&lt;f32&gt;, direction: vec3&lt;f32&gt;) -&gt; vec3
     <dt><a href="https://media.gdcvault.com/gdc2024/Slides/GDC+slide+presentations/Kuenlib_Quentin_Raytracing_In_Snowdrop.pdf">Kuenlin, Raytracing in Snowdrop, GDC 2024</a></dt><dd>the trilinear weight, the wrap of a Probe's height, the floor and the crush, the Volume Sampling listing; <code>kuenlin-2024-snowdrop-probe-sampling</code></dd>
     <dt><a href="https://advances.realtimerendering.com/s2025/content/Advances%202025%20-%20Raytracing%20the%20world%20of%20Assassin's%20Creed%20Shadows.pdf">Leblanc and Conte, Ray Tracing the World of Assassin's Creed Shadows, SIGGRAPH 2025 Advances</a></dt><dd>the crush below 0.2; <code>leblanc-conte-2025-acs-probe-weights</code></dd>
     <dt><a href="https://developer.nvidia.com/gpugems/gpugems3/part-ii-light-and-shadows/chapter-8-summed-area-variance-shadow-maps">Lauritzen, Summed-Area Variance Shadow Maps, GPU Gems 3, chapter 8, 2007</a></dt><dd>Chebyshev's one-tailed bound on two moments, as variance shadow maps test a shadow; <code>lauritzen-2007-vsm-chebyshev</code></dd>
-    <dt><a href="https://jcgt.org/published/0008/02/01/">Majercik, Guertin, Nowrouzezahrai and McGuire, Dynamic Diffuse Global Illumination with Ray-Traced Irradiance Fields, JCGT 8(2), 2019</a></dt><dd>the octahedral maps of irradiance and depth moments a Probe holds, which the lookup samples, and their gutters; <code>majercik-2019-ddgi-probe-encoding</code>; its soft threshold on the normal, given in words; <code>majercik-2019-ddgi-lookup-weights</code>; a hit lit by the Probes of the frame before, &sect;5.3; <code>majercik-2019-ddgi-multiple-bounces</code></dd>
+    <dt><a href="https://jcgt.org/published/0008/02/01/">Majercik, Guertin, Nowrouzezahrai and McGuire, Dynamic Diffuse Global Illumination with Ray-Traced Irradiance Fields, JCGT 8(2), 2019</a></dt><dd>the octahedral maps of irradiance and depth moments a Probe holds, which the lookup samples, and their gutters; <code>majercik-2019-ddgi-probe-encoding</code>; its soft threshold on the normal, given in words; <code>majercik-2019-ddgi-lookup-weights</code>; the visibility's cube, from its supplemental code; <code>majercik-2019-ddgi-chebyshev-contrast</code>; a hit lit by the Probes of the frame before, &sect;5.3; <code>majercik-2019-ddgi-multiple-bounces</code></dd>
+    <dt><a href="https://github.com/NVIDIAGameWorks/RTXGI-DDGI/blob/f33e496ca31b3f0eec1c4e2cbaa8bb620e337fa6/rtxgi-sdk/shaders/ddgi/Irradiance.hlsl#L81">NVIDIA RTXGI-DDGI SDK at f33e496</a></dt><dd>relocated Probes weighed about their grid points and read from where they stand; <code>nvidia-rtxgi-f33e496-relocated-probe-sampling</code>; a volume that moves once its anchor is a spacing off; <code>nvidia-rtxgi-f33e496-scroll-trigger</code></dd>
+    <dt><a href="https://radsite.lbl.gov/radiance/papers/erw92/paper.pdf#page=7">Ward and Heckbert, Irradiance Gradients, Eurographics Workshop on Rendering, 1992</a></dt><dd>a stored irradiance carried to the point that reads it by its translational gradient, at a hit; <code>ward-heckbert-1992-gradient-interpolation</code></dd>
     <dt>Patry, Real-Time Samurai Cinema, SIGGRAPH 2021 Advances</dt><dd>a surface's mask value blended over probe sets, which a point's shares of its belongings follow; <code>patry-2021-got-interior-mask-blend</code></dd>
     <dt><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/shaders/environment/gi.glsl#L315-L366">Godot 4.7.2, SDFGI, gi.glsl</a></dt><dd>a cascade faded into the next over two cells, as the Cascades are; registry key godot-4.7.2-sdfgi-cascade-blend</dd>
   </dl>
   <h3>History</h3>
-  <p class="note">The lookup came in the sixth milestone, once the Probe update filled a Cascade: until then every surface took the scene's constant ambient whatever stood over it, and with the switch off it still does.</p>
-  <footer class="sources">Written from <code>src/render/shaders/probe_lookup.wgsl</code>, <code>src/render/shaders/probe_light.wgsl</code>, <code>src/render/shaders/ambient_light.wgsl</code>, <code>src/render/shaders/probes.wgsl</code>, <code>src/render/shaders/interior_volumes.wgsl</code>, <code>src/render/shaders/probe_trace.wgsl</code>, <code>src/render/shaders/hit_shading.wgsl</code>, <code>src/render/shaders/main.wgsl</code>, <code>src/render/shaders/mod.rs</code>, <code>src/render/shaders/shading.wgsl</code>, <code>src/render/probes.rs</code>, <code>src/render/probe_update_pass.rs</code>, <code>src/render/main_pass.rs</code>, <code>src/render/bind_groups.rs</code>, <code>src/render/renderer.rs</code>, <code>src/bin/praxis.rs</code>, the tests named above, ADRs 0014, 0019 and 0020, <code>docs/research/probe-lookup-and-leaks.md</code>, <code>docs/audit/deviations.md</code>, the commits that made each choice and the sources above, all at <code>main</code> 6fbec51a.</footer>
+  <p class="note">The lookup came in the sixth milestone, once the Probe update filled a Cascade: until then every surface took the scene's ambient illuminance whatever stood over it, and with the switch off it still does.</p>
+  <footer class="sources">Written from <code>src/render/shaders/probe_lookup.wgsl</code>, <code>src/render/shaders/probe_light.wgsl</code>, <code>src/render/shaders/ambient_light.wgsl</code>, <code>src/render/shaders/probes.wgsl</code>, <code>src/render/shaders/interior_volumes.wgsl</code>, <code>src/render/shaders/probe_trace.wgsl</code>, <code>src/render/shaders/hit_shading.wgsl</code>, <code>src/render/shaders/main.wgsl</code>, <code>src/render/shaders/mod.rs</code>, <code>src/render/shaders/shading.wgsl</code>, <code>src/render/probes.rs</code>, <code>src/render/probe_update_pass.rs</code>, <code>src/render/main_pass.rs</code>, <code>src/render/bind_groups.rs</code>, <code>src/render/renderer.rs</code>, <code>src/bin/praxis.rs</code>, the tests named above, ADRs 0014, 0019 and 0020, <code>docs/research/probe-lookup-and-leaks.md</code>, <code>docs/audit/deviations.md</code>, the commits that made each choice and the sources above, all at <code>main</code> 25d6e890.</footer>
 </section>
 
 <nav class="series" aria-label="Praxis field guides"><a href="probe-view-pass.html">Previous: The probe view</a><a href="index.html">All field guides</a><a href="interior-volumes.html">Next: Interior volumes</a></nav>

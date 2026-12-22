@@ -116,16 +116,16 @@ dl.reading dd { margin: 0 0 4px; color: var(--ink-soft); font-size: 16px; }
   <div class="series-home"><a href="index.html">&larr; Praxis engine reference</a></div>
   <div class="eyebrow">Praxis &middot; the frame &middot; <code>src/render/light_grid.rs</code></div>
   <h1>The Light grid</h1>
-  <p class="definition">World-space cells around the camera, 16 &times; 8 &times; 16 over each <span class="concept" data-term="Cascade" data-tip="One camera-centred grid of Probes at one spacing. It follows the camera in whole spacings, and a Probe keeps its place in the Game world for as long as the Cascade holds it. Cascades nest, each coarser and wider than the one inside it: a point takes the finest that holds it, whose light gives way to the next one&#x27;s near its edge, and past the last the sky&#x27;s.">Cascade</span> of <span class="concept" data-term="Probe" data-tip="A point of a Cascade that holds the indirect light arriving there from every direction and how far the surfaces around it lie, refreshed from rays over frames (Temporal class b). One whose own rays put it inside geometry is disabled: it lights nothing, and the Probe update passes it over but to find that it has left.">Probe</span>s, each listing in light order the point lights whose range reaches into it, so that a probe ray's hit, which may lie behind the camera where no <span class="concept" data-term="Froxel" data-tip="A cell of the view frustum, bounded in screen space and depth, that holds the list of lights reaching it.">Froxel</span> is, finds the lamps that light it and a lamp's light bounces.</p>
-  <p class="describes"><b>Describes</b> <code>main</code> at 63a37795 (2026-11-30), with the grid's own change: <code>probes</code> on; it ships off. A change to the grid rewrites this page and moves the commit; nothing is appended. <b>Read first:</b> <a href="probe-update.html">The Probe update</a> for the rays whose hits read the grid, <a href="froxel-pass.html">The Froxel pass</a> for the light buffer and the lists it is modelled on, <a href="light-units.html">Light units</a> for a lamp's intensity.</p>
+  <p class="definition">World-space cells around the camera, 16 &times; 8 &times; 16 over each <span class="concept" data-term="Cascade" data-tip="One camera-centred grid of Probes at one spacing. It follows the camera in whole spacings, and a Probe keeps its place in the Game world for as long as the Cascade holds it. Cascades nest, each coarser and wider than the one inside it: a point takes the finest that holds it, whose light gives way to the next one's near its edge and where its Cage has no usable Probe, and past the last the sky's.">Cascade</span> of <span class="concept" data-term="Probe" data-tip="A point of a Cascade that holds the indirect light arriving there from every direction, that light's translational gradient (how it changes as the Probe moves along each direction) and how far the surfaces around it lie, refreshed from rays over frames (Temporal class b). It stands at the middle of its cell of the Cascade's grid, or, where its first updates since it entered found it inside static geometry or crowded by a front face, within half a spacing of it, where those updates moved it. One whose own rays put it inside geometry is disabled: it lights nothing, and the Probe update passes it over but to find that it has left.">Probe</span>s, each listing in light order the point lights whose range reaches into it, so that a probe ray's hit, which may lie behind the camera where no <span class="concept" data-term="Froxel" data-tip="A cell of the view frustum, bounded in screen space and depth, that holds the list of lights reaching it.">Froxel</span> is, finds the lamps that light it and a lamp's light bounces.</p>
+  <p class="describes"><b>Describes</b> <code>main</code> at 25d6e890 (2026-12-22). A change to the grid rewrites this page and moves the commit; nothing is appended. <b>Read first:</b> <a href="probe-update.html">The Probe update</a> for the rays whose hits read the grid, <a href="froxel-pass.html">The Froxel pass</a> for the light buffer and the lists it is modelled on, <a href="light-units.html">Light units</a> for a lamp's intensity.</p>
   <aside class="interface" aria-labelledby="interface">
     <h2 id="interface">Interface</h2>
     <dl>
-      <dt>Runs</dt><dd>With the <code>probes</code> Render switch on, every frame, in the <span class="concept" data-term="Probe update" data-tip="A frame&#x27;s work that traces rays from a share of one Cascade&#x27;s Probes, shades their hits and blends the result into what those Probes hold.">Probe update</span>'s compute pass, between its schedule and its trace.</dd>
+      <dt>Runs</dt><dd>With the <code>probes</code> Render switch on, its default, every frame whose Probes update, in the <span class="concept" data-term="Probe update" data-tip="A frame's work that traces rays from a share of one Cascade's Probes, shades their hits and blends the result into what those Probes hold. Frozen, once every Cascade is filled, a frame does none of that work but counts the update as done, so the Cascades follow the camera as they would.">Probe update</span>'s compute pass, between its schedule and its trace.</dd>
       <dt>Reads</dt><dd>The camera uniform, the light uniform and the light buffer; the Cascades' places and spacings.</dd>
       <dt>Writes</dt><dd>Each cell's list, a count and up to 31 indices into the light buffer, 1 MiB for the 8,192 cells of the four Cascades; the lights the lists had no room for, in the update's counts.</dd>
       <dt>Dispatches</dt><dd>One, <code>fill_light_grid</code>: a workgroup per block of 4 &times; 4 &times; 4 cells, 4 &times; 2 &times; 4 a Cascade, 128 in all, and an invocation per cell.</dd>
-      <dt>Bind groups</dt><dd>Group 3, <code>LIGHT_GRID_INPUTS</code>; the trace reads the lists through its own group 3, <code>PROBE_TRACE_INPUTS</code>, whose stage then binds nine storage buffers.</dd>
+      <dt>Bind groups</dt><dd>Group 3, <code>LIGHT_GRID_INPUTS</code>; the trace reads the lists through its own group 3, <code>PROBE_TRACE_INPUTS</code>, whose stage binds ten storage buffers with it, as many as the Capability floor allows.</dd>
       <dt>Shader</dt><dd><code>src/render/shaders/light_grid_fill.wgsl</code>, in the <code>LIGHT_GRID_FILL</code> module; <code>src/render/shaders/light_grid.wgsl</code>, the cells and the function that finds a point's, which <code>PROBE_TRACE</code> shares.</dd>
       <dt>Counted</dt><dd>In the <code>probe_update</code> Timed pass; Frame stats count the lights the cells had no room for, <code>light_grid_lights_overflowed</code>, and those a hit had none for, <code>probe_hit_lights_overflowed</code>; the cells count under the <code>probes</code> kind of GPU memory.</dd>
       <dt>Files</dt><dd><code>src/render/light_grid.rs</code>, <code>src/render/shaders/light_grid.wgsl</code>, <code>src/render/shaders/light_grid_fill.wgsl</code></dd>
@@ -146,14 +146,14 @@ dl.reading dd { margin: 0 0 4px; color: var(--ink-soft); font-size: 16px; }
 </header>
 
 <section class="part prose" id="seen">
-  <div class="part-mark">1 &middot; <code>praxis capture house &lt;png&gt; --probes --frame 200</code></div>
+  <div class="part-mark">1 &middot; <code>praxis capture house &lt;png&gt; --frame 200</code></div>
   <h2>What it shows</h2>
   <p class="key-idea">A lamp lights more than what it sees: the light its surfaces send on reaches the corners and the undersides it does not.</p>
   <div class="compare">
     <figure><img src="img/light-grid/house-frame-200-without.png" alt="Room A of the house under its lamp: the table top and the walls near the lamp lit, everything the lamp does not see black" width="640" height="360"><figcaption><b>Without.</b> Room A, frame 200 of <code>house</code>, its door shut: the lamp, on from Tick 128, lights what it sees.</figcaption></figure>
     <figure><img src="img/light-grid/house-frame-200.png" alt="The same view: the table's legs, the crate's sides and the wall in shade show, lit from the surfaces around them" width="640" height="360"><figcaption><b>With the Light grid.</b> The same frame: the walls, the floor and the table top light the rest.</figcaption></figure>
   </div>
-  <p class="note"><code>house</code> captured at 1280&times;720 on the Apple M4 Pro and shown at 640&times;360; the picture without is of the commit above without the grid's change.</p>
+  <p class="note"><code>house</code> captured at 1280&times;720 on the Apple M4 Pro and shown at 640&times;360, with the Probes on. The picture with the grid is of c8cc0437, the commit that brought it, and the one without of the commit before. The lamp, the room and the frame's exposure are those of the commit above; its contact term, its moved Probes and its bound on a lamp's light at a hit are not in the pictures.</p>
 </section>
 
 <section class="part prose" id="cells">
@@ -257,19 +257,21 @@ dl.reading dd { margin: 0 0 4px; color: var(--ink-soft); font-size: 16px; }
             let held_squared = max(distance_squared, MINIMUM_LIGHT_DISTANCE_SQUARED);
             ray_end = sqrt(held_squared);
             to_light = light_offset / ray_end;
-            illuminance = point.intensity * point_light_attenuation(held_squared, point.range);
-        }
-        if dot(normal, to_light) &gt; 0.0 {
-            let blocker = first_intersection(RAY_FLAG_TERMINATE_ON_FIRST_HIT, 0xffu, origin, to_light, 0.0, ray_end);
-            if blocker.kind == RAY_QUERY_INTERSECTION_NONE {
-                radiance += lambertian_radiance(colour.diffuse_colour, normal, to_light, illuminance);
-            }
-        }
-    }
-    if reaching &gt; HIT_POINT_LIGHTS {
-        atomicAdd(&amp;probe_update_counts.hit_lights_overflowed, reaching - HIT_POINT_LIGHTS);
-    }</code></pre>
-  <p class="code-source"><code>src/render/shaders/probe_trace.wgsl</code>, <code>shade_hit</code>. A lamp in range lights the hit by <code>point_light_attenuation</code>, the same function the lit pass uses, with the distance floored at 1 cm.</p>
+            illuminance = point.intensity * hit_point_light_attenuation(held_squared, point.range, ray_length);
+        }</code></pre>
+  <p class="code-source"><code>src/render/shaders/probe_trace.wgsl</code>, <code>shade_hit</code>. The distance is floored at 1 cm, as the lit pass floors it.</p>
+<pre class="code"><code>// point_light_attenuation at a hit `ray_length` along a Probe ray, its inverse
+// square bounded at the radius of the ray's cone there, as many-light methods
+// bound the inverse square in a light's geometry term
+// [ref:dachsbacher-2013-bounded-geometry-term].
+fn hit_point_light_attenuation(distance_squared: f32, range: f32, ray_length: f32) -&gt; f32 {
+    let attenuation = point_light_attenuation(distance_squared, range);
+    let cone_radius_squared = ray_length * ray_length * PROBE_RAY_CONE_TANGENT_SQUARED;
+    let bounded = attenuation * distance_squared / max(cone_radius_squared, MINIMUM_LIGHT_DISTANCE_SQUARED);
+    return select(attenuation, bounded, cone_radius_squared &gt; distance_squared);
+}</code></pre>
+  <p class="code-source"><code>src/render/shaders/hit_shading.wgsl</code>.</p>
+  <p>A lamp in range lights the hit by <code>point_light_attenuation</code>, the same function the lit pass uses, unless the hit lies nearer the lamp than its ray is wide there. Each of a Probe's 128 rays stands for a cone of its sphere about 10&deg; from its axis to its edge, so a hit 3 m along its ray stands for a patch half a metre in radius. A lamp nearer than that lights a small part of the patch, and the inverse square is held at the patch's radius, which leaves every farther lamp's light as it is.</p>
   <p>A lamp behind the hit's surface is skipped before it counts, so lamps on a wall's far side take none of a hit's four places. Of the lamps that reach and face a hit the first four in light order are traced; the rest are counted in <code>probe_hit_lights_overflowed</code>. The hit leaves its surface by the offset its sun ray uses, and the ray's end is the distance to the lamp, so nothing past the lamp casts a shadow. A lamp has no geometry of its own.</p>
 </section>
 
@@ -304,25 +306,44 @@ pub struct PointLight {
       <tr><td><code>a_point_lies_in_the_cell_of_the_light_grid_that_holds_it</code></td><td><code>src/render/shader_function_tests.rs</code></td><td>the cell function inside, on each lower face and past each upper one of the finest Cascade, and points of the others</td></tr>
       <tr><td><code>each_light_grid_cell_lists_the_bouncing_lights_whose_range_reaches_into_it</code></td><td><code>src/render/renderer.rs</code></td><td>all 8,192 lists of about 2,300 lights, some kept out, against the spheres and boxes in f64, 100 km from the origin; light order; the lights past a cell's capacity counted and warned about</td></tr>
       <tr><td><code>a_probe_holds_the_light_a_floor_reflects_of_the_lamps_that_reach_it</code></td><td><code>src/render/renderer.rs</code></td><td>a Probe's light from a floor under a lamp against its closed form, in the finest Cascade and the third; the cap of four and what it counts; a lamp behind the hit, out of range, out of the update, or past an opaque ceiling, and a ceiling past the lamp</td></tr>
-      <tr><td><code>room_as_lamp_lights_room_as_probes_in_proportion_and_leaves_room_bs</code></td><td><code>src/render/light_grid.rs</code></td><td><code>house</code> with its door shut: twice the lamp gives twice the light to 1 in 1,000, and room B's Probes change by at most 1/1,024 of room A's</td></tr>
-      <tr><td><code>a_lamp_that_does_not_bounce_lights_room_a_directly_alone</code></td><td><code>src/render/light_grid.rs</code></td><td>the frame a lamp out of the update draws, equal to one it bounces in the same frame, and room A's Probes as dark as with no lamp</td></tr>
+      <tr><td><code>a_hits_point_light_attenuation_bounds_the_inverse_square_at_its_rays_cone</code></td><td><code>src/render/shader_function_tests.rs</code></td><td>a lamp's light at a hit against its closed form, for lamps nearer and farther than the ray's cone is wide there; farther, exactly the lit pass's</td></tr>
+      <tr><td><code>room_as_lamp_lights_room_as_probes_in_proportion_and_leaves_room_bs</code></td><td><code>src/render/light_grid.rs</code></td><td><code>house</code> with its door shut: twice the lamp gives twice the light to 1 in 1,000, and room B's Probes change by at most 1/1,024 of room A's, with <code>house</code>'s Interior volumes and without them</td></tr>
+      <tr><td><code>a_lamp_that_does_not_bounce_lights_room_a_directly_alone</code></td><td><code>src/render/light_grid.rs</code></td><td>switched on, a lamp out of the update draws the frame one that bounces does; 79 frames on it still draws that frame, to the one 8-bit step the haze moves by, where the bounced light moves a channel by more than eight; room A's Probes hold what they hold with no lamp</td></tr>
       <tr><td><code>every_light_is_drawn_directional_lights_first_point_lights_anchored</code></td><td><code>src/render/prepare.rs</code></td><td>the flag in the light buffer's entry</td></tr>
       <tr><td><code>the_probes_switch_counts_four_cascades_and_each_frame_updates_as_many_probes_of_one</code></td><td><code>tests/frame_stats.rs</code></td><td>the grid's bytes in the <code>probes</code> kind</td></tr>
       <tr><td><code>structs_shared_with_the_cpu_match_their_rust_twins</code>, <code>every_binding_is_visible_to_exactly_the_stages_that_use_it</code></td><td><code>src/render/shader_tests.rs</code></td><td>the light buffer's layout with the flag, and the stages that read and write the grid</td></tr>
     </tbody>
   </table>
   </div>
-  <p class="note">Test names at the commit above with the grid's change; <code>cargo test</code> runs them all, the GPU ones on any adapter that meets the capability floor.</p>
+  <p class="note">Test names at the commit above; <code>cargo test</code> runs them all, the GPU ones on any adapter that meets the capability floor.</p>
 </section>
 
 <section class="part prose" id="cost">
   <div class="part-mark">7</div>
   <h2>What it costs</h2>
-  <p class="key-idea">Nothing as Praxis ships. With the <code>probes</code> switch on, the lamps' rays are what costs, on <code>town</code>'s street about a tenth of what the update adds to the frame; the fill and the test at a hit add less than the rounds' spread to it.</p>
-  <p>The fill writes its lists and a hit tests the cell it stands in, and with no lamp to list on <code>town</code>'s street the frame takes the same time as without the grid, within the rounds' spread; what the lamps add is the rays. On the street 161,041 hits a frame trace 0.48 lamp rays each, 77,360 rays; on the orbit that fills most of the scene's path none do, as its hits lie past the Cascades' reach along Y.</p>
+  <p class="key-idea">The lamps' rays are what costs: on <code>town</code>'s street about a tenth of what the update added to the frame when the grid came, where the fill and the test at a hit added less than the rounds' spread. The <span class="concept" data-term="Baseline" data-tip="The recorded measurements of a Reference scene on one adapter and backend: the reference machine, where Budgets are judged against it; CI&#x27;s lavapipe, where only its counters are judged; or the RTX 2070 SUPER, the hardware floor benched for comparison, on Vulkan and on DX12. A commit re-measures one when it changes a timing the Baseline held or its Harness version, and only that starts a line on its Series or covers a Regression; a commit that re-records its counters alone, as `praxis history rerecord` does, does neither.">Baselines</span> time all of it inside <code>probe_update</code>.</p>
   <div class="table-wrap">
   <table class="facts compact">
-    <thead><tr><th>Apple M4 Pro, 2560&times;1440, <code>--probes</code>, medians of three rounds, &micro;s</th><th class="n">Without the grid</th><th class="n">Lamps kept out</th><th class="n">With the grid</th><th class="n">Grid &minus; without</th></tr></thead>
+    <thead><tr><th>Scene</th><th>Adapter, the Probes on</th><th class="n"><code>probe_update</code>, &micro;s</th><th class="n">GPU frame, &micro;s</th><th class="n">GPU frame, the Probes frozen, &micro;s</th><th class="n"><code>probes</code>, bytes</th></tr></thead>
+    <tbody>
+      <tr><td><code>house</code></td><td>Apple M4 Pro, Metal</td><td class="n">2,804.4</td><td class="n">12,519.3</td><td class="n">10,542.7</td><td class="n">197,476,972</td></tr>
+      <tr><td><code>house</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">642.3</td><td class="n">4,025.3</td><td class="n">3,439.0</td><td class="n">110,095,912</td></tr>
+      <tr><td><code>house</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">727.0</td><td class="n">4,183.0</td><td class="n">3,515.8</td><td class="n">110,095,912</td></tr>
+      <tr><td><code>town</code></td><td>Apple M4 Pro, Metal</td><td class="n">2,636.9</td><td class="n">24,231.0</td><td class="n">21,643.5</td><td class="n">197,476,972</td></tr>
+      <tr><td><code>town</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">677.9</td><td class="n">8,561.2</td><td class="n">7,884.9</td><td class="n">110,095,912</td></tr>
+      <tr><td><code>town</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">749.8</td><td class="n">9,201.2</td><td class="n">8,491.4</td><td class="n">110,095,912</td></tr>
+      <tr><td><code>world</code></td><td>Apple M4 Pro, Metal</td><td class="n">3,199.2</td><td class="n">12,585.2</td><td class="n">9,698.3</td><td class="n">197,476,972</td></tr>
+      <tr><td><code>world</code></td><td>RTX 2070 SUPER, Vulkan</td><td class="n">862.2</td><td class="n">4,723.2</td><td class="n">3,932.5</td><td class="n">110,095,912</td></tr>
+      <tr><td><code>world</code></td><td>RTX 2070 SUPER, DX12</td><td class="n">933.6</td><td class="n">4,976.4</td><td class="n">4,125.2</td><td class="n">110,095,912</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="note">Medians from <code>bench/baselines/&lt;adapter&gt;/&lt;scene&gt;.json</code> at the commit above, release builds at 2560&times;1440 with 4x MSAA over 1,800 measured frames, 3,352 on <code>world</code>. With the Probes frozen a frame runs no update, so no fill and no trace. The M4 Pro's were recorded on 2026-12-14, on a machine another Praxis process shared; the RTX 2070 SUPER's on 2026-12-07 from an earlier engine source, so a row compares with the rows of its own adapter. The cells take 1,048,576 of the bytes. CI's lavapipe Baselines, whose counters alone are judged, are left out.</p>
+  <p>What the grid itself adds, an A/B build measured on the M4 Pro when it came, c8cc0437 against 63a37795, whose update keeps half of what a Probe held and carries no gradient.</p>
+  <p>The fill writes its lists and a hit tests the cell it stands in, and with no lamp to list on <code>town</code>'s street that frame takes the same time as without the grid, within the rounds' spread; what the lamps add is the rays. On the street 161,041 hits a frame trace 0.48 lamp rays each there, 77,360 rays; on the orbit that fills most of the scene's path none do, as its hits lie past the Cascades' reach along Y.</p>
+  <div class="table-wrap">
+  <table class="facts compact">
+    <thead><tr><th>Apple M4 Pro, 2560&times;1440, the Probes on, medians of three rounds, &micro;s</th><th class="n">Without the grid</th><th class="n">Lamps kept out</th><th class="n">With the grid</th><th class="n">Grid &minus; without</th></tr></thead>
     <tbody>
       <tr><td><code>town</code>'s street, GPU frame</td><td class="n">9,949.7</td><td class="n">9,953.8</td><td class="n">10,170.5</td><td class="n">+220.8</td></tr>
       <tr><td><code>town</code>'s street, <code>probe_update</code></td><td class="n">3,947.3</td><td class="n">3,969.8</td><td class="n">4,262.2</td><td class="n">+314.9</td></tr>
@@ -337,7 +358,7 @@ pub struct PointLight {
     </tbody>
   </table>
   </div>
-  <p class="note">Medians of GPU time over three interleaved rounds of <code>praxis bench</code>, from one build of the commit above and one with the grid's change. <code>town</code>'s street is its path's first 420 frames, walked forth and back over 1,800; the lamps kept out are the same build with no lamp bouncing. The update and the lit pass overlap on Metal, so their differences are not a sum, and only the frame's says what the lamps cost; the last two rows are that frame with the update running less that with it stopped once the Cascades were full, whose GPU frame reads 18,121.8 on the whole path and 8,050.0 on the street. The counts of hits and rays are from the same scene at frames 60 to 419.</p>
+  <p class="note">Medians of GPU time over three interleaved rounds of <code>praxis bench</code>, from one build of 63a37795 and one of c8cc0437. <code>town</code>'s street is its path's first 420 frames, walked forth and back over 1,800; the lamps kept out are the same build with no lamp bouncing. The update and the lit pass overlap on Metal, so their differences are not a sum, and only the frame's says what the lamps cost; the last two rows are that frame with the update running less that with it stopped once the Cascades were full, whose GPU frame reads 18,121.8 on the whole path and 8,050.0 on the street. The counts of hits and rays are from the same scene at frames 60 to 419.</p>
 
 </section>
 
@@ -347,7 +368,8 @@ pub struct PointLight {
   <p><b>World-space cells.</b> A Froxel is a cell of the view frustum, and a hit behind the camera has none. A light tree finds lights anywhere with nothing to overflow but walks a stack in the kernel that traces; a hash of sparse cells saves memory where most of a lamp-lit town's cells hold lamps anyway.</p>
   <p><b>Two spacings a cell.</b> By <code>town</code>'s definition a cell standing on the ground, sampled every 4 m over its square kilometre, lists 1.1, 1.5, 2.4 and 6.6 lamps on average in the four Cascades, finest first, and 14 at most; cells a spacing wide would list 1.0, 1.2, 1.7 and 3.3, and 7 at most, in eight times as many cells. A hit tests a listed lamp's distance before it traces, so a longer list costs a test, not a ray.</p>
   <p><b>A cull by block first.</b> Every cell testing every lamp, as the Froxel pass does, tests in proportion to cells and lamps (<a href="froxel-pass.html#cost">The Froxel pass</a> for what that takes); the block's cull tests each lamp once for 64 cells, as id Tech 8's does.</p>
-  <p><b>Every reaching lamp, not one by resampling.</b> A lamp traced through one shadow ray is complete each frame and adds no noise to a Probe that keeps half of what it held; one lamp drawn at random by weight traces fewer rays and adds a variance to blend away. ADR 0020 asks for a ray to each lamp up to a cap.</p>
+  <p><b>Every reaching lamp, not one by resampling.</b> A lamp traced through one shadow ray is complete each frame and adds no noise to a Probe that keeps a tenth of what it held at each update; one lamp drawn at random by weight traces fewer rays and adds a variance to blend away. ADR 0020 asks for a ray to each lamp up to a cap.</p>
+  <p><b>A lamp's light bounded at the ray's own cone.</b> The rays are fixed, so one that meets a lamp's head meets it at every update, and unbounded it holds some 90 million lux for its whole patch, of which <code>town</code>'s lamp heads, 15 cm over their light, fill a tenth or less: a bright spot a metre and more wide on the road. Many-light methods bound the same inverse square with a constant chosen for the scene; the cone's radius comes from the ray and leaves a hit farther than that from its lamps exact (<code>docs/audit/deviations.md</code>).</p>
   <p><b>The walk over the lights that reach a point is not shared.</b> Six shaders walk lights: the Froxel pass and the fill build lists from the light buffer, and the lit pass, the shadow mask pass, the light count pass and a hit walk one, each doing something else with each light. They share what they have in common, a light's position and its range window; the loop itself is a few lines, and WGSL takes no function as an argument.</p>
   <p><b>In the update's own pass.</b> The fill is a dispatch between the schedule and the trace, so it costs no pass of its own and the trace waits for nothing but its result.</p>
 </section>
@@ -359,7 +381,7 @@ pub struct PointLight {
   <p><b>31 lights a cell.</b> Where many lamps share a 48 m cell past the third Cascade's reach, the 32nd and later light nothing there; the count says so.</p>
   <p><b>Past the Cascades no lamp bounces.</b> A hit past the last Cascade, 384 m away along X and Z and 192 m along Y, has no cell, as a surface there takes sky light alone.</p>
   <p><b>Only the light's point reaches.</b> A lamp is a point light with a range; a spot cone, an area light or an emissive surface is none, and an emissive surface bounces through its Bounce colour.</p>
-  <p><b>A small surface close to a lamp leaves spots.</b> A Probe's 128 rays are fixed, each standing for a patch of its sphere some 20&deg; across. <code>town</code>'s lamps hang their light 15 cm under their heads, and a ray that meets such a head holds its light, tens of millions of lux, for its whole patch, where the head fills a tenth of it or less. The few Probes that meet one light a soft bright spot on the road, at frame 300 two in view; with the hits within half a metre of a lamp left out, the spots are gone, and the road keeps the light the rest of the lamps' bounces give it.</p>
+  <p><b>A surface close to a lamp bounces less than it should.</b> A hit nearer a lamp than its ray's cone is wide takes the light of a lamp that far off, so most of what a lamp's own head would send back is lost.</p>
   <p><b>No flag in a Chunk Blob.</b> A light a Chunk cooks always bounces.</p>
 </section>
 
@@ -371,11 +393,12 @@ pub struct PointLight {
     <dt>Sousa, id Tech 8's Cascaded Light Grid, SIGGRAPH 2025 Advances</dt><dd>nested cascades of world-space cells filled through a coarse level first; registry key sousa-2025-idtech8-cascaded-light-grid</dd>
     <dt>Enhanced Metro Exodus, 4A Games</dt><dd>a world-space grid of the lights in range, read at a ray's hit; registry key 4a-2021-metro-exodus-enhanced-light-clusters</dd>
     <dt>KHR_lights_punctual, Range Property</dt><dd>the window a light's range ends at; registry key khr-lights-punctual-range</dd>
+    <dt><a href="https://cgg.mff.cuni.cz/~jaroslav/papers/2013-mlstar/eg2013star_manylights.pdf#page=6">Dachsbacher and others, Scalable Realistic Rendering with Many-Light Methods, Eurographics 2013</a></dt><dd>the inverse square of a light near the point it lights bounded; <code>dachsbacher-2013-bounded-geometry-term</code></dd>
     <dt>Godot 4.7.2</dt><dd>a voxel traces a distance field toward each light of its cascade's list; registry key godot-4.7.2-sdfgi-light-trace</dd>
   </dl>
   <h3>History</h3>
   <p class="note">The Froxel pass came first and the grid follows its form: a list in light order, a fixed capacity, a count of what it drops. The grid came in the sixth milestone, once a hit could be lit by the sun and by the Probes.</p>
-  <footer class="sources">Written from <code>src/render/light_grid.rs</code>, <code>src/render/shaders/light_grid.wgsl</code>, <code>src/render/shaders/light_grid_fill.wgsl</code>, <code>src/render/shaders/probe_trace.wgsl</code>, <code>src/render/probe_update_pass.rs</code>, <code>src/components.rs</code>, <code>src/render/prepare.rs</code>, the tests named above, ADR 0020 and <code>docs/research/light-lists-for-ray-hits.md</code>, at <code>main</code> 63a37795 with the grid's own change.</footer>
+  <footer class="sources">Written from <code>src/render/light_grid.rs</code>, <code>src/render/shaders/light_grid.wgsl</code>, <code>src/render/shaders/light_grid_fill.wgsl</code>, <code>src/render/shaders/probe_trace.wgsl</code>, <code>src/render/shaders/hit_shading.wgsl</code>, <code>src/render/probe_update_pass.rs</code>, <code>src/render/bind_groups.rs</code>, <code>src/components.rs</code>, <code>src/render/prepare.rs</code>, the tests named above, the Baselines, ADR 0020, <code>docs/audit/deviations.md</code> and <code>docs/research/light-lists-for-ray-hits.md</code>, at <code>main</code> 25d6e890.</footer>
 </section>
 
 <nav class="series" aria-label="Praxis field guides"><a href="interior-volumes.html">Previous: Interior volumes</a><a href="index.html">All field guides</a><a href="buffer-view-pass.html">Next: The buffer view pass</a></nav>
