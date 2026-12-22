@@ -155,6 +155,7 @@ enum Command {
         /// The wall regions' names; every region when empty.
         regions: Vec<String>,
     },
+    LookupShift,
 }
 
 fn run_command(command: Command) -> anyhow::Result<()> {
@@ -252,6 +253,7 @@ fn run_command(command: Command) -> anyhow::Result<()> {
         Command::Traverse { probes } => traverse(probes),
         Command::Stability { path } => stability(&path),
         Command::WallResidual { regions } => print_wall_residuals(&regions),
+        Command::LookupShift => print_lookup_shifts(),
     }
 }
 
@@ -543,6 +545,7 @@ fn parse_command(arguments: &[String]) -> anyhow::Result<Command> {
         [command, regions @ ..] if command == "wall-residual" => Command::WallResidual {
             regions: regions.to_vec(),
         },
+        [command] if command == "lookup-shift" => Command::LookupShift,
         [scene] if ReferenceScene::from_name(scene).is_some() => Command::Window {
             scene: parse_scene(scene)?,
             frame_dumps,
@@ -564,7 +567,7 @@ fn parse_command(arguments: &[String]) -> anyhow::Result<Command> {
             anyhow::bail!(
                 "unexpected arguments {arguments:?}: run `praxis [<scene>] [--frame-dumps <directory>]`, `capabilities`, \
              `preflight`, `scenes`, {cook_commands}`bench <output directory> [--ci | --counters | --ci-counters] [--skip-aliasing] [--no-publish [--lod <n>] [--no-probes] | --experiment <name>] [<scene>...]`, \
-             `publish <bench directory> [--release-build-seconds <seconds> | --experiment <name>]`, `history import`, `history unrecorded`, `history suspects`, `history bisect <night directory>`, `history publish-night <night directory>`, `history regressions`, `history rerecord <bench directory>`, `compare <bench directory> [--ci | --recording]`, `report <bench directory>`, `traverse [--no-probes]`, `stability <path>`, or `wall-residual [<region>...]`, regions {:?}; {crowd_form_clause} \
+             `publish <bench directory> [--release-build-seconds <seconds> | --experiment <name>]`, `history import`, `history unrecorded`, `history suspects`, `history bisect <night directory>`, `history publish-night <night directory>`, `history regressions`, `history rerecord <bench directory>`, `compare <bench directory> [--ci | --recording]`, `report <bench directory>`, `traverse [--no-probes]`, `stability <path>`, `lookup-shift`, or `wall-residual [<region>...]`, regions {:?}; {crowd_form_clause} \
              `--crowd-form <proxies | refit | rebuild>`{buffer_clause}; scenes are {:?}",
                 praxis::WALL_REGIONS.map(|region| region.name),
                 ReferenceScene::ALL.map(ReferenceScene::name)
@@ -1197,6 +1200,58 @@ fn print_wall_residuals(names: &[String]) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// For the display colour and the Probes' light alone, the mean share over
+/// `town`'s street frames of the pixels a shift along the street of the place
+/// the lookup boxes follow changes by more than 2 and 8 steps, against the
+/// unshifted capture.
+fn print_lookup_shifts() -> anyhow::Result<()> {
+    let (width, height) = praxis::LOOKUP_SHIFT_CAPTURE_SIZE;
+    let frames = praxis::LOOKUP_SHIFT_FRAMES;
+    let context = pollster::block_on(GpuContext::headless())?;
+    let mut stdout = std::io::stdout();
+    for (buffer_name, buffer_view) in [
+        ("display colour", None),
+        ("Probe light", Some(BufferView::Indirect)),
+    ] {
+        let capture = |shift_millimetres: i32| {
+            let switches = RenderSwitches {
+                buffer_view,
+                probe_lookup_shift_millimetres: [0, 0, shift_millimetres],
+                ..RenderSwitches::default()
+            };
+            let scene = ReferenceScene::Town;
+            praxis::capture_frames(
+                &context,
+                scene,
+                glam::DVec3::ZERO,
+                width,
+                height,
+                &frames,
+                switches,
+            )
+        };
+        let reference = capture(0)?;
+        for shift_millimetres in praxis::LOOKUP_SHIFTS_MILLIMETRES {
+            let shifted = capture(shift_millimetres)?;
+            let mean_share = |steps| {
+                let shares = reference
+                    .iter()
+                    .zip(&shifted)
+                    .map(|(before, after)| praxis::share_off_by_more_than(before, after, steps));
+                shares.sum::<f64>() / frames.len() as f64
+            };
+            writeln!(
+                stdout,
+                "{buffer_name:<15} {:>5.2} m: {:.2}% over 2 steps, {:.2}% over 8",
+                f64::from(shift_millimetres) / 1000.0,
+                mean_share(2) * 100.0,
+                mean_share(8) * 100.0
+            )?;
+        }
+    }
+    Ok(())
+}
+
 /// The width and height `size` names as `<width>x<height>`.
 #[cfg(feature = "cook")]
 fn parse_size(size: &str) -> anyhow::Result<(u32, u32)> {
@@ -1659,6 +1714,14 @@ mod tests {
             .unwrap_err()
             .to_string();
         assert!(error.contains("only `capture` takes --buffer"), "{error}");
+    }
+
+    #[test]
+    fn lookup_shift_takes_no_arguments() {
+        assert!(matches!(parse(&["lookup-shift"]), Ok(Command::LookupShift)));
+        assert!(parse(&["lookup-shift", "town"]).is_err());
+        let usage = parse(&["help"]).unwrap_err().to_string();
+        assert!(usage.contains("`lookup-shift`"), "{usage}");
     }
 
     #[test]

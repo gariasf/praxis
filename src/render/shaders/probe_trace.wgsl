@@ -41,6 +41,27 @@ fn hit_indirect_illuminance(from_camera: vec3<f32>, normal: vec3<f32>, direction
     return cascades_illuminance(from_camera, facing, -direction, outside);
 }
 
+// A hit reads each Cascade's filled Probes out to `LOOKUP_REACH_SPACINGS` from the camera itself, not from its lookup
+// box.
+fn read_box_first(cascade: u32) -> vec3<f32> {
+    let filled_first = vec3<f32>(probe_cascades[cascade].filled_first);
+    return max(camera_in_cascade(cascade) - LOOKUP_REACH_SPACINGS, filled_first);
+}
+
+fn read_box_last(cascade: u32) -> vec3<f32> {
+    let filled_last = vec3<f32>(probe_cascades[cascade].filled_end) - 1.0;
+    return min(camera_in_cascade(cascade) + LOOKUP_REACH_SPACINGS, filled_last);
+}
+
+fn read_reach_spacings() -> vec3<f32> {
+    return LOOKUP_REACH_SPACINGS;
+}
+
+// The camera in Probe indices of `cascade`.
+fn camera_in_cascade(cascade: u32) -> vec3<f32> {
+    return -probe_cascades[cascade].first_from_camera / probe_cascades[cascade].spacing_metres;
+}
+
 // The bias `cascades_illuminance` adds to the hit, in spacings; set before each lookup at a hit.
 var<private> hit_lookup_bias: vec3<f32>;
 

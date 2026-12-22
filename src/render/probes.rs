@@ -34,8 +34,19 @@ pub(crate) const CASCADE_FADE_SPACINGS: f32 = 2.0;
 /// [ref:majercik-2021-ddgi-tracking-window].
 const LOOKUP_MARGIN_SPACINGS: f32 = 1.5;
 
+/// How far the camera may stray from each Cascade's lookup box, in its
+/// spacings along each axis, before the box moves to it, as a scrolling
+/// volume moves once its anchor is a spacing off
+/// [ref:nvidia-rtxgi-f33e496-scroll-trigger]. None for the last, whose fade
+/// lies past `world`'s Load radius and whose reach must stay past it.
+pub(crate) const LOOKUP_LAGS_SPACINGS: [[f32; 3]; CASCADE_COUNT] =
+    [[2.0, 0.0, 2.0], [2.0, 0.0, 2.0], [2.0, 0.0, 2.0], [0.0; 3]];
+
+/// How many times the camera's speed a lookup box slides toward it at.
+const LOOKUP_SLIDE_SPEED: f64 = 2.0;
+
 /// How far from the camera along each axis the lookup reads a Cascade, in
-/// spacings.
+/// spacings: its box's reach about its centre and its lag.
 pub(crate) const LOOKUP_REACH_SPACINGS: [f32; 3] = [
     (PROBE_COUNTS[0] - 1) as f32 / 2.0 - LOOKUP_MARGIN_SPACINGS,
     (PROBE_COUNTS[1] - 1) as f32 / 2.0 - LOOKUP_MARGIN_SPACINGS,
@@ -132,24 +143,25 @@ impl CascadePlace {
         })
     }
 
-    /// The box the lookup reads of it, in Probe indices: about the camera at
-    /// `offset` from its `anchor`'s corner, which it moves with while the
-    /// camera keeps under a spacing a cycle of updates, and within the Probes
-    /// from `filled_first` to short of `filled_end`.
+    /// The box the lookup reads of it, in Probe indices: about `centre`, a
+    /// World position, short by `lag_spacings` of reaching
+    /// `LOOKUP_REACH_SPACINGS` from it, and within the Probes from
+    /// `filled_first` to short of `filled_end`.
     pub(crate) fn lookup_box(
         self,
-        anchor: [i32; 3],
-        offset: [f32; 3],
+        centre: glam::DVec3,
+        lag_spacings: [f32; 3],
         filled_first: [u32; 3],
         filled_end: [u32; 3],
     ) -> ([f32; 3], [f32; 3]) {
-        let camera = -self.first_from(anchor, offset) / self.spacing_metres;
-        let reach = glam::Vec3::from(LOOKUP_REACH_SPACINGS).as_dvec3();
+        let centre = (centre - self.first_probe()) / self.spacing_metres;
+        let reach = glam::Vec3::from(LOOKUP_REACH_SPACINGS).as_dvec3()
+            - glam::Vec3::from(lag_spacings).as_dvec3();
         let filled_first = glam::UVec3::from(filled_first).as_dvec3();
         let filled_last = glam::UVec3::from(filled_end).as_dvec3() - 1.0;
         (
-            (camera - reach).max(filled_first).as_vec3().to_array(),
-            (camera + reach).min(filled_last).as_vec3().to_array(),
+            (centre - reach).max(filled_first).as_vec3().to_array(),
+            (centre + reach).min(filled_last).as_vec3().to_array(),
         )
     }
 
@@ -172,8 +184,41 @@ impl CascadePlace {
     }
 }
 
+/// Where a Cascade's lookup box stands. Term: its lag, the Cascade's
+/// `LOOKUP_LAGS_SPACINGS`, is how far the camera may stray from it along an
+/// axis before it moves.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct LookupCentre {
+    centre: glam::DVec3,
+    target: glam::DVec3,
+    /// The camera it last followed.
+    camera: glam::DVec3,
+}
+
+impl LookupCentre {
+    pub(crate) fn at(camera: glam::DVec3) -> LookupCentre {
+        LookupCentre {
+            centre: camera,
+            target: camera,
+            camera,
+        }
+    }
+
+    /// Its World position the frame the camera stands at `camera`, with a lag
+    /// of `lag` metres along each axis.
+    pub(crate) fn follow(&mut self, camera: glam::DVec3, lag: glam::DVec3) -> glam::DVec3 {
+        let strayed = (camera - self.target).abs().cmpgt(lag);
+        self.target = glam::DVec3::select(strayed, camera, self.target);
+        let slide = glam::DVec3::splat(camera.distance(self.camera) * LOOKUP_SLIDE_SPEED);
+        self.camera = camera;
+        let slid = self.centre + (self.target - self.centre).clamp(-slide, slide);
+        self.centre = camera + (slid - camera).clamp(-lag, lag);
+        self.centre
+    }
+}
+
 /// The World position at `offset` from the corner of `anchor`.
-fn anchored_position(anchor: [i32; 3], offset: [f32; 3]) -> glam::DVec3 {
+pub(crate) fn anchored_position(anchor: [i32; 3], offset: [f32; 3]) -> glam::DVec3 {
     glam::IVec3::from(anchor).as_dvec3() * ANCHOR_CELL_SIZE + glam::Vec3::from(offset).as_dvec3()
 }
 
@@ -407,21 +452,22 @@ mod tests {
         }
     }
 
-    /// The lookup reads 14, 6 and 14 spacings from the camera, wherever in its
-    /// cell the camera is, of the Probes filled, and none while none are.
+    /// The lookup reads 12, 6 and 12 spacings about its centre, wherever in
+    /// its cell the centre is, of the Probes filled, and none while none are.
     #[test]
-    fn the_lookups_box_moves_with_the_camera_within_the_filled_probes() {
+    fn the_lookups_box_stands_about_its_centre_within_the_filled_probes() {
         let spacing = 8.0;
         for camera in [[3.5, 0.0, -3.5], [0.0; 3]] {
             let place = CascadePlace::about([0; 3], camera, spacing);
-            let boxed = |first, end| place.lookup_box([0; 3], camera, first, end);
+            let centre = anchored_position([0; 3], camera);
+            let boxed = |first, end| place.lookup_box(centre, [2.0, 0.0, 2.0], first, end);
             let grid = camera.map(|metres| metres / spacing + 15.5);
             let [across, _, deep] = grid;
             assert_eq!(
                 boxed([0; 3], PROBE_COUNTS),
                 (
-                    [across - 14.0, 1.5, deep - 14.0],
-                    [across + 14.0, 13.5, deep + 14.0]
+                    [across - 12.0, 1.5, deep - 12.0],
+                    [across + 12.0, 13.5, deep + 12.0]
                 )
             );
             let (first, last) = boxed([4, 0, 0], [32, 16, 28]);
@@ -429,6 +475,64 @@ mod tests {
             let (first, last) = boxed([0; 3], [0; 3]);
             assert!((0..3).all(|axis| first[axis] > last[axis]));
         }
+    }
+
+    #[test]
+    fn a_lookup_box_stays_while_the_camera_strays_within_its_lag_but_up() {
+        let lag = dvec3(6.0, 0.0, 6.0);
+        let start = dvec3(10.0, 2.0, -4.0);
+        let mut centre = LookupCentre::at(start);
+        for _ in 0..100 {
+            assert_eq!(centre.follow(start + dvec3(5.9, 0.0, -5.9), lag), start);
+        }
+        let raised = start + dvec3(5.9, 1.0, -5.9);
+        assert_eq!(centre.follow(raised, lag), start + dvec3(0.0, 1.0, 0.0));
+    }
+
+    /// Past a lag of 2 m, a walking camera's box slides toward it at twice
+    /// the camera's speed, trailing it by no more than the lag, and stops when
+    /// the camera does; a jump takes it to the camera at once.
+    #[test]
+    fn a_lookup_box_slides_at_twice_the_cameras_speed_and_stops_with_it() {
+        let lag = dvec3(2.0, 0.0, 2.0);
+        let mut centre = LookupCentre::at(DVec3::ZERO);
+        let mut walked = DVec3::ZERO;
+        for _ in 0..8 {
+            walked.z += 0.25;
+            assert_eq!(centre.follow(walked, lag), DVec3::ZERO);
+        }
+        let mut followed = DVec3::ZERO;
+        for _ in 0..40 {
+            walked.z += 0.25;
+            let next = centre.follow(walked, lag);
+            assert!(next.z - followed.z <= 0.5, "{next} after {followed}");
+            assert!(walked.z - next.z <= 2.0, "{next} behind {walked}");
+            followed = next;
+        }
+        for _ in 0..10 {
+            assert_eq!(centre.follow(walked, lag), followed);
+        }
+        let jumped = walked + dvec3(100.0, 0.0, 0.0);
+        assert_eq!(centre.follow(jumped, lag).x, jumped.x);
+    }
+
+    /// A box behind a camera that strayed past its lag along Z goes on
+    /// closing on it while the camera turns and walks along X.
+    #[test]
+    fn a_lookup_box_closes_on_a_camera_that_turns() {
+        let lag = dvec3(2.0, 0.0, 2.0);
+        let mut centre = LookupCentre::at(DVec3::ZERO);
+        let mut walked = DVec3::ZERO;
+        for _ in 0..9 {
+            walked.z += 0.25;
+            centre.follow(walked, lag);
+        }
+        let mut followed = DVec3::ZERO;
+        for _ in 0..10 {
+            walked.x += 0.25;
+            followed = centre.follow(walked, lag);
+        }
+        assert_eq!(followed.z, walked.z);
     }
 
     #[test]

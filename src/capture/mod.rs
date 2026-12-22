@@ -13,8 +13,13 @@ use crate::scenes::ReferenceScene;
 use crate::state::State;
 use crate::stats::FrameStats;
 
+mod lookup_shift;
 mod wall_residual;
 
+pub use lookup_shift::{
+    LOOKUP_SHIFT_CAPTURE_SIZE, LOOKUP_SHIFT_FRAMES, LOOKUP_SHIFTS_MILLIMETRES,
+    share_off_by_more_than,
+};
 pub use wall_residual::{
     PixelRectangle, WALL_REGION_CAPTURE_SIZE, WALL_REGIONS, WallRegion, WallResidual, wall_residual,
 };
