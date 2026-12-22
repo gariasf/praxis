@@ -116,15 +116,15 @@ dl.reading dd { margin: 0 0 4px; color: var(--ink-soft); font-size: 16px; }
   <div class="series-home"><a href="index.html">&larr; Praxis engine reference</a></div>
   <div class="eyebrow">Praxis &middot; the frame &middot; <code>src/render/buffer_view_pass.rs</code></div>
   <h1>The buffer view pass</h1>
-  <p class="definition">A pass that ships off: with the <code>buffer_view</code> Render switch naming one of the frame's buffers, one triangle over the target, after the tonemapping pass, writes that buffer there as an image, in one fixed mapping to colour, in place of the frame's display colour. A capture asks for it by name, so the depth target, the Surface normals, the depth pyramid, the Froxel lists, the Shadow mask and the HDR target of a frame can each be looked at.</p>
-  <p class="describes"><b>Describes</b> <code>main</code> at 3428236e (2026-11-28). A change to the pass rewrites this page and moves the commit; nothing is appended. <b>Read first:</b> <a href="msaa.html">MSAA</a> for the four samples a pixel of the depth target holds, <a href="depth-prepass.html">The depth pre-pass</a> for the depth and the Surface normals, <a href="shadow-mask.html">The shadow mask pass</a> for the mask's bits, <a href="hdr-target.html">The HDR target</a> for what the lit pass resolves.</p>
+  <p class="definition">A pass that ships off: with the <code>buffer_view</code> Render switch naming one of the frame's buffers, one triangle over the target, after the tonemapping pass, writes that buffer there as an image, in one fixed mapping to colour, in place of the frame's display colour. A capture asks for it by name, so the depth target, the Surface normals, the depth pyramid, the Froxel lists, the Shadow mask and the HDR target of a frame can each be looked at, and so can the light the Probes alone leave on its surfaces, which the lit pass then writes into the HDR target in place of the frame's.</p>
+  <p class="describes"><b>Describes</b> <code>main</code> at 25d6e890 (2026-12-22). A change to the pass rewrites this page and moves the commit; nothing is appended. <b>Read first:</b> <a href="msaa.html">MSAA</a> for the four samples a pixel of the depth target holds, <a href="depth-prepass.html">The depth pre-pass</a> for the depth and the Surface normals, <a href="shadow-mask.html">The shadow mask pass</a> for the mask's bits, <a href="hdr-target.html">The HDR target</a> for what the lit pass resolves.</p>
   <aside class="interface" aria-labelledby="interface">
     <h2 id="interface">Interface</h2>
     <dl>
-      <dt>Runs</dt><dd>Only with the <code>buffer_view</code> Render switch naming a buffer, which <code>praxis capture --buffer</code> sets: after the tonemapping pass, as its own render pass into the frame's target. Off, as Praxis ships, the Renderer creates no pass, pipeline or bind group for it.</dd>
+      <dt>Runs</dt><dd>Only with the <code>buffer_view</code> Render switch naming a buffer, which <code>praxis capture --buffer</code> sets, and <code>praxis wall-residual</code> and <code>praxis lookup-shift</code> for the indirect view: last in the frame, after the tonemapping pass and the Probe update, as its own render pass into the frame's target. Off, as Praxis ships, the Renderer creates no pass, pipeline or bind group for it.</dd>
       <dt>Reads</dt><dd>The camera; the Froxel lists; the 4x MSAA depth target and Surface normals; the depth pyramid, every level; the Shadow mask, its first layer; the HDR target. A view reads only its own buffers of these.</dd>
       <dt>Writes</dt><dd>Every pixel of the target, over the display colour the tonemapping pass wrote there.</dd>
-      <dt>Draws</dt><dd>One triangle of three vertices from <code>vs_full_screen</code>, with no vertex buffer, shaded by the view's fragment entry point: <code>fs_depth_view</code>, <code>fs_surface_normals_view</code>, <code>fs_depth_pyramid_view</code>, <code>fs_point_lights_view</code>, <code>fs_shadow_mask_view</code> or <code>fs_hdr_view</code>.</dd>
+      <dt>Draws</dt><dd>One triangle of three vertices from <code>vs_full_screen</code>, with no vertex buffer, shaded by the view's fragment entry point: <code>fs_depth_view</code>, <code>fs_surface_normals_view</code>, <code>fs_depth_pyramid_view</code>, <code>fs_point_lights_view</code>, <code>fs_shadow_mask_view</code>, or <code>fs_hdr_view</code>, which the HDR and indirect views share.</dd>
       <dt>Bind groups</dt><dd>Group 3, buffer view input, rebuilt by <code>target_groups</code> after every resize.</dd>
       <dt>Shader</dt><dd><code>src/render/shaders/buffer_view.wgsl</code>, assembled after the common, Froxel grid, HDR, GT7, display and full-screen triangle parts.</dd>
       <dt>Counted</dt><dd>One draw call, in a frame that runs it. It is untimed and creates no buffer or texture, so GPU time and GPU memory hold nothing of it.</dd>
@@ -132,7 +132,7 @@ dl.reading dd { margin: 0 0 4px; color: var(--ink-soft); font-size: 16px; }
     </dl>
   </aside>
   <nav class="toc" aria-label="Sections">
-    <a href="#views">1 &middot; Seven views of one frame</a>
+    <a href="#views">1 &middot; Eight views of a frame</a>
     <a href="#pass">2 &middot; One pass over the target</a>
     <a href="#nearest">3 &middot; The nearest sample</a>
     <a href="#depth">4 &middot; Depth as grey</a>
@@ -150,11 +150,11 @@ dl.reading dd { margin: 0 0 4px; color: var(--ink-soft); font-size: 16px; }
 
 <section class="part prose" id="views">
   <div class="part-mark">1 &middot; <code>praxis capture town &lt;png&gt; --buffer &lt;name&gt;</code></div>
-  <h2>Seven views of one frame</h2>
-  <p class="key-idea">A capture is deterministic, so each view below is the same frame of <code>town</code>, its Golden's, drawn once per view: together they show what each step of the frame left behind at one moment.</p>
+  <h2>Eight views of a frame</h2>
+  <p class="key-idea">A capture is deterministic, so each view below is the same frame of <code>town</code>, drawn once per view: together they show what each step of the frame left behind at one moment.</p>
   <div class="compare">
     <figure><img src="img/buffer-view/town-target.png" alt="The town scene's street as displayed" width="640" height="360"><figcaption><b><code>target</code>.</b> The frame as displayed, and the default: no view.</figcaption></figure>
-    <figure><img src="img/buffer-view/town-depth.png" alt="The same street in grey, the road near the camera light, the far buildings dark, the sky black" width="640" height="360"><figcaption><b><code>depth</code>.</b> Nearer is lighter; the sky, where nothing is drawn, is black.</figcaption></figure>
+    <figure><img src="img/buffer-view/town-depth.png" alt="The same street in grey, the road near the camera light, the far buildings dark, the sky black" width="640" height="360"><figcaption><b><code>depth</code>.</b> Nearer is lighter; the background, where no surface is drawn, is black.</figcaption></figure>
     <figure><img src="img/buffer-view/town-normals.png" alt="The same street coloured by direction: the road green, walls salmon, teal and violet, trees shaded smoothly" width="640" height="360"><figcaption><b><code>normals</code>.</b> The interpolated normal: the road, facing up, is green.</figcaption></figure>
     <figure><img src="img/buffer-view/town-triangle-normals.png" alt="The same colours with each tree in flat facets" width="640" height="360"><figcaption><b><code>triangle-normals</code>.</b> Each triangle's own normal: the trees' cones show their facets.</figcaption></figure>
     <figure><img src="img/buffer-view/town-depth-pyramid-3.png" alt="The street in coarse grey blocks" width="640" height="360"><figcaption><b><code>depth-pyramid:3</code>.</b> Level 3 of the depth pyramid: each texel the farthest depth over its share of the screen.</figcaption></figure>
@@ -162,18 +162,19 @@ dl.reading dd { margin: 0 0 4px; color: var(--ink-soft); font-size: 16px; }
     <figure><img src="img/buffer-view/town-shadow-mask.png" alt="The street in two greys, dark where the sun is hidden" width="640" height="360"><figcaption><b><code>shadow-mask</code>.</b> Dark where the sun is hidden from the pixel's nearest surface.</figcaption></figure>
     <figure><img src="img/buffer-view/town-hdr.png" alt="The street much as displayed" width="640" height="360"><figcaption><b><code>hdr</code>.</b> The HDR target's exposed colour with no tone curve.</figcaption></figure>
   </div>
-  <p class="note"><code>town</code> at 640&times;360, as <code>praxis capture town &lt;png&gt; --buffer &lt;name&gt;</code> writes each on the Apple M4 Pro.</p>
+  <p class="note"><code>town</code> at 640&times;360, as <code>praxis capture town &lt;png&gt; --buffer &lt;name&gt;</code> writes each on the Apple M4 Pro. The images hold the scene with flat-coloured surfaces under a plain background, where <code>town</code> has Textures and a sky; what each view maps to colour is as the table says. The indirect view has no image here.</p>
   <div class="table-wrap">
   <table class="facts compact">
     <thead><tr><th>Name</th><th>Buffer</th><th>Mapping to colour</th></tr></thead>
     <tbody>
       <tr><td><code>target</code></td><td>the target</td><td>none: the frame's display colour</td></tr>
-      <tr><td><code>depth</code></td><td>the depth target, each pixel's nearest sample</td><td>grey, 1 over 1 plus the view depth in metres over 16; black where nothing is drawn</td></tr>
-      <tr><td><code>normals</code>, <code>triangle-normals</code></td><td>the Surface normals at that sample</td><td>the normal's three components from &minus;1 to 1 as red, green and blue; black where nothing is drawn</td></tr>
+      <tr><td><code>depth</code></td><td>the depth target, each pixel's nearest sample</td><td>grey, 1 over 1 plus the view depth in metres over 16; black where no surface is drawn, the sky included</td></tr>
+      <tr><td><code>normals</code>, <code>triangle-normals</code></td><td>the Surface normals at that sample</td><td>the normal's three components from &minus;1 to 1 as red, green and blue; black where no surface is drawn</td></tr>
       <tr><td><code>depth-pyramid</code>, with a level after a colon</td><td>one level of the depth pyramid, level 0 unless named, the coarsest past the last</td><td>depth's grey, each texel a block</td></tr>
       <tr><td><code>point-lights</code></td><td>the Froxel lists</td><td>the count of the pixel's Froxel as heat: black at none, through red and yellow to white at 8 or more</td></tr>
       <tr><td><code>shadow-mask</code>, with a light after a colon</td><td>the Shadow mask's first layer</td><td>dark grey, code 64, where the light's bit is set, light grey, code 192, elsewhere; the light is named by its place in the lit pass's order, the sun's, 0, unless named</td></tr>
       <tr><td><code>hdr</code></td><td>the HDR target</td><td>exposed colour, clamped to 1 and sRGB-encoded</td></tr>
+      <tr><td><code>indirect</code></td><td>the HDR target, into which the lit pass wrote the Probes' light alone</td><td>as <code>hdr</code>, of the light the Probes leave on a white Lambertian surface at each fragment's interpolated normal, before the contact term</td></tr>
     </tbody>
   </table>
   </div>
@@ -184,12 +185,13 @@ dl.reading dd { margin: 0 0 4px; color: var(--ink-soft); font-size: 16px; }
   <div class="part-mark">2 &middot; <code>BufferViewPass::record</code></div>
   <h2>One pass over the target</h2>
   <p class="key-idea">A view is the frame, not a second render: the Renderer draws the whole frame as it ships, then one more pass reads a buffer the frame left and writes the target again.</p>
-  <p class="order-label">The frame's passes with shadow rays on and a view asked for, in the order the GPU receives them</p>
+  <p class="order-label">The frame's passes with shadow rays and the Probes on, as Praxis ships, and a view asked for, in the order the GPU receives them</p>
   <ol class="pass-order">
-    <li>dynamic TLAS build</li><li>bend pass</li><li>culling, phase one</li><li>Froxel pass</li><li>depth pre-pass</li><li>depth pyramid pass</li><li>culling, phase two</li><li>phase two's depth pass</li><li>shadow mask pass</li><li>lit pass</li><li>tonemapping pass</li><li class="focus">buffer view pass</li>
+    <li>dynamic TLAS build</li><li>bend pass</li><li>culling, phase one</li><li>Froxel pass</li><li>depth pre-pass</li><li>depth pyramid pass</li><li>culling, phase two</li><li>phase two's depth pass</li><li>shadow mask pass</li><li>contact pass</li><li>sky pass</li><li>lit pass</li><li>tonemapping pass</li><li>Probe update</li><li class="focus">buffer view pass</li>
   </ol>
   <p>The switch holds an <code>Option</code> of a <code>BufferView</code>, <code>None</code> by default. Given one, <code>Renderer::new</code> creates the pass with a pipeline for that view alone: the module holds a fragment entry point per buffer, and the view picks its own. The target's format is the pipeline's, so the pass writes whatever a capture reads back, and a capture reads the target as it always does.</p>
-  <p>One thing changes earlier in the frame: the lit pass keeps the depth it ends with, where it otherwise discards it, since four of the views read the depth target after it. That is the one cost a view puts on the frame's own passes, and it changes no pixel.</p>
+  <p>The sky pass runs only on a frame with a sky.</p>
+  <p>One thing changes earlier in the frame under every view: the lit pass keeps the depth it ends with, where it otherwise discards it, since four of the views read the depth target after it. It changes no pixel. The indirect view alone also changes what the lit pass writes (<a href="#hdr">The HDR target</a>).</p>
   <p>Three views show one of several things their buffer holds: one of the depth pyramid's levels, one of the Shadow mask's bits, one of a sample's two normals. Which one reaches the shader as one pipeline-overridable constant, <code>BUFFER_VIEW_INDEX</code>, set when the pipeline is created, so the pass uploads nothing and has no buffer of its own.</p>
 </section>
 
@@ -281,6 +283,17 @@ fn fs_hdr_view(@builtin(position) position: vec4&lt;f32&gt;) -&gt; @location(0) 
 }</code></pre>
   <p class="code-source"><code>buffer_view.wgsl</code>.</p>
   <p><code>resolve_unweighted</code> undoes the weighting the lit pass stores colour under (<a href="hdr-target.html">The HDR target</a>), and <code>srgb_encode</code> clamps to 1 before it encodes. Exposed colour below 1 shows as it is; anything above shows as 1, where GT7 would have rolled it off, so the view's highlights clip where the frame's do not.</p>
+  <h3>The Probes' light alone</h3>
+  <p>No buffer of the frame holds the Probes' light by itself: the lit pass looks it up at each fragment and adds it to the rest. So the indirect view has the lit pass write it. <code>RenderSwitches::constants</code> sets the main pass's <code>INDIRECT_VIEW</code> override, fixed when the pipelines are created, and each fragment returns early:</p>
+<pre class="code"><code>if INDIRECT_VIEW {
+    let white_surface_luminance =
+        indirect_illuminance(in.camera_relative_position, geometric_normal, view_direction) / PI;
+    let exposed = min(white_surface_luminance * camera.exposure, vec3&lt;f32&gt;(LARGEST_HALF));
+    return vec4&lt;f32&gt;(resolve_weighted(exposed), 1.0);
+}</code></pre>
+  <p class="code-source"><code>lit</code>, <code>main.wgsl</code>.</p>
+  <p>The value is what a white Lambertian surface at the fragment's interpolated normal reflects of the Probes' light: their illuminance over &pi;, exposed and weighted as any colour the lit pass writes. It leaves out the Material, the normal map, direct light, the contact term and the haze, so a stain or a step in it comes from the Probes and their lookup. <code>fs_hdr_view</code> then shows it as it shows the frame's own colour. The sky is still drawn behind the surfaces.</p>
+  <p>Two commands measure through this view. <code>praxis wall-residual</code> captures it at 2560&times;1440 for each of four named regions of flat walls in shade and prints the region's <span class="concept" data-term="Wall residual" data-tip="The largest distance, in 8-bit steps, between the indirect view of a named region of a flat wall in shade and the quadratic fitted along each of its rows, over every row and colour channel: what the Probes leave on a wall that should read smooth, a blotch, a wedge or a Cascade step. `praxis wall-residual` prints it for each wall region, a frame and rectangle of a Reference scene.">Wall residual</span>, its largest distance in 8-bit steps from a quadratic fitted along each row, with the pixel where it lies. <code>praxis lookup-shift</code> compares captures of it, and of the display colour, with captures whose Cascade lookup boxes follow a place shifted along <code>town</code>'s street, and prints the share of pixels that changed.</p>
 </section>
 
 <section class="part prose" id="tests">
@@ -298,18 +311,20 @@ fn fs_hdr_view(@builtin(position) position: vec4&lt;f32&gt;) -&gt; @location(0) 
       <tr><td><code>the_shadow_mask_view_is_hidden_exactly_where_the_analytic_shadow_lies</code></td><td><code>tests/shadows.rs</code></td><td>for the sun's bit and the point light's, the ground dark exactly where the sphere hides that light and light elsewhere, outside a one-pixel band at each edge</td></tr>
       <tr><td><code>the_hdr_view_of_the_sunlit_ground_is_its_luminance_times_the_exposure</code></td><td><code>tests/shadows.rs</code></td><td>the ground under the sun alone at the code of its luminance, by glTF's dielectric BRDF and the ambient term in f64, times the exposure, within a step</td></tr>
       <tr><td><code>capture_takes_a_buffer_by_name_and_the_usage_lists_each</code></td><td><code>src/bin/praxis.rs</code></td><td>each name parses to its view, <code>target</code> and no option to none; an unknown name, or a light past the mask's bits, is refused with the list; the usage names every buffer</td></tr>
+      <tr><td><code>a_row_on_a_quadratic_has_no_residual</code>, <code>four_values_leave_their_cubic_contrast</code>, <code>only_the_region_and_its_colour_channels_count</code></td><td><code>src/capture/wall_residual.rs</code></td><td>the Wall residual is 0 on a quadratic, equals values worked out by hand on short rows, and reads only the region's red, green and blue</td></tr>
+      <tr><td><code>wall_residual_takes_region_names_and_no_capture_options</code></td><td><code>src/bin/praxis.rs</code></td><td><code>praxis wall-residual</code> takes the regions' names or none, refuses a capture's options, and the usage names a region</td></tr>
       <tr><td><code>every_module_parses_and_validates</code>, <code>every_binding_is_visible_to_exactly_the_stages_that_use_it</code></td><td><code>shader_tests.rs</code></td><td>the module validates, and each binding of its group is read by a fragment entry point</td></tr>
       <tr><td>the Goldens</td><td><code>tests/goldens.rs</code></td><td>with no view asked for, every Reference scene's frame is its <span class="concept" data-term="Golden" data-tip="A committed image that a Reference scene must reproduce within tolerance.">Golden</span>, as before the pass existed</td></tr>
     </tbody>
   </table>
   </div>
-  <p class="note">Test names at the commit above; <code>cargo test</code> runs them all, the GPU ones on any adapter that meets the capability floor.</p>
+  <p class="note">Test names at the commit above; <code>cargo test</code> runs them all, the GPU ones on any adapter that meets the capability floor. The views on <code>shadows</code> are captured with the Probes off, and no test captures the indirect view.</p>
 </section>
 
 <section class="part prose" id="cost">
   <div class="part-mark">10</div>
   <h2>What it costs</h2>
-  <p class="key-idea">Nothing as Praxis ships: with the switch off no pass is created, so no <span class="concept" data-term="Baseline" data-tip="The recorded measurements of a Reference scene on one adapter and backend: the reference machine, where Budgets are judged against it; CI's lavapipe, where only its counters are judged; or the RTX 2070 SUPER, the hardware floor benched for comparison, on Vulkan and on DX12.">Baseline</span> holds a time for it and none of their counters moved when it landed.</p>
+  <p class="key-idea">Nothing as Praxis ships: with the switch off no pass is created, so no <span class="concept" data-term="Baseline" data-tip="The recorded measurements of a Reference scene on one adapter and backend: the reference machine, where Budgets are judged against it; CI's lavapipe, where only its counters are judged; or the RTX 2070 SUPER, the hardware floor benched for comparison, on Vulkan and on DX12.">Baseline</span> holds a time for it.</p>
   <p>A frame that runs it is not a frame whose time is quoted: the pass carries no timestamps, and it makes the lit pass store the 4x MSAA depth it would discard. What a view reads and writes per pixel:</p>
   <div class="table-wrap">
   <table class="facts compact">
@@ -320,7 +335,7 @@ fn fs_hdr_view(@builtin(position) position: vec4&lt;f32&gt;) -&gt; @location(0) 
       <tr><td>read: a texel of one level of the depth pyramid (its view)</td><td><code>R32Float</code></td><td class="n">4</td></tr>
       <tr><td>read: the Froxel's count (point lights view)</td><td>a <code>u32</code> of its list</td><td class="n">4</td></tr>
       <tr><td>read: the Shadow mask's word, first layer (its view)</td><td><code>Rg32Uint</code></td><td class="n">8</td></tr>
-      <tr><td>read: the HDR target's texel (its view)</td><td><code>Rgba16Float</code></td><td class="n">8</td></tr>
+      <tr><td>read: the HDR target's texel (the HDR and indirect views)</td><td><code>Rgba16Float</code></td><td class="n">8</td></tr>
       <tr><td>written: the target's pixel</td><td>8-bit UNORM</td><td class="n">4</td></tr>
     </tbody>
   </table>
@@ -343,8 +358,9 @@ fn fs_hdr_view(@builtin(position) position: vec4&lt;f32&gt;) -&gt; @location(0) 
   <p><b>One sample.</b> The other three samples of the depth target and the Surface normals are never shown, nor the Shadow mask's second layer or its per-sample verdicts.</p>
   <p><b>Depth below a grey step.</b> Past about 8 km the grey rounds to code 0, so a surface that far shows black, like the sky; the Surface normals view tells them apart.</p>
   <p><b>The heat stops at 8.</b> A Froxel's list holds up to 127 point lights; every count from 8 up is white.</p>
-  <p><b>The HDR view clips.</b> Exposed colour above 1 shows as 1.</p>
-  <p><b>A capture only.</b> No key or panel shows a view in the window, and the Probes' light, which a capture reads back as numbers, has no view here.</p>
+  <p><b>The HDR and indirect views clip.</b> Exposed colour above 1 shows as 1.</p>
+  <p><b>The indirect view with the Probes off.</b> The lit pass then takes its indirect light from the constant ambient light, and the view shows that.</p>
+  <p><b>A capture only.</b> No key or panel shows a view in the window.</p>
 </section>
 
 <section class="part prose" id="sources">
@@ -357,7 +373,7 @@ fn fs_hdr_view(@builtin(position) position: vec4&lt;f32&gt;) -&gt; @location(0) 
   </dl>
   <h3>History</h3>
   <p class="note">The pass came in the sixth milestone, when the frame's buffers were first wanted as images beside the frame. Until then a capture showed the target, and the Shadow mask only as its difference between two LODs.</p>
-  <footer class="sources">Written from <code>src/render/buffer_view_pass.rs</code>, <code>src/render/shaders/buffer_view.wgsl</code>, <code>full_screen.wgsl</code>, <code>src/render/bind_groups.rs</code>, <code>src/render/renderer.rs</code>, <code>src/render/main_pass.rs</code>, <code>src/bin/praxis.rs</code>, the tests named above, ADRs 0015, 0019 and 0023, and the sources above, all at <code>main</code> 3428236e with the pass's own change.</footer>
+  <footer class="sources">Written from <code>src/render/buffer_view_pass.rs</code>, <code>src/render/shaders/buffer_view.wgsl</code>, <code>full_screen.wgsl</code>, <code>src/render/bind_groups.rs</code>, <code>src/render/renderer.rs</code>, <code>src/render/main_pass.rs</code>, <code>src/render/shaders/main.wgsl</code>, <code>src/capture/wall_residual.rs</code>, <code>src/bin/praxis.rs</code>, the tests named above, ADRs 0015, 0019 and 0023, and the sources above, all at <code>main</code> 25d6e890.</footer>
 </section>
 
 <nav class="series" aria-label="Praxis field guides"><a href="light-grid.html">Previous: The Light grid</a><a href="index.html">All field guides</a><a href="frame-stats.html">Next: Frame stats</a></nav>
