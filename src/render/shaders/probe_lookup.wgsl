@@ -1,10 +1,12 @@
-// The cage of `cascade` a surface at `position`, from the camera, is read at, `bias` spacings off it.
+// The cage of `cascade` a surface at `position`, from the camera, is read at, `bias` spacings off it. A module
+// holding this part gives `read_box_first`, `read_box_last` and `read_reach_spacings`: the box of each Cascade it
+// reads, and how far from the camera that box may reach.
 fn probe_cage_about(cascade: u32, position: vec3<f32>, bias: vec3<f32>) -> ProbeCage {
     let from_first = position - probe_cascades[cascade].first_from_camera;
     return probe_cage(
         from_first / probe_cascades[cascade].spacing_metres + bias,
-        probe_cascades[cascade].lookup_first,
-        probe_cascades[cascade].lookup_last
+        read_box_first(cascade),
+        read_box_last(cascade)
     );
 }
 
@@ -33,7 +35,7 @@ fn cascades_illuminance(
     let bias = probe_sample_bias(normal, view_direction);
     let belongings = interior_blend(position);
     // The bias, under a quarter of a spacing long, can bring the point into a Cascade that much nearer.
-    let reached = abs(position) / (LOOKUP_REACH_SPACINGS + 0.25);
+    let reached = abs(position) / (read_reach_spacings() + 0.25);
     let narrowest_metres = max(reached.x, max(reached.y, reached.z));
     var blend = CascadeBlend(vec3<f32>(0.0), 1.0, 1.0);
     for (var cascade = 0u; cascade < CASCADE_COUNT; cascade++) {

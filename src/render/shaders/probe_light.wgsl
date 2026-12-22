@@ -3,6 +3,19 @@ fn indirect_illuminance(position: vec3<f32>, normal: vec3<f32>, view_direction: 
     return cascades_illuminance(position, normal, view_direction, light.ambient_illuminance.rgb);
 }
 
+// The lit pass reads each Cascade's lookup box.
+fn read_box_first(cascade: u32) -> vec3<f32> {
+    return probe_cascades[cascade].lookup_first;
+}
+
+fn read_box_last(cascade: u32) -> vec3<f32> {
+    return probe_cascades[cascade].lookup_last;
+}
+
+fn read_reach_spacings() -> vec3<f32> {
+    return LOOKUP_REACH_SPACINGS;
+}
+
 fn probe_irradiance_along(cascade: u32, cage: ProbeCage, corner: u32, normal: vec3<f32>, moved: vec3<f32>) -> vec4<f32> {
     let stored = stored_probe(cage.first + probe_cage_corner(corner), probe_cascades[cascade].scroll);
     let coordinates = probe_map_coordinates(stored, normal, PROBE_IRRADIANCE_SIDE_TEXELS);
