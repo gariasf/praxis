@@ -14253,6 +14253,12 @@ section = "NVIDIA RTXGI-DDGI SDK at commit f33e496 (2024-02-05), docs/DDGIVolume
 quote = '''Critically, instead of adjusting the position of all probes when the active area is scrolled, *only the planes of probes on the edges of the volume* on the axis of motion are invalidated and must reconverge. *All interior probes remain stationary* and retain valid irradiance and distance values. [...] Anchor the infinite scrolling volume to the camera view or a player character and use the camera or player's movement to drive the volume's scrolling of the active area.'''
 checked = 2026-12-03
 
+["nvidia-rtxgi-f33e496-scroll-trigger"]
+url = "https://github.com/NVIDIAGameWorks/RTXGI-DDGI/blob/f33e496ca31b3f0eec1c4e2cbaa8bb620e337fa6/rtxgi-sdk/src/ddgi/DDGIVolume.cpp#L409"
+section = "NVIDIA RTXGI-DDGI SDK at commit f33e496 (2024-02-05), rtxgi-sdk/src/ddgi/DDGIVolume.cpp, DDGIVolumeBase::ComputeScrolling (L409-L425)"
+quote = '''// Get the world-space translation and direction between the (effective) origin and the scroll anchor float3 translation = m_probeScrollAnchor - GetOrigin(); [...] // Get the number of grid cells between the (effective) origin and the scroll anchor int3 scroll = { rtxgi::AbsFloor(translation.x / m_desc.probeSpacing.x), [...] }; if (scroll.x != 0) { m_probeScrollOffsets.x += scroll.x;'''
+checked = 2026-12-22
+
 ["nvidia-rtxgi-f33e496-walls-and-view-bias"]
 url = "https://github.com/NVIDIAGameWorks/RTXGI-DDGI/blob/f33e496ca31b3f0eec1c4e2cbaa8bb620e337fa6/docs/DDGIVolume.md#L788"
 section = "NVIDIA RTXGI-DDGI SDK at commit f33e496 (2024-02-05), docs/DDGIVolume.md, Rules of Thumb: Geometry Configuration (L788-L794), Probe Density and Counts (L796-L801), View Bias (L803-L808)"

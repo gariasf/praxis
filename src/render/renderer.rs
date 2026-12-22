@@ -139,9 +139,10 @@ pub struct RenderSwitches {
     /// place of the frame's. `None`, as it ships, the target keeps the
     /// frame's display colour.
     pub buffer_view: Option<BufferView>,
-    /// Millimetres the Probes' lookup box stands off the camera along each
-    /// World axis, with the Probes on; the Cascades still stand about the
-    /// camera, which draws from where it is. Zero, as it ships.
+    /// Millimetres the place the Probes' lookup boxes follow stands off the
+    /// camera along each World axis while it stands still, with the Probes
+    /// on; the Cascades still stand about the camera, which draws from where
+    /// it is. Zero, as it ships.
     pub probe_lookup_shift_millimetres: [i32; 3],
 }
 

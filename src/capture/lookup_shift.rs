@@ -1,12 +1,13 @@
-//! The lookup shift: how far a still view's light changes when the Probes'
-//! lookup box stands off the camera, which still draws from where it is. Not
-//! the Goldens' difference, which compares a capture with its recorded image.
+//! The lookup shift: how far a still view's light changes when the place the
+//! Probes' lookup boxes follow moves off the still camera, which draws from
+//! where it is. Not the Goldens' difference, which compares a capture with its
+//! recorded image.
 
 /// The frames of `town` the measure captures: its street, which the camera
 /// walks along World Z until frame 419.
 pub const LOOKUP_SHIFT_FRAMES: [u32; 7] = [0, 70, 140, 210, 280, 350, 419];
 
-/// Millimetres the measure shifts the lookup box along World Z, the street's
+/// Millimetres the measure shifts that place along World Z, the street's
 /// direction, each against the unshifted capture.
 pub const LOOKUP_SHIFTS_MILLIMETRES: [i32; 4] = [250, 500, 1000, 2000];
 

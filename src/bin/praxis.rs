@@ -1201,8 +1201,9 @@ fn print_wall_residuals(names: &[String]) -> anyhow::Result<()> {
 }
 
 /// For the display colour and the Probes' light alone, the mean share over
-/// `town`'s street frames of the pixels a shift of the lookup box along the
-/// street changes by more than 2 and 8 steps, against the unshifted capture.
+/// `town`'s street frames of the pixels a shift along the street of the place
+/// the lookup boxes follow changes by more than 2 and 8 steps, against the
+/// unshifted capture.
 fn print_lookup_shifts() -> anyhow::Result<()> {
     let (width, height) = praxis::LOOKUP_SHIFT_CAPTURE_SIZE;
     let frames = praxis::LOOKUP_SHIFT_FRAMES;
