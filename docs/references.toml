@@ -602,7 +602,7 @@ checked = 2026-10-26
 url = "https://github.com/gfx-rs/wgpu/blob/v30.0.1/wgpu-hal/src/metal/command.rs#L1608-L1649"
 section = "wgpu-hal 30.0.1, metal/command.rs, draw_indexed_indirect and draw_mesh_tasks_indirect: one native call per draw"
 quote = '''for _ in 0..draw_count {'''
-checked = 2026-11-21
+checked = 2026-12-22
 
 ["wgpu-30-metal-count-draws-empty"]
 url = "https://github.com/gfx-rs/wgpu/blob/v30.0.1/wgpu-hal/src/metal/command.rs#L1651-L1670"
@@ -625,7 +625,7 @@ unsafe fn draw_indexed_indirect_count(
 ) {
     //TODO
 }'''
-checked = 2026-12-08
+checked = 2026-12-22
 
 ["wgpu-30-metal-memoryless"]
 url = "https://github.com/gfx-rs/wgpu/blob/v30.0.1/wgpu-hal/src/metal/device.rs#L561-L564"
@@ -1723,7 +1723,7 @@ section = "wgpu-core 31.0.1, Device::create_compute_pipeline_or_error_inner, whi
 quote = '''fn create_compute_pipeline_or_error_inner(
 [...]
 self.require_downlevel_flags(wgt::DownlevelFlags::COMPUTE_SHADERS)?;'''
-checked = 2026-12-08
+checked = 2026-12-22
 
 ["wgpu-core-30-indirect-required"]
 url = "https://github.com/gfx-rs/wgpu/blob/v30.0.1/wgpu-core/src/device/resource.rs#L1056-L1057"
@@ -1783,7 +1783,7 @@ dl_flags.set(
 );
 [...]
 dl_flags.set(Df::ANISOTROPIC_FILTERING, self.core.sampler_anisotropy != 0);'''
-checked = 2026-12-08
+checked = 2026-12-22
 
 ["wgpu-hal-30-metal-downlevel-flags"]
 url = "https://github.com/gfx-rs/wgpu/blob/v30.0.1/wgpu-hal/src/metal/adapter.rs#L1333-L1359"
@@ -1809,7 +1809,7 @@ downlevel.flags.set(
     wgt::DownlevelFlags::INDIRECT_EXECUTION,
     self.indirect_draw_dispatch,
 );'''
-checked = 2026-12-08
+checked = 2026-12-22
 
 ["wgpu-hal-30-metal-indirect-first-instance"]
 url = "https://github.com/gfx-rs/wgpu/blob/v30.0.1/wgpu-hal/src/metal/adapter.rs#L1202"
@@ -2285,7 +2285,7 @@ quote = '''match *buffer.map_state.read() {
 [...]
 #[error("{0} is still mapped")]
 BufferStillMapped(ResourceErrorIdent),'''
-checked = 2026-12-08
+checked = 2026-12-22
 
 ["wgpu-30-write-buffer-before-submit"]
 url = "https://github.com/gfx-rs/wgpu/blob/v30.0.1/wgpu/src/api/queue.rs#L143-L158"
@@ -3745,7 +3745,7 @@ checked = 2026-10-28
 url = "https://github.com/gfx-rs/wgpu/pull/9835"
 section = "gfx-rs/wgpu pull request 9835, Deduplicate TLAS build dependencies by unique BLAS (merged into trunk 2026-07-17, after v30.0.0; not in v30.0.1 or v30.0.2)"
 quote = '''A built TLAS recorded one dependency entry per instance, making Queue::submit's acceleration-structure validation and residency tracking O(instance count). Collapse to unique BLASes via a FastHashSet<TrackerIndex> so it is O(unique BLASes) instead.'''
-checked = 2026-11-21
+checked = 2026-12-22
 
 ["lauritzen-2010-edge-detection"]
 url = "https://www.intel.com/content/dam/develop/external/us/en/documents/lauritzen-deferred-shading-siggraph-2010-181241.pdf"
@@ -5275,7 +5275,7 @@ url = "https://github.com/gfx-rs/wgpu/blob/v31.0.1/wgpu-hal/src/metal/device.rs#
 section = "wgpu-hal 31.0.1, metal/device.rs, tlas_instance_to_bytes, which appends the descriptor's bytes (L2367); metal/adapter.rs L1723-L1726 sizes wgpu-core's instance record by the same type"
 quote = '''fn tlas_instance_to_bytes(&self, instance: TlasInstance, to_extend: &mut Vec<u8>) {
     let temp = MTLIndirectAccelerationStructureInstanceDescriptor {'''
-checked = 2026-12-08
+checked = 2026-12-22
 
 ["wgpu-hal-30-metal-build-sizes"]
 url = "https://github.com/gfx-rs/wgpu/blob/v30.0.1/wgpu-hal/src/metal/device.rs#L2076-L2091"
@@ -5416,7 +5416,7 @@ url = "https://archive.org/download/GDC2015Ruskin/GDC2015-Ruskin.pdf#page=129"
 section = "Ruskin, Streaming in Sunset Overdrive's Open World, GDC 2015, speaker notes, PDF pp. 127, 129 and 133"
 quote = '''(p. 127) The limiting factor on how fast we could stream the world was runtime initialization, not file IO. [...] (p. 129) Lets say the typical zone has 2000 actors in it. [...] The average time to stream a hex is about 2 seconds, so we were on average initializing 1000 entities per second or 33 per frame [...] Ultimately we found a way to time-slice actor initialization, so that we amortized that once-per-hex 180ms hitch into a 3ms- per-frame cost. [...] (p. 133) We never did manage to timeslice destruction. All the objects in a zone get purged in the same frame.'''
 cost = '''180 ms hitch per hex, time-sliced to 3 ms per frame (Xbox One per p. 7; 30 Hz frame budget of 33.3 ms per p. 127)'''
-checked = 2026-11-05
+checked = 2026-12-22
 
 ["ruskin-2015-sunset-overdrive-teleport"]
 url = "https://archive.org/download/GDC2015Ruskin/GDC2015-Ruskin.pdf#page=151"
@@ -7097,7 +7097,7 @@ checked = 2026-12-03
 url = "https://jcgt.org/published/0008/02/01/paper-lowres.pdf#page=6"
 section = "Majercik, Guertin, Nowrouzezahrai and McGuire, Dynamic Diffuse Global Illumination with Ray-Traced Irradiance Fields, JCGT 8(2), 2019, §3, p. 6 (what a probe stores, and the passes that read it); §5.2, p. 14 (the visibility test); §6, p. 19 and §7, p. 25 (leaks); §4.1, p. 9 (spacing)"
 quote = '''we encode the spherical diffuse irradiance (in GL_R11G11B10F format at 8 × 8 octahedral resolution), spherical distance and squared distances to the nearest geometry (both in GL_RG16F format at 16 × 16 octahedral resolution). We pack each of these square probe textures into a single 2D texture atlas with duplicated gutter regions to allow bilinear interpolation without any boundary artifacts (see Figure 3). [...] In a forward or deferred shading render pass, probes can [...] we apply mean- and variance-biased Chebyshev interpolants, as detailed in the variance shadow-mapping method, to our visibility queries (see Figure 7) in order to appropriately filter radiance queries [...] low probe count/density can lead to subtle light leaking artifacts [...] Our method does not suffer from light- or shadow-leaking artifacts [...] For human-scale scenes, we found a spacing of one to two meters sufficient'''
-checked = 2026-12-03
+checked = 2026-12-22
 
 ["majercik-2019-ddgi-probe-update"]
 url = "https://jcgt.org/published/0008/02/01/paper-lowres.pdf#page=10"
@@ -7127,7 +7127,7 @@ checked = 2026-12-03
 url = "https://advances.realtimerendering.com/s2025/content/Advances%202025%20-%20Raytracing%20the%20world%20of%20Assassin's%20Creed%20Shadows.pdf#page=36"
 section = "Leblanc and Conte (Ubisoft), Ray Tracing the World of Assassin's Creed Shadows, SIGGRAPH 2025 Advances, slides Probe volume (p. 36), Probe G-buffer update (p. 42), Lighting update (p. 47, the sky approximation in its notes) and Memory (p. 127), with speaker notes"
 quote = '''5 cascades 16x16x8 (10k probes) [...] 2 meters – 32 meters spacing [...] The largest grid covers 512 meters (32*16) [...] we will generate their gbuffer by tracing rays at the center of their texel. There is no jittering nor temporal accumulation [...] Maximum distance based on cascade [...] If the position fall outside the probe volume, a sky approximation will be used. [...] The sky approximation is a small 8x8 texture update every frame. [...] 73MB in total [...] The largest buffer is the probe G-buffer which is 55MB.'''
-checked = 2026-12-09
+checked = 2026-12-22
 
 ["leblanc-conte-2025-acs-probe-update-rate"]
 url = "https://advances.realtimerendering.com/s2025/content/Advances%202025%20-%20Raytracing%20the%20world%20of%20Assassin's%20Creed%20Shadows.pdf#page=39"
@@ -7442,7 +7442,7 @@ checked = 2026-11-14
 url = "https://sebh.github.io/publications/egsr2020.pdf#page=5"
 section = "Hillaire, A Scalable and Production Ready Sky and Atmosphere Rendering Technique, EGSR 2020, Computer Graphics Forum 39(4) (doi 10.1111/cgf.14050), section 5.5 Multiple scattering LUT and section 8 Conclusion"
 quote = '''Our goal is to propose a cheaper and instant O(1) method that is independent of the scattering order, to be able to evaluate the light multiple scattering contribution each and every frame without any delay. [...] our method can render sky and atmosphere from many view points efficiently in real time while constantly updating the LUTs, with light multiple scattering simulated, but without requiring cumbersome iterative computations per scattering orders.'''
-checked = 2026-11-15
+checked = 2026-12-22
 
 ["hillaire-2020-atmosphere-cost"]
 url = "https://sebh.github.io/publications/egsr2020.pdf#page=8"
@@ -7469,13 +7469,13 @@ url = "https://sebh.github.io/publications/egsr2020.pdf#page=8"
 section = "Hillaire 2020 (doi 10.1111/cgf.14050), section 7 Performance and Discussion"
 quote = '''For the same view, the Bruneton model [BN08] renders in 0.22ms, but this is without all the LUTs being updated. Updating all the LUTs using the code provided [Bru17b] costs 250ms, where 99% of this cost comes from the many iterations required to estimate multiple scattering. As already shown by Hillaire [Hil16], it is possible to time slice the update over several frames. However, latency would increase when evaluating high scattering orders, and it would take a long time before any result would be available on screen.'''
 cost = '''Updating all the LUTs using the code provided [Bru17b] costs 250ms'''
-checked = 2026-11-15
+checked = 2026-12-22
 
 ["hillaire-2020-reference-code-licence"]
 url = "https://github.com/sebh/UnrealEngineSkyAtmosphere/blob/183ead5bdacc701b3b626347a680a2f3cd3d4fbd/LICENSE"
 section = "sebh/UnrealEngineSkyAtmosphere, LICENSE at commit 183ead5bdacc701b3b626347a680a2f3cd3d4fbd (head of master, committed 2022-09-11; fetched from the master branch 2026-11-14, GitHub API reports licence MIT)"
 quote = '''MIT License Copyright (c) 2020 Epic Games, Inc. Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction'''
-checked = 2026-11-15
+checked = 2026-12-22
 
 ["hillaire-2020-earth-atmosphere"]
 url = "https://github.com/sebh/UnrealEngineSkyAtmosphere/blob/183ead5bdacc701b3b626347a680a2f3cd3d4fbd/Application/SkyAtmosphereCommon.cpp#L16-L47"
@@ -7494,19 +7494,19 @@ info.mie_phase_function_g = 0.8f; [...]
 info.absorption_density.layers[0] = { 25.0f, 0.0f, 0.0f, 1.0f / 15.0f, -2.0f / 3.0f };
 info.absorption_density.layers[1] = { 0.0f, 0.0f, 0.0f, -1.0f / 15.0f, 8.0f / 3.0f };
 info.absorption_extinction = { 0.000650f, 0.001881f, 0.000085f };	// 1/km'''
-checked = 2026-12-09
+checked = 2026-12-22
 
 ["kittler-darula-2014-luminous-solar-constant"]
 url = "http://archive.sciendo.com/BRJ/brj.2014.61.issue-3/brj-2014-0012/brj-2014-0012.pdf#page=3"
 section = "Kittler and Darula, Building Research Journal 61(3), 2014, pp. 151-166 (doi 10.2478/brj-2014-0012), p. 153 and p. 163, citing Darula, Kittler and Gueymard, Solar Energy 79 (2005) 559-565"
 quote = '''Evo is the luminous solar constant (Darula, Kittler and Gueymard, 2005) that can be taken in its average 133.8 klx [...] the definition of the Luminous Solar Constant average Evo = 133.8 klx with possible ± 3.3 % deviations when a specific date within a year is to be taken into account or really measured'''
-checked = 2026-12-09
+checked = 2026-12-22
 
 ["bruneton-2017-reference-code-licence"]
 url = "https://github.com/ebruneton/precomputed_atmospheric_scattering/blob/34f14e745cff948f4ca3157d1b62a445ffa7286f/LICENSE"
 section = "ebruneton/precomputed_atmospheric_scattering, LICENSE at commit 34f14e745cff948f4ca3157d1b62a445ffa7286f (head of master, committed 2025-10-05; fetched from the master branch 2026-11-14, GitHub API reports licence BSD-3-Clause)"
 quote = '''Copyright (c) 2017 Eric Bruneton All rights reserved. Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met: [...] 3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.'''
-checked = 2026-11-15
+checked = 2026-12-22
 
 ["schneider-2017-nubis-reprojection-cost"]
 url = "https://advances.realtimerendering.com/s2017/Nubis%20-%20Authoring%20Realtime%20Volumetric%20Cloudscapes%20with%20the%20Decima%20Engine%20-%20Final%20.pdf#page=96"
@@ -12589,7 +12589,7 @@ checked = 2026-11-21
 url = "https://www.realtimerendering.com/advances/s2025/content/Advances%202025%20-%20Raytracing%20the%20world%20of%20Assassin's%20Creed%20Shadows.pdf"
 section = "Leblanc and Conte (Ubisoft), Ray Tracing the World of Assassin's Creed Shadows, SIGGRAPH 2025 Advances in Real-Time Rendering in Games (slides with notes), Probe volume slide; Noise: Vegetation disocclusion (slide 123); Conclusion: Limitations"
 quote = '''2 meters – 32 meters spacing [...] Relax temporal reprojection criteria for moving vegetation [...] Tall grass blades in the wind have high normal variance and disocclusion. We adapted our denoiser for them. [...] Probe interpolation always leaks'''
-checked = 2026-11-21
+checked = 2026-12-22
 
 ["leblanc-conte-2025-acshadows-grass-denoiser"]
 url = "https://www.realtimerendering.com/advances/s2025/content/Advances%202025%20-%20Raytracing%20the%20world%20of%20Assassin's%20Creed%20Shadows.pdf"
@@ -14106,7 +14106,7 @@ checked = 2026-12-03
 url = "https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/environment/gi.h#L222"
 section = "Godot 4.7.2-stable (commit ed1daf0), servers/rendering/renderer_rd/environment/gi.h, L222 (VoxelGI) and L565-L566 (SDFGI)"
 quote = '''uint32_t voxel_gi_max_lights = 32; [...] MAX_DYNAMIC_LIGHTS = 128, MAX_STATIC_LIGHTS = 1024,'''
-checked = 2026-12-03
+checked = 2026-12-22
 
 ["godot-4.7.2-sdfgi-cascade-light-list"]
 url = "https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/environment/gi.cpp#L1907-L1978"
@@ -14118,13 +14118,13 @@ checked = 2026-12-03
 url = "https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/shaders/environment/sdfgi_direct_light.glsl#L313-L318"
 section = "Godot 4.7.2-stable (commit ed1daf0), servers/rendering/renderer_rd/shaders/environment/sdfgi_direct_light.glsl, L313, L318 and L404: a voxel traces the cascade's distance field toward each light of its list"
 quote = '''// Raytrace light [...] for (uint i = 0; i < params.light_count; i++) { [...] while (advance < max_advance) { //read how much to advance from SDF'''
-checked = 2026-12-03
+checked = 2026-12-22
 
 ["godot-4.7.2-voxel-gi-light-trace"]
 url = "https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/shaders/environment/voxel_gi.glsl#L297-L331"
 section = "Godot 4.7.2-stable (commit ed1daf0), servers/rendering/renderer_rd/shaders/environment/voxel_gi.glsl, L297-L331, in compute_light_at_pos: a voxel's segment to each light that casts a shadow is raymarched through the distance field, from the light's end"
 quote = '''if (lights.data[index].has_shadow) { [...] light_pos = to - light_dir * distance; [...] float occlusion = raymarch(distance, distance_adv, light_pos, light_dir);'''
-checked = 2026-12-04
+checked = 2026-12-22
 
 ["majercik-2019-ddgi-lookup-weights"]
 url = "https://jcgt.org/published/0008/02/01/paper-lowres.pdf#page=13"
@@ -14136,7 +14136,7 @@ checked = 2026-12-03
 url = "https://jcgt.org/published/0008/02/01/supplement.zip"
 section = "Majercik, Guertin, Nowrouzezahrai and McGuire, Dynamic Diffuse Global Illumination with Ray-Traced Irradiance Fields, JCGT 8(2), 2019, supplemental code, supplement/code/sampleIrradianceField.pix, the moment visibility test of each probe of the cage (lines 174-196)"
 quote = '''float chebyshevWeight = variance / (variance + square(max(distToProbe - mean, 0.0))); [...] // Increase contrast in the weight [...] chebyshevWeight = max(pow3(chebyshevWeight), 0.0); [...] weight *= (distToProbe <= mean) ? 1.0 : chebyshevWeight;'''
-checked = 2026-12-09
+checked = 2026-12-22
 
 ["majercik-2019-ddgi-probes-in-walls"]
 url = "https://jcgt.org/published/0008/02/01/paper-lowres.pdf#page=8"
@@ -14166,13 +14166,13 @@ checked = 2026-12-03
 url = "https://jcgt.org/published/0010/02/01/paper.pdf#page=12"
 section = "Majercik, Marrs, Spjut and McGuire, Scaling Probe-Based Real-Time Dynamic Global Illumination for Production, JCGT 10(2), 2021, §5, pp. 12-14 and 16, with Figures 5 and 6"
 quote = '''The probe visibility information prevents light and shadow leaks from occluded probes, but leaves some probes in total occlusion such that they never contribute to shading. [...] The acute corner leads to shadow leaking (labeled with a green ellipse) with a default probe grid (top). Our optimizer adjusts probes out of the wall and ceiling to remove the leak [...] We do not move probes around dynamic geometry because this causes instability—a stable result is preferable to an unstable result with lower average error. [...] probes never move more than one half the minimum probe spacing (relative to a grid axis) during optimization. [...] We cap the number of iterations at five to prevent probes from moving back and forth (infinitely) through tangent backfaces.'''
-checked = 2026-12-03
+checked = 2026-12-22
 
 ["majercik-2021-ddgi-probe-relocation-listing"]
 url = "https://jcgt.org/published/0010/02/01/paper.pdf#page=15"
 section = "Majercik, Marrs, Spjut and McGuire, Scaling Probe-Based Real-Time Dynamic Global Illumination for Production, JCGT 10(2), 2021, Listing 4, p. 15"
 quote = '''in vec3 closestBackfaceVector; // direction to closest backface scaled by distance in vec3 farthestFrontfaceVector; // direction to farthest frontface scaled by distance [...] // If there's a close backface AND you see more than 25% backfaces, assume you're inside something. if (backfaceCount / RAYS_PER_PROBE) > 0.25) { float scaleFactor = 2.0; // Slowly ramp down the scale factor to move the maximum allowed distance through the closest backface. [...] for (int i = 1; i <= 100; ++i) { if ( !all(lessThan(abs(fullOffset), offsetLimit))) { fullOffset = currentOffset.xyz + closestBackfaceVector * (scaleFactor - (i * 0.01)); [...] } else if (!(dot(farthestFrontfaceVector, closestFrontfaceVector) > 0.5)) { // The farthest frontface may also be the closest if the probe can only see one surface. // If this is the case, don't move the probe. [...] vec3 farthestDirection = min(0.2, farthestFrontfaceDistance) * farthestFrontfaceVector; fullOffset = currentOffset.xyz + farthestDirection; } if (all(lessThan(abs(fullOffset), offsetLimit))) { currentOffset = fullOffset; }'''
-checked = 2026-12-11
+checked = 2026-12-22
 
 ["majercik-2021-ddgi-probe-off-state"]
 url = "https://jcgt.org/published/0010/02/01/paper.pdf#page=16"
@@ -14233,13 +14233,13 @@ checked = 2026-12-03
 url = "https://github.com/NVIDIAGameWorks/RTXGI-DDGI/blob/f33e496ca31b3f0eec1c4e2cbaa8bb620e337fa6/rtxgi-sdk/shaders/ddgi/ProbeRelocationCS.hlsl#L202"
 section = "NVIDIA RTXGI-DDGI SDK at commit f33e496 (2024-02-05), rtxgi-sdk/shaders/ddgi/ProbeRelocationCS.hlsl, DDGIProbeRelocationCS (L202-L212), and rtxgi-sdk/include/rtxgi/ddgi/DDGIVolume.h, DDGIVolumeDesc (L151-L152)"
 quote = '''else if (closestFrontfaceDistance < volume.probeMinFrontfaceDistance) [...] // Don't move the probe if moving towards the farthest frontface will also bring us closer to the nearest frontface [...] if (dot(closestFrontfaceDirection, farthestFrontfaceDirection) <= 0.f) [...] // Ensures the probe never moves through the farthest frontface farthestFrontfaceDirection *= min(farthestFrontfaceDistance, 1.f); [...] // Probe relocation will maintain a minimum world-space distance from front facing surfaces float probeMinFrontfaceDistance = 1.f;'''
-checked = 2026-12-11
+checked = 2026-12-22
 
 ["nvidia-rtxgi-f33e496-relocation-crossing"]
 url = "https://github.com/NVIDIAGameWorks/RTXGI-DDGI/blob/f33e496ca31b3f0eec1c4e2cbaa8bb620e337fa6/rtxgi-sdk/shaders/ddgi/ProbeRelocationCS.hlsl#L195"
 section = "NVIDIA RTXGI-DDGI SDK at commit f33e496 (2024-02-05), rtxgi-sdk/shaders/ddgi/ProbeRelocationCS.hlsl, DDGIProbeRelocationCS (L195-L201)"
 quote = '''if (closestBackfaceIndex != -1 && ((float)backfaceCount / numRays) > volume.probeFixedRayBackfaceThreshold) { // If at least one backface triangle is hit AND backfaces are hit by enough probe rays, // assume the probe is inside geometry and move it outside of the geometry. float3 closestBackfaceDirection = DDGIGetProbeRayDirection(closestBackfaceIndex, volume); fullOffset = offset + (closestBackfaceDirection * (closestBackfaceDistance + volume.probeMinFrontfaceDistance * 0.5f)); }'''
-checked = 2026-12-21
+checked = 2026-12-22
 
 ["nvidia-rtxgi-f33e496-relocated-probe-sampling"]
 url = "https://github.com/NVIDIAGameWorks/RTXGI-DDGI/blob/f33e496ca31b3f0eec1c4e2cbaa8bb620e337fa6/rtxgi-sdk/shaders/ddgi/Irradiance.hlsl#L81"
@@ -14549,7 +14549,7 @@ checked = 2026-12-03
 url = "https://jcgt.org/published/0008/02/01/paper-lowres.pdf#page=13"
 section = "Majercik, Guertin, Nowrouzezahrai and McGuire, Dynamic Diffuse Global Illumination with Ray-Traced Irradiance Fields, JCGT 8(2), 2019, §5 (p. 13) and Figure 11's caption (p. 18)"
 quote = '''To compensate for the fact that the incident diffuse irradiance at a probe location does not account for local occlusion around a shading point, we (optionally) modulate outgoing diffuse reflection by a screen-space ambient occlusion variant [...] Note, however, that we do not include this local occlusion when computing surfel shading updates [...] As the resolution of the probe grid increases, the indirect shadow approaches the pathtraced reference without the overdarkened look of SSAO.'''
-checked = 2026-12-03
+checked = 2026-12-22
 
 ["leblanc-conte-2025-acs-occlusion-layers"]
 url = "https://advances.realtimerendering.com/s2025/content/Advances%202025%20-%20Raytracing%20the%20world%20of%20Assassin's%20Creed%20Shadows.pdf#page=110"
@@ -14591,13 +14591,13 @@ quote = '''  arm_disarm_counter_.fetch_add(1, std::memory_order_relaxed);
   // Arm/Disarm are always called in sequence. Now it's an odd number.
 [...]
 // The watchdog is considered armed if the `arm_disarm_counter_` is odd.'''
-checked = 2026-12-07
+checked = 2026-12-22
 
 ["apple-hang-backtrace-at-one-second"]
 url = "https://developer.apple.com/documentation/xcode/analyzing-responsiveness-issues-in-your-shipping-app"
 section = "Analyzing responsiveness issues in your shipping app, Analyze hang reports to determine a course of action"
 quote = '''When the main thread is unresponsive for 1 s or longer, the system also samples the app to capture a backtrace profile, highlighting where the app is spending its time during the hang.'''
-checked = 2026-12-07
+checked = 2026-12-22
 
 ["linux-ratelimit-suppressed"]
 url = "https://github.com/torvalds/linux/blob/ff713698bad2e7d052960cf182fa1ab465564dfd/lib/ratelimit.c"
@@ -14617,19 +14617,19 @@ cost = '''Table 2: Performance for each step of our method, as measured on a PC 
 url = "https://sebh.github.io/publications/egsr2020.pdf#page=5"
 section = "Hillaire 2020 (doi 10.1111/cgf.14050), section 5.5 Multiple scattering LUT (pp. 5-6), 5.5.2 LUT parameterization and the end of 5.5.3"
 quote = '''The computation can be time sliced [Hil16] but this will result in update delays, which can impact the reactivity of other systems such as global illumination or reflection cube maps captured in real time. [...] we represent this LUT as a small 2D texture. [...] For an atmosphere material setup, this LUT is valid for any point of view and light direction around the planet. [...] This simplification avoids a reliance on an iterative method to evaluate the multiple scattering contribution within the atmosphere. For our real-time use case, the integration of fms and L2nd order over the unit sphere is achieved using 64 uniformly distributed directions.'''
-checked = 2026-12-09
+checked = 2026-12-22
 
 ["hillaire-2020-limits"]
 url = "https://sebh.github.io/publications/egsr2020.pdf#page=8"
 section = "Hillaire 2020 (doi 10.1111/cgf.14050), section 5.5.1 (p. 6), section 6 Results and the limitations listed with Figure 12 (p. 8) and section 9 Future work (p. 9)"
 quote = '''Visibility Vis is ignored when evaluating multiple scattering. [...] both models are able to reproduce the pale scattering color visible in the shadow cast by the Earth within the atmosphere [...] When using very high scattering coefficients, the hue can be lost or even start to drift as compared to the ground truth. [...] We assume that the light scattering direction is isotropic right after the second bounce. This is in fact an approximation [...] even though we are using a 32 bit float representation for the model (B) scattering LUT, instead of a 16 bit float representation that is enough for model (O). [...] Future work could involve investigating ways to improve the accuracy of the lookup table for anisotropic phase functions and also to support spatially varying atmospheric conditions. We believe it is important at some point to switch to spectral rendering in order to improve the accuracy of the method'''
-checked = 2026-12-09
+checked = 2026-12-22
 
 ["hillaire-2020-photometric-units"]
 url = "https://sebh.github.io/publications/egsr2020.pdf#page=2"
 section = "Hillaire 2020 (doi 10.1111/cgf.14050), section 1 Introduction (p. 2) and section 5.5.3 (p. 6)"
 quote = '''This method is used in Epic Games’ Unreal Engine [...] In this paper, we will be using photometric units (luminance/illuminance) instead of radiometric units (radiance/irradiance). [...] is thus simply multiplied with any directional light illuminance'''
-checked = 2026-12-07
+checked = 2026-12-22
 
 ["hillaire-2020-aerial-perspective-apply"]
 url = "https://sebh.github.io/publications/egsr2020.pdf#page=4"
@@ -14647,7 +14647,7 @@ checked = 2026-12-07
 url = "https://sebh.github.io/publications/egsr2020.pdf#page=8"
 section = "Hillaire 2020 (doi 10.1111/cgf.14050), section 7 Performance and Discussion (p. 8)"
 quote = '''When viewing the planet from space, as seen in Figure 10, the Sky-View LUT described in Section 5.3 becomes less accurate because a large part of it is wasted to render empty space. In this case, we seamlessly switch to simple ray marching on screen.'''
-checked = 2026-12-07
+checked = 2026-12-22
 cost = '''The planet and atmosphere render time then becomes more expensive (0.33ms) resulting in a total rendering cost of 0.5ms.'''
 
 ["hillaire-2016-frostbite-sky-lut-time-sliced"]
@@ -14715,7 +14715,7 @@ checked = 2026-12-07
 url = "https://github.com/PetrVevoda/pragueskymodel/blob/2385c912e9051c1258013ff8c3ce2e19e10fb917/README.md"
 section = "PetrVevoda/pragueskymodel at commit 2385c912e9051c1258013ff8c3ce2e19e10fb917 (2023-08-27, head of master), README.md Contents and Usage, and LICENSE.txt (GitHub API reports Apache-2.0); no code read"
 quote = '''Apache-2.0 license file [...] Full version (2.2 GB) [...] Ground-level version (103 MB) [...] a smaller version of the dataset, contains only a single (zero) observer altitude, does not include polarisation [...] Apache License Version 2.0, January 2004'''
-checked = 2026-12-07
+checked = 2026-12-22
 
 ["oneil-2005-accurate-atmospheric-scattering"]
 url = "https://developer.nvidia.com/gpugems/gpugems2/part-ii-shading-lighting-and-shadows/chapter-16-accurate-atmospheric-scattering"
@@ -14740,7 +14740,7 @@ checked = 2026-12-09
 url = "https://github.com/ebruneton/precomputed_atmospheric_scattering/blob/34f14e745cff948f4ca3157d1b62a445ffa7286f/atmosphere/constants.h#L47-L61"
 section = "ebruneton/precomputed_atmospheric_scattering at commit 34f14e7 (BSD-3-Clause), atmosphere/constants.h L47-L61 and atmosphere/demo/demo.cc L70 and L219-L222"
 quote = '''constexpr int TRANSMITTANCE_TEXTURE_WIDTH = 256; constexpr int TRANSMITTANCE_TEXTURE_HEIGHT = 64; [...] constexpr int SCATTERING_TEXTURE_R_SIZE = 32; constexpr int SCATTERING_TEXTURE_MU_SIZE = 128; constexpr int SCATTERING_TEXTURE_MU_S_SIZE = 32; constexpr int SCATTERING_TEXTURE_NU_SIZE = 8; constexpr int SCATTERING_TEXTURE_WIDTH = SCATTERING_TEXTURE_NU_SIZE * SCATTERING_TEXTURE_MU_S_SIZE; constexpr int SCATTERING_TEXTURE_HEIGHT = SCATTERING_TEXTURE_MU_SIZE; constexpr int SCATTERING_TEXTURE_DEPTH = SCATTERING_TEXTURE_R_SIZE; constexpr int IRRADIANCE_TEXTURE_WIDTH = 64; constexpr int IRRADIANCE_TEXTURE_HEIGHT = 16; [...] constexpr double kSunAngularRadius = 0.00935 / 2.0; [...] // 300 Dobson units of ozone'''
-checked = 2026-12-09
+checked = 2026-12-22
 
 ["bruneton-2017-34f14e7-mie-from-optical-depth"]
 url = "https://github.com/ebruneton/precomputed_atmospheric_scattering/blob/34f14e745cff948f4ca3157d1b62a445ffa7286f/atmosphere/demo/demo.cc#L230-L271"
@@ -14756,13 +14756,13 @@ double mie =
     kMieAngstromBeta / kMieScaleHeight * pow(lambda, -kMieAngstromAlpha); [...]
 mie_scattering.push_back(mie * kMieSingleScatteringAlbedo);
 mie_extinction.push_back(mie);'''
-checked = 2026-12-12
+checked = 2026-12-22
 
 ["nasa-earth-observatory-aerosol-optical-depth"]
 url = "https://science.nasa.gov/earth/earth-observatory/global-maps/aerosol-optical-depth"
 section = "NASA Earth Observatory, Global Maps, Aerosol Optical Depth (MODIS on Terra, monthly averages), the map's description"
 quote = '''Satellite measurements of aerosols, called aerosol optical thickness, are based on the fact that the particles change the way the atmosphere reflects and absorbs visible and infrared light. An optical thickness of less than 0.1 (palest yellow) indicates a crystal clear sky with maximum visibility, whereas a value of 1 (reddish brown) indicates very hazy conditions.'''
-checked = 2026-12-12
+checked = 2026-12-22
 
 ["bauer-2019-rdr2-sky-scattering"]
 url = "https://advances.realtimerendering.com/s2019/slides_public_release.pptx"
@@ -14846,7 +14846,7 @@ checked = 2026-12-07
 url = "https://github.com/bevyengine/bevy/blob/a0577b5c6a7b208719dd761c5c6a7a539e472a97/crates/bevy_light/src/probe.rs#L296-L327"
 section = "Bevy v0.20.1 (commit a0577b5, MIT OR Apache-2.0), crates/bevy_light/src/probe.rs, AtmosphereEnvironmentMapLight and its Default; generated each frame: crates/bevy_pbr/src/atmosphere/mod.rs L190-L196 and atmosphere_environment in crates/bevy_pbr/src/atmosphere/environment.rs from L283"
 quote = '''Lets the atmosphere contribute environment lighting (reflections and ambient diffuse) to your scene. [...] Behind the scenes, this generates an environment map from the atmosphere for image-based lighting [...] Cubemap resolution in pixels (must be a power-of-two). [...] size: UVec2::new(128, 128),'''
-checked = 2026-12-09
+checked = 2026-12-22
 
 ["bevy-0.20.1-sun-disk"]
 url = "https://github.com/bevyengine/bevy/blob/a0577b5c6a7b208719dd761c5c6a7a539e472a97/crates/bevy_light/src/directional_light.rs#L255-L287"
@@ -14858,7 +14858,7 @@ checked = 2026-12-07
 url = "https://advances.realtimerendering.com/s2022/SIGGRAPH2022-Advances-Lumen-Wright%20et%20al.pdf#page=9"
 section = "Wright, Narkowicz and Kelly (Epic Games), Lumen: Real-time Global Illumination in Unreal Engine 5, SIGGRAPH 2022 Advances in Real-Time Rendering, speaker notes of PDF pages 9, 46, 168 and 169"
 quote = '''then we do Software Ray Tracing or Hardware, depending on what is configured, and finally skylight if the ray misses any geometry. [...] And finally any ray miss will sample the skylight. [...] The shortest range indirect lighting can’t afford any latency, but the skylight can get away with a lot of latency. [...] and the skylight can be slowly updated over many frames.'''
-checked = 2026-12-07
+checked = 2026-12-22
 
 ["unreal-docs-lumen-sky-shadowing"]
 url = "https://web.archive.org/web/20261129035850/https://dev.epicgames.com/documentation/en-us/unreal-engine/lumen-global-illumination-and-reflections-in-unreal-engine"
@@ -14893,64 +14893,64 @@ checked = 2026-12-07
 url = "https://github.com/gfx-rs/wgpu/blob/v31.0.1/CHANGELOG.md#L546"
 section = "wgpu CHANGELOG at v31.0.1, v31.0.0, Performance, General"
 quote = '''`Queue::submit` validation and tracking of built TLASes now scale with the number of unique BLASes instead of the number of instances.'''
-checked = 2026-12-08
+checked = 2026-12-22
 
 ["wgpu-31-changelog-metal-multi-draw-icb"]
 url = "https://github.com/gfx-rs/wgpu/blob/v31.0.1/CHANGELOG.md#L285"
 section = "wgpu CHANGELOG at v31.0.1, v31.0.0, Added/New Features, Metal"
 quote = '''Metal now runs fixed-count multi-draws of 512 or more draws through GPU-generated indirect command buffers, instead of one indirect draw per command on the CPU.'''
-checked = 2026-12-08
+checked = 2026-12-22
 
 ["ward-heckbert-1992-translational-gradient"]
 url = "https://radsite.lbl.gov/radiance/papers/erw92/paper.pdf#page=5"
 section = "Ward and Heckbert, Irradiance Gradients, Third Eurographics Workshop on Rendering, 1992, §3.2 The Translational Gradient"
 quote = '''In fact, it is always the distance to the closer surface that determines the rate of change in occlusion, since the relative motion of a foreground surface is greater than that of a background surface.'''
-checked = 2026-12-11
+checked = 2026-12-22
 
 ["ward-heckbert-1992-gradient-interpolation"]
 url = "https://radsite.lbl.gov/radiance/papers/erw92/paper.pdf#page=7"
 section = "Ward and Heckbert, Irradiance Gradients, Third Eurographics Workshop on Rendering, 1992, §3.3 Applying Gradients to Interpolation, Equation (5)"
 quote = '''The method we have chosen uses the same weighted average and even the same weights as the original method, but with the irradiance values adjusted by their corresponding rotational and translational gradients.'''
-checked = 2026-12-11
+checked = 2026-12-22
 
 ["sousa-2025-idtech8-radiance-cache-gather"]
 url = "https://advances.realtimerendering.com/s2025/content/SOUSA_SIGGRAPH_2025_Final.pdf#page=18"
 section = "Sousa (id Software), Fast as Hell: idTech 8 Global Illumination, SIGGRAPH 2025 Advances, PDF p. 18 (Sampling the World) and p. 22 (Final Gather), slides and notes"
 quote = '''Each ray hit triggers cache update [...] Cache uses spatial hashing [Gautron2020] [...] Final Gather [...] 1 ray per pixel. [...] 0 shading, only use caches. [...] First cache is screen space [...] If ray hit is inside frustum and unnocluded. [...] Second cache is world radiance. [...] If ray hits valid cache.'''
-checked = 2026-12-13
+checked = 2026-12-22
 
 ["nvidia-sharc-4e21b58-cached-radiance-at-hits"]
 url = "https://github.com/NVIDIA-RTX/SHARC/blob/4e21b585c33c83d723ca9a1e11bbb1090d145793/docs/Integration.md?plain=1#L132"
 section = "NVIDIA SHaRC at commit 4e21b58, docs/Integration.md, L132, rendering with the cache"
 quote = '''During rendering with SHaRC cache usage we should try obtaining cached data using `SharcGetCachedRadiance()` on each eligible hit (typically excluding the primary hit). Upon success, the path tracing loop should be immediately terminated.'''
-checked = 2026-12-13
+checked = 2026-12-22
 
 ["ue-5.9-preview-lumen-world-cache-hit-lookup"]
 url = "https://web.archive.org/web/20261109222503/https://dev.epicgames.com/documentation/unreal-engine/lumen-world-cache-in-unreal-engine"
 section = "Epic Games, Lumen World Cache in Unreal Engine, documentation of Unreal Engine 5.9 Preview (snapshot of 2026-11-09), the opening paragraph and How the World Cache works"
 quote = '''When a Lumen ray hits a surface, Lumen needs the lighting at that hit point. [...] When Lumen Global Illumination, Lumen Reflections, or the translucency volume trace a hardware ray and hit a surface, they read the lighting from the World Cache at the hit point, where they would otherwise read the Surface Cache.'''
-checked = 2026-12-13
+checked = 2026-12-22
 
 ["spartan-engine-af61c84-radiance-cache"]
 url = "https://github.com/PanosK92/SpartanEngine/blob/af61c84e143a6004b4124d2ee8a8be2a4ca01889/docs/rendering.md?plain=1#L116"
 section = "Spartan Engine at commit af61c84 (2026-12-12), docs/rendering.md, L116, Global illumination: screen-probe hardware ray-traced GI; documentation only"
 quote = '''**Shared world-space radiance cache** (`common_radiance_cache.hlsl`): a distance-cascaded spatial hash grid fed by filtered screen probes and reflection bounces for infinite multi-bounce diffuse GI and smooth tangent-plane-filtered rough reflections.'''
-checked = 2026-12-13
+checked = 2026-12-22
 
 ["nielsen-2026-gpc-scaling-gi-abstract"]
 url = "https://submissions.graphicsprogrammingconference.com/api/schedule/2026"
 section = "Nielsen (Unity), Scaling Realtime Global Illumination Across Every Device, Graphics Programming Conference 2026, the talk's abstract in the conference's schedule (talk 64); the abstract alone was read"
 quote = '''In this talk, we present a realtime diffuse GI system designed to scale across a wide range of devices, including phones without hardware ray tracing support. [...] The core of our system is a world-space irradiance cache based on cascaded spatial hashing that enables efficient storage, filtering, and reconstruction of smooth per-pixel lighting.'''
-checked = 2026-12-13
+checked = 2026-12-22
 
 ["halen-hayward-2021-gibs-spawn-and-limits"]
 url = "https://advances.realtimerendering.com/s2021/SIGGRAPH%20Advances%202021%20-%20Surfel%20GI.pdf#page=27"
 section = "Halen and Hayward (EA SEED, Frostbite), Global Illumination Based on Surfels, SIGGRAPH 2021 Advances, speaker notes of PDF p. 27 (surfel recycling), p. 42 (artifacts) and p. 77 (variance)"
 quote = '''When a surfels spawn, the stack is decremented, on the GPU, by an atomic operation on the stack counter, and the ID of that surfel is retrieved from the stack. [...] This in combination with the sometimes large size of surfels relative to the underlying scene can cause some unfortunate artifacts. One such artifact is bleeding of light through geometry. [...] When surfels first spawn variance is high because it takes some time to converge'''
-checked = 2026-12-13
+checked = 2026-12-22
 
 ["godot-4.7-docs-sdfgi-caveats"]
 url = "https://docs.godotengine.org/en/4.7/tutorials/3d/global_illumination/using_sdfgi.html"
 section = "Godot Engine documentation (4.7), Signed distance field global illumination (SDFGI), SDFGI caveats"
 quote = '''SDFGI has some downsides due to its cascaded nature. When the camera moves, cascade shifts may be visible in indirect lighting.'''
-checked = 2026-12-13
+checked = 2026-12-22
