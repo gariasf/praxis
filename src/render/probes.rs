@@ -42,8 +42,8 @@ const LOOKUP_MARGIN_SPACINGS: f32 = 1.5;
 pub(crate) const LOOKUP_LAGS_SPACINGS: [[f32; 3]; CASCADE_COUNT] =
     [[2.0, 0.0, 2.0], [2.0, 0.0, 2.0], [2.0, 0.0, 2.0], [0.0; 3]];
 
-/// Frames a lookup box takes to cross its lag.
-const LOOKUP_SLIDE_FRAMES: u32 = 30;
+/// How many times the camera's speed a lookup box slides toward it at.
+const LOOKUP_SLIDE_SPEED: f64 = 2.0;
 
 /// How far from the camera along each axis the lookup reads a Cascade, in
 /// spacings: its box's reach about its centre and its lag.
@@ -191,6 +191,8 @@ impl CascadePlace {
 pub(crate) struct LookupCentre {
     centre: glam::DVec3,
     target: glam::DVec3,
+    /// The camera it last followed.
+    camera: glam::DVec3,
 }
 
 impl LookupCentre {
@@ -198,6 +200,7 @@ impl LookupCentre {
         LookupCentre {
             centre: camera,
             target: camera,
+            camera,
         }
     }
 
@@ -206,7 +209,8 @@ impl LookupCentre {
     pub(crate) fn follow(&mut self, camera: glam::DVec3, lag: glam::DVec3) -> glam::DVec3 {
         let strayed = (camera - self.target).abs().cmpgt(lag);
         self.target = glam::DVec3::select(strayed, camera, self.target);
-        let slide = lag / f64::from(LOOKUP_SLIDE_FRAMES);
+        let slide = (camera - self.camera).abs() * LOOKUP_SLIDE_SPEED;
+        self.camera = camera;
         let slid = self.centre + (self.target - self.centre).clamp(-slide, slide);
         self.centre = camera + (slid - camera).clamp(-lag, lag);
         self.centre
@@ -485,27 +489,31 @@ mod tests {
         assert_eq!(centre.follow(raised, lag), start + dvec3(0.0, 1.0, 0.0));
     }
 
-    /// Past a lag of 2 m, a box keeps 2 m from the camera, then crosses those
-    /// 2 m in 30 frames; at driving speed it trails by 2 m.
+    /// Past a lag of 2 m, a walking camera's box slides toward it at twice
+    /// the camera's speed, trailing it by no more than the lag, and stops when
+    /// the camera does; a jump takes it to the camera at once.
     #[test]
-    fn a_lookup_box_slides_to_a_camera_past_its_lag_and_trails_it_no_further() {
+    fn a_lookup_box_slides_at_twice_the_cameras_speed_and_stops_with_it() {
         let lag = dvec3(2.0, 0.0, 2.0);
         let mut centre = LookupCentre::at(DVec3::ZERO);
-        let camera = dvec3(2.5, 0.0, 0.0);
-        assert_eq!(centre.follow(camera, lag), dvec3(0.5, 0.0, 0.0));
-        for _ in 0..29 {
-            let followed = centre.follow(camera, lag);
-            assert!(followed.x > 0.5 && followed.x < 2.5, "{followed}");
+        let mut walked = DVec3::ZERO;
+        for _ in 0..8 {
+            walked.z += 0.25;
+            assert_eq!(centre.follow(walked, lag), DVec3::ZERO);
         }
-        assert_eq!(centre.follow(camera, lag), camera);
-        let mut driven = camera;
-        let mut followed = camera;
-        for _ in 0..60 {
-            driven.z += 0.25;
-            followed = centre.follow(driven, lag);
-            assert!(driven.z - followed.z <= 2.0, "{followed} behind {driven}");
+        let mut followed = DVec3::ZERO;
+        for _ in 0..40 {
+            walked.z += 0.25;
+            let next = centre.follow(walked, lag);
+            assert!(next.z - followed.z <= 0.5, "{next} after {followed}");
+            assert!(walked.z - next.z <= 2.0, "{next} behind {walked}");
+            followed = next;
         }
-        assert_eq!(followed.z, driven.z - 2.0);
+        for _ in 0..10 {
+            assert_eq!(centre.follow(walked, lag), followed);
+        }
+        let jumped = walked + dvec3(100.0, 0.0, 0.0);
+        assert_eq!(centre.follow(jumped, lag).x, jumped.x);
     }
 
     #[test]
