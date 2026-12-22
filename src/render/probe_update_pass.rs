@@ -11,7 +11,7 @@ use crate::render::interior_volumes::{
 use crate::render::light_grid::LightGrid;
 use crate::render::probes::{
     CASCADE_COUNT, CASCADE_SPACINGS_METRES, CascadePlace, Cascades, IRRADIANCE_SIDE_TEXELS,
-    LookupCentre, PROBE_COUNT, anchored_position,
+    LOOKUP_LAGS_SPACINGS, LookupCentre, PROBE_COUNT, anchored_position,
 };
 use crate::render::ray_scene::RayScene;
 use crate::render::readback::FrameTimestamps;
@@ -652,11 +652,13 @@ impl ProbeUpdatePass {
             updates.place = place;
             let (anchor, offset) = anchor_and_offset(place.centre());
             let (filled_first, filled_end) = place.probes_also_in(&updates.cycle_places);
+            let lag_spacings = LOOKUP_LAGS_SPACINGS[cascade];
+            let lag_metres = glam::Vec3::from(lag_spacings).as_dvec3() * f64::from(spacing_metres);
             let lookup_centre = (updates.lookup_centre)
                 .get_or_insert(LookupCentre::at(followed))
-                .follow(followed, spacing_metres);
+                .follow(followed, lag_metres);
             let (lookup_first, lookup_last) =
-                place.lookup_box(lookup_centre, filled_first, filled_end);
+                place.lookup_box(lookup_centre, lag_spacings, filled_first, filled_end);
             let first_from_camera = place.first_from(camera_anchor, camera_offset).as_vec3();
             self.cascade_uniforms[cascade] = ProbeCascade {
                 anchor,
