@@ -131,8 +131,9 @@ src/
                        bind_groups, readback, shaders/
 tests/               # integration tests at agreed seams; goldens/
 bench/               # budgets.json, baselines/<adapter>/, cycles/
-scripts/             # verify, gallery, pr-lint, sweep, lavapipe-files,
-                       ci-test-shard, ci-cooked-key, cycles-reference/
+scripts/             # verify, gallery, pr-lint, behaviour-dates, sweep,
+                       lavapipe-files, ci-test-shard, ci-cooked-key,
+                       cycles-reference/
 vendor/              # crates.io crates carrying fixes no release has
 ```
 
