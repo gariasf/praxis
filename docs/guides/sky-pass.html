@@ -1,0 +1,582 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style>
+<title>Sky Pass</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: a reference page of the Praxis engine reference. One reading column; code, tables and figures break out wider. The series' lab-notebook look, with the tutorial devices (You'll learn, Check yourself, a running Status) left out: a reference is consulted, not read through. */
+:root {
+  --paper: #f5f6f8;
+  --panel: #ffffff;
+  --ink: #18202b;
+  --ink-soft: #4a5566;
+  --rule: #d7dce4;
+  --accent: #2c56c9;
+  --accent-wash: rgba(44, 86, 201, 0.13);
+  --warm: #c9771a;
+  --warm-wash: rgba(201, 119, 26, 0.14);
+  --figure-bg: #eceff4;
+  --display: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --body: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #12161d; --panel: #1a2029; --ink: #e6e9ee; --ink-soft: #a5afbd;
+    --rule: #2e3643; --accent: #7a9bff; --accent-wash: rgba(122, 155, 255, 0.17); --warm: #e8a34a;
+    --warm-wash: rgba(232, 163, 74, 0.17); --figure-bg: #1f2631; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #12161d; --panel: #1a2029; --ink: #e6e9ee; --ink-soft: #a5afbd;
+  --rule: #2e3643; --accent: #7a9bff; --accent-wash: rgba(122, 155, 255, 0.17); --warm: #e8a34a;
+  --warm-wash: rgba(232, 163, 74, 0.17); --figure-bg: #1f2631; color-scheme: dark;
+}
+body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--body); font-size: 18px; line-height: 1.6; }
+.sheet { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 0 64px; }
+a { color: var(--accent); text-underline-offset: 2px; }
+a:focus-visible, summary:focus-visible { outline: 2px solid var(--warm); outline-offset: 2px; }
+.page { max-width: 1040px; margin: 0 auto; }
+.prose { max-width: 680px; margin: 0 auto; }
+header.intro { padding-block: 56px 8px; }
+.eyebrow { font-family: var(--mono); font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+h1 { font-family: var(--display); font-weight: 800; font-size: clamp(36px, 6vw, 58px); line-height: 1.05; margin: 12px 0 16px; text-wrap: balance; letter-spacing: -0.01em; }
+h2 { font-family: var(--display); font-weight: 700; font-size: clamp(26px, 3.6vw, 34px); line-height: 1.15; margin: 0 0 12px; text-wrap: balance; }
+h3 { font-family: var(--display); font-weight: 700; font-size: 20px; margin: 28px 0 8px; text-wrap: balance; }
+p { margin: 0 0 16px; }
+.definition { font-size: 21px; line-height: 1.5; color: var(--ink); }
+.describes { font-family: var(--mono); font-size: 14px; line-height: 1.55; color: var(--ink-soft); border-left: 3px solid var(--accent); padding: 4px 0 4px 14px; margin: 4px 0 20px; }
+.describes b { color: var(--ink); font-weight: 600; }
+code, .num { font-family: var(--mono); font-size: 0.84em; }
+sup, sub { line-height: 0; }
+section.part { padding-block: 44px 8px; border-top: 1px solid var(--rule); margin-top: 28px; }
+.part-mark { font-family: var(--mono); font-size: 13px; color: var(--ink-soft); margin-bottom: 6px; letter-spacing: 0.04em; }
+nav.toc { display: flex; flex-wrap: wrap; gap: 8px 20px; font-family: var(--mono); font-size: 14px; margin-top: 20px; }
+nav.toc a { text-decoration: none; border-bottom: 1px solid transparent; }
+nav.toc a:hover, nav.toc a:focus-visible { border-bottom-color: var(--accent); outline: none; }
+figure { margin: 24px 0 28px; background: var(--figure-bg); border-radius: 6px; padding: 18px; }
+figure.wide { margin-left: auto; margin-right: auto; max-width: 1040px; }
+figure img { display: block; width: 100%; height: auto; border-radius: 4px; }
+figcaption { font-size: 15px; color: var(--ink-soft); margin-top: 12px; line-height: 1.5; }
+figcaption b { color: var(--ink); }
+.prose code, figcaption code, .keypoints code, table code { overflow-wrap: anywhere; }
+.formula { font-family: var(--mono); font-size: 14.5px; line-height: 1.75; color: var(--ink); background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 10px 14px; margin: 0 0 16px; overflow-x: auto; white-space: pre; }
+.table-wrap { overflow-x: auto; }
+table.facts { border-collapse: collapse; font-size: 15px; width: 100%; }
+table.facts th, table.facts td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+table.facts th { font-family: var(--display); font-weight: 700; font-size: 14px; }
+table.facts td.n, table.facts th.n { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; font-size: 13.5px; }
+table.facts tr.focus td { background: var(--accent-wash); }
+table.compact { font-size: 14px; }
+table.compact th, table.compact td { padding: 5px 8px; }
+.prose.table-wrap { margin-bottom: 16px; }
+pre.code { background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 12px 14px; margin: 0 0 16px; font-family: var(--mono); font-size: 13px; line-height: 1.55; color: var(--ink); overflow-x: auto; tab-size: 4; }
+pre.code code { font-size: inherit; }
+pre.code .comment { color: var(--ink-soft); }
+.code-source { font-family: var(--mono); font-size: 13px; color: var(--ink-soft); margin: -10px 0 18px; }
+.key-idea { background: var(--accent-wash); border-radius: 6px; padding: 10px 14px; margin: 0 0 20px; }
+.interface { background: var(--panel); border: 1px solid var(--rule); border-left: 3px solid var(--accent); border-radius: 6px; padding: 16px 18px; margin: 4px 0 24px; }
+.interface h2 { font-family: var(--mono); font-size: 13px; font-weight: 600; line-height: 1.4; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); margin: 0 0 8px; }
+.interface dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 16px; margin: 0; font-size: 16px; }
+.interface dt { font-family: var(--mono); font-size: 13px; color: var(--ink-soft); padding-top: 3px; }
+.interface dd { margin: 0; min-width: 0; }
+@media (max-width: 560px) { .interface dl { grid-template-columns: minmax(0, 1fr); } .interface dt { padding-top: 8px; } }
+.order-label { font-family: var(--mono); font-size: 13px; color: var(--ink-soft); margin: 0 0 6px; }
+.pass-order { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; padding: 0; margin: 0 0 14px; font-family: var(--mono); font-size: 13px; }
+.pass-order li { border: 1.5px solid var(--rule); border-radius: 999px; padding: 2px 10px; background: var(--panel); }
+.pass-order li.focus { border-color: var(--accent); background: var(--accent-wash); font-weight: 600; }
+.pass-order li.warm { border-color: var(--warm); background: var(--warm-wash); }
+.bits { font-family: var(--mono); font-size: 13.5px; line-height: 1.7; background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 10px 14px; margin: 0 0 16px; overflow-x: auto; white-space: pre; }
+.concept { text-decoration: underline dotted var(--accent); text-decoration-thickness: 1.5px; text-underline-offset: 3px; cursor: help; border-radius: 2px; }
+.concept:hover, .concept:focus-visible, .concept[aria-describedby] { background: var(--accent-wash); outline: none; }
+.concept-tip { position: fixed; z-index: 50; max-width: min(320px, calc(100vw - 32px)); background: var(--panel); color: var(--ink); border: 1px solid var(--rule); border-radius: 6px; padding: 8px 11px; font-family: var(--body); font-size: 15px; line-height: 1.45; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16); pointer-events: none; }
+.concept-tip b { display: block; font-family: var(--display); font-weight: 700; font-size: 14px; margin-bottom: 2px; }
+.series-home { margin-bottom: 20px; font-family: var(--mono); font-size: 14px; }
+nav.series { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--rule); font-family: var(--mono); font-size: 14px; }
+.series-home a, nav.series a { color: var(--accent); text-underline-offset: 2px; }
+.sources { font-size: 15px; color: var(--ink-soft); line-height: 1.55; margin-top: 32px; }
+dl.reading { margin: 0; }
+dl.reading dt { font-weight: 600; margin-top: 10px; }
+dl.reading dd { margin: 0 0 4px; color: var(--ink-soft); font-size: 16px; }
+.note { font-size: 15px; color: var(--ink-soft); }
+.compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+.compare figure { margin: 0; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="sheet">
+<div class="page">
+<header class="intro prose">
+  <div class="series-home"><a href="index.html">&larr; Praxis engine reference</a></div>
+  <div class="eyebrow">Praxis &middot; the frame &middot; <code>src/render/sky_pass.rs</code></div>
+  <h1>The sky pass</h1>
+  <p class="definition">A compute pass that rebuilds one clear atmosphere's four small tables in every frame with a sky, as Hillaire's 2020 method has them, and takes from them the sun's light and the sky's at the ground, so that the sky behind a scene, the light on it, the haze in front of it and what a <span class="concept" data-term="Probe" data-tip="A point of a Cascade that holds the indirect light arriving there from every direction, that light&#x27;s translational gradient (how it changes as the Probe moves along each direction) and how far the surfaces around it lie, refreshed from rays over frames (Temporal class b). It stands at the middle of its cell of the Cascade&#x27;s grid, or, where its first updates since it entered found it inside static geometry or crowded by a front face, within half a spacing of it, where those updates moved it. One whose own rays put it inside geometry is disabled: it lights nothing, and the Probe update passes it over but to find that it has left.">Probe</span>'s escaping ray reads all come from the same air.</p>
+  <p class="describes"><b>Describes</b> <code>main</code> at b99a27a5 (2026-12-22). A change to the pass rewrites this page and moves the commit; nothing is appended. <b>Read first:</b> <a href="light-units.html">Light units</a> for lux, cd/m&sup2; and the exposure, <a href="lit-pass.html#output">The lit pass</a> for where the sky is drawn and the haze applied, <a href="probe-update.html#trace">The Probe update</a> for the rays that miss.</p>
+  <aside class="interface" aria-labelledby="interface">
+    <h2 id="interface">Interface</h2>
+    <dl>
+      <dt>Runs</dt><dd>In a frame with a sky: one whose Environment has <code>sky</code> set and whose light buffer holds a directional light, its sun. <code>town</code>, <code>world</code> and <code>house</code> have one. Just before the lit pass, whatever the <span class="concept" data-term="Render switches" data-tip="The variants a Renderer is created with and keeps: whether Instances are culled, whether lights are culled into Froxels or all reach every pixel, whether shadow rays are traced, whether the contact pass finds the Contact term with them (`contact_term`, what a bench prices the term against), whether a pass counts each lit pixel&#x27;s point lights, the form the `crowd` scene&#x27;s deforming meshes take in the TLAS, whether Textures hold back the mips finer than their Resident tails (residency), whether a frame waits for the static TLAS&#x27;s worker, as captures do, the LOD every Instance draws where one is forced, rather than the one selected for it, whether the Cascades of Probes are created and updated and light the lit pass (`probes`), whether their update goes on once every Cascade is filled or stops there, frozen, the Probes keeping what they hold while their Cascades follow the camera (`probe_update`, what a bench prices the update against), whether the lit pass draws a sphere at each Probe of the finest lit by what the Probe holds, a disabled one&#x27;s magenta (the probe view, `probe_view`), and which Buffer view, if any, a pass draws over the target, the indirect view having the lit pass write the Probes&#x27; light alone. Their defaults are what ships; scene content such as ambient and background is not a switch.">Render switches</span>.</dd>
+      <dt>Reads</dt><dd>Its uniform, <code>SkyUniform</code>, 80 bytes the CPU writes: the inverse view-projection, the direction toward the sun and the camera's altitude in kilometres. From the second stage on, the tables the stages before it wrote.</dd>
+      <dt>Writes</dt><dd>Four <code>Rgba16Float</code> tables: transmittance, multiple scattering, the sky view and the aerial perspective volume; and the Sky Lighting buffer, two <code>vec4</code>s. Then, by two buffer copies, the light uniform's <code>ambient_illuminance</code> and the first light's <code>intensity</code>.</dd>
+      <dt>Dispatches</dt><dd>Five, in one compute pass, in the order of section 3: <code>build_transmittance</code>, <code>build_multiple_scattering</code>, <code>build_sky_view</code>, <code>build_aerial_perspective</code>, <code>build_sky_lighting</code>. Their sizes are the tables', not the screen's.</dd>
+      <dt>Bind groups</dt><dd>Group 3, <code>SKY_TABLES</code>, one per stage, each holding only the bindings its stage uses, built once in <code>SkyPass::new</code>. The lit pass reads the uniform, three of the tables and the sampler through its own group 3, <code>MAIN_PASS_INPUTS</code>; the Probe update's trace the uniform, the sky view and the sampler through <code>PROBE_TRACE_INPUTS</code>.</dd>
+      <dt>Shader</dt><dd>The <code>SKY</code> module: the common part, <code>atmosphere.wgsl</code>, <code>sky_lookup.wgsl</code> and <code>sky_tables.wgsl</code>. Its readers assemble <code>atmosphere.wgsl</code> and <code>sky_view.wgsl</code> into their own modules, and the lit pass <code>sky_lookup.wgsl</code> and <code>sky_draw.wgsl</code> too. The atmosphere's constants are declared from Rust's.</dd>
+      <dt>Counted</dt><dd><code>sky_pass</code> in GPU time, a <span class="concept" data-term="Timed pass" data-tip="A span of a frame&#x27;s GPU work that the GPU timestamps at its start and end for Frame stats: a compute or render pass, a span that markers bound (the dynamic TLAS&#x27;s build, the BLAS refit), or one from a compute pass&#x27;s start to a later render pass&#x27;s end (the Probe update). The set and its order are fixed; a frame that does not run one reads it as taking no time, and a bench lists only those its Render switches can run.">Timed pass</span> between <code>contact_pass</code> and <code>lit_pass</code>; the uniform in <code>uploaded_bytes</code>; the tables and both buffers in GPU memory, under <code>GpuMemoryKind::SceneAndPassBuffers</code>. The sky's own draw is one of the lit pass's draw calls.</dd>
+      <dt>Files</dt><dd><code>src/render/sky_pass.rs</code>, <code>src/render/shaders/atmosphere.wgsl</code>, <code>src/render/shaders/sky_tables.wgsl</code>, <code>src/render/shaders/sky_lookup.wgsl</code>, <code>src/render/shaders/sky_view.wgsl</code>, <code>src/render/shaders/sky_draw.wgsl</code></dd>
+    </dl>
+  </aside>
+  <nav class="toc" aria-label="Sections">
+    <a href="#frame">1 &middot; Where it sits</a>
+    <a href="#medium">2 &middot; The air</a>
+    <a href="#stages">3 &middot; Five stages, four tables</a>
+    <a href="#transmittance">4 &middot; Transmittance</a>
+    <a href="#march">5 &middot; The march</a>
+    <a href="#multiple">6 &middot; Multiple scattering</a>
+    <a href="#sky-view">7 &middot; The sky view</a>
+    <a href="#aerial">8 &middot; Aerial perspective</a>
+    <a href="#ground">9 &middot; The light at the ground</a>
+    <a href="#readers">10 &middot; What reads the tables</a>
+    <a href="#tests">11 &middot; How it is tested</a>
+    <a href="#cost">12 &middot; What it costs</a>
+    <a href="#why">13 &middot; Why this way</a>
+    <a href="#limits">14 &middot; Limits</a>
+    <a href="#sources">Sources</a>
+  </nav>
+</header>
+
+<section class="part prose" id="frame">
+  <div class="part-mark">1 &middot; <code>src/render/prepare.rs</code> &middot; <code>src/render/renderer.rs</code></div>
+  <h2>Where it sits in the frame</h2>
+  <p class="key-idea">Prepare decides whether a frame has a sky. The pass then runs as late as it can, just before the lit pass, its first reader: rewriting the tables waits for the frame before to finish reading them, and any earlier place would hold up the passes behind it.</p>
+  <p>A frame has a sky when its scene asks for one and has a sun to light it. Prepare takes the first directional light as the sun and turns its direction round:</p>
+<pre class="code"><code>frame.sky = frame
+    .lights
+    .first()
+    .filter(|_| environment.sky &amp;&amp; directional_light_count &gt; 0)
+    .map(|sun| SkyUniform {
+        inverse_view_projection: view_proj.inverse().to_cols_array_2d(),
+        toward_sun: (-glam::Vec3::from_array(sun.offset)).to_array(),
+        camera_altitude_km: (camera_position.y / 1000.0) as f32,
+    });
+frame.light.has_sky = u32::from(frame.sky.is_some());</code></pre>
+  <p class="code-source"><code>src/render/prepare.rs</code>. A directional light's <code>offset</code> holds the direction it shines along.</p>
+  <p>The view-projection has no translation, so its inverse turns a point of the screen into a direction from the camera. The altitude is the camera's <span class="concept" data-term="World position" data-tip="A position in a Game world, in metres from its origin. Positions relative to the camera, a Chunk or a parent entity derive from it.">World position</span>'s Y: the planet's ground lies at Y = 0. Frame data still carries the scene's ambient illuminance and the sun's illuminance above the atmosphere, 133,800 lx, and the pass replaces both on the GPU (section 9). Without a sky the pass is not recorded, its uniform is not written, and the lit pass keeps the scene's constant ambient and background.</p>
+  <p class="order-label">The frame's passes with shadow rays and the Probes on, as Praxis ships, in the order the GPU receives them</p>
+  <ol class="pass-order">
+    <li>dynamic TLAS build</li><li>bend pass</li><li>culling, phase one</li><li>Froxel pass</li><li>depth pre-pass</li><li>depth pyramid pass</li><li>culling, phase two</li><li>phase two's depth pass</li><li>shadow mask pass</li><li>contact pass</li><li class="focus">sky pass</li><li class="warm">lit pass</li><li>tonemapping pass</li><li class="warm">Probe update</li>
+  </ol>
+<pre class="code"><code><span class="comment">// Here, not at the frame's start: rewriting the tables waits for the
+// frame before's lit pass and Probe update, which read them.</span>
+if frame.sky.is_some() {
+    self.sky_pass
+        .record(&amp;mut encoder, &amp;mut timestamps, &amp;self.shared_buffers);
+}</code></pre>
+  <p class="code-source"><code>Renderer::render</code>, <code>src/render/renderer.rs</code>.</p>
+  <p>The pass needs nothing the frame's other passes make, so it could run first. But the tables are the same textures in every frame, and with two frames in flight the frame before may still be drawing its sky from them. Metal tracks that and holds the rewrite back until those reads end, and with it every pass recorded after it. <a href="metal-quirks.html#overlap">Metal quirks</a> gives what that cost.</p>
+</section>
+
+<section class="part prose" id="medium">
+  <div class="part-mark">2 &middot; <code>sky_medium</code> &middot; <code>sky_rayleigh_phase</code> &middot; <code>sky_mie_phase</code></div>
+  <h2>The air</h2>
+  <p class="key-idea">The atmosphere is a shell 100 km thick around a planet of 6,360 km, filled with three things: molecules, which scatter blue light most and make the sky blue; aerosols, which scatter every colour alike, mostly forward, and make haze; and ozone, which only absorbs. What a ray meets depends on its altitude alone.</p>
+<pre class="code"><code>fn sky_medium(radius: f32) -&gt; SkyMedium {
+    let altitude = max(radius - SKY_PLANET_RADIUS_KM, 0.0);
+    let rayleigh = SKY_RAYLEIGH_SCATTERING_PER_KM * exp(-altitude / SKY_RAYLEIGH_SCALE_HEIGHT_KM);
+    let mie_density = exp(-altitude / SKY_MIE_SCALE_HEIGHT_KM);
+    let ozone_density = max(0.0, 1.0 - abs(altitude - SKY_OZONE_CENTRE_KM) / SKY_OZONE_HALF_WIDTH_KM);
+    return SkyMedium(
+        rayleigh,
+        SKY_MIE_SCATTERING_PER_KM * mie_density,
+        rayleigh + vec3&lt;f32&gt;(SKY_MIE_EXTINCTION_PER_KM * mie_density) + SKY_OZONE_ABSORPTION_PER_KM * ozone_density
+    );
+}</code></pre>
+  <p class="code-source"><code>atmosphere.wgsl</code>. <code>radius</code> is a distance from the planet's centre, km.</p>
+  <div class="table-wrap">
+  <table class="facts compact">
+    <thead><tr><th>Part</th><th>Scatters, per km at the ground</th><th>Absorbs</th><th>With altitude</th></tr></thead>
+    <tbody>
+      <tr><td>Molecules (Rayleigh)</td><td>red 0.0058, green 0.0136, blue 0.0331</td><td>nothing</td><td>falls by <i>e</i> every <code>RAYLEIGH_SCALE_HEIGHT_KM</code>, 8 km</td></tr>
+      <tr><td>Aerosols (Mie)</td><td>0.075 in every channel</td><td>0.0083 per km</td><td>falls by <i>e</i> every <code>MIE_SCALE_HEIGHT_KM</code>, 1.2 km</td></tr>
+      <tr><td>Ozone</td><td>nothing</td><td>at its densest, per km: red 0.00065, green 0.00188, blue 0.000085</td><td>a tent, densest at 25 km, none 15 km above or below</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="note">From the constants of <code>src/render/sky_pass.rs</code>, which <code>src/render/shaders/mod.rs</code> declares to WGSL with SKY_ before their names.</p>
+  <p>All but the aerosols' amount is Earth's as Hillaire's reference code sets it. The aerosols are given by their optical depth, how much of them light crosses straight up from the ground:</p>
+<pre class="code"><code><span class="comment">/// The aerosols' optical depth straight up from the ground: the most a
+/// crystal clear sky holds [ref:nasa-earth-observatory-aerosol-optical-depth].</span>
+pub const MIE_OPTICAL_DEPTH: f32 = 0.1;
+<span class="comment">/// The share of the aerosols' extinction that scatters, the rest absorbed.</span>
+pub const MIE_SINGLE_SCATTERING_ALBEDO: f32 = 0.9;
+<span class="comment">/// Extinction at the ground falling off by the scale height sums to the
+/// optical depth, as Bruneton's code builds the aerosols, with its albedo
+/// [ref:bruneton-2017-34f14e7-mie-from-optical-depth].</span>
+pub const MIE_EXTINCTION_PER_KM: f32 = MIE_OPTICAL_DEPTH / MIE_SCALE_HEIGHT_KM;
+pub const MIE_SCATTERING_PER_KM: f32 = MIE_SINGLE_SCATTERING_ALBEDO * MIE_EXTINCTION_PER_KM;</code></pre>
+  <p class="code-source"><code>src/render/sky_pass.rs</code>.</p>
+  <p>An optical depth of 0.1 is the most a crystal clear sky holds. Near the ground the aerosols still outweigh the molecules: two level kilometres of this air take about 18% of the light that crosses them.</p>
+  <p>Two phase functions say where scattered light goes. <code>sky_rayleigh_phase</code> sends it nearly evenly, a little more forward and back than sideways. <code>sky_mie_phase</code>, Cornette and Shanks's form at an asymmetry of <code>MIE_ASYMMETRY</code>, 0.8, sends most of it on almost the way it was going, which is the bright glow around the sun.</p>
+</section>
+
+<section class="part prose" id="stages">
+  <div class="part-mark">3 &middot; <code>SkyPass::new</code> &middot; <code>SkyPass::record</code></div>
+  <h2>Five stages, four tables</h2>
+  <p class="key-idea">Adding up the light the air scatters along a ray means asking, at every step, how much sun reaches that point and how much light arrives there after bouncing in the air. The first two tables answer those questions once. The next two hold finished answers for the camera: the sky in each direction, and the air in front of each point.</p>
+  <div class="table-wrap">
+  <table class="facts compact">
+    <thead><tr><th>Stage</th><th>Writes</th><th>Indexed by</th><th class="n">Workgroups</th><th class="n">Steps marched</th></tr></thead>
+    <tbody>
+      <tr><td><code>build_transmittance</code></td><td>transmittance, 256&times;64</td><td>altitude and angle from the zenith</td><td class="n">32&times;8</td><td class="n">4,194,304</td></tr>
+      <tr><td><code>build_multiple_scattering</code></td><td>multiple scattering, 32&times;32</td><td>altitude and the sun's angle from the zenith</td><td class="n">32&times;32</td><td class="n">1,310,720</td></tr>
+      <tr><td><code>build_sky_view</code></td><td>the sky view, 192&times;108</td><td>angle from the zenith and azimuth from the sun</td><td class="n">24&times;14</td><td class="n">290,304 at most</td></tr>
+      <tr><td><code>build_aerial_perspective</code></td><td>the aerial perspective volume, 32&times;32&times;32</td><td>place on the screen and distance</td><td class="n">4&times;4&times;32</td><td class="n">1,081,344</td></tr>
+      <tr><td><code>build_sky_lighting</code></td><td>the Sky Lighting buffer</td><td>nothing: one answer, at the ground</td><td class="n">1</td><td class="n">3,584 at most</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="note">The second stage reads the first one's table, and the last three read both. Steps are texels or directions times the steps each takes. The transmittance stage's are the cheapest: they read no table and stop at the medium's extinction.</p>
+<pre class="code"><code>for (pipeline, bind_group, [columns, rows, layers]) in &amp;self.stages {
+    pass.set_pipeline(pipeline);
+    pass.set_bind_group(SKY_TABLES.index, bind_group, &amp;[]);
+    pass.dispatch_workgroups(*columns, *rows, *layers);
+}</code></pre>
+  <p class="code-source"><code>SkyPass::record</code>, <code>src/render/sky_pass.rs</code>.</p>
+  <p>Each stage reads what an earlier dispatch wrote, and wgpu orders a dispatch's writes before a later one's reads of the same texture, so the pass records no barrier. A group may not bind a table its stage also writes, so the second stage, whose shared march names the multiple-scattering table without reading it, has the transmittance table bound under that name.</p>
+  <p>The three tables of scattered light are relative to the sun's illuminance above the atmosphere: their texels are what a sun of 1 lx would give. A reader multiplies by <code>TOP_OF_ATMOSPHERE_ILLUMINANCE</code>, 133,800 lx, the luminous solar constant. That keeps the values well inside fp16's range.</p>
+</section>
+
+<section class="part prose" id="transmittance">
+  <div class="part-mark">4 &middot; <code>build_transmittance</code> &middot; <code>sky_optical_depth</code></div>
+  <h2>Transmittance</h2>
+  <p class="key-idea">A texel answers: from this altitude, looking this way, what share of the light from outside the atmosphere arrives? It is <i>e</i> to the minus optical depth, the extinction summed along the ray to the atmosphere's top.</p>
+<pre class="code"><code>fn sky_optical_depth(radius: f32, zenith_cosine: f32) -&gt; vec3&lt;f32&gt; {
+    let step_length = sky_distance_to_top(radius, zenith_cosine) / f32(SKY_TRANSMITTANCE_SAMPLES);
+    var optical_depth = vec3&lt;f32&gt;(0.0);
+    for (var step_index = 0u; step_index &lt; SKY_TRANSMITTANCE_SAMPLES; step_index++) {
+        let distance = (f32(step_index) + 0.5) * step_length;
+        let sample_radius = sqrt(distance * distance + 2.0 * radius * zenith_cosine * distance + radius * radius);
+        optical_depth += sky_medium(sample_radius).extinction * step_length;
+    }
+    return optical_depth;
+}</code></pre>
+  <p class="code-source"><code>atmosphere.wgsl</code>.</p>
+  <p>The sum takes the extinction at the middle of each of <code>TRANSMITTANCE_SAMPLES</code>, 256, equal steps. Straight up from the ground a step is 0.39 km, a third of the aerosols' scale height, and the sum is within 0.3% of the true one. With 64 steps each would span more than that scale height, and the rule would miss 6.7% of the aerosols.</p>
+  <p>The coordinates are Bruneton's. A row is an altitude, spaced by the distance to the horizon from there, and a column is the length of the ray to the top, from the shortest, straight up, to the longest, along the horizon. Both give the most texels to the air near the ground, where transmittance changes fastest.</p>
+  <figure><img src="img/sky-pass/transmittance.png" alt="A wide table, pale at its left and lower parts, turning through orange and brown to black at its upper right corner, with a faint pink band between the white and the orange" width="1024" height="256"><figcaption><b>The transmittance table.</b> The ground is the top row, the atmosphere's top the bottom one; straight up is at the left, the horizon at the right. From the ground, light from straight above arrives nearly white; toward the horizon blue goes first, then green, then red, which is why a low sun is orange. Each texel is drawn as 4&times;4 pixels, sRGB-encoded.</figcaption></figure>
+</section>
+
+<section class="part prose" id="march">
+  <div class="part-mark">5 &middot; <code>integrate_scattered_luminance</code></div>
+  <h2>The march the other stages share</h2>
+  <p class="key-idea">The other four stages walk rays through the air with one function. At each step it finds the light scattered toward the ray's start, dims it by the air already crossed, and adds it. It returns that sum, the share of light the whole ray lets through, and a third sum that only the multiple-scattering stage uses.</p>
+  <p>The heart of the loop, at a point a third of the way along each step:</p>
+<pre class="code"><code>let sun_transmittance = select(
+    sky_sample_transmittance(point_radius, sun_zenith_cosine),
+    vec3&lt;f32&gt;(0.0),
+    sky_ray_meets_ground(point_radius, sun_zenith_cosine)
+);
+let scattering = medium.rayleigh_scattering + vec3&lt;f32&gt;(medium.mie_scattering);
+var multiple = vec3&lt;f32&gt;(0.0);
+if !isotropic {
+    multiple = sky_sample_multiple_scattering(point_radius, sun_zenith_cosine);
+}
+let in_scattered = sun_transmittance
+    * (medium.rayleigh_scattering * rayleigh_phase + vec3&lt;f32&gt;(medium.mie_scattering * mie_phase))
+    + multiple * scattering;
+let step_transmittance = exp(-medium.extinction * step_length);
+let extinction = max(medium.extinction, vec3&lt;f32&gt;(1e-12));
+result.multiple_scattering_as_one += result.transmittance * (scattering - scattering * step_transmittance) / extinction;
+result.luminance += result.transmittance * (in_scattered - in_scattered * step_transmittance) / extinction;
+result.transmittance *= step_transmittance;</code></pre>
+  <p class="code-source">The step loop of <code>integrate_scattered_luminance</code>, <code>sky_tables.wgsl</code>.</p>
+  <p>The light scattered at the point has two parts. The first is sunlight that comes straight from the sun: the transmittance table's value toward it, or none where the planet is in the way, times each medium's scattering and its phase function. The second is light that has bounced in the air already, from the multiple-scattering table.</p>
+  <p>Within a step the scattered light is itself dimmed on its way out. The division by the extinction is that integral in closed form, for air that is even over the step, so a long step through dense air does not overshoot.</p>
+  <p>The stages call it in three ways:</p>
+  <ul>
+    <li><b>Steps by length.</b> With <code>variable_samples</code>, a ray takes from 4 to 14 steps, 14 from 100 km on, that end at distances growing by the square of their index, so the dense air near the camera gets short ones. The sky view and the light at the ground use it.</li>
+    <li><b>The ground's light.</b> With <code>ground</code>, a ray that ends on the planet adds the sunlight the planet sends back, as a matt surface of albedo <code>GROUND_ALBEDO</code>, 0.3.</li>
+    <li><b>Even scattering.</b> With <code>isotropic</code>, light scatters evenly in all directions and the multiple-scattering table is left out, which is what building that table needs.</li>
+  </ul>
+</section>
+
+<section class="part prose" id="multiple">
+  <div class="part-mark">6 &middot; <code>build_multiple_scattering</code></div>
+  <h2>Multiple scattering</h2>
+  <p class="key-idea">Light that scatters once can scatter again, and again. Rather than compute each order from the one before, the stage finds the second order and the share of light that each further bounce passes on, and sums the rest as a geometric series.</p>
+  <p>For an altitude and a sun angle, 64 invocations each march one of 64 directions spread evenly over the sphere, 20 steps each, with <code>isotropic</code> and <code>ground</code> set. Two averages over the directions come out: L&#8322;, the light that arrives there having scattered once already, and f<sub>ms</sub>, the share of an even glow that the surrounding air scatters back to the point. Every order after the second is the one before times that share:</p>
+  <div class="formula">L&#8322; + L&#8322; f + L&#8322; f&sup2; + &hellip; = L&#8322; / (1 &minus; f)</div>
+<pre class="code"><code>let count = f32(MULTIPLE_SCATTERING_DIRECTIONS);
+let series = shared_luminance[0] / count / (1.0 - shared_as_one[0] / count);
+textureStore(multiple_scattering_out, invocation.xy, vec4&lt;f32&gt;(series, 1.0));</code></pre>
+  <p class="code-source"><code>build_multiple_scattering</code>, <code>sky_tables.wgsl</code>. The 64 invocations of a workgroup have summed their directions into element 0 by halves.</p>
+  <p>The series holds because light is taken to scatter evenly after its first bounce, and to meet no shadow. That is Hillaire's approximation, and it is what lets a table this small stand in for a loop over orders.</p>
+  <figure><img src="img/sky-pass/multiple-scattering.png" alt="A square table, black over its left part and pale over its right, turning from bluish white in its top rows through mauve and blue to grey at the bottom" width="512" height="512" style="max-width: 320px"><figcaption><b>The multiple-scattering table,</b> scaled so its largest value is white. Left to right the sun goes from straight below to straight above, its horizon in the middle; the ground is the top row, the atmosphere's top the bottom one.</figcaption></figure>
+</section>
+
+<section class="part prose" id="sky-view">
+  <div class="part-mark">7 &middot; <code>build_sky_view</code> &middot; <code>sky_view_uv</code></div>
+  <h2>The sky view</h2>
+  <p class="key-idea">The sky is smooth nearly everywhere, so the pass marches it once in 192&times;108 directions around the camera instead of once a pixel. The table spends its texels where the sky does change: near the horizon, and near the sun.</p>
+  <p>A column is an azimuth measured from the sun's, over half a turn, since the sky is the same on both sides of the sun. Columns are finest toward the sun, 0.6&deg; apart. The upper half of the rows holds the sky, from the zenith down to the horizon, and the lower half the planet, from the horizon down. Both crowd toward the horizon by a square root:</p>
+<pre class="code"><code>fn sky_view_uv(radius: f32, zenith_cosine: f32, azimuth_cosine: f32) -&gt; vec2&lt;f32&gt; {
+    let horizon = sky_horizon_zenith_and_dip(radius);
+    let zenith = acos(clamp(zenith_cosine, -1.0, 1.0));
+    let above = 0.5 * (1.0 - sqrt(max(1.0 - zenith / horizon.x, 0.0)));
+    let below = 0.5 * sqrt(max((zenith - horizon.x) / max(horizon.y, 1e-6), 0.0)) + 0.5;
+    let unit_v = select(below, above, zenith &lt; horizon.x);
+    let unit_u = sqrt(clamp(0.5 - 0.5 * azimuth_cosine, 0.0, 1.0));
+    return vec2&lt;f32&gt;(
+        sky_texture_coordinate(unit_u, f32(SKY_VIEW_SIZE.x)),
+        sky_texture_coordinate(unit_v, f32(SKY_VIEW_SIZE.y))
+    );
+}</code></pre>
+  <p class="code-source"><code>atmosphere.wgsl</code>. <code>horizon.x</code> is the angle from the zenith down to the horizon, <code>horizon.y</code> the angle from the horizon on down to the nadir.</p>
+  <p>The horizon always falls between the two middle rows, wherever the camera's altitude puts it, so a filtered read blurs the edge between sky and planet by no more than those two rows, which lie within a hundredth of a degree of it at the ground. The camera is held at least a metre above the ground.</p>
+  <figure class="wide"><img src="img/sky-pass/sky-view.png" alt="The sky-view table: a white glow at the left edge a fifth of the way down, dark blue sky at the top and right, paler toward the middle row, and an even brown below it" width="960" height="540"><figcaption><b>The sky-view table under <code>town</code>'s sun,</b> 33.3&deg; up, seen from the ground, exposed at <code>town</code>'s EV100 of 15 with no tone curve. The sun's azimuth is at the left edge, the opposite one at the right; the zenith is at the top, the horizon across the middle, and below it the planet. The white glow is the aerosols' forward scattering: the table holds no sun disc.</figcaption></figure>
+</section>
+
+<section class="part prose" id="aerial">
+  <div class="part-mark">8 &middot; <code>build_aerial_perspective</code></div>
+  <h2>Aerial perspective</h2>
+  <p class="key-idea">Between a surface and the camera, the air removes some of the surface's light and adds some of its own. The volume holds both for 32&times;32 rays through the screen at 32 distances, so the lit pass can look up the air in front of any surface.</p>
+<pre class="code"><code>fn sky_aerial_perspective_slice_distance(slice: u32) -&gt; f32 {
+    let slice_end = f32(slice + 1u) / f32(SKY_AERIAL_PERSPECTIVE_SIZE.z);
+    return SKY_AERIAL_PERSPECTIVE_RANGE_KM * slice_end * slice_end;
+}</code></pre>
+  <p class="code-source"><code>atmosphere.wgsl</code>.</p>
+  <p>A slice's texels hold the air from the camera to the slice's far end. The ends grow by the square of the index: the first is at 31.25 m, the eighth at 2 km, the <span class="concept" data-term="View distance" data-tip="How far from the camera the Game world is drawn: 2 km at target scale (ADR 0013), never less than the Load radius.">View distance</span>, and the last at <code>AERIAL_PERSPECTIVE_RANGE_KM</code>, 32 km. Each texel marches its own ray from the camera, with 2 steps in the first slice and 2 more in each slice after, up to 64. A ray stops where it meets the planet.</p>
+  <p>The scattered light goes in the texel's colour. Its alpha holds one transmittance, the mean of the three channels', since a texel has room for no more.</p>
+</section>
+
+<section class="part prose" id="ground">
+  <div class="part-mark">9 &middot; <code>build_sky_lighting</code> &middot; <code>SkyPass::record</code></div>
+  <h2>The light at the ground</h2>
+  <p class="key-idea">The same air decides how bright and what colour the sunlight and the sky light are. The last stage works out both at the ground, and the pass copies them over the two constants the CPU wrote, so every later pass reads them where it always read its lights.</p>
+  <p>For the sky, 64 invocations march four directions each, 256 over the upper hemisphere, spread by the cosine of their angle from the zenith. With that spread, a level surface's illuminance is &pi; times the mean luminance. For the sun it is one read of the transmittance table:</p>
+<pre class="code"><code>let sky_illuminance = PI * shared_luminance[0] / directions * SKY_TOP_OF_ATMOSPHERE_ILLUMINANCE;
+let sun_illuminance = select(
+    sky_sample_transmittance(radius, sun_zenith_cosine) * SKY_TOP_OF_ATMOSPHERE_ILLUMINANCE,
+    vec3&lt;f32&gt;(0.0),
+    sky_ray_meets_ground(radius, sun_zenith_cosine)
+);
+sky_lighting_out[0] = vec4&lt;f32&gt;(sky_illuminance, 0.0);
+sky_lighting_out[1] = vec4&lt;f32&gt;(sun_illuminance, 0.0);</code></pre>
+  <p class="code-source"><code>build_sky_lighting</code>, <code>sky_tables.wgsl</code>.</p>
+  <p>The sun gives nothing once the planet hides its centre; the sky still does. Both are taken at the ground whatever the camera's altitude, since that is where the lit surfaces are.</p>
+<pre class="code"><code>let vec4_bytes = size_of::&lt;[f32; 4]&gt;() as u64;
+encoder.copy_buffer_to_buffer(
+    &amp;self.lighting,
+    0,
+    &amp;shared_buffers.light,
+    std::mem::offset_of!(LightUniform, ambient_illuminance) as u64,
+    vec4_bytes,
+);
+encoder.copy_buffer_to_buffer(
+    &amp;self.lighting,
+    vec4_bytes,
+    &amp;shared_buffers.lights,
+    std::mem::offset_of!(LightData, intensity) as u64,
+    size_of::&lt;[f32; 3]&gt;() as u64,
+);</code></pre>
+  <p class="code-source"><code>SkyPass::record</code>, <code>src/render/sky_pass.rs</code>.</p>
+  <p>The lights are sorted with the directional ones first, so the first is the sun. The copies touch only the ambient and that one intensity, and the light's direction and the counts beside them stay as uploaded. In <code>house</code>, whose sun stands 36.7&deg; up as its run starts, they come to 103,159, 90,224 and 72,649 lx of sun in red, green and blue, and 15,237, 17,616 and 24,019 lx of sky: a warm sun and a blue sky from one white light above the air.</p>
+</section>
+
+<section class="part prose" id="readers">
+  <div class="part-mark">10 &middot; <code>sky_draw.wgsl</code> &middot; <code>sky_view.wgsl</code> &middot; <code>probe_trace.wgsl</code></div>
+  <h2>What reads the tables</h2>
+  <p class="key-idea">Three readers, each by a lookup or two and no march: the lit pass draws the sky where it drew no surface, and hazes every surface it did draw; a Probe's ray that hits nothing takes the sky in its direction.</p>
+  <h3>The sky behind the scene</h3>
+  <p>After the surfaces, the lit pass draws one triangle over the whole target at depth 0, the value depth was cleared to, and tests for equality. It passes only at the samples nothing covered, so under 4x MSAA an edge against the sky resolves like any other edge.</p>
+<pre class="code"><code>fn fs_sky(in: SkyVertexOutput) -&gt; @location(0) vec4&lt;f32&gt; {
+    let direction = sky_clip_direction(in.clip);
+    let radius = sky_camera_radius(sky.camera_altitude_km);
+    let luminance = sky_view_luminance(direction) + sky_sun_disc(direction, radius);
+    <span class="comment">// Pre-exposed in f32 and clamped to fp16's range (ADR 0023).</span>
+    let exposed = min(luminance * camera.exposure, vec3&lt;f32&gt;(LARGEST_HALF));
+    return vec4&lt;f32&gt;(resolve_weighted(exposed), 1.0);
+}</code></pre>
+  <p class="code-source"><code>sky_draw.wgsl</code>.</p>
+  <p>The sun's disc is added per pixel, since at 0.27&deg; in radius it is smaller than the table's texels. Its luminance above the air is the sun's illuminance over the disc's solid angle, about 1.97&times;10<sup>9</sup> cd/m&sup2;, and the transmittance table dims and colours it.</p>
+  <h3>The air in front of a surface</h3>
+<pre class="code"><code>fn sky_aerial_perspective(camera_relative_position: vec3&lt;f32&gt;, luminance: vec3&lt;f32&gt;) -&gt; vec3&lt;f32&gt; {
+    let uv = sky_screen_uv(camera.view_proj * vec4&lt;f32&gt;(camera_relative_position, 1.0));
+    let depth_and_weight = sky_aerial_perspective_depth_and_weight(length(camera_relative_position) * 0.001);
+    let air = textureSampleLevel(aerial_perspective, sky_sampler, vec3&lt;f32&gt;(uv, depth_and_weight.x), 0.0);
+    return sky_through_air(luminance, air, select(0.0, depth_and_weight.y, light.has_sky != 0u));
+}</code></pre>
+<pre class="code"><code>fn sky_aerial_perspective_depth_and_weight(distance_km: f32) -&gt; vec2&lt;f32&gt; {
+    let slices = f32(SKY_AERIAL_PERSPECTIVE_SIZE.z);
+    let slice = slices * sqrt(clamp(distance_km / SKY_AERIAL_PERSPECTIVE_RANGE_KM, 0.0, 1.0));
+    return vec2&lt;f32&gt;(max(slice - 0.5, 0.5) / slices, min(slice * slice, 1.0));
+}</code></pre>
+  <p class="code-source"><code>sky_draw.wgsl</code>, then <code>atmosphere.wgsl</code>.</p>
+  <p>A fragment reads the volume once, at its own place on the screen and its own distance. Nearer than the first slice's end, it takes that slice's air in proportion to its distance, down to none at the camera. Past 32 km it takes the last slice's. <code>sky_through_air</code> then multiplies the surface's light by the transmittance and adds the scattered light. On a frame without a sky the weight is 0 and the luminance passes unchanged, by a select and not a branch.</p>
+  <div class="compare">
+    <figure><img src="img/sky-pass/world-without-haze.png" alt="World's settlement at frame 59 with no haze: the farthest blocks and the ground at the horizon as saturated as the near ones, the green ending in a hard line against the sky" width="640" height="400"><figcaption><b><code>world</code>, frame 59, without the haze.</b> The far ground is as green as the near, and meets the sky in a hard line.</figcaption></figure>
+    <figure><img src="img/sky-pass/world-with-haze.png" alt="The same view with the haze: the far blocks and ground paler and greyer with distance, the ground fading into the sky at the horizon" width="640" height="400"><figcaption><b>As it ships.</b> The far blocks lose contrast, and the ground fades into the sky at the horizon.</figcaption></figure>
+  </div>
+  <p class="note">No switch turns the haze off: the first picture comes from a build that held its weight at 0.</p>
+  <h3>A Probe's ray that misses</h3>
+<pre class="code"><code>let sky_radiance = select(light.ambient_illuminance.rgb / PI, sky_view_luminance(direction), light.has_sky != 0u);
+probe_rays[result_index] = vec4&lt;f32&gt;(sky_radiance, PROBE_MISS);</code></pre>
+  <p class="code-source"><code>trace_probe_rays</code>, <code>probe_trace.wgsl</code>.</p>
+  <p><code>sky_view_luminance</code>, in <code>sky_view.wgsl</code>, is the function the lit pass draws the sky with, so a Probe is lit by the sky the camera sees, from the table the same frame rebuilt. It has no sun disc: a Probe's rays meet the sun through what they hit, by a shadow ray (<a href="probe-update.html#hit">The Probe update</a>).</p>
+</section>
+
+<section class="part prose" id="tests">
+  <div class="part-mark">11 &middot; <code>cargo test</code></div>
+  <h2>How it is tested</h2>
+  <p class="key-idea">The functions of <code>atmosphere.wgsl</code> run on the GPU against oracles in f64, the pass against marches of 20,000 steps, its readers against its own tables, and the image against the <span class="concept" data-term="Golden" data-tip="A committed image that a Reference scene must reproduce within tolerance.">Goldens</span> of the three scenes with a sky.</p>
+  <div class="table-wrap">
+  <table class="facts compact">
+    <thead><tr><th>Test</th><th>Where</th><th>What it pins</th></tr></thead>
+    <tbody>
+      <tr><td><code>sky_medium_sums_rayleigh_mie_and_ozone</code></td><td><code>shader_function_tests.rs</code></td><td>the extinction at the ground, 25 km and 60 km up, within 10<sup>&minus;5</sup></td></tr>
+      <tr><td><code>sky_phase_functions_integrate_to_one_and_peak_forward</code></td><td><code>shader_function_tests.rs</code></td><td>each phase function sums to 1 over the sphere within 10<sup>&minus;4</sup>, and its forward peak is its closed form's</td></tr>
+      <tr><td><code>sky_rays_cross_the_atmosphere_and_meet_the_ground_where_the_spheres_do</code></td><td><code>shader_function_tests.rs</code></td><td>the distance to the atmosphere's top or the ground, within 10 m, and which of the two a ray meets</td></tr>
+      <tr><td><code>sky_optical_depth_is_the_midpoint_rules_through_the_medium</code></td><td><code>shader_function_tests.rs</code></td><td>the optical depth against f64's sum over the same 256 steps, within 2&times;10<sup>&minus;4</sup>, and that sum against 20,000 steps', within 0.3%</td></tr>
+      <tr><td><code>sky_transmittance_coordinates_round_trip</code></td><td><code>shader_function_tests.rs</code></td><td>a texel's ray maps back to the texel, and the table's corners are the ground, the top, straight up and the horizon</td></tr>
+      <tr><td><code>sky_view_coordinates_round_trip_with_the_horizon_across_the_middle</code></td><td><code>shader_function_tests.rs</code></td><td>the same of the sky view, with the horizon across its middle</td></tr>
+      <tr><td><code>sky_azimuth_cosine_measures_about_up_and_takes_one_when_vertical</code></td><td><code>shader_function_tests.rs</code></td><td>the azimuth from the sun ignores height, and a vertical direction takes the sun's</td></tr>
+      <tr><td><code>sky_sun_disc_luminance_spreads_the_solar_constant_over_the_disc</code></td><td><code>shader_function_tests.rs</code></td><td>the disc's luminance inside it, none outside or behind the planet, and the camera held a metre up</td></tr>
+      <tr><td><code>the_aerial_perspective_lookup_finds_each_slice_at_its_texels_centre</code></td><td><code>shader_function_tests.rs</code></td><td>a slice's end reads that slice's own texels, a nearer point a share of the first's, a farther one the last's</td></tr>
+      <tr><td><code>the_aerial_perspective_volume_holds_a_points_ray_at_its_screen_coordinates</code></td><td><code>shader_function_tests.rs</code></td><td>the place a surface looks up is the place the pass built its ray at</td></tr>
+      <tr><td><code>the_air_between_keeps_its_share_of_a_surface_and_adds_its_own</code></td><td><code>shader_function_tests.rs</code></td><td>the haze's sum, within 10<sup>&minus;6</sup>, and a surface's luminance unchanged bit for bit with no air</td></tr>
+      <tr><td><code>the_sun_at_towns_33_degrees_reaches_the_ground_through_the_atmosphere</code></td><td><code>sky_pass.rs</code></td><td>the whole pass: about 88,600 lx of sun at the ground, within 1%, and none under a sun 2&deg; below the horizon; a sky bluer than the sun, within 4% of the sky view summed in f64; nothing else in the two buffers touched</td></tr>
+      <tr><td><code>the_aerial_perspective_volume_keeps_the_airs_transmittance_to_each_slice</code></td><td><code>sky_pass.rs</code></td><td>from 2 km up, the transmittance to 2 and to 32 km, within 10<sup>&minus;3</sup>; the scattered light holding more blue than red, and growing with distance</td></tr>
+      <tr><td><code>a_probe_ray_that_misses_holds_the_cameras_sky_in_its_direction</code></td><td><code>renderer.rs</code></td><td>every ray of an update with nothing to hit holds the sky view's value in its direction, within 0.1%</td></tr>
+      <tr><td><code>a_probe_holds_the_sky_from_above_in_the_open_and_less_under_the_roof</code></td><td><code>tests/house.rs</code></td><td>a Probe over the open yard holds from above the light this pass gives level ground, within 10% in red, 7% in green and 4% in blue</td></tr>
+      <tr><td><code>town_world_and_house_take_the_skys_light_and_the_rest_a_white_sun_exposed_to_one</code></td><td><code>src/scenes/mod.rs</code></td><td>which scenes have a sky, and their white sun of 133,800 lx above it</td></tr>
+      <tr><td><code>every_module_parses_and_validates</code></td><td><code>shader_tests.rs</code></td><td>the <code>SKY</code> module, with its constants declared from Rust, parses and validates</td></tr>
+      <tr><td><code>capture_reports_the_pbr_sweep_frame_stats</code></td><td><code>tests/frame_stats.rs</code></td><td>the tables' and buffers' bytes in GPU memory, and that a scene without a sky spends no time in <code>sky_pass</code></td></tr>
+      <tr><td><code>reference_scenes_match_their_goldens</code></td><td><code>tests/goldens.rs</code></td><td>the images of <code>town</code>, <code>world</code> and <code>house</code>, with the sky, its light and the haze</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="note">Test names at the commit above. The GPU tests run on any adapter that meets the <span class="concept" data-term="Capability floor" data-tip="The GPU features and limits the engine requires to start. An adapter below it is refused with every gap named; nothing in it has a fallback.">Capability floor</span>. Outside the tests, <code>praxis export-scene</code> writes these same constants for Cycles, which path-traces the atmosphere as a volume; <code>scripts/cycles-reference/DIFFERENCES.md</code> lists where the tables differ from it by construction.</p>
+</section>
+
+<section class="part prose" id="cost">
+  <div class="part-mark">12 &middot; <code>praxis report</code></div>
+  <h2>What it costs</h2>
+  <p class="key-idea">The pass does the same work whatever the scene and the resolution, so its cost is nearly one figure. What the sky's draw and the haze add is in the lit pass's time, and a miss's lookup in the Probe update's.</p>
+  <p>Medians in microseconds from the committed Baselines, release builds at 2560&times;1440 with 4x MSAA, as <code>praxis report</code> prints them.</p>
+  <div class="table-wrap">
+  <table class="facts compact">
+    <thead><tr><th>Scene</th><th>Adapter</th><th class="n">GPU frame</th><th class="n"><code>sky_pass</code></th><th class="n">Bytes per pixel</th></tr></thead>
+    <tbody>
+      <tr><td><code>house</code></td><td>Apple M4 Pro, Metal</td><td class="n">12,519.3</td><td class="n">230.6</td><td class="n">0.15</td></tr>
+      <tr><td><code>town</code></td><td>Apple M4 Pro, Metal</td><td class="n">24,231.0</td><td class="n">230.7</td><td class="n">0.15</td></tr>
+      <tr><td><code>world</code></td><td>Apple M4 Pro, Metal</td><td class="n">12,585.2</td><td class="n">247.5</td><td class="n">0.15</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>The RTX 2070 SUPER's Baselines predate the sky, so they hold no figure for it. On Metal, pass timestamps overlap, so a pass's own time is not what it adds to the frame.</p>
+  <p>The bytes are 567,408 at any resolution: 131,072 for the transmittance, 8,192 for the multiple scattering, 165,888 for the sky view, 262,144 for the volume, and 112 for the two buffers. Every Renderer creates them, with a sky in its scene or not.</p>
+</section>
+
+<section class="part prose" id="why">
+  <div class="part-mark">13 &middot; ADRs 0008, 0013, 0028</div>
+  <h2>Why this way</h2>
+  <p class="note">ADR 0028 chose among three models of the sky on a prototype that ran each on both adapters from one engine source. Its figures below are for <code>world</code>, M4 Pro first and RTX 2070 SUPER second, and are of that prototype: thinner aerosols, and a transmittance table marched in 64 steps.</p>
+  <p><b>Tables rebuilt each frame, not Bruneton's precomputed ones.</b> Bruneton's tables hold every order of scattering for every sun, so a frame in which the air does not change costs less: 108 &micro;s less on one adapter and 16 on the other. But they take 51 MB against 0.57, and any change to the air rebuilds them, in 88.7 ms and 53.6 ms at once or over 113 frames in which the sky lags. They came no closer to a path-traced reference.</p>
+  <p><b>Tables, not a fitted model.</b> The Prague model, fitted to simulated skies, was the dearest per frame on both adapters, needs 60 MB on the CPU, and has no volume for haze, so most of these tables would still be built. With the sun 3&deg; below the horizon it read 0.48 to 1.05 EV darker than the reference.</p>
+  <p><b>Every table every frame, not only those that changed.</b> The transmittance and the multiple scattering depend on the air alone, and nothing changes the air today, so they could be kept. Timed on both adapters, skipping them took over half of the pass's time and next to nothing from the M4 Pro's frame, because the tables' work overlaps other passes. That was with 64 transmittance steps. The table now takes 256, all in a stage the skip would save, and the skip has not been timed again.</p>
+  <p><b>No history.</b> The tables follow the sun and the camera in the frame that moves them, reading nothing of an earlier frame: <span class="concept" data-term="Temporal class" data-tip="How a lighting term reaches its value over time: (a) complete each frame; (b) converging over frames in a world-space or probe-space cache, so it lags a change without smearing on screen; (c) reusing screen-space history (reprojection, temporal denoising).">Temporal class</span> (a), as ADR 0008 asks of what the image depends on.</p>
+  <p><b>Haze per fragment, not over the finished image.</b> Two surfaces that share a pixel take each its own air, before the resolve joins them. A full-screen pass would see one resolved colour at one depth. The lookup also costs the lit pass less than a full-screen pass costs: 66.2 and 24.9 &micro;s, against 371.8 and 192.7 for the tonemapping pass.</p>
+  <p><b>A miss reads the table, not a capture of the sky.</b> Other renderers light their probes from a small sky texture or cube map drawn each frame, or from a sky light updated over many. Reading the table directly costs the Probe update 3.3 and 3.6 &micro;s, and never lags the sky on screen.</p>
+  <p><b>A clear day's aerosols, not Hillaire's.</b> His Earth has an aerosol optical depth of 0.0053, so clear that 1 to 2 km of it hazed <code>town</code>'s farthest blocks by at most 18 8-bit steps. At 0.3 the sky overhead went grey, in Cycles too. The owner chose 0.1.</p>
+</section>
+
+<section class="part prose" id="limits">
+  <div class="part-mark">14</div>
+  <h2>Limits</h2>
+  <p><b>Three bands, so twilight is purple.</b> The atmosphere is held in red, green and blue. With the sun 4&deg; below the horizon, the prototype's sky lit the ground with about as much red as blue, where two spectral models give a third as much or less. By day it agreed with a spectral sky within 0.12 EV. No Reference scene has a sun that low.</p>
+  <p><b>The scene casts no shadow in the air.</b> The march knows the planet's shadow and nothing of hills, buildings or roofs. The air in a closed room scatters sunlight as the air outside does, and there are no shafts of light.</p>
+  <p><b>A sun on the horizon is lit from its centre.</b> The march takes the sun as a point, so half a sun still lights the air in full. On the prototype the sky toward a sun at 0&deg; read 0.43 EV brighter than Cycles'.</p>
+  <p><b>One transmittance for three colours.</b> The haze dims red, green and blue alike, by their mean, where air takes more blue.</p>
+  <p><b>One light for the whole ground.</b> The sun's and the sky's light at the ground are used at every height, so a surface high above it takes the ground's.</p>
+  <p><b>A planet past the scene's edge.</b> A scene's ground is flat and ends; the tables' planet goes on to the horizon. Between the two the sky view shows that planet, matt ground of one grey, seen through the air.</p>
+  <p><b>Seen from the ground up to aircraft.</b> The sky view wastes most of its texels on empty space when seen from orbit, where Hillaire switches to marching each pixel. That is outside the engine's scale targets.</p>
+  <p><b>Clear sky, by day.</b> No clouds, no fog, no moon and no stars.</p>
+</section>
+
+<section class="part prose" id="sources">
+  <div class="part-mark">Sources</div>
+  <h2>Sources</h2>
+  <p class="note">Primary sources the pass rests on, each with what it settles here; the engine's registry, <code>docs/references.toml</code>, holds the section and the verbatim quote under the key named.</p>
+  <dl class="reading">
+    <dt><a href="https://sebh.github.io/publications/egsr2020.pdf#page=5">Hillaire, A Scalable and Production Ready Sky and Atmosphere Rendering Technique, EGSR 2020, sections 5.5 and 8</a></dt><dd>the tables rebuilt every frame, and multiple scattering from 64 directions as a series, in a table valid for any view and sun; hillaire-2020-atmosphere-luts-every-frame, <code>hillaire-2020-multiple-scattering-lut</code></dd>
+    <dt><a href="https://sebh.github.io/publications/egsr2020.pdf#page=4">Hillaire 2020, section 5.4</a></dt><dd>the volume of 32&times;32&times;32 over 32 km, scattered light in its colour and the mean transmittance in its alpha; <code>hillaire-2020-aerial-perspective-volume</code></dd>
+    <dt><a href="https://sebh.github.io/publications/egsr2020.pdf#page=8">Hillaire 2020, sections 5.5.1, 6, 7 and 9</a></dt><dd>what the method leaves out: visibility in multiple scattering, spectral light and views from space; hillaire-2020-limits, hillaire-2020-space-view-ray-march</dd>
+    <dt><a href="https://github.com/sebh/UnrealEngineSkyAtmosphere/blob/183ead5bdacc701b3b626347a680a2f3cd3d4fbd/Application/SkyAtmosphereCommon.cpp#L16-L47">Hillaire, UnrealEngineSkyAtmosphere at commit 183ead5 (MIT)</a></dt><dd>Earth's atmosphere in numbers, and the code the tables' stages are adapted from; <code>hillaire-2020-earth-atmosphere</code>, <code>hillaire-2020-reference-code-licence</code></dd>
+    <dt><a href="https://github.com/ebruneton/precomputed_atmospheric_scattering/blob/34f14e745cff948f4ca3157d1b62a445ffa7286f/atmosphere/demo/demo.cc#L230-L271">Bruneton, precomputed_atmospheric_scattering at commit 34f14e7 (BSD-3-Clause)</a></dt><dd>aerosols built from an optical depth and an albedo of 0.9, and the transmittance table's coordinates; <code>bruneton-2017-34f14e7-mie-from-optical-depth</code>, <code>bruneton-2017-reference-code-licence</code></dd>
+    <dt><a href="https://science.nasa.gov/earth/earth-observatory/global-maps/aerosol-optical-depth">NASA Earth Observatory, Aerosol Optical Depth</a></dt><dd>an optical thickness under 0.1 is a crystal clear sky; <code>nasa-earth-observatory-aerosol-optical-depth</code></dd>
+    <dt><a href="http://archive.sciendo.com/BRJ/brj.2014.61.issue-3/brj-2014-0012/brj-2014-0012.pdf#page=3">Kittler and Darula, Building Research Journal 61(3), 2014, p. 153</a></dt><dd>the luminous solar constant, 133.8 klx on average; <code>kittler-darula-2014-luminous-solar-constant</code></dd>
+    <dt><a href="https://web.archive.org/web/20260930033014/https://nssdc.gsfc.nasa.gov/planetary/factsheet/sunfact.html">NASA NSSDCA, Sun Fact Sheet</a></dt><dd>the sun's apparent diameter from Earth, 1919&Prime;; <code>nasa-sun-apparent-diameter</code></dd>
+    <dt><a href="https://github.com/gariasf/praxis/blob/main/docs/research/sky-and-aerial-perspective.md">docs/research/sky-and-aerial-perspective.md</a></dt><dd>the survey of sky models, aerial perspective and sky light for probes that the prototype's options came from</dd>
+  </dl>
+  <h3>History</h3>
+  <p class="note">The pass was built in the seventh milestone. Before it, every scene stood under a constant blue background, a grey ambient and a white sun, three numbers that had nothing to do with each other. A survey set out the published models, a prototype priced three of them on both adapters, and the owner chose Hillaire's tables. They were built in steps, each replacing one constant: the sky behind the scene, then the light at the ground, then the haze, then what a Probe's ray reads where it misses. The aerosols were thickened to a clear day's last.</p>
+  <footer class="sources">Written from <code>src/render/sky_pass.rs</code>, <code>src/render/shaders/atmosphere.wgsl</code>, <code>sky_tables.wgsl</code>, <code>sky_lookup.wgsl</code>, <code>sky_view.wgsl</code>, <code>sky_draw.wgsl</code>, <code>probe_trace.wgsl</code>, <code>main.wgsl</code>, <code>src/render/shaders/mod.rs</code>, <code>src/render/bind_groups.rs</code>, <code>prepare.rs</code>, <code>renderer.rs</code>, <code>main_pass.rs</code>, <code>src/scenes/mod.rs</code>, the tests named above, <code>CONTEXT.md</code>, ADRs 0008, 0013 and 0028, <code>docs/audit/m7/sources.md</code>, and the sources above, all at <code>main</code> b99a27a5. The pictures of the tables are their texels, read back from the GPU at that commit.</footer>
+</section>
+
+<nav class="series" aria-label="Praxis field guides"><a href="contact-pass.html">Previous: The contact pass</a><a href="index.html">All field guides</a><a href="lit-pass.html">Next: The lit pass</a></nav>
+
+</div>
+</div>
+<div class="concept-tip" id="concept-tip" role="tooltip" hidden></div>
+<script>
+(function () {
+  "use strict";
+  const tip = document.getElementById("concept-tip");
+  let current = null;
+  let lastPointer = "mouse";
+  document.addEventListener("pointerdown", (event) => { lastPointer = event.pointerType || "mouse"; }, true);
+  function show(target) {
+    if (current && current !== target) current.removeAttribute("aria-describedby");
+    current = target;
+    tip.replaceChildren();
+    const heading = document.createElement("b");
+    heading.textContent = target.dataset.term || target.textContent.trim();
+    tip.append(heading, document.createTextNode(target.dataset.tip));
+    tip.hidden = false;
+    const box = target.getBoundingClientRect();
+    const width = tip.offsetWidth, height = tip.offsetHeight;
+    const left = Math.min(Math.max(box.left + box.width / 2 - width / 2, 12), window.innerWidth - width - 12);
+    let top = box.bottom + 8;
+    if (top + height > window.innerHeight - 12) top = box.top - height - 8;
+    tip.style.left = left + "px";
+    tip.style.top = Math.max(top, 12) + "px";
+    target.setAttribute("aria-describedby", "concept-tip");
+  }
+  function hide() {
+    if (current) current.removeAttribute("aria-describedby");
+    current = null;
+    tip.hidden = true;
+  }
+  document.querySelectorAll(".concept[data-tip]").forEach((node) => {
+    node.setAttribute("tabindex", "0");
+    node.addEventListener("pointerenter", (event) => { if (event.pointerType === "mouse") show(node); });
+    node.addEventListener("pointerleave", (event) => { if (event.pointerType === "mouse") hide(); });
+    node.addEventListener("focus", () => { if (node.matches(":focus-visible")) show(node); });
+    node.addEventListener("blur", hide);
+    node.addEventListener("click", (event) => {
+      event.stopPropagation();
+      if (current === node && lastPointer !== "mouse") hide(); else show(node);
+    });
+  });
+  document.addEventListener("click", hide);
+  document.addEventListener("keydown", (event) => { if (event.key === "Escape") hide(); });
+  window.addEventListener("scroll", hide, { passive: true });
+})();
+</script>
+</body>
+</html>
