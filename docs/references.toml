@@ -81,8 +81,8 @@ checked = 2026-10-26
 ["wgsl-2026-float-accuracy"]
 url = "https://www.w3.org/TR/2026/CRD-WGSL-20261026/#concrete-float-accuracy"
 section = "W3C, WebGPU Shading Language, Candidate Recommendation Draft 2026-10-26, §15.7.4.1 Accuracy of Concrete Floating Point Expressions, tables Accuracy of concrete floating point operations and built-in functions, f32"
-quote = '''x + y: Correctly rounded [...] x * y: Correctly rounded [...] x / y: 2.5 ULP for |y| in the range [2⁻¹²⁶, 2¹²⁶] [...] exp2(x): 3 + 2 * |x| ULP [...] inverseSqrt(x): 2 ULP [...] log2(x): Absolute error at most 2⁻²¹ when x is in the interval [0.5, 2.0]. 3 ULP when x is outside the interval [0.5, 2.0]. [...] pow(x, y): Inherited from exp2(y * log2(x)) [...] sqrt(x): Inherited from 1.0 / inverseSqrt(x)'''
-checked = 2026-11-05
+quote = '''x + y: Correctly rounded [...] x * y: Correctly rounded [...] x / y: 2.5 ULP for |y| in the range [2⁻¹²⁶, 2¹²⁶] [...] exp2(x): 3 + 2 * |x| ULP [...] inverseSqrt(x): 2 ULP [...] log2(x): Absolute error at most 2⁻²¹ when x is in the interval [0.5, 2.0]. 3 ULP when x is outside the interval [0.5, 2.0]. [...] pow(x, y): Inherited from exp2(y * log2(x)) [...] sqrt(x): Inherited from 1.0 / inverseSqrt(x) [...] acos(x): The worse of: Absolute error 6.77×10⁻⁵; Inherited from atan2(sqrt(1.0 - x * x), x) [...] atan2(y, x): 4096 ULP for |x| in the range [2⁻¹²⁶, 2¹²⁶], and y is finite and normal'''
+checked = 2026-12-23
 
 ["gltf-2.0-specular-brdf"]
 url = "https://github.com/KhronosGroup/glTF/blob/7cee0fcddd5730e90d488bfb5aa2e52171483dde/specification/2.0/Specification.adoc#L3675-L3730"

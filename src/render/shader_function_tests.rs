@@ -4846,7 +4846,10 @@ fn sky_transmittance_coordinates_round_trip() {
 /// round-trip at every sixth texel's centre a metre above the ground, and
 /// its middle row lies on the horizon, which dips 5.4e-4 rad below level
 /// there and the rows crowd toward, so level reads v = 0.4907. WGSL floor:
-/// acos's 1e-4 absolute in the zenith angle, so about 2e-4 in v.
+/// none this tight, as acos may be 4096 ULP off, 4.9e-4 rad
+/// [ref:wgsl-2026-float-accuracy]. At the horizon v moves by the root of the
+/// zenith's error, so the 1e-3 there asks an adapter's acos of the horizon's
+/// cosine and of its negative to agree within 6e-6 rad.
 #[test]
 fn sky_view_coordinates_round_trip_with_the_horizon_across_the_middle() {
     let Some(context) = gpu_context() else {
