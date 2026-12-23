@@ -165,8 +165,7 @@ walls brighter than Cycles'.
 
 ## The sky against Cycles' atmosphere
 
-Tag: `deliberate until ADR 0028 is superseded`, but the Probes' misses,
-`ticketed` #1323.
+Tag: `deliberate until ADR 0028 is superseded`.
 
 `town`, `world` and `house` stand under ADR 0028's atmosphere. Cycles renders
 it as a volume of the same medium between the sun, at its illuminance above
@@ -181,12 +180,13 @@ construction:
 - **The sun at the ground.** praxis lights every surface by the sun as it
   reaches a metre above the ground. Cycles' sun reaches each surface through
   the air above it, so a roof or a hilltop takes a little more.
-- **The sky light.** praxis's sky light is the sky's illuminance on level
-  ground, the same from every direction, wherever a Probe's ray misses and
-  past the last Cascade (see above). Cycles' sky is brighter toward the horizon and the
-  sun, and below the horizon is the planet's ground or the scene's own. A
-  surface facing the sun's side of the sky reads darker in praxis than in
-  Cycles, and one facing away reads brighter.
+- **The sky light past the last Cascade.** There praxis's sky light is the
+  sky's illuminance on level ground, the same from every direction (see
+  above); nearer, a Probe's ray that misses reads the sky in its own
+  direction. Cycles' sky is brighter toward the horizon and the sun, and
+  below the horizon is the planet's ground or the scene's own. So past the
+  last Cascade a surface facing the sun's side of the sky reads darker in
+  praxis than in Cycles, and one facing away reads brighter.
 - **Aerial perspective.** Both dim each surface and add the light the air
   between it and the camera scatters toward it. praxis reads that from a
   volume of 32 × 32 texels across the view by 32 slices of distance out to

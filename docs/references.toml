@@ -14937,11 +14937,18 @@ section = "Spartan Engine at commit af61c84 (2026-12-12), docs/rendering.md, L11
 quote = '''**Shared world-space radiance cache** (`common_radiance_cache.hlsl`): a distance-cascaded spatial hash grid fed by filtered screen probes and reflection bounces for infinite multi-bounce diffuse GI and smooth tangent-plane-filtered rough reflections.'''
 checked = 2026-12-22
 
-["nielsen-2026-gpc-scaling-gi-abstract"]
-url = "https://submissions.graphicsprogrammingconference.com/api/schedule/2026"
-section = "Nielsen (Unity), Scaling Realtime Global Illumination Across Every Device, Graphics Programming Conference 2026, the talk's abstract in the conference's schedule (talk 64); the abstract alone was read"
-quote = '''In this talk, we present a realtime diffuse GI system designed to scale across a wide range of devices, including phones without hardware ray tracing support. [...] The core of our system is a world-space irradiance cache based on cascaded spatial hashing that enables efficient storage, filtering, and reconstruction of smooth per-pixel lighting.'''
-checked = 2026-12-22
+["spartan-engine-af61c84-cache-read-at-the-pixel"]
+url = "https://github.com/PanosK92/SpartanEngine/blob/af61c84e143a6004b4124d2ee8a8be2a4ca01889/data/shaders/rt_gi_integrate.hlsl#L231-L236"
+section = "Spartan Engine at commit af61c84 (2026-12-12), data/shaders/rt_gi_integrate.hlsl, L231 and L236, the cache read at a pixel's position `pos` where the screen probes' confidence is under 1; data/shaders/reflections_apply.hlsl, L415, a rough reflection's read with the ray-traced GI off; data/shaders/rt_gi_probe_filter.hlsl, L388, a cell fed at a screen probe's own position; read, not run"
+quote = '''if (confidence < 1.0f) [...] float3 cache_bounced = radiance_cache_lookup_filtered(pos, sample_n, 0.0f, cache_conf, cache_open, cache_direct); [...] cell = radiance_cache_lookup_bounced_smooth(position, normal, cell_confidence) * cell_occlusion; [...] radiance_cache_update_bounced(probe.position, probe.normal, jitter, gs_exact_irrad.rgb, gs_exact_irrad.a);'''
+checked = 2026-12-23
+
+["nielsen-2026-gpc-surface-cache-pixel-lookup"]
+url = "https://static.graphicsprogrammingconference.com/public/2026/talks/scaling-realtime-global-illumination-across-every-device/nielsen-scaling-realtime-global-illumination-across-every-device.pdf#page=80"
+section = "Nielsen (Unity), Scaling Realtime Global Illumination Across Every Device, Graphics Programming Conference 2026, slides and notes, PDF p. 80 (quarter resolution patch lookup), p. 81 (denoising), p. 82 (upsampling) and p. 83 (evaluation with the pixel's normal); the cost, p. 95"
+quote = '''We break up the patch boundaries by letting each pixel search for nearby patches stochastically. This is not super cheap, so we do it at quarter resolution. [...] We remove the noise by applying a custom implementation of the Atrous filter. [...] We fix this by applying geometry-aware bilinear upsampling. [...] At the very last moment, we apply the per-pixel shading normal to evaluate the Spherical Harmonics.'''
+checked = 2026-12-23
+cost = '''Nvidia RTX 3080 Ti [...] 2560 × 1440p [...] Hardware ray tracing [...] High quality settings [...] Sum: 1.034 ms'''
 
 ["halen-hayward-2021-gibs-spawn-and-limits"]
 url = "https://advances.realtimerendering.com/s2021/SIGGRAPH%20Advances%202021%20-%20Surfel%20GI.pdf#page=27"
