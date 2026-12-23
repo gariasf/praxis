@@ -94,8 +94,8 @@ pub(crate) const IRRADIANCE_BYTES: usize = (PROBE_COUNTS[0]
     * 8;
 
 /// Where a Cascade stands: its centre, in its spacings from the Game world's
-/// origin. The Game world has a grid of cells a spacing wide, and a Probe
-/// stands at the middle of one, so a step moves no Probe the Cascade keeps
+/// origin. The Game world has a grid of cells a spacing wide, and a Probe's
+/// grid point is the middle of one, so a step moves none the Cascade keeps
 /// [ref:nvidia-rtxgi-f33e496-scrolling].
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct CascadePlace {

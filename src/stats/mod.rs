@@ -102,9 +102,9 @@ pub struct FrameStats {
     /// Heap allocations and reallocations on the thread that ran the frame.
     pub heap_allocations: u64,
     /// Of `heap_allocations`, those the dynamic TLAS build made as its
-    /// encoder finished: wgpu's own, which hardly grow with the
-    /// Instances it holds, and a scratch buffer whose allocator, under a
-    /// random hash seed, grows its map in a frame no earlier frame predicts.
+    /// encoder finished: wgpu's own, which hardly grow with the TLAS's
+    /// Instances, and a scratch buffer whose allocator, under a random hash
+    /// seed, grows its map in a frame no earlier frame predicts.
     pub tlas_build_allocations: u64,
     /// Simulated time the frame skipped past its Tick cap (ADR 0022): the
     /// game slowed by this much.

@@ -209,7 +209,7 @@ const BIN_CHANCE: f64 = 0.4;
 /// hangs below its head, outside its Mesh, so it reaches what it lights.
 const LAMP_COUNT: usize = 1024;
 const LAMP_LIGHT_POSITION: glam::DVec3 = glam::DVec3::new(0.0, 4.7, 1.2);
-/// Warm white, giving the sun's illuminance 4.5 m away and nearly as much
+/// Warm white, giving about `SUN_ILLUMINANCE` 4.5 m away and nearly as much
 /// on the ground below, so its pool shows in daylight, and reaching 18 m.
 const LAMP_LIGHT: PointLight = PointLight {
     color: glam::Vec3::new(1.0, 0.85, 0.65),

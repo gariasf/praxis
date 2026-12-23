@@ -407,15 +407,16 @@ fn the_contact_term_switch_leaves_out_the_contact_pass_alone() {
 /// 16 × 16 of RG16F, each inside a gutter a texel wide, and its u32 of state,
 /// 34,406,400 bytes a Cascade; its irradiance's gradient, a map like the
 /// irradiance's, 13,107,200 bytes a Cascade; what the gradient is summed from:
-/// the 378 edges of 32 bytes between the rays' cells, a u32 for each of 197
-/// edges an irradiance texel weighs, and a `vec4<f32>` for each texel of each
-/// slot; their update's 8-byte uniform; the Cascades' of 128 bytes each; its 128 rays'
+/// the 378 edges of 32 bytes between the rays' cells, a u32 for each of the up
+/// to 197 edges that each of the 64 irradiance texels has room to weigh, and a
+/// `vec4<f32>` for each of those texels in each of the update's 2,048 slots;
+/// their update's 8-byte uniform; the Cascades' of 128 bytes each; its 128 rays'
 /// directions; its 2,048 slots and where each Cascade's next start; what the
 /// frame's 262,144 rays found, 16 bytes each; its five u32 counts: of hits
 /// whose fetched triangle misses their point, of Probes disabled, of
 /// lights past a Light grid cell's 31 and past a hit's 4, and of Probes moved;
-/// the Light grid's
-/// 16 × 8 × 16 cells a Cascade, each 128 bytes, its 31 lights and their count;
+/// the Light grid's 16 × 8 × 16 cells a Cascade, each 128 bytes, its 31 lights
+/// and their count;
 /// and 64 bytes for each of the 64 boxes of Interior volumes and 80 for each
 /// of their 64 Openings. Every frame holds house's two volumes and updates 2,048 Probes
 /// of one Cascade with those rays, timed: first each Cascade's cycle of 8 in

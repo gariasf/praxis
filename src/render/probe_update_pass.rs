@@ -69,8 +69,8 @@ const TEXEL_GRADIENTS_BYTES: u64 = PROBES_PER_FRAME as u64
 /// A Cascade's place, the Anchor and offset of its centre (ADR 0014), its
 /// spacing, and where its textures store its lowest Probe; the
 /// Probes that have been updated where they stand, from `filled_first` to
-/// short of `filled_end` along each axis; the lowest Probe, in metres from the
-/// camera; and the box of them the lookup reads, in Probe indices.
+/// short of `filled_end` along each axis; the lowest Probe's grid point, in
+/// metres from the camera; and the box of them the lookup reads, in Probe indices.
 #[repr(C)]
 #[derive(Copy, Clone, Default, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct ProbeCascade {

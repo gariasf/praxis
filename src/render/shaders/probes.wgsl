@@ -1,5 +1,5 @@
-// Where a Cascade stands; the Probes filled, short of `filled_end`; the lowest Probe, from the camera; and
-// the box the lookup reads, in Probe indices.
+// Where a Cascade stands; the Probes filled, short of `filled_end`; the lowest Probe's grid
+// point, from the camera; and the box the lookup reads, in Probe indices.
 struct ProbeCascade {
     anchor: vec3<i32>,
     spacing_metres: f32,

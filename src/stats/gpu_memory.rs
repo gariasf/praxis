@@ -23,9 +23,9 @@ pub enum GpuMemoryKind {
     /// passes' own buffers and textures that no target size sets.
     SceneAndPassBuffers,
     /// The Cascades' Probes: their irradiance, its gradient, depth moments and
-    /// states, and their update's uniform, ray directions and edges, schedule,
-    /// what its rays found, the gradients it sums, its counts, the Light grid,
-    /// and the Interior volumes' boxes and Openings.
+    /// states, and their update's uniform, the Cascades', ray directions and
+    /// edges, schedule, what its rays found, the gradients it sums, its counts,
+    /// the Light grid, and the Interior volumes' boxes and Openings.
     Probes,
 }
 

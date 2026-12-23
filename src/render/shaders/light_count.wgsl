@@ -34,7 +34,7 @@ fn count_point_lights(
     let size = textureDimensions(depth);
     if all(pixel.xy < size) {
         // The near plane's distance over the view depth (ADR 0015), and 0
-        // where the frame drew nothing; clip z is the near plane's distance.
+        // where the frame drew no surface; clip z is the near plane's distance.
         let pixel_depth = textureLoad(depth, pixel.xy, 0);
         if pixel_depth > 0.0 {
             let near = camera.view_proj[3].z;
