@@ -30,7 +30,11 @@
 # compare.py's tolerance prints a FAIL line, and the gallery goes on,
 # exiting 1 at the end.
 #
+# PRAXIS_GALLERY_SCENES limits the run to the scenes it names, comma-separated,
+# each as <scene> or one of its checked frames as <scene>@<frame>.
+#
 # Usage: [PRAXIS_BLENDER=<blender>] [PRAXIS_RECORD_CYCLES_BASELINES=1]
+#        [PRAXIS_GALLERY_SCENES=<scene>[@<frame>],...]
 #        scripts/gallery.sh [<earlier gallery directory>]
 set -euo pipefail
 
@@ -56,6 +60,19 @@ house_regions="\
 [[ -z "${PRAXIS_RECORD_CYCLES_BASELINES:-}" || -n "${PRAXIS_BLENDER:-}" ]] ||
   { echo "PRAXIS_RECORD_CYCLES_BASELINES needs PRAXIS_BLENDER: Cycles Baselines come from its renders" >&2; exit 1; }
 cargo build --release --quiet
+scenes="$(target/release/praxis scenes)"
+
+selection="${PRAXIS_GALLERY_SCENES:-}"
+# selected <scene> <frame>: whether this run captures the frame.
+selected() {
+  [[ -z "$selection" || ",$selection," == *",$1,"* || ",$selection," == *",$1@$2,"* ]]
+}
+for entry in ${selection//,/ }; do
+  frame="${entry#*@}"
+  frames="$(sed -n "s/^${entry%%@*} //p" <<<"$scenes")"
+  [[ -n "$frames" && ( "$entry" != *@* || " $frames " == *" $frame "* ) ]] ||
+    { echo "PRAXIS_GALLERY_SCENES names no checked frame: $entry" >&2; exit 1; }
+done
 rm -rf "$gallery"
 mkdir -p "$logs"
 
@@ -182,11 +199,11 @@ capture() {
   fi
 }
 
-scenes="$(target/release/praxis scenes)"
 # Read on fd 3, so no capture or Blender run reads the list from stdin.
 while read -r scene frames <&3; do
   golden_frame="${frames%% *}"
   for frame in $frames; do
+    selected "$scene" "$frame" || continue
     if [[ "$scene" == crowd ]]; then
       for form in proxies refit; do
         capture "crowd-$form" crowd "$frame" --crowd-form "$form"
@@ -196,7 +213,10 @@ while read -r scene frames <&3; do
     fi
   done
 done 3<<<"$scenes"
-region_count="$(grep -c . <<<"$house_regions")"
+region_count=0
+while read -r frame _; do
+  ! selected house "$frame" || region_count=$((region_count + 1))
+done <<<"$house_regions"
 if [[ -n "${PRAXIS_BLENDER:-}" && "$regions_judged" -ne "$region_count" ]]; then
   printf 'FAIL  house regions: judged %s of %s; a region names a frame the gallery did not capture\n' \
     "$regions_judged" "$region_count"

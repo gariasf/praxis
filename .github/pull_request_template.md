@@ -8,7 +8,7 @@ Closes #
 
 ## Verification
 
-<!-- The command run and its output, 30 lines at most, then the review: `N found, N fixed, N declined, N deferred` and the deferred list. -->
+<!-- The commands run and their output, 30 lines at most, `scripts/verify.sh` among them when the engine changes, then the review: `N found, N fixed, N declined, N deferred` and the deferred list. -->
 
 <!-- Sources checked: each reference the change relies on or adds, and its verdict (exists, says what is claimed, cited right, implemented right). `None` if it relies on none. -->
 
@@ -18,7 +18,7 @@ Closes #
 
 ## Images
 
-<!-- A rendering change, or something the owner must look at: each affected Reference scene before and after, with a difference image where the change is subtle; a change to src/render/, the cooker's textures or meshes, or ADR 0019 or 0020 links scripts/gallery.sh's before, after and difference images when the gallery reports a difference, a Golden moves or a `.wgsl` file changes, and otherwise gives one line with the count of identical images (docs/agents/workflow.md, PRs). Otherwise `n/a`. -->
+<!-- A PR that moves a Golden, or something the owner must look at: each affected Reference scene before and after, with its difference image (scripts/gallery.sh with PRAXIS_GALLERY_SCENES; docs/agents/workflow.md, PRs). Otherwise `n/a`. -->
 
 ## Decide
 
