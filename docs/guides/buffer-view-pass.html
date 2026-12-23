@@ -132,7 +132,7 @@ dl.reading dd { margin: 0 0 4px; color: var(--ink-soft); font-size: 16px; }
     </dl>
   </aside>
   <nav class="toc" aria-label="Sections">
-    <a href="#views">1 &middot; Eight views of a frame</a>
+    <a href="#views">1 &middot; Nine views of a frame</a>
     <a href="#pass">2 &middot; One pass over the target</a>
     <a href="#nearest">3 &middot; The nearest sample</a>
     <a href="#depth">4 &middot; Depth as grey</a>
@@ -150,7 +150,7 @@ dl.reading dd { margin: 0 0 4px; color: var(--ink-soft); font-size: 16px; }
 
 <section class="part prose" id="views">
   <div class="part-mark">1 &middot; <code>praxis capture town &lt;png&gt; --buffer &lt;name&gt;</code></div>
-  <h2>Eight views of a frame</h2>
+  <h2>Nine views of a frame</h2>
   <p class="key-idea">A capture is deterministic, so each view below is the same frame of <code>town</code>, drawn once per view: together they show what each step of the frame left behind at one moment.</p>
   <div class="compare">
     <figure><img src="img/buffer-view/town-target.png" alt="The town scene's street as displayed" width="640" height="360"><figcaption><b><code>target</code>.</b> The frame as displayed, and the default: no view.</figcaption></figure>
@@ -161,8 +161,9 @@ dl.reading dd { margin: 0 0 4px; color: var(--ink-soft); font-size: 16px; }
     <figure><img src="img/buffer-view/town-point-lights.png" alt="The street in dark red, brightening through orange to white down the street" width="640" height="360"><figcaption><b><code>point-lights</code>.</b> How many point lights each pixel's Froxel lists: none at the left wall, more down the street, where the Froxels are deeper.</figcaption></figure>
     <figure><img src="img/buffer-view/town-shadow-mask.png" alt="The street in two greys, dark where the sun is hidden" width="640" height="360"><figcaption><b><code>shadow-mask</code>.</b> Dark where the sun is hidden from the pixel's nearest surface.</figcaption></figure>
     <figure><img src="img/buffer-view/town-hdr.png" alt="The street much as displayed" width="640" height="360"><figcaption><b><code>hdr</code>.</b> The HDR target's exposed colour with no tone curve.</figcaption></figure>
+    <figure><img src="img/buffer-view/town-indirect.png" alt="The street in pale grey with no Textures, the road bluish, the ground under a parked car and the kerb beside it red" width="640" height="360"><figcaption><b><code>indirect</code>.</b> The Probes' light alone, on white surfaces: bluish where they face the sky, red by the red car.</figcaption></figure>
   </div>
-  <p class="note"><code>town</code> at 640&times;360, as <code>praxis capture town &lt;png&gt; --buffer &lt;name&gt;</code> writes each on the Apple M4 Pro. The images hold the scene with flat-coloured surfaces under a plain background, where <code>town</code> has Textures and a sky; what each view maps to colour is as the table says. The indirect view has no image here.</p>
+  <p class="note"><code>town</code> at 640&times;360, as <code>praxis capture town &lt;png&gt; --buffer &lt;name&gt;</code> writes each on the Apple M4 Pro, of <code>main</code> at 0f7d6ef8.</p>
   <div class="table-wrap">
   <table class="facts compact">
     <thead><tr><th>Name</th><th>Buffer</th><th>Mapping to colour</th></tr></thead>

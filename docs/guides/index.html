@@ -137,8 +137,8 @@ footer.project { border-top: 1px solid var(--rule); padding-top: 16px; display: 
     <figure><a href="depth-prepass.html#normals"><span>depth pre-pass</span><img src="img/buffer-view/town-normals.png" alt="The town street coloured by direction: the road green, the walls on the left salmon, those on the right teal, the faces toward the camera violet" width="640" height="360"></a><figcaption><b>Surface normals.</b> Each direction a colour: up is green.</figcaption></figure>
     <figure><a href="depth-pyramid-pass.html#levels"><span>depth pyramid pass</span><img src="img/buffer-view/town-depth-pyramid-3.png" alt="The town street in coarse grey blocks, lighter toward the camera, the sky black" width="640" height="360"></a><figcaption><b>Depth pyramid.</b> Level 3, in depth's grey.</figcaption></figure>
     <figure><a href="shadow-mask.html#word"><span>shadow mask pass</span><img src="img/buffer-view/town-shadow-mask.png" alt="The town street in two greys: the buildings on the left and the ground beside them dark, and the ground under each car and tree" width="640" height="360"></a><figcaption><b>Shadow mask.</b> Dark where the sun is hidden.</figcaption></figure>
-    <figure><a href="lit-pass.html#output"><span>lit pass</span><img src="img/buffer-view/town-hdr.png" alt="The town street lit, much as displayed: a dark road between brick buildings, conifers and parked cars under a blue sky" width="640" height="360"></a><figcaption><b>HDR target.</b> Exposed colour, no tone curve.</figcaption></figure>
-    <figure><a href="tonemapping-pass.html#frame"><span>tonemapping pass</span><img src="img/buffer-view/town-target.png" alt="The town street as displayed: a dark road between brick buildings, conifers and parked cars under a blue sky" width="640" height="360"></a><figcaption><b>8-bit target.</b> The frame as displayed.</figcaption></figure>
+    <figure><a href="lit-pass.html#output"><span>lit pass</span><img src="img/buffer-view/town-hdr.png" alt="The town street lit, much as displayed: a cracked asphalt road between ochre, pink and grey buildings, conifers and parked cars under a blue sky" width="640" height="360"></a><figcaption><b>HDR target.</b> Exposed colour, no tone curve.</figcaption></figure>
+    <figure><a href="tonemapping-pass.html#frame"><span>tonemapping pass</span><img src="img/buffer-view/town-target.png" alt="The town street as displayed: a cracked asphalt road between ochre, pink and grey buildings, conifers and parked cars under a blue sky" width="640" height="360"></a><figcaption><b>8-bit target.</b> The frame as displayed.</figcaption></figure>
   </div>
   <div class="scroll" tabindex="0" role="group" aria-label="The frame as a table of steps and buffers">
   <table>
@@ -549,16 +549,16 @@ footer.project { border-top: 1px solid var(--rule); padding-top: 16px; display: 
       <p class="entry-title">HDR target</p>
       <p>The lit pass's colour, pre-exposed and resolved from 4x MSAA. <code>Rgba16Float</code>.</p>
       <p class="io">Written by the lit pass. Read by the tonemapping pass.</p>
-      <figure class="view"><img src="img/buffer-view/town-hdr.png" alt="The town street lit, much as displayed: a dark road between brick buildings, conifers and parked cars under a blue sky" width="640" height="360"><figcaption>The exposed colour, sRGB-encoded with no tone curve.</figcaption></figure>
+      <figure class="view"><img src="img/buffer-view/town-hdr.png" alt="The town street lit, much as displayed: a cracked asphalt road between ochre, pink and grey buildings, conifers and parked cars under a blue sky" width="640" height="360"><figcaption>The exposed colour, sRGB-encoded with no tone curve.</figcaption></figure>
     </div>
     <div class="entry" data-for="buffer-target">
       <p class="entry-title">8-bit target</p>
       <p>What is presented or captured: sRGB, dithered.</p>
       <p class="io">Written by the tonemapping pass.</p>
-      <figure class="view"><img src="img/buffer-view/town-target.png" alt="The town street as displayed: a dark road between brick buildings, conifers and parked cars under a blue sky" width="640" height="360"><figcaption>The frame as displayed.</figcaption></figure>
+      <figure class="view"><img src="img/buffer-view/town-target.png" alt="The town street as displayed: a cracked asphalt road between ochre, pink and grey buildings, conifers and parked cars under a blue sky" width="640" height="360"><figcaption>The frame as displayed.</figcaption></figure>
     </div>
   </div>
-  <figcaption id="map-caption">The frame on <code>main</code> at deb72140 (2026-11-27). The images above the table are frame 59 of <code>town</code> on <code>main</code> at 334fb41f (2026-11-28), each written by <a href="buffer-view-pass.html#views">a capture of that buffer</a>, under the step that first writes it. Each column is a step, in the order the frame runs them; each row is a buffer or a structure. The stages below say more of each step and link its page.</figcaption>
+  <figcaption id="map-caption">The frame on <code>main</code> at deb72140 (2026-11-27). The images above the table are frame 59 of <code>town</code> on <code>main</code> at 0f7d6ef8 (2026-12-23), each written by <a href="buffer-view-pass.html#views">a capture of that buffer</a>, under the step that first writes it. Each column is a step, in the order the frame runs them; each row is a buffer or a structure. The stages below say more of each step and link its page.</figcaption>
   </figure>
 </section>
 
