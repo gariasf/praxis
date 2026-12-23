@@ -26,9 +26,9 @@ pub struct FrameStats {
     pub draw_calls: u32,
     /// Bytes the frame uploads to the GPU: the camera and light uniforms,
     /// the light buffer, the bends, the Instances it wrote and the Instance
-    /// slot count when it changed; with the Probes on, what their update
-    /// writes: the Cascade it updates, the Cascades, the Interior volumes'
-    /// boxes and their Openings; the
+    /// slot count when it changed; with a sky, its uniform; with the Probes
+    /// on, what their update writes: the Cascade it updates, the Cascades, the
+    /// Interior volumes' boxes and their Openings; the
     /// dynamic footprint's placement and grid while the dynamic TLAS holds
     /// entries; the instance records of the dynamic
     /// TLAS's build and of the static TLAS's build it submits; the bytes its
@@ -102,9 +102,9 @@ pub struct FrameStats {
     /// Heap allocations and reallocations on the thread that ran the frame.
     pub heap_allocations: u64,
     /// Of `heap_allocations`, those the dynamic TLAS build made as its
-    /// encoder finished: wgpu's work per Instance, and a scratch buffer whose
-    /// allocator, under a random hash seed, grows its map in a frame no
-    /// earlier frame predicts.
+    /// encoder finished: wgpu's own, which hardly grow with the
+    /// Instances it holds, and a scratch buffer whose allocator, under a
+    /// random hash seed, grows its map in a frame no earlier frame predicts.
     pub tlas_build_allocations: u64,
     /// Simulated time the frame skipped past its Tick cap (ADR 0022): the
     /// game slowed by this much.

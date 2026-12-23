@@ -13,7 +13,10 @@ use crate::render::probes::CASCADE_SPACINGS_METRES;
 use crate::render::readback::FrameTimestamps;
 use crate::render::renderer::SharedBuffers;
 use crate::render::shaders;
-use crate::render::targets::RenderTargets;
+use crate::render::targets::{RenderTargets, SAMPLE_COUNT};
+
+// The pass loads each pixel's samples by index (`contact.wgsl`).
+const _: () = assert!(SAMPLE_COUNT == 4);
 
 /// The contact pass's label, and its name in frame stats.
 pub(crate) const CONTACT_PASS: &str = "contact_pass";

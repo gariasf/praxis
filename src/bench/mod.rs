@@ -1257,10 +1257,10 @@ impl std::fmt::Display for Measurements {
 /// both hold it, the contact term's medians count against Baselines;
 /// counters count too, aliasing's included, but the late mips, which depend
 /// on when the IO pool's reads land, the TLAS build's allocations, which the
-/// heap allocations already hold, and the Probes updated and their rays, the
-/// Probe update's fixed size, are
-/// reported only. Against the Budgets, each rule of `BudgetRule::all`
-/// counts; a p95 no rule names is reported only, as it moves with one slow frame.
+/// heap allocations already hold, the Probes updated and their rays, the
+/// Probe update's fixed size, and the static Instances left out as small, the
+/// static TLAS's choice by its rule, are reported only. Against the Budgets,
+/// each rule of `BudgetRule::all` counts; a p95 no rule names is reported only, as it moves with one slow frame.
 /// Runs that measured as many frames compare their
 /// measured frames' counters, unless the Baseline's measured frames streamed:
 /// then their counter frames', and the measured frames' refusals as well.

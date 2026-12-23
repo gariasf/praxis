@@ -830,9 +830,10 @@ impl ReferenceScene {
     }
 }
 
-/// The sun's illuminance in every scene, in lux: direct sunlight, as Bevy's
-/// `lux::DIRECT_SUNLIGHT` gives it [ref:bevy-lux-constants] (ADR 0023).
-/// The scenes' other lights are given against it.
+/// The sun's illuminance in the scenes with no sky, in lux: direct sunlight,
+/// as Bevy's `lux::DIRECT_SUNLIGHT` gives it [ref:bevy-lux-constants]
+/// (ADR 0023).
+/// Every scene's other lights are given against it.
 const SUN_ILLUMINANCE: f32 = 100_000.0;
 
 /// A sunny day's exposure in town, world and house's yard.

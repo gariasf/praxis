@@ -544,7 +544,7 @@ impl ShaderModule {
             ..wgpu::ShaderRuntimeChecks::checked()
         };
         // SAFETY: untracked, a query's rules are the shader's to keep
-        // [ref:wgpu-types-30-ray-query-tracking]. `first_intersection`, the
+        // [ref:wgpu-types-30-ray-query-tracking]. `scene_intersection`, the
         // modules' one tracing function, proceeds each query it initializes
         // once, which ends a traversal of opaque triangles, and reads it only
         // then, which `shader_tests` pins. A ray's direction is a Probe

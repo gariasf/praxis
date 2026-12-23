@@ -11,7 +11,7 @@ const HOTTEST_POINT_LIGHTS: f32 = 8.0;
 // Reversed depth is the near plane's distance over the view depth
 // [ref:glam-0.34.3-perspective-infinite-reverse] (ADR 0015), so this is
 // 1 / (1 + view depth / HALF_GREY_VIEW_DEPTH), and 0 where the frame drew
-// nothing.
+// no surface.
 fn depth_grey(reversed_depth: f32) -> vec4<f32> {
     let near = camera.view_proj[3].z;
     let grey = reversed_depth / (reversed_depth + near / HALF_GREY_VIEW_DEPTH);
