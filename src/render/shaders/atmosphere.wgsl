@@ -88,8 +88,9 @@ fn sky_unit_coordinate(texture_coordinate: f32, size: f32) -> f32 {
 }
 
 // From `radius`, the distance to the horizon, where a ray grazes the ground.
+// Factored: near 4e7 km² an f32 steps by 4 km², too coarse near the ground.
 fn sky_horizon_distance(radius: f32) -> f32 {
-    return sqrt(max(radius * radius - SKY_PLANET_RADIUS_KM * SKY_PLANET_RADIUS_KM, 0.0));
+    return sqrt(max((radius - SKY_PLANET_RADIUS_KM) * (radius + SKY_PLANET_RADIUS_KM), 0.0));
 }
 
 // Bruneton's transmittance table coordinates of a ray from `radius` at
