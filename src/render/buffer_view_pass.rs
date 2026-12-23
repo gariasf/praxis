@@ -34,7 +34,7 @@ impl BufferView {
     /// The names `from_name` takes, with `target`, which names no view, and
     /// what `buffer_view.wgsl` maps each to.
     pub const USAGE: &str = "`target`, the frame's display colour (the default); \
-        `depth`, the view depth of each pixel's nearest sample as grey, 1 / (1 + metres / 16), black where nothing is drawn; \
+        `depth`, the view depth of each pixel's nearest sample as grey, 1 / (1 + metres / 16), black where no surface is; \
         `normals`, that sample's interpolated normal, its x, y and z from -1 to 1 as red, green and blue, or `triangle-normals`, its triangle's own; \
         `depth-pyramid[:<level>]`, a level of the depth pyramid in depth's grey, level 0 unless named, the coarsest past the last; \
         `point-lights`, the point lights the pixel's Froxel lists as heat, black at none through red and yellow to white at 8 or more; \

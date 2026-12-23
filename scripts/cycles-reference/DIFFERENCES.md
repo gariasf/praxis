@@ -82,7 +82,8 @@ Along −z it holds 0.324 against the 0.258 of a white Lambertian card 10 cm
 wide that Cycles renders at its place (0.250 at x 1.45, where the figures
 above take it), 0.33 EV over; the Probe at
 (2.5, 0.5, 1.5) holds 0.376 against 0.281, 0.42 EV over, and the one at
-(0.5, 0.5, 1.5) stands in a crate and is disabled. It is no leak: with the
+(0.5, 0.5, 1.5), in a crate, was disabled when these Probes were read, on
+2026-12-03; since 2026-12-13 it moves out of the crate and samples. It is no leak: with the
 window's Opening, which blends the yard's Probes into room B's beside it,
 taken away, none of the 35 Probes read in room B moves by 2%. Two things
 add it.

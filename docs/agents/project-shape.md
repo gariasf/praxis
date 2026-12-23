@@ -16,7 +16,9 @@ src/
                                  its Goldens live, and how two images,
                                  or two shadow masks, differ;
                                  wall_residual.rs, the wall regions and
-                                 the Wall residual of one
+                                 the Wall residual of one;
+                                 lookup_shift.rs, how far a still view's
+                                 light changes as the lookup boxes shift
   preflight/                   # `praxis preflight`: a session's starting
                                  state, a line per check
   bench/                       # Reference scene medians, compared with

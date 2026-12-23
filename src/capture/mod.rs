@@ -310,7 +310,7 @@ pub fn shadow_mask_differences(
 /// disabled.
 /// The Probes run along X, then Z, then Y.
 pub struct ProbeCapture {
-    /// The World position of the first Probe.
+    /// The World position of the first Probe's grid point.
     pub first_probe: glam::DVec3,
     pub irradiance: Vec<Vec<[f32; 3]>>,
     pub depth_moments: Vec<Vec<[f32; 2]>>,

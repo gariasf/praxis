@@ -94,8 +94,8 @@ pub(crate) const IRRADIANCE_BYTES: usize = (PROBE_COUNTS[0]
     * 8;
 
 /// Where a Cascade stands: its centre, in its spacings from the Game world's
-/// origin. The Game world has a grid of cells a spacing wide, and a Probe
-/// stands at the middle of one, so a step moves no Probe the Cascade keeps
+/// origin. The Game world has a grid of cells a spacing wide, and a Probe's
+/// grid point is the middle of one, so a step moves none the Cascade keeps
 /// [ref:nvidia-rtxgi-f33e496-scrolling].
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct CascadePlace {
@@ -123,13 +123,15 @@ impl CascadePlace {
             * self.spacing_metres
     }
 
-    /// The World position of its lowest Probe.
+    /// The World position of its lowest Probe's grid point, off which the
+    /// Probe may stand.
     pub(crate) fn first_probe(self) -> glam::DVec3 {
         let half_extent = glam::UVec3::from(PROBE_COUNTS).as_dvec3() - 1.0;
         self.centre() - half_extent / 2.0 * self.spacing_metres
     }
 
-    /// Its lowest Probe from a camera at `offset` from its `anchor`'s corner.
+    /// Its lowest Probe's grid point from a camera at `offset` from its
+    /// `anchor`'s corner.
     pub(crate) fn first_from(self, anchor: [i32; 3], offset: [f32; 3]) -> glam::DVec3 {
         self.first_probe() - anchored_position(anchor, offset)
     }
