@@ -291,6 +291,9 @@ When reviewing changes, check for:
 - [ ] A shipping default, or a "since" or "until" on behaviour, is
       dated by the commit that changed the code (`git log -S`), not by
       the decision or the PR's opening
+- [ ] A change to a constant, a default or a Budget greps the docs for
+      figures measured or worked out under the old value, and rewrites
+      or dates each in the same PR
 - [ ] Frame data holds no borrow into the ECS World, and only the
       main thread submits, presents or polls (ADR 0016)
 - [ ] Whatever changes what an Instance holds makes prepare write its

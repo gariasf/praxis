@@ -47,7 +47,7 @@ CI owns mechanical checks. One semantic review follows, the agent's own, before 
    - *Fix*: verified, and a correctness, safety, budget, or ADR problem, or a quick win inside the changed lines. All fixes land in one commit before the PR opens.
    - *Decline*: wrong, or beyond the acceptance criteria. One-line reason.
    - *Defer*: true but outside the ticket. A note under *Not yet specified* with its revival trigger.
-3. **Open as draft, ready when green.** Fill the PR template, with the review's counts (`N found, N fixed, N declined, N deferred`), the deferred list and a "Sources checked" line under Verification. Open the PR as a draft and run `gh pr ready` once CI passes.
+3. **Open as draft, ready when green.** Fill the PR template, with the review's counts (`N found, N fixed, N declined, N deferred`), the deferred list and a "Sources checked" line under Verification. Open the PR as a draft and run `gh pr ready` once CI passes and each figure, and each statement of what the code does, in the diff's prose has been read again on the final tree.
 4. **Merge** when CI is green, the review's counts are in the PR, and no Decide item is unanswered. Any agent squash-merges any such PR, its own or another session's, without asking, with `gh pr merge <n> --squash --subject "<title> (#<n>)" --body-file <file>`, the file holding the PR's description, so the commit on `main` is the title and description CI's PR form check passed; then it removes the worktree and branch. A PR that needs the owner's visual or interactive judgement, or carries a roadmap decision, waits for the owner instead.
 
 A declined finding class that recurs becomes a line in the `CLAUDE.md` review checklist or a `CODING_STANDARDS.md` rule.
