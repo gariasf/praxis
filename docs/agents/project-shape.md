@@ -238,6 +238,10 @@ scripts/pr-lint.sh             # CI's PR form check: title and body as the
                                  rendering PR's gallery images against
                                  docs/agents/workflow.md, tested by
                                  scripts/pr-lint-test.sh
+scripts/behaviour-dates.sh     # the "since", "until" and "built" dates a
+                                 branch adds that are not today's, read
+                                 before a merge, tested by
+                                 scripts/behaviour-dates-test.sh
 scripts/gallery.sh             # the visual audit's capture gallery: each
                                  Reference scene at 2560x1440, with
                                  difference images against an earlier one,

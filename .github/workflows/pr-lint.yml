@@ -35,6 +35,9 @@ jobs:
       - name: Test the lint
         run: scripts/pr-lint-test.sh
 
+      - name: Test the list of behaviour dates
+        run: scripts/behaviour-dates-test.sh
+
       # The title, body, commit messages and changed paths reach the script
       # through environment variables and files, never expanded into the script
       # itself, so no text in them runs. A renamed file lists both its paths,
