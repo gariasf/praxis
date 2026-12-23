@@ -1897,6 +1897,9 @@ pub(crate) mod tests {
         let images = |switches, occluders: &[Occluder]| {
             let switches = RenderSwitches {
                 wait_for_static_tlas: true,
+                // The term goes with shadow rays, so an image with rays on
+                // would carry it and one with rays off would not.
+                contact_term: false,
                 ..switches
             };
             let mut renderer = Renderer::new(&context, TARGET_FORMAT, SIZE, SIZE, switches);
