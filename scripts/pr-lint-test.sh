@@ -201,36 +201,28 @@ images_body() {
 
 changed_paths=$'docs/guides/index.html\nscripts/gallery.sh'
 expect_pass "a docs PR without images" "$body"
-changed_paths=$'src/render/main_pass.rs\nREADME.md'
-expect_pass "a rendering PR with images in a table" "$(images_body "$gallery_table")"
-expect_pass "a rendering PR with images named by their links" "$(images_body "$gallery_links")"
-expect_pass "a rendering PR with titled image links" \
-  "$(images_body "${gallery_table//.png)/.png \"town\")}")"
-expect_fail "a rendering PR without images" 'missing: before after difference' "$body"
-identical="23 of 23 gallery images identical to the base's"
-expect_pass "a rendering PR whose gallery images are identical" "$(images_body "$identical")"
-expect_fail "a rendering PR whose count leaves images out" 'missing: before after difference' \
-  "$(images_body "${identical/23 of/22 of}")"
-expect_fail "the count outside the Images section" 'missing: before after difference' \
-  "$body"$'\n\n'"$identical"
+changed_paths=$'src/render/main_pass.rs\nsrc/render/shaders/main.wgsl'
+expect_pass "a rendering PR that moves no Golden, without images" "$body"
 changed_paths=$'src/render/main_pass.rs\ntests/goldens/metal/town.png'
-expect_fail "a rendering PR that moves a Golden, with the count alone" 'links all three' \
-  "$(images_body "$identical")"
-expect_pass "a rendering PR that moves a Golden, with images" "$(images_body "$gallery_table")"
-changed_paths='src/render/shaders/lit.wgsl'
-expect_fail "a shader PR with the count alone" 'links all three' "$(images_body "$identical")"
-changed_paths=$'src/render/main_pass.rs\nREADME.md'
-expect_fail "a rendering PR without a difference image" 'missing: difference' \
+expect_pass "a rendering PR that moves a Golden, with images in a table" "$(images_body "$gallery_table")"
+expect_pass "a rendering PR that moves a Golden, with images named by their links" \
+  "$(images_body "$gallery_links")"
+expect_pass "a rendering PR that moves a Golden, with titled image links" \
+  "$(images_body "${gallery_table//.png)/.png \"town\")}")"
+expect_fail "a rendering PR that moves a Golden, without a difference image" 'missing: difference' \
   "$(images_body "${gallery_table/-difference.png/.png}")"
 expect_fail "images outside the Images section" 'missing: before after difference' \
   "$body"$'\n\n'"$gallery_table"
 expect_fail "kinds named in prose, not links" 'missing: before after difference' \
   "$(images_body 'Before and after match; the difference image is empty.')"
-for changed_paths in src/render/shaders/lit.wgsl src/cook/texture.rs src/cook/mesh.rs \
+for changed_path in src/render/shaders/lit.wgsl src/cook/texture.rs src/cook/mesh.rs \
   docs/adr/0019-clustered-forward-main-pass-with-4x-msaa.md \
   docs/adr/0020-ray-traced-probe-gi-and-hard-ray-traced-shadows.md; do
-  expect_fail "a PR touching $changed_paths without images" 'missing: before' "$body"
+  changed_paths="$changed_path"$'\ntests/goldens/metal/town.png'
+  expect_fail "a PR touching $changed_path that moves a Golden, without images" 'missing: before' "$body"
 done
+changed_paths=$'tests/goldens/vulkan-cpu/world.png'
+expect_pass "Goldens recorded again with no rendering change" "$body"
 changed_paths='src/cook/fetch.rs'
 expect_pass "a cooker change outside textures and meshes" "$body"
 

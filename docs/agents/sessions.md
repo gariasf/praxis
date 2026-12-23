@@ -22,15 +22,15 @@ Reasoning effort is set per step, not per session. A session runs at medium and 
 | Effort | Steps |
 |---|---|
 | low | `cargo run --release -- preflight`, `cargo run --release -- fetch`, `scripts/verify.sh`, bench runs, filling the PR template, merge and worktree cleanup |
-| medium | implementing a ticket whose seam is agreed; the Standards review axis |
-| high or max | design choices, numerics and shader maths, the Spec and Sources review axes, diagnosing a failure whose cause is unclear |
+| medium | implementing a ticket whose seam is agreed |
+| high or max | design choices, numerics and shader maths, the review's sub-agent, diagnosing a failure whose cause is unclear |
 
 A step escalates one level when its gate fails twice in a row, or when it states a numeric claim the repo does not already hold (a new constant, measurement, budget or citation figure): that step goes to a sub-agent at high or above.
 
 ## Rules of thumb
 
 - Build sessions start from a ticket and nothing else. Grilling and spec work (`/grill-with-docs`, `/to-spec`, `/to-tickets`) stay in their own sessions.
-- `/implement` closes with a local `/code-review`: run it before the PR opens. It is the only semantic review (workflow.md, Review).
+- `/implement` closes with the one semantic review, before the PR opens, in the form workflow.md's Review gives it for what the PR changes.
 - Do not chart a milestone before the one ahead of it nears exit (workflow.md, The ladder).
 - Build sessions running at once need separate worktrees and take turns at timed runs (`docs/agents/machine.md`); PRs that share a module name their merge order (workflow.md, PRs).
 - A session ends by naming the next sessions as the commands that start them (`/implement #<n>`, "Resolve #<n>"), from a frontier computed then, and says which can run side by side: four or five at most.

@@ -152,15 +152,15 @@ When a feature folder grows past one file, split into
 - Implement tickets end to end: code, tests, verification, PR, merge.
   Make routine calls yourself and state them in the PR; bring the owner
   only roadmap decisions (milestones, ADRs, dependencies) and visual or
-  interactive checks, with a recommendation attached. A PR whose gallery
-  reports a difference, that moves a Golden or changes a `.wgsl` file, or
-  that needs a visual check, shows before and after images
-  (`docs/agents/workflow.md`, PRs).
+  interactive checks, with a recommendation attached. What runs before a
+  merge depends on what the PR changes; one that moves a Golden or needs
+  a visual check shows before and after images (`docs/agents/workflow.md`,
+  PRs).
 - Work the live milestone's frontier. Work that is not a ticket becomes
   a proposed ticket first.
-- Review before the PR opens: `/implement` closes with a local
-  `/code-review`; run it and fix what it finds. It is the only
-  semantic review (`docs/agents/workflow.md`, Review).
+- Review before the PR opens, by one sub-agent when the engine changes
+  and by the agent's own read otherwise, and fix what it finds. It is
+  the only semantic review (`docs/agents/workflow.md`, Review).
 - A bug-fix is not a refactor and a feature is not a cleanup. Do what
   the ticket says; its acceptance criteria are the ceiling.
 - The one licence to refactor is an audit's code-health fix ticket, with

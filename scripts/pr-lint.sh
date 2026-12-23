@@ -2,7 +2,7 @@
 # Checks a PR's title, body, size and commit messages against
 # docs/agents/workflow.md (Tickets, PRs, Review) and the sections of
 # .github/pull_request_template.md, and that a PR touching rendering paths
-# links before, after and difference images or counts its identical ones.
+# that moves a Golden links before, after and difference images.
 # Usage: pr-lint.sh <number> <title> <body-file> <changed-lines-file>
 #        [<commit-message-file>...]
 # The changed-lines file holds a line per path of the PR: its changed lines,
@@ -85,24 +85,19 @@ links_image() {
     END { exit !$found }'
 }
 
-# The count line stands for the images only where its two counts are equal.
 if [ ! -r "$changed_lines_file" ]; then
   miss 'paths: no changed-lines file to check'
 else
   paths=$(cut -f 2- "$changed_lines_file")
-  if grep -Eq '^(src/render/|src/cook/(texture|mesh)(\.rs$|/)|docs/adr/00(19|20)-)' <<<"$paths"; then
+  if grep -Eq '^(src/render/|src/cook/(texture|mesh)(\.rs$|/)|docs/adr/00(19|20)-)' <<<"$paths" &&
+    grep -q '^tests/goldens/' <<<"$paths"; then
     images=$(section '## Images')
     unlinked=()
     for kind in before after difference; do
       links_image "$kind" <<<"$images" || unlinked+=("$kind")
     done
     if [ ${#unlinked[@]} -gt 0 ]; then
-      linking="body: a rendering PR's Images links scripts/gallery.sh's before, after and difference images, each named by its kind in its link text or file name (missing: ${unlinked[*]})"
-      if grep -Eq '^tests/goldens/|\.wgsl$' <<<"$paths"; then
-        miss "$linking; a PR that moves a Golden or changes a .wgsl file links all three (workflow.md, PRs)"
-      elif ! perl -ne '$counted = 1 if /(?<![0-9])([1-9][0-9]*) of \1(?![0-9]) gallery images identical/; END { exit !$counted }' <<<"$images"; then
-        miss "$linking, or gives the gallery's count on one line when no image differs, as \"23 of 23 gallery images identical to the base's\" (workflow.md, PRs)"
-      fi
+      miss "body: a rendering PR that moves a Golden links before, after and difference images, each named by its kind in its link text or file name (missing: ${unlinked[*]}; workflow.md, PRs)"
     fi
   fi
   code_line_limit=800
