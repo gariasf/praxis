@@ -40,6 +40,156 @@ its commit.
 | `LoadStaging::keep_slots` (`src/render/staging.rs`, called by `State::new` for `world`) | Taking a `StagingBelt` buffer for each Texture write cost 90.6 to 108.9 µs a MiB written, 1.07 to 1.29 ms a frame of the Far field's fill on average and 12.8 ms in one frame, beside a copy of 70.3 to 83.8 µs a MiB; into a kept slot it reads 1.8 to 1.9 µs a frame, and `world`'s CPU p99 3,538.6 to 3,753.0 µs against `main`'s 5,062.5 to 5,524.6 over three interleaved quiet rounds | M4 Pro, Metal | b24abd40 with the change (2026-11-23, #989) | "`world`'s CPU p99: a fill frame's Texture writes created and zeroed their staging" below |
 | `StaticTlas`'s `PREFER_FAST_TRACE` (`src/render/acceleration_structures.rs`) | Created with `PREFER_FAST_BUILD` instead, the frame before a build's submit read 1,566 and 1,702 µs over its neighbours at the median against 1,303 to 1,348, the traversal held 53 and 51 frames past 12 ms of GPU against 31 to 34, and its GPU frame median read 6,582.6 and 6,599.2 µs against 6,436.0 to 6,482.9 | M4 Pro, Metal | 0a4e0131 with a probe (2026-12-08, #1059) | "The traversal's GPU frame maximum: a static TLAS build runs beside the frame before it" below |
 
+## M7 exit (2026-12-24, #1324)
+
+**Summary.** The look M7 added costs the M4 Pro 14.5% to 60% of GPU frame time
+on every Reference scene, and three scenes are over the 12 ms Budget at the
+median: `town` at 24.7 ms, `world` at 12.4 ms and `house` at 12.3 ms. The
+owner accepted each (#17, 2026-12-11 to 2026-12-24), and the Budget stays.
+The traversal's GPU frame maximum is over its bound again: 21,370.7, 18,899.1
+and 21,148.6 µs in three runs, against the 16,667 µs no frame may pass and
+15,524.2 to 15,851.5 on 2026-12-13, so #1059 is reopened and waits for
+`M7.5`. Against the Baselines of 2026-12-15, no GPU frame or gate median moved
+by more than 2.2%. The top three offenders are `town`'s GPU frame and gate
+(#602), the traversal's GPU frame maximum (#1059) and `world`'s GPU frame
+(#1060).
+
+It affects anyone reading a Budget on the M4 Pro: `praxis compare` fails
+`town`, `world` and `house` on the lines below until an offender's ticket
+lands.
+
+Apple M4 Pro, macOS 27.2, wgpu 31.0.1 on Metal (wgpu-core vendored), a release
+build of `87216211` (source hash `8d5c8220`, not dirty). `praxis bench <dir>
+--no-publish` ran at 2560×1440 with 4x MSAA, 248 warm-up and 1,800 measured
+frames per scene (`world` 3,352), under `caffeinate`, on AC power. Each run
+began once the one-minute load read under 2.0, the GPU 2% or less in four
+reads a second apart, Bitdefender and Spotlight under half a core together
+and no process at 30% of a core.
+
+**Which run each Baseline is.** The machine was in use, so no one round was
+quiet for every scene, and each scene's Baseline is its own run: round 1's
+for `helmet`, `normal-tangent` and `shadows`; round 3's for `pbr-sweep`,
+`texture-wall` and `town`; later runs of one scene for `crowd`, `house`,
+`orrery`, `world`, `minification`, `uv-grid` and `far-coplanar`. All are
+stamped quiet but two, whose last sample caught another process. `world`'s
+caught Bitdefender at 89% of a core: its CPU median is within 1.0% of the
+Baseline before and its GPU frames spread 1.019 about their neighbours, where
+the one run of `world` stamped quiet read its CPU median 12.9% high and
+spread 1.077. `far-coplanar`'s caught `suggestd` at 99%: its GPU frame maximum
+is 6,664.7 µs, where the run stamped quiet held one frame of 22,195.7. Round 2 is left out: `town` read 63 ms in it.
+
+The counters over frames 8 to 72 equal the Baselines before on every scene,
+but for two heap allocations fewer on `house`. lavapipe's twelve Baselines
+come whole from CI's nightly run on `87216211` (its `bench-publish` artifact,
+run 51564962350). The RTX 2070 SUPER's are recorded at the same source hash
+by #1460, reported there, not gated. `town`'s Cycles Baseline is recorded
+again, 6.102 steps against 6.047: 25d6e890 (2026-12-22, #1437) moved it.
+
+### Measurements
+
+Each scene's Baseline run, in µs:
+
+| Scene | CPU median | CPU p99 | GPU frame median | GPU frame p99 | GPU frame maximum | Gate median | Shadow-ray time median | Contact term median | M6 exit: CPU / GPU frame / gate medians |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| crowd | 801.3 | 1,294.7 | 7,825.4 | 8,314.5 | 8,781.6 | 1,710.2 | 2,137.5 | 1,449.3 | 932.7 / 5,282.7 / 1,793.9 |
+| far-coplanar | 303.3 | 576.9 | 6,598.6 | 6,648.1 | 6,664.7 | 957.1 | 1,591.2 | 1,638.4 | 300.3 / 4,123.0 / 1,210.0 |
+| helmet | 283.9 | 686.3 | 10,753.1 | 11,141.5 | 11,991.0 | 1,994.8 | 5,344.1 | 853.9 | 271.4 / 9,390.2 / 2,103.7 |
+| house | 453.4 | 924.8 | 12,270.2 | 13,638.5 | 14,146.0 | 2,240.9 | 4,835.9 | 2,760.7 | 506.8 / 8,299.7 / 2,369.6 |
+| minification | 295.8 | 707.5 | 7,902.0 | 8,070.2 | 8,263.9 | 1,648.4 | 1,818.5 | 1,882.9 | 296.2 / 4,940.8 / 1,771.8 |
+| normal-tangent | 292.4 | 693.1 | 6,884.9 | 7,298.7 | 7,964.1 | 1,199.6 | 2,618.8 | 828.6 | 263.0 / 5,221.1 / 1,224.6 |
+| orrery | 379.2 | 546.8 | 5,400.9 | 5,593.0 | 5,644.3 | 769.9 | 1,993.8 | 401.7 | 489.9 / 4,165.7 / 823.9 |
+| pbr-sweep | 275.7 | 717.4 | 7,010.2 | 7,452.1 | 7,883.4 | 1,131.3 | 2,884.1 | 683.0 | 259.0 / 5,432.5 / 1,196.4 |
+| shadows | 320.8 | 668.0 | 9,805.2 | 9,985.4 | 10,971.9 | 1,949.0 | 3,033.9 | 2,394.2 | 289.8 / 6,392.8 / 1,901.2 |
+| texture-wall | 282.4 | 718.8 | 5,534.7 | 5,636.0 | 6,264.0 | 958.3 | 1,338.4 | 930.5 | 259.7 / 3,694.8 / 1,024.8 |
+| town | 1,655.9 | 2,172.6 | 24,651.7 | 25,711.0 | 26,739.2 | 8,945.4 | 9,228.5 | 3,313.0 | 1,747.8 / 19,674.2 / 7,427.3 |
+| uv-grid | 283.3 | 668.4 | 6,261.8 | 6,392.9 | 6,422.4 | 1,129.2 | 1,831.9 | 976.6 | 257.0 / 4,437.3 / 1,226.6 |
+| world | 1,812.9 | 4,249.0 | 12,394.1 | 14,096.8 | 15,280.8 | 2,909.5 | 3,270.0 | 2,306.5 | 1,889.3 / 8,354.2 / 3,187.4 |
+
+The traversal, three runs on 2026-12-24 (CET), none probed, each refusing
+nothing:
+
+| `praxis traverse` | 12:19 | 16:33 | 16:50 |
+|---|---:|---:|---:|
+| CPU frame p99, µs | 2,679.5 | 2,645.8 | 2,626.9 |
+| CPU frame maximum, µs | 7,990.4 | 7,030.9 | 7,658.8 |
+| GPU frame p99, µs | 12,704.4 | 12,763.3 | 12,770.7 |
+| GPU frame maximum, µs | 21,370.7 | 18,899.1 | 21,148.6 |
+| Late Chunks | 0 | 0 | 0 |
+| Late Far proxies | 0 | 0 | 0 |
+| Late mips | 0 | 0 | 0 |
+| Chunks not loaded | 0 | 0 | 0 |
+| Peak GPU memory, bytes | 4,674,047,248 | 4,674,047,248 | 4,674,047,248 |
+| Fast-travel hold, ms | 19.1 | 19.1 | 19.0 |
+| Far-field fill, ms | 508.3 | 520.9 | 505.6 |
+| Probes' fill, ms | 498.1 | 510.7 | 495.3 |
+| Frames drawn with unfilled Probes | 0 | 0 | 0 |
+| Frames until traced, most | 3 | 3 | 3 |
+
+### Against the Budgets
+
+- **`town`**: GPU frame median 24,651.7 µs (205% of 12 ms), p99 25,711.0 µs
+  (214%) and maximum 26,739.2 µs (160% of 16,667 µs); gate median 8,945.4 µs
+  (149% of 6 ms) and p99 9,189.8 µs (153%). At M6's exit the GPU frame median
+  read 19,674.2 µs and the gate 7,427.3. The owner accepted the contact
+  term's 2.44 ms (#1371), the Probes' relocation's 0.35 (#1384) and the
+  facades' 2.64 of frame and 1.71 of gate (#1416). **#602's gap is 12.65 ms
+  of GPU frame and 2.95 ms of gate.**
+- **`world`, the bench segment**: GPU frame median 12,394.1 µs (103% of
+  12 ms) and p99 14,096.8 µs (117%), maximum 15,280.8 µs (92% of 16,667 µs);
+  gate median 2,909.5 µs (48%). It passed 12 ms on 2026-12-13, between
+  8a946071 and f7648de4, which no PR put to the owner; they accepted it on
+  2026-12-24. The contact term is 2,306.5 µs of it. #1060.
+- **`house`**: GPU frame median 12,270.2 µs (102%) and p99 13,638.5 µs
+  (114%), accepted with the Probes' relocation (#1384). The contact term is
+  2,760.7 µs of it.
+- **The traversal**: GPU frame maximum 21,370.7, 18,899.1 and 21,148.6 µs (128%,
+  113% and 127% of 16,667 µs) and p99 12,704.4 to 12,770.7 µs; CPU frame p99
+  at most 2,679.5 µs and maximum 7,990.4 µs (48%). 0 Late Chunks, 0 Late Far
+  proxies, 0 late mips, nothing refused and no Chunk not loaded. No accepted
+  cost covers the maximum, so it is a regression since `caab8d7d`
+  (2026-12-13). #1059.
+- **`world`'s CPU frame on the RTX 2070 SUPER**: #1243's bound, a maximum of
+  8,333 µs, is missed. It read 19,144.7 µs on Vulkan and 19,848.6 µs on DX12
+  at `50528fcb`; #1460 holds the figures at this source. On the M4 Pro the
+  maximum reads 6,728.2 µs.
+- **GPU memory, 8 GB**: the traversal peaks at 4,674,047,248 B (58%), each
+  kind within its Budget. `probes` reads 197,476,972 of 201,384,552 B (98%)
+  and `scene_and_pass_buffers` 231,589,940 of 234,881,024 B (99%).
+- **Culling and the dynamic TLAS**: within their Budgets on every scene. The
+  per-slot stages read 413.7 µs at the median on `world` and 356.6 on `town`,
+  and `world`'s dynamic TLAS takes 680.4 µs of CPU against 1,100.
+
+### Top three offenders
+
+Ranked by their share of the bound each breaches.
+
+1. **`town`'s GPU frame, 24.7 ms, and gate, 8.9 ms** (205% and 149%): shadow
+   rays 9.23 ms, the contact term 3.31 ms and the Probe update 2.60 ms of the
+   frame. #602; its building Meshes' coarser LODs are #1423. The gate is
+   still past 6 ms, so #1308, a forced early depth test on the thin
+   fragments, is ready to be charted.
+2. **The traversal's GPU frame maximum, 18.9 to 21.4 ms** (113% to 128% of
+   16,667 µs), not placed: the traversal records no per-frame data, and the
+   runs were not probed. #1059
+3. **`world`'s GPU frame on the bench segment, 12.4 ms at the median and
+   14.1 ms at p99** (103% and 117% of 12 ms): the Probe update adds 2.80 ms to
+   the median, the contact term 2.31 and shadow rays 3.27. #1060
+
+### Also seen
+
+- `tonemapping_pass` and `dynamic_tlas_build` read about 250 and 490 µs more
+  than at M6's exit on `town` and `world`. Both came with 4644fc9e
+  (2026-12-13, #1384), whose passes overlap differently on this GPU: a pass's
+  own timestamps include its wait on the pass before, so neither is a cost
+  of that size.
+- `town`'s contact term reads 3,313.0 µs against 2,757.7 before (+20.1%), the
+  one line `praxis compare` fails against a Baseline there, while its GPU
+  frame median moved by 1.7%. The term is the difference of two runs. Not
+  placed.
+- `world`'s Fast travel holds 99.3 ms over 9 frames and the Far field fills
+  in 1,345.0 ms over 106, against 72.1 ms over 10 and 1,101.6 ms over 121 at
+  M6's exit.
+
 ## The traversal's GPU frame maximum after the static TLAS cull: a 113K-entry build on a 12 ms frame (2026-12-13, #1059)
 
 **Summary.** With small far static Instances left out of the static TLAS
