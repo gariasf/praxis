@@ -73,13 +73,13 @@ code { font-family: var(--mono); font-size: 0.88em; }
 .frame-graph img { display: block; width: 100%; height: auto; border-radius: 3px; }
 .frame-graph .scroll { overflow-x: auto; background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; }
 .frame-graph .scroll:focus-visible { outline: 2px solid var(--warm); outline-offset: 2px; }
-.frame-graph table { border-collapse: collapse; width: 100%; min-width: 630px; font-family: var(--display); font-size: 13px; line-height: 1.2; }
+.frame-graph table { border-collapse: collapse; width: 100%; min-width: 660px; font-family: var(--display); font-size: 13px; line-height: 1.2; }
 .frame-graph th { font-weight: 500; padding: 0; }
 .frame-graph thead th { vertical-align: bottom; border-bottom: 1px solid var(--rule); }
 .frame-graph tbody th { position: sticky; left: 0; z-index: 1; background: var(--panel); border-right: 1px solid var(--rule); text-align: left; }
 .frame-graph .corner { position: sticky; left: 0; z-index: 2; background: var(--panel); border-right: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
 .frame-graph tbody tr + tr th, .frame-graph tbody tr + tr td { border-top: 1px solid var(--figure-bg); }
-.frame-graph td { position: relative; width: 34px; height: 28px; padding: 0; text-align: center; }
+.frame-graph td { position: relative; width: 31px; height: 28px; padding: 0; text-align: center; }
 .frame-graph .gpu-start { border-left: 2px solid var(--rule); }
 .frame-graph button { font: inherit; color: inherit; background: none; border: 0; margin: 0; cursor: pointer; }
 .frame-graph .step { writing-mode: vertical-rl; transform: rotate(180deg); width: 100%; height: 148px; padding: 8px 0; text-align: left; white-space: nowrap; }
@@ -156,8 +156,11 @@ footer.project { border-top: 1px solid var(--rule); padding-top: 16px; display: 
       <th scope="col"><button type="button" class="step" data-kind="step" data-key="cull2" aria-pressed="false">culling, phase two</button></th>
       <th scope="col"><button type="button" class="step" data-kind="step" data-key="depth2" aria-pressed="false">phase two's depth</button></th>
       <th scope="col"><button type="button" class="step" data-kind="step" data-key="mask" aria-pressed="false">shadow mask pass</button></th>
+      <th scope="col"><button type="button" class="step" data-kind="step" data-key="contact" aria-pressed="false">contact pass</button></th>
+      <th scope="col"><button type="button" class="step" data-kind="step" data-key="sky" aria-pressed="false">sky pass</button></th>
       <th scope="col"><button type="button" class="step" data-kind="step" data-key="lit" aria-pressed="false">lit pass</button></th>
       <th scope="col"><button type="button" class="step" data-kind="step" data-key="tone" aria-pressed="false">tonemapping pass</button></th>
+      <th scope="col"><button type="button" class="step" data-kind="step" data-key="probes" aria-pressed="false">Probe update</button></th>
     </tr>
     </thead>
     <tbody>
@@ -174,8 +177,11 @@ footer.project { border-top: 1px solid var(--rule); padding-top: 16px; display: 
       <td class="read life" data-step="cull2" data-buffer="meshes" data-mark="read"><span class="mark" aria-hidden="true"></span><span class="visually-hidden">reads</span></td>
       <td class="read life" data-step="depth2" data-buffer="meshes" data-mark="read"><span class="mark" aria-hidden="true"></span><span class="visually-hidden">reads</span></td>
       <td class="life" data-step="mask" data-buffer="meshes" data-mark=""></td>
-      <td class="read life life-end" data-step="lit" data-buffer="meshes" data-mark="read"><span class="mark" aria-hidden="true"></span><span class="visually-hidden">reads</span></td>
-      <td data-step="tone" data-buffer="meshes" data-mark=""></td>
+      <td class="life" data-step="contact" data-buffer="meshes" data-mark=""></td>
+      <td class="life" data-step="sky" data-buffer="meshes" data-mark=""></td>
+      <td class="read life" data-step="lit" data-buffer="meshes" data-mark="read"><span class="mark" aria-hidden="true"></span><span class="visually-hidden">reads</span></td>
+      <td class="life" data-step="tone" data-buffer="meshes" data-mark=""></td>
+      <td class="read life life-end" data-step="probes" data-buffer="meshes" data-mark="read"><span class="mark" aria-hidden="true"></span><span class="visually-hidden">reads</span></td>
     </tr>
     <tr>
       <th scope="row"><button type="button" class="buffer" data-kind="buffer" data-key="materials" aria-pressed="false">Materials and Channels</button></th>
@@ -190,8 +196,11 @@ footer.project { border-top: 1px solid var(--rule); padding-top: 16px; display: 
       <td class="life" data-step="cull2" data-buffer="materials" data-mark=""></td>
       <td class="life" data-step="depth2" data-buffer="materials" data-mark=""></td>
       <td class="life" data-step="mask" data-buffer="materials" data-mark=""></td>
-      <td class="read life life-end" data-step="lit" data-buffer="materials" data-mark="read"><span class="mark" aria-hidden="true"></span><span class="visually-hidden">reads</span></td>
-      <td data-step="tone" data-buffer="materials" data-mark=""></td>
+      <td class="life" data-step="contact" data-buffer="materials" data-mark=""></td>
+      <td class="life" data-step="sky" data-buffer="materials" data-mark=""></td>
+      <td class="read life" data-step="lit" data-buffer="materials" data-mark="read"><span class="mark" aria-hidden="true"></span><span class="visually-hidden">reads</span></td>
+      <td class="life" data-step="tone" data-buffer="materials" data-mark=""></td>
+      <td class="read life life-end" data-step="probes" data-buffer="materials" data-mark="read"><span class="mark" aria-hidden="true"></span><span class="visually-hidden">reads</span></td>
     </tr>
     <tr>
       <th scope="row"><button type="button" class="buffer" data-kind="buffer" data-key="blas" aria-pressed="false">BLAS, one a Mesh</button></th>
@@ -206,8 +215,11 @@ footer.project { border-top: 1px solid var(--rule); padding-top: 16px; display: 
       <td data-step="cull2" data-buffer="blas" data-mark=""></td>
       <td data-step="depth2" data-buffer="blas" data-mark=""></td>
       <td data-step="mask" data-buffer="blas" data-mark=""></td>
+      <td data-step="contact" data-buffer="blas" data-mark=""></td>
+      <td data-step="sky" data-buffer="blas" data-mark=""></td>
       <td data-step="lit" data-buffer="blas" data-mark=""></td>
       <td data-step="tone" data-buffer="blas" data-mark=""></td>
+      <td data-step="probes" data-buffer="blas" data-mark=""></td>
     </tr>
     <tr>
       <th scope="row"><button type="button" class="buffer" data-kind="buffer" data-key="static" aria-pressed="false">static TLAS</button></th>
@@ -221,9 +233,12 @@ footer.project { border-top: 1px solid var(--rule); padding-top: 16px; display: 
       <td class="life" data-step="pyramid" data-buffer="static" data-mark=""></td>
       <td class="life" data-step="cull2" data-buffer="static" data-mark=""></td>
       <td class="life" data-step="depth2" data-buffer="static" data-mark=""></td>
-      <td class="read life life-end" data-step="mask" data-buffer="static" data-mark="read"><span class="mark" aria-hidden="true"></span><span class="visually-hidden">reads</span></td>
-      <td data-step="lit" data-buffer="static" data-mark=""></td>
-      <td data-step="tone" data-buffer="static" data-mark=""></td>
+      <td class="read life" data-step="mask" data-buffer="static" data-mark="read"><span class="mark" aria-hidden="true"></span><span class="visually-hidden">reads</span></td>
+      <td class="life" data-step="contact" data-buffer="static" data-mark=""></td>
+      <td class="life" data-step="sky" data-buffer="static" data-mark=""></td>
+      <td class="life" data-step="lit" data-buffer="static" data-mark=""></td>
+      <td class="life" data-step="tone" data-buffer="static" data-mark=""></td>
+      <td class="read life life-end" data-step="probes" data-buffer="static" data-mark="read"><span class="mark" aria-hidden="true"></span><span class="visually-hidden">reads</span></td>
     </tr>
     <tr>
       <th scope="row"><button type="button" class="buffer" data-kind="buffer" data-key="instances" aria-pressed="false">Instance buffer</button></th>
@@ -238,8 +253,11 @@ footer.project { border-top: 1px solid var(--rule); padding-top: 16px; display: 
       <td class="read life" data-step="cull2" data-buffer="instances" data-mark="read"><span class="mark" aria-hidden="true"></span><span class="visually-hidden">reads</span></td>
       <td class="read life" data-step="depth2" data-buffer="instances" data-mark="read"><span class="mark" aria-hidden="true"></span><span class="visually-hidden">reads</span></td>
       <td class="life" data-step="mask" data-buffer="instances" data-mark=""></td>
-      <td class="read life life-end" data-step="lit" data-buffer="instances" data-mark="read"><span class="mark" aria-hidden="true"></span><span class="visually-hidden">reads</span></td>
-      <td data-step="tone" data-buffer="instances" data-mark=""></td>
+      <td class="life" data-step="contact" data-buffer="instances" data-mark=""></td>
+      <td class="life" data-step="sky" data-buffer="instances" data-mark=""></td>
+      <td class="read life" data-step="lit" data-buffer="instances" data-mark="read"><span class="mark" aria-hidden="true"></span><span class="visually-hidden">reads</span></td>
+      <td class="life" data-step="tone" data-buffer="instances" data-mark=""></td>
+      <td class="read life life-end" data-step="probes" data-buffer="instances" data-mark="read"><span class="mark" aria-hidden="true"></span><span class="visually-hidden">reads</span></td>
     </tr>
     <tr>
       <th scope="row"><button type="button" class="buffer" data-kind="buffer" data-key="lights" aria-pressed="false">light buffer</button></th>
@@ -254,8 +272,11 @@ footer.project { border-top: 1px solid var(--rule); padding-top: 16px; display: 
       <td class="life" data-step="cull2" data-buffer="lights" data-mark=""></td>
       <td class="life" data-step="depth2" data-buffer="lights" data-mark=""></td>
       <td class="read life" data-step="mask" data-buffer="lights" data-mark="read"><span class="mark" aria-hidden="true"></span><span class="visually-hidden">reads</span></td>
-      <td class="read life life-end" data-step="lit" data-buffer="lights" data-mark="read"><span class="mark" aria-hidden="true"></span><span class="visually-hidden">reads</span></td>
-      <td data-step="tone" data-buffer="lights" data-mark=""></td>
+      <td class="life" data-step="contact" data-buffer="lights" data-mark=""></td>
+      <td class="write life" data-step="sky" data-buffer="lights" data-mark="write"><span class="mark" aria-hidden="true"></span><span class="visually-hidden">writes</span></td>
+      <td class="read life" data-step="lit" data-buffer="lights" data-mark="read"><span class="mark" aria-hidden="true"></span><span class="visually-hidden">reads</span></td>
+      <td class="life" data-step="tone" data-buffer="lights" data-mark=""></td>
+      <td class="read life life-end" data-step="probes" data-buffer="lights" data-mark="read"><span class="mark" aria-hidden="true"></span><span class="visually-hidden">reads</span></td>
     </tr>
     <tr>
       <th scope="row"><button type="button" class="buffer" data-kind="buffer" data-key="dynamic" aria-pressed="false">dynamic TLAS</button></th>
@@ -269,9 +290,12 @@ footer.project { border-top: 1px solid var(--rule); padding-top: 16px; display: 
       <td class="life" data-step="pyramid" data-buffer="dynamic" data-mark=""></td>
       <td class="life" data-step="cull2" data-buffer="dynamic" data-mark=""></td>
       <td class="life" data-step="depth2" data-buffer="dynamic" data-mark=""></td>
-      <td class="read life life-end" data-step="mask" data-buffer="dynamic" data-mark="read"><span class="mark" aria-hidden="true"></span><span class="visually-hidden">reads</span></td>
-      <td data-step="lit" data-buffer="dynamic" data-mark=""></td>
-      <td data-step="tone" data-buffer="dynamic" data-mark=""></td>
+      <td class="read life" data-step="mask" data-buffer="dynamic" data-mark="read"><span class="mark" aria-hidden="true"></span><span class="visually-hidden">reads</span></td>
+      <td class="life" data-step="contact" data-buffer="dynamic" data-mark=""></td>
+      <td class="life" data-step="sky" data-buffer="dynamic" data-mark=""></td>
+      <td class="life" data-step="lit" data-buffer="dynamic" data-mark=""></td>
+      <td class="life" data-step="tone" data-buffer="dynamic" data-mark=""></td>
+      <td class="read life life-end" data-step="probes" data-buffer="dynamic" data-mark="read"><span class="mark" aria-hidden="true"></span><span class="visually-hidden">reads</span></td>
     </tr>
     <tr>
       <th scope="row"><button type="button" class="buffer" data-kind="buffer" data-key="draw" aria-pressed="false">the frame's draw</button></th>
@@ -286,8 +310,11 @@ footer.project { border-top: 1px solid var(--rule); padding-top: 16px; display: 
       <td class="write life" data-step="cull2" data-buffer="draw" data-mark="write"><span class="mark" aria-hidden="true"></span><span class="visually-hidden">writes</span></td>
       <td class="read life" data-step="depth2" data-buffer="draw" data-mark="read"><span class="mark" aria-hidden="true"></span><span class="visually-hidden">reads</span></td>
       <td class="read life" data-step="mask" data-buffer="draw" data-mark="read"><span class="mark" aria-hidden="true"></span><span class="visually-hidden">reads</span></td>
+      <td class="life" data-step="contact" data-buffer="draw" data-mark=""></td>
+      <td class="life" data-step="sky" data-buffer="draw" data-mark=""></td>
       <td class="read life life-end" data-step="lit" data-buffer="draw" data-mark="read"><span class="mark" aria-hidden="true"></span><span class="visually-hidden">reads</span></td>
       <td data-step="tone" data-buffer="draw" data-mark=""></td>
+      <td data-step="probes" data-buffer="draw" data-mark=""></td>
     </tr>
     <tr>
       <th scope="row"><button type="button" class="buffer" data-kind="buffer" data-key="froxels" aria-pressed="false">Froxel lists</button></th>
@@ -302,8 +329,11 @@ footer.project { border-top: 1px solid var(--rule); padding-top: 16px; display: 
       <td class="life" data-step="cull2" data-buffer="froxels" data-mark=""></td>
       <td class="life" data-step="depth2" data-buffer="froxels" data-mark=""></td>
       <td class="read life" data-step="mask" data-buffer="froxels" data-mark="read"><span class="mark" aria-hidden="true"></span><span class="visually-hidden">reads</span></td>
+      <td class="life" data-step="contact" data-buffer="froxels" data-mark=""></td>
+      <td class="life" data-step="sky" data-buffer="froxels" data-mark=""></td>
       <td class="read life life-end" data-step="lit" data-buffer="froxels" data-mark="read"><span class="mark" aria-hidden="true"></span><span class="visually-hidden">reads</span></td>
       <td data-step="tone" data-buffer="froxels" data-mark=""></td>
+      <td data-step="probes" data-buffer="froxels" data-mark=""></td>
     </tr>
     <tr>
       <th scope="row"><button type="button" class="buffer" data-kind="buffer" data-key="depth" aria-pressed="false">depth</button></th>
@@ -318,8 +348,11 @@ footer.project { border-top: 1px solid var(--rule); padding-top: 16px; display: 
       <td class="life" data-step="cull2" data-buffer="depth" data-mark=""></td>
       <td class="write life" data-step="depth2" data-buffer="depth" data-mark="write"><span class="mark" aria-hidden="true"></span><span class="visually-hidden">writes</span></td>
       <td class="read life" data-step="mask" data-buffer="depth" data-mark="read"><span class="mark" aria-hidden="true"></span><span class="visually-hidden">reads</span></td>
+      <td class="read life" data-step="contact" data-buffer="depth" data-mark="read"><span class="mark" aria-hidden="true"></span><span class="visually-hidden">reads</span></td>
+      <td class="life" data-step="sky" data-buffer="depth" data-mark=""></td>
       <td class="read life life-end" data-step="lit" data-buffer="depth" data-mark="read"><span class="mark" aria-hidden="true"></span><span class="visually-hidden">reads</span></td>
       <td data-step="tone" data-buffer="depth" data-mark=""></td>
+      <td data-step="probes" data-buffer="depth" data-mark=""></td>
     </tr>
     <tr>
       <th scope="row"><button type="button" class="buffer" data-kind="buffer" data-key="normals" aria-pressed="false">Surface normals</button></th>
@@ -333,9 +366,12 @@ footer.project { border-top: 1px solid var(--rule); padding-top: 16px; display: 
       <td class="life" data-step="pyramid" data-buffer="normals" data-mark=""></td>
       <td class="life" data-step="cull2" data-buffer="normals" data-mark=""></td>
       <td class="write life" data-step="depth2" data-buffer="normals" data-mark="write"><span class="mark" aria-hidden="true"></span><span class="visually-hidden">writes</span></td>
-      <td class="read life life-end" data-step="mask" data-buffer="normals" data-mark="read"><span class="mark" aria-hidden="true"></span><span class="visually-hidden">reads</span></td>
+      <td class="read life" data-step="mask" data-buffer="normals" data-mark="read"><span class="mark" aria-hidden="true"></span><span class="visually-hidden">reads</span></td>
+      <td class="read life life-end" data-step="contact" data-buffer="normals" data-mark="read"><span class="mark" aria-hidden="true"></span><span class="visually-hidden">reads</span></td>
+      <td data-step="sky" data-buffer="normals" data-mark=""></td>
       <td data-step="lit" data-buffer="normals" data-mark=""></td>
       <td data-step="tone" data-buffer="normals" data-mark=""></td>
+      <td data-step="probes" data-buffer="normals" data-mark=""></td>
     </tr>
     <tr>
       <th scope="row"><button type="button" class="buffer" data-kind="buffer" data-key="pyramid" aria-pressed="false">depth pyramid</button></th>
@@ -350,8 +386,11 @@ footer.project { border-top: 1px solid var(--rule); padding-top: 16px; display: 
       <td class="read life life-end" data-step="cull2" data-buffer="pyramid" data-mark="read"><span class="mark" aria-hidden="true"></span><span class="visually-hidden">reads</span></td>
       <td data-step="depth2" data-buffer="pyramid" data-mark=""></td>
       <td data-step="mask" data-buffer="pyramid" data-mark=""></td>
+      <td data-step="contact" data-buffer="pyramid" data-mark=""></td>
+      <td data-step="sky" data-buffer="pyramid" data-mark=""></td>
       <td data-step="lit" data-buffer="pyramid" data-mark=""></td>
       <td data-step="tone" data-buffer="pyramid" data-mark=""></td>
+      <td data-step="probes" data-buffer="pyramid" data-mark=""></td>
     </tr>
     <tr>
       <th scope="row"><button type="button" class="buffer" data-kind="buffer" data-key="shadowmask" aria-pressed="false">Shadow mask</button></th>
@@ -366,8 +405,68 @@ footer.project { border-top: 1px solid var(--rule); padding-top: 16px; display: 
       <td data-step="cull2" data-buffer="shadowmask" data-mark=""></td>
       <td data-step="depth2" data-buffer="shadowmask" data-mark=""></td>
       <td class="write life life-start" data-step="mask" data-buffer="shadowmask" data-mark="write"><span class="mark" aria-hidden="true"></span><span class="visually-hidden">writes</span></td>
+      <td class="life" data-step="contact" data-buffer="shadowmask" data-mark=""></td>
+      <td class="life" data-step="sky" data-buffer="shadowmask" data-mark=""></td>
       <td class="read life life-end" data-step="lit" data-buffer="shadowmask" data-mark="read"><span class="mark" aria-hidden="true"></span><span class="visually-hidden">reads</span></td>
       <td data-step="tone" data-buffer="shadowmask" data-mark=""></td>
+      <td data-step="probes" data-buffer="shadowmask" data-mark=""></td>
+    </tr>
+    <tr>
+      <th scope="row"><button type="button" class="buffer" data-kind="buffer" data-key="contact" aria-pressed="false">Contact target</button></th>
+      <td data-step="load" data-buffer="contact" data-mark=""></td>
+      <td data-step="upload" data-buffer="contact" data-mark=""></td>
+      <td class="gpu-start" data-step="tlas" data-buffer="contact" data-mark=""></td>
+      <td data-step="bend" data-buffer="contact" data-mark=""></td>
+      <td data-step="cull1" data-buffer="contact" data-mark=""></td>
+      <td data-step="froxel" data-buffer="contact" data-mark=""></td>
+      <td data-step="depth1" data-buffer="contact" data-mark=""></td>
+      <td data-step="pyramid" data-buffer="contact" data-mark=""></td>
+      <td data-step="cull2" data-buffer="contact" data-mark=""></td>
+      <td data-step="depth2" data-buffer="contact" data-mark=""></td>
+      <td data-step="mask" data-buffer="contact" data-mark=""></td>
+      <td class="write life life-start" data-step="contact" data-buffer="contact" data-mark="write"><span class="mark" aria-hidden="true"></span><span class="visually-hidden">writes</span></td>
+      <td class="life" data-step="sky" data-buffer="contact" data-mark=""></td>
+      <td class="read life life-end" data-step="lit" data-buffer="contact" data-mark="read"><span class="mark" aria-hidden="true"></span><span class="visually-hidden">reads</span></td>
+      <td data-step="tone" data-buffer="contact" data-mark=""></td>
+      <td data-step="probes" data-buffer="contact" data-mark=""></td>
+    </tr>
+    <tr>
+      <th scope="row"><button type="button" class="buffer" data-kind="buffer" data-key="sky" aria-pressed="false">sky's tables</button></th>
+      <td data-step="load" data-buffer="sky" data-mark=""></td>
+      <td data-step="upload" data-buffer="sky" data-mark=""></td>
+      <td class="gpu-start" data-step="tlas" data-buffer="sky" data-mark=""></td>
+      <td data-step="bend" data-buffer="sky" data-mark=""></td>
+      <td data-step="cull1" data-buffer="sky" data-mark=""></td>
+      <td data-step="froxel" data-buffer="sky" data-mark=""></td>
+      <td data-step="depth1" data-buffer="sky" data-mark=""></td>
+      <td data-step="pyramid" data-buffer="sky" data-mark=""></td>
+      <td data-step="cull2" data-buffer="sky" data-mark=""></td>
+      <td data-step="depth2" data-buffer="sky" data-mark=""></td>
+      <td data-step="mask" data-buffer="sky" data-mark=""></td>
+      <td data-step="contact" data-buffer="sky" data-mark=""></td>
+      <td class="write life life-start" data-step="sky" data-buffer="sky" data-mark="write"><span class="mark" aria-hidden="true"></span><span class="visually-hidden">writes</span></td>
+      <td class="read life" data-step="lit" data-buffer="sky" data-mark="read"><span class="mark" aria-hidden="true"></span><span class="visually-hidden">reads</span></td>
+      <td class="life" data-step="tone" data-buffer="sky" data-mark=""></td>
+      <td class="read life life-end" data-step="probes" data-buffer="sky" data-mark="read"><span class="mark" aria-hidden="true"></span><span class="visually-hidden">reads</span></td>
+    </tr>
+    <tr>
+      <th scope="row"><button type="button" class="buffer" data-kind="buffer" data-key="probes" aria-pressed="false">Probes</button></th>
+      <td class="life" data-step="load" data-buffer="probes" data-mark=""></td>
+      <td class="life" data-step="upload" data-buffer="probes" data-mark=""></td>
+      <td class="gpu-start life" data-step="tlas" data-buffer="probes" data-mark=""></td>
+      <td class="life" data-step="bend" data-buffer="probes" data-mark=""></td>
+      <td class="life" data-step="cull1" data-buffer="probes" data-mark=""></td>
+      <td class="life" data-step="froxel" data-buffer="probes" data-mark=""></td>
+      <td class="life" data-step="depth1" data-buffer="probes" data-mark=""></td>
+      <td class="life" data-step="pyramid" data-buffer="probes" data-mark=""></td>
+      <td class="life" data-step="cull2" data-buffer="probes" data-mark=""></td>
+      <td class="life" data-step="depth2" data-buffer="probes" data-mark=""></td>
+      <td class="life" data-step="mask" data-buffer="probes" data-mark=""></td>
+      <td class="life" data-step="contact" data-buffer="probes" data-mark=""></td>
+      <td class="life" data-step="sky" data-buffer="probes" data-mark=""></td>
+      <td class="read life" data-step="lit" data-buffer="probes" data-mark="read"><span class="mark" aria-hidden="true"></span><span class="visually-hidden">reads</span></td>
+      <td class="life" data-step="tone" data-buffer="probes" data-mark=""></td>
+      <td class="write life" data-step="probes" data-buffer="probes" data-mark="write"><span class="mark" aria-hidden="true"></span><span class="visually-hidden">writes</span></td>
     </tr>
     <tr>
       <th scope="row"><button type="button" class="buffer" data-kind="buffer" data-key="hdr" aria-pressed="false">HDR target</button></th>
@@ -382,8 +481,11 @@ footer.project { border-top: 1px solid var(--rule); padding-top: 16px; display: 
       <td data-step="cull2" data-buffer="hdr" data-mark=""></td>
       <td data-step="depth2" data-buffer="hdr" data-mark=""></td>
       <td data-step="mask" data-buffer="hdr" data-mark=""></td>
+      <td data-step="contact" data-buffer="hdr" data-mark=""></td>
+      <td data-step="sky" data-buffer="hdr" data-mark=""></td>
       <td class="write life life-start" data-step="lit" data-buffer="hdr" data-mark="write"><span class="mark" aria-hidden="true"></span><span class="visually-hidden">writes</span></td>
       <td class="read life life-end" data-step="tone" data-buffer="hdr" data-mark="read"><span class="mark" aria-hidden="true"></span><span class="visually-hidden">reads</span></td>
+      <td data-step="probes" data-buffer="hdr" data-mark=""></td>
     </tr>
     <tr>
       <th scope="row"><button type="button" class="buffer" data-kind="buffer" data-key="target" aria-pressed="false">8-bit target</button></th>
@@ -398,8 +500,11 @@ footer.project { border-top: 1px solid var(--rule); padding-top: 16px; display: 
       <td data-step="cull2" data-buffer="target" data-mark=""></td>
       <td data-step="depth2" data-buffer="target" data-mark=""></td>
       <td data-step="mask" data-buffer="target" data-mark=""></td>
+      <td data-step="contact" data-buffer="target" data-mark=""></td>
+      <td data-step="sky" data-buffer="target" data-mark=""></td>
       <td data-step="lit" data-buffer="target" data-mark=""></td>
       <td class="write" data-step="tone" data-buffer="target" data-mark="write"><span class="mark" aria-hidden="true"></span><span class="visually-hidden">writes</span></td>
+      <td data-step="probes" data-buffer="target" data-mark=""></td>
     </tr>
     </tbody>
   </table>
@@ -465,25 +570,40 @@ footer.project { border-top: 1px solid var(--rule); padding-top: 16px; display: 
       <p>Traces each pixel's hard shadow rays against the Ray scene, the static and the dynamic TLAS, one ray a light, and writes the Shadow mask.</p>
       <p class="io">Reads static TLAS, light buffer, dynamic TLAS, the frame's draw, Froxel lists, depth and Surface normals. Writes Shadow mask. Timed as <code>shadow_mask_pass</code>. <a href="#step-shadows">Its step below</a>.</p>
     </div>
+    <div class="entry" data-for="step-contact">
+      <p class="entry-title">Contact pass</p>
+      <p>Finds the share of indirect light that reaches each pixel's nearest surface past the geometry close to it, at one pixel in each 2&times;2, and filters it back to every pixel.</p>
+      <p class="io">Reads depth and Surface normals. Writes Contact target. Timed as <code>contact_pass</code>. <a href="#step-contact">Its step below</a>.</p>
+    </div>
+    <div class="entry" data-for="step-sky">
+      <p class="entry-title">Sky pass</p>
+      <p>With a sky in the scene, rebuilds the atmosphere's tables, and from them writes the sun's light at the ground into the light buffer and the sky's into the light uniform.</p>
+      <p class="io">Writes light buffer and the sky's tables. Timed as <code>sky_pass</code>. <a href="#step-sky">Its step below</a>.</p>
+    </div>
     <div class="entry" data-for="step-lit">
       <p class="entry-title">Lit pass</p>
-      <p>Shades both draws: each pixel's point lights from its Froxel's list, each light's shadow from its bit of the Shadow mask, and a constant ambient. It resolves 4x MSAA into the HDR target.</p>
-      <p class="io">Reads Mesh geometry, Materials and Channels, Instance buffer, light buffer, the frame's draw, Froxel lists, depth and Shadow mask. Writes HDR target. Timed as <code>lit_pass</code>. <a href="#step-lit">Its step below</a>.</p>
+      <p>Shades both draws: each pixel's point lights from its Froxel's list, each light's shadow from its bit of the Shadow mask, and indirect light from the Probes as the frame before left them, scaled by the Contact target. It hazes each surface, draws the sky where none is, and resolves 4x MSAA into the HDR target.</p>
+      <p class="io">Reads Mesh geometry, Materials and Channels, Instance buffer, light buffer, the frame's draw, Froxel lists, depth, Shadow mask, Contact target, the sky's tables and the Probes. Writes HDR target. Timed as <code>lit_pass</code>. <a href="#step-lit">Its step below</a>.</p>
     </div>
     <div class="entry" data-for="step-tone">
       <p class="entry-title">Tonemapping pass</p>
       <p>Maps the HDR target through GT7, encodes it as sRGB and dithers it into the 8-bit target.</p>
       <p class="io">Reads HDR target. Writes 8-bit target. Timed as <code>tonemapping_pass</code>. <a href="#step-tone">Its step below</a>.</p>
     </div>
+    <div class="entry" data-for="step-probes">
+      <p class="entry-title">Probe update</p>
+      <p>Traces rays from a share of one Cascade's Probes against the Ray scene, lights what they hit, and blends what they find into those Probes, for the next frame's lit pass.</p>
+      <p class="io">Reads Mesh geometry, Materials and Channels, static TLAS, Instance buffer, light buffer, dynamic TLAS, the sky's tables and the Probes. Writes the Probes. Timed as <code>probe_update</code>. <a href="#step-probes">Its step below</a>.</p>
+    </div>
     <div class="entry" data-for="buffer-meshes">
       <p class="entry-title">Mesh geometry</p>
       <p>The vertex Arena with the Mesh and Meshlet tables.</p>
-      <p class="io">Written by loading, before the frame and the bend pass. Read by culling, phase one, the depth pre-pass, culling, phase two, phase two's depth pass and the lit pass.</p>
+      <p class="io">Written by loading, before the frame and the bend pass. Read by culling, phase one, the depth pre-pass, culling, phase two, phase two's depth pass, the lit pass and the Probe update.</p>
     </div>
     <div class="entry" data-for="buffer-materials">
       <p class="entry-title">Materials and Channels</p>
       <p>The Material table and each Channel's Texture classes.</p>
-      <p class="io">Written by loading, before the frame. Read by the lit pass.</p>
+      <p class="io">Written by loading, before the frame. Read by the lit pass and the Probe update.</p>
     </div>
     <div class="entry" data-for="buffer-blas">
       <p class="entry-title">BLAS, one a Mesh</p>
@@ -493,22 +613,22 @@ footer.project { border-top: 1px solid var(--rule); padding-top: 16px; display: 
     <div class="entry" data-for="buffer-static">
       <p class="entry-title">Static TLAS</p>
       <p>The static Instances of the loaded Chunks and the drawn Far proxies. With the dynamic TLAS it is the Ray scene.</p>
-      <p class="io">Written by loading, before the frame. Read by the shadow mask pass.</p>
+      <p class="io">Written by loading, before the frame. Read by the shadow mask pass and the Probe update.</p>
     </div>
     <div class="entry" data-for="buffer-instances">
       <p class="entry-title">Instance buffer</p>
       <p>Every Instance's transform, Mesh and Material, in a slot it keeps from frame to frame.</p>
-      <p class="io">Written by prepare and upload. Read by culling, phase one, the depth pre-pass, culling, phase two, phase two's depth pass and the lit pass.</p>
+      <p class="io">Written by prepare and upload. Read by culling, phase one, the depth pre-pass, culling, phase two, phase two's depth pass, the lit pass and the Probe update.</p>
     </div>
     <div class="entry" data-for="buffer-lights">
       <p class="entry-title">Light buffer</p>
-      <p>The frame's directional and point lights.</p>
-      <p class="io">Written by prepare and upload. Read by the Froxel pass, the shadow mask pass and the lit pass.</p>
+      <p>The frame's directional and point lights. With a sky, the sky pass replaces the sun's intensity with what the air lets through.</p>
+      <p class="io">Written by prepare and upload, and by the sky pass. Read by the Froxel pass, the shadow mask pass, the lit pass and the Probe update.</p>
     </div>
     <div class="entry" data-for="buffer-dynamic">
       <p class="entry-title">Dynamic TLAS</p>
       <p>The frame's Moving Instances, 10,000 at most, rebuilt every frame. With the static TLAS it is the Ray scene.</p>
-      <p class="io">Written by the dynamic TLAS build. Read by the shadow mask pass.</p>
+      <p class="io">Written by the dynamic TLAS build. Read by the shadow mask pass and the Probe update.</p>
     </div>
     <div class="entry" data-for="buffer-draw">
       <p class="entry-title">The frame's draw</p>
@@ -524,13 +644,13 @@ footer.project { border-top: 1px solid var(--rule); padding-top: 16px; display: 
     <div class="entry" data-for="buffer-depth">
       <p class="entry-title">Depth</p>
       <p>The depth target: 4x MSAA, reversed, with no far plane. <code>Depth32Float</code>.</p>
-      <p class="io">Written by the depth pre-pass and phase two's depth pass. Read by the depth pyramid pass, the shadow mask pass and the lit pass.</p>
-      <figure class="view"><img src="img/buffer-view/town-depth.png" alt="The town street in grey: the road at the camera light, the buildings and trees darker with distance, the sky black" width="640" height="360"><figcaption>Nearer is lighter; the sky, where nothing is drawn, is black.</figcaption></figure>
+      <p class="io">Written by the depth pre-pass and phase two's depth pass. Read by the depth pyramid pass, the shadow mask pass, the contact pass and the lit pass.</p>
+      <figure class="view"><img src="img/buffer-view/town-depth.png" alt="The town street in grey: the road at the camera light, the buildings and trees darker with distance, the sky black" width="640" height="360"><figcaption>Nearer is lighter; the sky, where no surface is, is black.</figcaption></figure>
     </div>
     <div class="entry" data-for="buffer-normals">
       <p class="entry-title">Surface normals</p>
       <p>Two normals for each sample of depth, its triangle's own and the interpolated one, 4x MSAA. <code>Rgba8Unorm</code>.</p>
-      <p class="io">Written by the depth pre-pass and phase two's depth pass. Read by the shadow mask pass.</p>
+      <p class="io">Written by the depth pre-pass and phase two's depth pass. Read by the shadow mask pass and the contact pass.</p>
       <figure class="view"><img src="img/buffer-view/town-normals.png" alt="The town street coloured by direction: the road green, the walls on the left salmon, those on the right teal, the faces toward the camera violet" width="640" height="360"><figcaption>The interpolated normal's x, y and z as red, green and blue: the road, facing up, is green.</figcaption></figure>
     </div>
     <div class="entry" data-for="buffer-pyramid">
@@ -545,6 +665,21 @@ footer.project { border-top: 1px solid var(--rule); padding-top: 16px; display: 
       <p class="io">Written by the shadow mask pass. Read by the lit pass.</p>
       <figure class="view"><img src="img/buffer-view/town-shadow-mask.png" alt="The town street in two greys: the buildings on the left and the ground beside them dark, and the ground under each car and tree" width="640" height="360"><figcaption>The sun's bit: dark where the sun is hidden from the pixel's nearest surface.</figcaption></figure>
     </div>
+    <div class="entry" data-for="buffer-contact">
+      <p class="entry-title">Contact target</p>
+      <p>The share of indirect light that reaches each pixel's nearest surface, from 0 to 1. <code>R32Float</code>.</p>
+      <p class="io">Written by the contact pass. Read by the lit pass.</p>
+    </div>
+    <div class="entry" data-for="buffer-sky">
+      <p class="entry-title">The sky's tables</p>
+      <p>Transmittance, multiple scattering, the sky view and the aerial perspective volume, rebuilt every frame. <code>Rgba16Float</code>. The lit pass reads all but multiple scattering; the Probe update reads the sky view, for a ray that hits nothing.</p>
+      <p class="io">Written by the sky pass. Read by the lit pass and the Probe update.</p>
+    </div>
+    <div class="entry" data-for="buffer-probes">
+      <p class="entry-title">Probes</p>
+      <p>Each Cascade's Probes: their irradiance, its gradient, their depth moments and their states. They are kept from frame to frame, so the row's line has no ends.</p>
+      <p class="io">Written by the Probe update. Read by the lit pass and the next Probe update.</p>
+    </div>
     <div class="entry" data-for="buffer-hdr">
       <p class="entry-title">HDR target</p>
       <p>The lit pass's colour, pre-exposed and resolved from 4x MSAA. <code>Rgba16Float</code>.</p>
@@ -558,7 +693,7 @@ footer.project { border-top: 1px solid var(--rule); padding-top: 16px; display: 
       <figure class="view"><img src="img/buffer-view/town-target.png" alt="The town street as displayed: a cracked asphalt road between ochre, pink and grey buildings, conifers and parked cars under a blue sky" width="640" height="360"><figcaption>The frame as displayed.</figcaption></figure>
     </div>
   </div>
-  <figcaption id="map-caption">The frame on <code>main</code> at deb72140 (2026-11-27). The images above the table are frame 59 of <code>town</code> on <code>main</code> at 0f7d6ef8 (2026-12-23), each written by <a href="buffer-view-pass.html#views">a capture of that buffer</a>, under the step that first writes it. Each column is a step, in the order the frame runs them; each row is a buffer or a structure. The stages below say more of each step and link its page.</figcaption>
+  <figcaption id="map-caption">The frame on <code>main</code> at 87216211 (2026-12-23). The images above the table are frame 59 of <code>town</code> on <code>main</code> at 0f7d6ef8 (2026-12-23), each written by <a href="buffer-view-pass.html#views">a capture of that buffer</a>, under the step that first writes it. Each column is a step, in the order the frame runs them; each row is a buffer or a structure. The stages below say more of each step and link its page.</figcaption>
   </figure>
 </section>
 
@@ -610,7 +745,7 @@ footer.project { border-top: 1px solid var(--rule); padding-top: 16px; display: 
       <span class="reads">Page: <a class="reference" href="lit-pass.html">The lit pass</a>, and <a class="reference" href="box-filtering.html">Box filtering</a> for what its samplers average</span></li>
     <li id="step-tone">The tonemapping pass, which maps the HDR target through GT7, encodes it as sRGB and dithers it into the 8-bit target.
       <span class="reads">Pages: <a class="reference" href="hdr-target.html">The HDR target</a>, for what the lit pass resolves into and this pass reads; <a class="reference" href="tonemapping-pass.html">The tonemapping pass</a></span></li>
-    <li>With the <code>probes</code> Render switch on, as it ships: the Probe update, which traces rays from a share of a Cascade's Probes through both TLAS and blends what they find, the sky the camera sees where they escape, into the Probes' irradiance and depth moments.
+    <li id="step-probes">With the <code>probes</code> Render switch on, as it ships: the Probe update, which traces rays from a share of a Cascade's Probes through both TLAS and blends what they find, the sky the camera sees where they escape, into the Probes' irradiance and depth moments.
       <span class="reads">Page: <a class="reference" href="probe-update.html">The Probe update</a></span></li>
     <li>With the <code>probes</code> Render switch on, as it ships, and <code>probe_view</code>, which ships off: the probe view, which the lit pass draws after its own draws, a sphere at each Probe of the finest Cascade lit by the irradiance the Probe holds from each direction, for a capture to show.
       <span class="reads">Page: <a class="reference" href="probe-view-pass.html">The probe view</a></span></li>
