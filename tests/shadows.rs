@@ -109,7 +109,7 @@ fn view_ray(x: f64, y: f64) -> glam::DVec3 {
 /// left corner.
 fn sight(x: f64, y: f64) -> Sight {
     let direction = view_ray(x, y);
-    let to_ground = (direction.y < 0.0).then(|| -CAMERA.y / direction.y);
+    let to_ground = (direction.y < 0.0).then_some(-CAMERA.y / direction.y);
     let ground = to_ground
         .map(|distance| CAMERA + direction * distance)
         .filter(|point| point.x.abs() <= GROUND_HALF_SIZE && point.z.abs() <= GROUND_HALF_SIZE);
