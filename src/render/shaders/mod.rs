@@ -19,9 +19,9 @@ use crate::render::bind_groups::BLAS_REFIT_MARKERS;
 use crate::render::bind_groups::{
     BENDS, BUFFER_VIEW_INPUT, BindGroupDefinition, CONTACT_BUILD, DEPTH_PYRAMID_LEVEL,
     DYNAMIC_TLAS_MARKERS, FRAME, FRAME_DRAW, FROXEL_LISTS, LIGHT_COUNT_INPUT, LIGHT_GRID_INPUTS,
-    MAIN_PASS_INPUTS, MATERIALS, PROBE_BLEND_INPUTS, PROBE_GRADIENT_INPUTS, PROBE_SCHEDULE_INPUTS,
-    PROBE_TRACE_INPUTS, PROBE_VIEW_INPUTS, RAY_SCENE, SCENE_GEOMETRY, SHADOW_MASK_BUILD,
-    SKY_TABLES, TONEMAPPING_INPUT,
+    MAIN_PASS_INPUTS, MATERIALS, NEAR_RAY_TARGETS, PROBE_BLEND_INPUTS, PROBE_GRADIENT_INPUTS,
+    PROBE_SCHEDULE_INPUTS, PROBE_TRACE_INPUTS, PROBE_VIEW_INPUTS, RAY_SCENE, SCENE_GEOMETRY,
+    SHADOW_MASK_BUILD, SKY_TABLES, TONEMAPPING_INPUT,
 };
 use crate::render::contact_pass::{
     CONTACT_RADIUS_MULTIPLIER, CONTACT_REACH_METRES, CONTACT_STRIDE,
@@ -107,6 +107,12 @@ const SHADING: Part = part!("shading.wgsl");
 
 /// The contact term's packing and its filter's tap weight.
 const CONTACT_TERM: Part = part!("contact_term.wgsl");
+
+/// How far the Cascades that light a surface let a term reach (#1473).
+const LIGHTING_REACH: Part = part!("lighting_reach.wgsl");
+
+/// The pixel a tile's near rays leave (#1473).
+const NEAR_RAY_TILE: Part = part!("near_ray_tile.wgsl");
 
 /// The Froxel grid: its slices, and where a Froxel's list starts.
 const FROXEL_GRID: Part = part!("froxel_grid.wgsl");
@@ -245,7 +251,14 @@ pub const CONTACT: ShaderModule = ShaderModule {
     name: "contact",
     enables: &[],
     bind_groups: &[&CONTACT_BUILD],
-    parts: &[COMMON, CONTACT_TERM, part!("contact.wgsl")],
+    parts: &[
+        COMMON,
+        CONTACT_TERM,
+        PROBES,
+        LIGHTING_REACH,
+        NEAR_RAY_TILE,
+        part!("contact.wgsl"),
+    ],
     instance_capacity: None,
 };
 
@@ -286,6 +299,31 @@ pub const PROBE_TRACE: ShaderModule = ShaderModule {
         ATMOSPHERE,
         SKY_VIEW,
         part!("probe_trace.wgsl"),
+    ],
+    instance_capacity: None,
+};
+
+/// The near rays (#1473).
+pub const NEAR_RAYS: ShaderModule = ShaderModule {
+    name: "near_rays",
+    enables: &["wgpu_ray_query"],
+    bind_groups: &[&NEAR_RAY_TARGETS, &RAY_SCENE, &PROBE_TRACE_INPUTS],
+    parts: &[
+        COMMON,
+        CONTACT_TERM,
+        PROBES,
+        INTERIOR_VOLUMES,
+        INTERIOR_BELONGING,
+        PROBE_LOOKUP,
+        RAY_SCENE_TRACING,
+        SHADING,
+        LIGHT_GRID,
+        HIT_SHADING,
+        ATMOSPHERE,
+        SKY_VIEW,
+        LIGHTING_REACH,
+        NEAR_RAY_TILE,
+        part!("near_rays.wgsl"),
     ],
     instance_capacity: None,
 };
@@ -443,12 +481,12 @@ pub const LOOPS_UNBOUNDED: [ShaderModule; 3] = [MAIN, MAIN_WITH_PROBES, CULLING]
 
 /// The modules wgpu compiles without tracking their ray queries, whose
 /// queries and whose rays' guards `shader_tests` pins.
-pub const QUERIES_UNTRACKED: [ShaderModule; 2] = [SHADOW_MASK, PROBE_TRACE];
+pub const QUERIES_UNTRACKED: [ShaderModule; 3] = [SHADOW_MASK, PROBE_TRACE, NEAR_RAYS];
 
 /// Every module, the culling pass's with the checked-in Instance capacity,
 /// which `shader_tests` validates.
 #[cfg(test)]
-pub fn modules() -> [ShaderModule; 21] {
+pub fn modules() -> [ShaderModule; 22] {
     [
         SHARED,
         MAIN,
@@ -458,6 +496,7 @@ pub fn modules() -> [ShaderModule; 21] {
         PROBE_SCHEDULE,
         LIGHT_GRID_FILL,
         PROBE_TRACE,
+        NEAR_RAYS,
         PROBE_GRADIENT,
         PROBE_BLEND,
         PROBE_VIEW,
@@ -713,6 +752,9 @@ impl ShaderModule {
             SAMPLE_OFFSETS.len(),
             sample_offsets.join(", ")
         ));
+        source.push_str(
+            &crate::render::occlusion_prototype::OcclusionOptions::from_environment().constants(),
+        );
         for (switch, _) in RenderSwitches::default().constants() {
             source.push_str(&format!("override {switch}: bool;\n"));
         }

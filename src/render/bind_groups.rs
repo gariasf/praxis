@@ -343,8 +343,58 @@ pub const CONTACT_BUILD: BindGroupDefinition = BindGroupDefinition {
             wgpu::ShaderStages::COMPUTE,
         ),
         written_texture("contact_written", CONTACT_FORMAT),
+        uniform(
+            "probe_cascades",
+            "array<ProbeCascade, CASCADE_COUNT>",
+            wgpu::ShaderStages::COMPUTE,
+        ),
+        loaded_texture(
+            "near_rays",
+            "texture_2d<u32>",
+            wgpu::TextureSampleType::Uint,
+            false,
+            wgpu::ShaderStages::COMPUTE,
+        ),
     ],
 };
+
+/// Group 1 of the near rays' dispatches (#1473): the depth target and surface
+/// normals, and what the tiles' rays found, before and after its filter.
+pub const NEAR_RAY_TARGETS: BindGroupDefinition = BindGroupDefinition {
+    index: 1,
+    label: "Near Ray Targets Bind Group",
+    bindings: &[
+        loaded_texture(
+            "depth_target",
+            "texture_depth_multisampled_2d",
+            wgpu::TextureSampleType::Depth,
+            true,
+            wgpu::ShaderStages::COMPUTE,
+        ),
+        loaded_texture(
+            "surface_normals",
+            "texture_multisampled_2d<f32>",
+            wgpu::TextureSampleType::Float { filterable: false },
+            true,
+            wgpu::ShaderStages::COMPUTE,
+        ),
+        written_texture("near_rays_raw_written", CONTACT_RAW_FORMAT),
+        loaded_texture(
+            "near_rays_raw",
+            "texture_2d<u32>",
+            wgpu::TextureSampleType::Uint,
+            false,
+            wgpu::ShaderStages::COMPUTE,
+        ),
+        written_texture("near_rays_written", CONTACT_RAW_FORMAT),
+    ],
+};
+
+/// The bindings of `NEAR_RAY_TARGETS` each of its dispatches uses, in order.
+pub const NEAR_RAY_DISPATCH_BINDINGS: [&[&str]; 2] = [
+    &["depth_target", "surface_normals", "near_rays_raw_written"],
+    &["depth_target", "near_rays_raw", "near_rays_written"],
+];
 
 /// The bindings of `CONTACT_BUILD` each of the contact pass's dispatches
 /// uses, in the order it records them.
@@ -363,6 +413,8 @@ pub const CONTACT_DISPATCH_BINDINGS: [&[&str]; 4] = [
         "surface_normals",
         "contact_depths",
         "contact_raw_written",
+        "probe_cascades",
+        "near_rays",
     ],
     &[
         "camera",

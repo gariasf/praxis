@@ -21,8 +21,12 @@ use crate::render::light_count_pass::{LightCountPass, LightCountTargetGroups};
 use crate::render::main_pass::{
     DEPTH_PREPASS, LIT_PASS, MainPass, MainTargetGroups, PHASE_TWO_DEPTH_PASS,
 };
+use crate::render::near_ray_pass::{NearRayPass, NearRayTargetGroups};
+use crate::render::occlusion_prototype::OcclusionOptions;
+use crate::render::probe_update_pass::ProbeCascade;
 use crate::render::probe_update_pass::{PROBE_UPDATE_PASS, ProbeUpdatePass};
 use crate::render::probe_view_pass::ProbeViewPass;
+use crate::render::probes::CASCADE_COUNT;
 use crate::render::ray_scene::{RayScene, create_frame_encoder};
 use crate::render::readback::GpuStatsReadback;
 use crate::render::shadow_mask_pass::{SHADOW_MASK_PASS, ShadowMaskPass, ShadowMaskTargetGroups};
@@ -433,6 +437,8 @@ pub struct Renderer {
     main_pass: MainPass,
     shadow_mask_pass: ShadowMaskPass,
     contact_pass: ContactPass,
+    /// With near rays among the occlusion prototype's options.
+    near_ray_pass: Option<NearRayPass>,
     /// Whether the frame traces shadow rays, which the shadow mask pass,
     /// the contact pass and phase two's depth pass run for.
     shadow_rays: bool,
@@ -497,6 +503,7 @@ struct BoundTargets {
     main: MainTargetGroups,
     shadow_mask: ShadowMaskTargetGroups,
     contact: ContactTargetGroups,
+    near_rays: Option<NearRayTargetGroups>,
     tonemapping: TonemappingTargetGroups,
     /// With the `count_point_lights` Render switch on.
     light_count: Option<LightCountTargetGroups>,
@@ -518,6 +525,7 @@ impl BoundTargets {
         main_pass: &MainPass,
         shadow_mask_pass: &ShadowMaskPass,
         contact_pass: &ContactPass,
+        near_ray_pass: Option<&NearRayPass>,
         tonemapping_pass: &TonemappingPass,
         light_count_pass: Option<&LightCountPass>,
         buffer_view_pass: Option<&BufferViewPass>,
@@ -532,6 +540,7 @@ impl BoundTargets {
             main: main_pass.target_groups(device, &render_targets),
             shadow_mask: shadow_mask_pass.target_groups(device, &render_targets),
             contact: contact_pass.target_groups(device, &render_targets),
+            near_rays: near_ray_pass.map(|pass| pass.target_groups(device, &render_targets)),
             tonemapping: tonemapping_pass.target_groups(device, &render_targets),
             light_count: light_count_pass.map(|pass| pass.target_groups(device, &render_targets)),
             buffer_view: buffer_view_pass.map(|pass| pass.target_groups(device, &render_targets)),
@@ -717,7 +726,21 @@ impl Renderer {
             &culling_pass,
             switches,
         );
-        let contact_pass = ContactPass::new(&device, &shared_buffers);
+        let cascades_buffer = probe_update.as_ref().map_or_else(
+            || {
+                device.create_buffer(&wgpu::BufferDescriptor {
+                    label: Some("No Cascades"),
+                    size: size_of::<[ProbeCascade; CASCADE_COUNT]>() as u64,
+                    usage: wgpu::BufferUsages::UNIFORM,
+                    mapped_at_creation: false,
+                })
+            },
+            |probe_update| probe_update.cascades_buffer().clone(),
+        );
+        let contact_pass = ContactPass::new(&device, &shared_buffers, cascades_buffer);
+        let near_ray_pass = (probe_update.as_ref())
+            .filter(|_| OcclusionOptions::from_environment().traces())
+            .map(|probe_update| NearRayPass::new(&device, ray_scene.layout(), probe_update));
         let depth_pyramid_pass = DepthPyramidPass::new(&device);
         let tonemapping_pass =
             TonemappingPass::new(&device, &memory, target_format, &mut load_staging);
@@ -732,6 +755,7 @@ impl Renderer {
             &main_pass,
             &shadow_mask_pass,
             &contact_pass,
+            near_ray_pass.as_ref(),
             &tonemapping_pass,
             light_count_pass.as_ref(),
             buffer_view_pass.as_ref(),
@@ -750,6 +774,7 @@ impl Renderer {
             main_pass,
             shadow_mask_pass,
             contact_pass,
+            near_ray_pass,
             shadow_rays: switches.shadow_rays,
             contact_term: switches.contact_term,
             depth_pyramid_pass,
@@ -788,6 +813,7 @@ impl Renderer {
             &self.main_pass,
             &self.shadow_mask_pass,
             &self.contact_pass,
+            self.near_ray_pass.as_ref(),
             &self.tonemapping_pass,
             self.light_count_pass.as_ref(),
             self.buffer_view_pass.as_ref(),
@@ -1076,6 +1102,19 @@ impl Renderer {
                 self.contact_pass.record(
                     &mut encoder,
                     &self.bound_targets.contact,
+                    |pass| {
+                        if let Some(near_ray_pass) = &self.near_ray_pass
+                            && let Some(target_groups) = &self.bound_targets.near_rays
+                            && let Some(probe_update) = &self.probe_update
+                        {
+                            near_ray_pass.record(
+                                pass,
+                                target_groups,
+                                self.ray_scene.bind_group(),
+                                probe_update,
+                            );
+                        }
+                    },
                     &mut timestamps,
                 );
             }

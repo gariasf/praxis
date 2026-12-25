@@ -54,6 +54,7 @@ pub struct ContactPass {
     pipelines: [wgpu::ComputePipeline; 4],
     layouts: [wgpu::BindGroupLayout; 4],
     camera: wgpu::Buffer,
+    cascades: wgpu::Buffer,
 }
 
 /// The pass's bind groups over the render targets, a dispatch each, and
@@ -64,8 +65,12 @@ pub struct ContactTargetGroups {
 }
 
 impl ContactPass {
-    /// The pass, reading `shared`'s camera.
-    pub fn new(device: &wgpu::Device, shared: &SharedBuffers) -> ContactPass {
+    /// The pass, reading `shared`'s camera and the Cascades in `cascades`.
+    pub fn new(
+        device: &wgpu::Device,
+        shared: &SharedBuffers,
+        cascades: wgpu::Buffer,
+    ) -> ContactPass {
         let shader = device.create_shader_module(shaders::CONTACT.descriptor());
         let layouts = CONTACT_DISPATCH_BINDINGS.map(|names| CONTACT_BUILD.layout_of(device, names));
         let pipelines = std::array::from_fn(|dispatch| {
@@ -78,6 +83,7 @@ impl ContactPass {
             pipelines,
             layouts,
             camera: wgpu::Buffer::clone(&shared.camera),
+            cascades,
         }
     }
 
@@ -104,6 +110,8 @@ impl ContactPass {
                     view(render_targets.contact_across())
                 }
                 "contact_written" => view(render_targets.contact()),
+                "probe_cascades" => self.cascades.as_entire_binding(),
+                "near_rays" => view(render_targets.near_rays()),
                 _ => unreachable!("{name} is a binding of CONTACT_BUILD"),
             }
         };
@@ -122,11 +130,13 @@ impl ContactPass {
         }
     }
 
-    /// Records the pass into `encoder`, timed into `timestamps`.
+    /// Records the pass into `encoder`, after the near rays' dispatches, if
+    /// any, timed into `timestamps`.
     pub fn record(
         &self,
         encoder: &mut wgpu::CommandEncoder,
         target_groups: &ContactTargetGroups,
+        record_near_rays: impl FnOnce(&mut wgpu::ComputePass<'_>),
         timestamps: &mut Option<FrameTimestamps<'_>>,
     ) {
         let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
@@ -135,6 +145,7 @@ impl ContactPass {
                 .as_mut()
                 .map(|timestamps| timestamps.pass(CONTACT_PASS).compute()),
         });
+        record_near_rays(&mut pass);
         let (width, height) = target_groups.size;
         let lattice_width = width.div_ceil(CONTACT_STRIDE);
         let lattice_height = height.div_ceil(CONTACT_STRIDE);

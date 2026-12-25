@@ -7,6 +7,7 @@
 //! display space (`resolve_weighted`, hdr.wgsl).
 
 use crate::render::contact_pass::CONTACT_STRIDE;
+use crate::render::occlusion_prototype::OcclusionOptions;
 use crate::stats::{Counted, GpuMemory, GpuMemoryKind};
 
 /// The depth target's format.
@@ -128,6 +129,9 @@ pub struct RenderTargets {
     /// The contact term filtered down columns, at every pixel, which the lit
     /// pass reads.
     contact: Counted<wgpu::TextureView>,
+    /// What the near rays of each tile found, before and after its filter.
+    near_rays_raw: Counted<wgpu::TextureView>,
+    near_rays: Counted<wgpu::TextureView>,
 }
 
 impl RenderTargets {
@@ -266,6 +270,7 @@ impl RenderTargets {
         };
         let lattice_width = width.div_ceil(CONTACT_STRIDE);
         let lattice_height = height.div_ceil(CONTACT_STRIDE);
+        let near_ray_tile = OcclusionOptions::from_environment().tile;
         RenderTargets {
             contact_depth_levels: (0..CONTACT_DEPTH_LEVELS)
                 .map(|level| {
@@ -291,6 +296,18 @@ impl RenderTargets {
                 lattice_height,
             ),
             contact: contact_target("Contact", CONTACT_FORMAT, width, height),
+            near_rays_raw: contact_target(
+                "Near Rays Raw",
+                CONTACT_RAW_FORMAT,
+                width.div_ceil(near_ray_tile),
+                height.div_ceil(near_ray_tile),
+            ),
+            near_rays: contact_target(
+                "Near Rays",
+                CONTACT_RAW_FORMAT,
+                width.div_ceil(near_ray_tile),
+                height.div_ceil(near_ray_tile),
+            ),
             // Bound by the depth pyramid, shadow mask, contact, light count
             // and buffer view passes.
             depth: target(
@@ -379,6 +396,14 @@ impl RenderTargets {
     /// The contact term filtered across rows.
     pub fn contact_across(&self) -> &wgpu::TextureView {
         &self.contact_across
+    }
+
+    pub fn near_rays_raw(&self) -> &wgpu::TextureView {
+        &self.near_rays_raw
+    }
+
+    pub fn near_rays(&self) -> &wgpu::TextureView {
+        &self.near_rays
     }
 
     /// The filtered contact term, which the lit pass reads.

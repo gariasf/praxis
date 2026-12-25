@@ -13,6 +13,8 @@ pub mod interior_volumes;
 pub mod light_count_pass;
 pub mod light_grid;
 pub mod main_pass;
+pub mod near_ray_pass;
+pub(crate) mod occlusion_prototype;
 pub mod prepare;
 pub mod probe_update_pass;
 pub mod probe_view_pass;

@@ -28,7 +28,7 @@
 // SOFTWARE.
 
 const CONTACT_SLICES: u32 = 9u;
-const CONTACT_STEPS: u32 = 3u;
+const CONTACT_STEPS: u32 = OCCLUSION_STEPS;
 const CONTACT_FILTER_RADIUS: i32 = 2;
 const FARTHEST_CONTACT_DEPTH: f32 = 1e-18;
 const BACKGROUND_VIEW_DEPTH: f32 = 1e6;
@@ -36,7 +36,7 @@ const BACKGROUND_VIEW_DEPTH: f32 = 1e6;
 // XeGTAO's default constants (XeGTAO.h).
 const FALLOFF_RANGE: f32 = 0.615;
 const SAMPLE_DISTRIBUTION_POWER: f32 = 2.0;
-const FINAL_VALUE_POWER: f32 = 2.2;
+const FINAL_VALUE_POWER: f32 = OCCLUSION_POWER;
 const DEPTH_MIP_SAMPLING_OFFSET: f32 = 3.30;
 const PIXEL_TOO_CLOSE_THRESHOLD: f32 = 1.3;
 
@@ -225,6 +225,50 @@ fn chain_depth(point: vec2<f32>, level: u32, size: vec2<i32>) -> f32 {
     return textureLoad(contact_depths, texel, i32(level)).r;
 }
 
+// The sectors of a slice's hemisphere an occluder covers between two angles from the projected normal, of 32 that
+// each hold as much of its cosine-weighted arc, their number scaled by `weight`.
+fn covered_sectors(first_angle: f32, second_angle: f32, weight: f32) -> u32 {
+    let ends = 0.5 + 0.5 * sin(clamp(vec2<f32>(first_angle, second_angle), vec2<f32>(-0.5 * PI), vec2<f32>(0.5 * PI)));
+    let low = min(ends.x, ends.y);
+    let first = min(u32(low * 32.0), 31u);
+    let count = min(u32(round(abs(ends.x - ends.y) * weight * 32.0)), 32u - first);
+    return select(((1u << count) - 1u) << first, 0xffffffffu, count == 32u);
+}
+
+// The contact term joined with what the tiles' rays found, as a share of the Probes' light: the four tiles about
+// the pixel, weighed by nearness, plane and normal. The two cover the same occluders, so the darker stands.
+fn joined_with_near_rays(visibility: f32, pixel: vec2<i32>, centre: vec3<f32>, normal: vec3<f32>, view_depth: f32, axes: ViewAxes, size: vec2<i32>) -> f32 {
+    let grid = (vec2<f32>(pixel) + 0.5) / f32(NEAR_RAY_TILE) - 0.5;
+    let first = vec2<i32>(floor(grid));
+    let share = grid - floor(grid);
+    let tolerance = 4.0 * FILTER_PLANE_TOLERANCE * view_depth;
+    var sum = 0.0;
+    var weight_sum = 0.0;
+    for (var corner = 0; corner < 4; corner++) {
+        let step = vec2<i32>(corner & 1, corner >> 1u);
+        let tile = clamp(first + step, vec2<i32>(0), vec2<i32>(textureDimensions(near_rays)) - 1);
+        let raw = textureLoad(near_rays, tile, 0).rg;
+        if bitcast<f32>(raw.x) <= FARTHEST_CONTACT_DEPTH {
+            continue;
+        }
+        let term = unpack_term(raw.y);
+        let tile_point = vec2<f32>(near_ray_pixel(tile, size)) + 0.5;
+        let position = view_position(axes, tile_point, view_depth_of(bitcast<f32>(raw.x)), vec2<f32>(size));
+        let bilinear = mix(1.0 - share, share, vec2<f32>(step));
+        let plane_distance = abs(dot(normal, position - centre));
+        let weight = (bilinear.x * bilinear.y + 0.01) * contact_tap_weight(plane_distance, tolerance, dot(normal, term.normal));
+        sum += weight * term.visibility;
+        weight_sum += weight;
+    }
+    // The light a grey surface gives back, as `multi_bounce` has it, which the lit pass leaves out here.
+    let contact = max(visibility, ((visibility * 0.4838 - 1.2764) * visibility + 1.7924) * visibility);
+    if weight_sum < 1e-4 {
+        return contact;
+    }
+    let found = sum / weight_sum;
+    return found * min(1.0, contact / max(min(found, 1.0), 1e-3));
+}
+
 // XeGTAO's main pass (`XeGTAO_MainPass`) in camera-relative world space, at
 // the pixel of each lattice texel, at its nearest sample's interpolated
 // normal.
@@ -247,7 +291,10 @@ fn horizon_contact(@builtin(global_invocation_id) invocation: vec3<u32>) {
         let view_depth = textureLoad(contact_depths, pixel, 0).r * 0.99999;
         let centre = view_position(axes, centre_point, view_depth, target_size);
         let view_direction = normalize(-centre);
-        let effect_radius = CONTACT_REACH_METRES * CONTACT_RADIUS_MULTIPLIER;
+        var effect_radius = OCCLUSION_REACH_METRES;
+        if OCCLUSION_REACH_SPACINGS > 0.0 {
+            effect_radius = min(lighting_reach(centre, OCCLUSION_REACH_SPACINGS), OCCLUSION_REACH_CAP_METRES);
+        }
         let sample_falloff = falloff(effect_radius);
         let screen_radius = effect_radius / (view_depth * camera.pixel_size_per_metre);
         var sum = saturate((10.0 - screen_radius) / 100.0) * 0.5;
@@ -255,6 +302,7 @@ fn horizon_contact(@builtin(global_invocation_id) invocation: vec3<u32>) {
         let noise = pixel_noise(lattice_texel);
         let right = normalize(axes.right);
         let up = normalize(axes.up);
+        var weight_sum = 0.0;
         for (var slice = 0u; slice < CONTACT_SLICES; slice++) {
             let slice_angle = (f32(slice) + noise.x) / f32(CONTACT_SLICES) * PI;
             let slice_cosine = cos(slice_angle);
@@ -272,6 +320,7 @@ fn horizon_contact(@builtin(global_invocation_id) invocation: vec3<u32>) {
             let low_horizon_cosine_1 = cos(normal_angle - 0.5 * PI);
             var horizon_cosine_0 = low_horizon_cosine_0;
             var horizon_cosine_1 = low_horizon_cosine_1;
+            var sectors = 0u;
             for (var step = 0u; step < CONTACT_STEPS; step++) {
                 let step_noise = fract(noise.y + f32(slice + step * CONTACT_STEPS) * 0.6180339887498948482);
                 var share = (f32(step) + step_noise) / f32(CONTACT_STEPS);
@@ -291,6 +340,21 @@ fn horizon_contact(@builtin(global_invocation_id) invocation: vec3<u32>) {
                 let sample_cosine_1 = mix(low_horizon_cosine_1, dot(delta_1 / distance_1, view_direction), weight_1);
                 horizon_cosine_0 = max(horizon_cosine_0, sample_cosine_0);
                 horizon_cosine_1 = max(horizon_cosine_1, sample_cosine_1);
+                if OCCLUSION_THICKNESS_METRES > 0.0 {
+                    let behind_0 = delta_0 + normalize(delta_0 + centre) * OCCLUSION_THICKNESS_METRES;
+                    let behind_1 = delta_1 + normalize(delta_1 + centre) * OCCLUSION_THICKNESS_METRES;
+                    let front_0 = fast_acos(dot(delta_0 / distance_0, view_direction));
+                    let front_1 = fast_acos(dot(delta_1 / distance_1, view_direction));
+                    let back_0 = fast_acos(dot(normalize(behind_0), view_direction));
+                    let back_1 = fast_acos(dot(normalize(behind_1), view_direction));
+                    sectors |= covered_sectors(front_0 - normal_angle, back_0 - normal_angle, weight_0);
+                    sectors |= covered_sectors(-front_1 - normal_angle, -back_1 - normal_angle, weight_1);
+                }
+            }
+            if OCCLUSION_THICKNESS_METRES > 0.0 {
+                sum += projected_length * (1.0 - f32(countOneBits(sectors)) / 32.0);
+                weight_sum += projected_length;
+                continue;
             }
             projected_length = mix(projected_length, 1.0, 0.05);
             let horizon_0 = -fast_acos(horizon_cosine_1);
@@ -299,7 +363,14 @@ fn horizon_contact(@builtin(global_invocation_id) invocation: vec3<u32>) {
             let arc_1 = (normal_cosine + 2.0 * horizon_1 * sin(normal_angle) - cos(2.0 * horizon_1 - normal_angle)) / 4.0;
             sum += projected_length * (arc_0 + arc_1);
         }
-        visibility = max(0.03, pow(sum / f32(CONTACT_SLICES), FINAL_VALUE_POWER));
+        if OCCLUSION_THICKNESS_METRES > 0.0 {
+            visibility = pow(sum / max(weight_sum, 1e-6), FINAL_VALUE_POWER);
+        } else {
+            visibility = max(0.03, pow(sum / f32(CONTACT_SLICES), FINAL_VALUE_POWER));
+        }
+        if NEAR_RAYS_TRACED {
+            visibility = joined_with_near_rays(visibility, pixel, centre, normal, view_depth, axes, size);
+        }
     }
     textureStore(contact_raw_written, lattice_texel, vec4<u32>(bitcast<u32>(nearest.depth), pack_term(visibility, normal), 0u, 0u));
 }
@@ -409,5 +480,5 @@ fn filter_down(@builtin(global_invocation_id) invocation: vec3<u32>) {
         sum += filter_tap(centre, axes, target_size, neighbour, raw);
     }
     // GTAO's raw term overshoots 1 on open surfaces; a contact term only darkens.
-    textureStore(contact_written, pixel, vec4<f32>(min(sum.x / sum.y, 1.0), 0.0, 0.0, 0.0));
+    textureStore(contact_written, pixel, vec4<f32>(min(sum.x / sum.y, select(1.0, 2.0, NEAR_RAYS_TRACED)), 0.0, 0.0, 0.0));
 }

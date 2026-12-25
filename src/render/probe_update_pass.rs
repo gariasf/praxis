@@ -9,6 +9,7 @@ use crate::render::interior_volumes::{
     INTERIOR_BOX_CAPACITY, INTERIOR_OPENING_CAPACITY, InteriorBox, InteriorOpeningData,
 };
 use crate::render::light_grid::LightGrid;
+use crate::render::occlusion_prototype::OcclusionOptions;
 use crate::render::probes::{
     CASCADE_COUNT, CASCADE_SPACINGS_METRES, CascadePlace, Cascades, IRRADIANCE_SIDE_TEXELS,
     LOOKUP_LAGS_SPACINGS, LookupCentre, PROBE_COUNT, anchored_position,
@@ -138,6 +139,7 @@ pub struct ProbeUpdatePass {
     belonging_pipeline: wgpu::RenderPipeline,
     depth_moments_pipeline: wgpu::RenderPipeline,
     schedule_bind_group: wgpu::BindGroup,
+    trace_layout: wgpu::BindGroupLayout,
     trace_bind_group: wgpu::BindGroup,
     gradient_bind_group: wgpu::BindGroup,
     blend_bind_group: wgpu::BindGroup,
@@ -523,6 +525,7 @@ impl ProbeUpdatePass {
             belonging_pipeline,
             depth_moments_pipeline,
             schedule_bind_group,
+            trace_layout,
             trace_bind_group,
             gradient_bind_group,
             blend_bind_group,
@@ -581,6 +584,18 @@ impl ProbeUpdatePass {
             self.held_updates = None;
         }
         self.held_updates.is_some()
+    }
+
+    pub(crate) fn trace_layout(&self) -> &wgpu::BindGroupLayout {
+        &self.trace_layout
+    }
+
+    pub(crate) fn trace_bind_group(&self) -> &wgpu::BindGroup {
+        &self.trace_bind_group
+    }
+
+    pub(crate) fn record_light_grid(&self, pass: &mut wgpu::ComputePass<'_>) {
+        self.light_grid.record(pass);
     }
 
     pub(crate) fn cascades(&self) -> &Cascades {
@@ -766,7 +781,9 @@ impl ProbeUpdatePass {
             pass.set_pipeline(&self.schedule_pipeline);
             pass.set_bind_group(PROBE_SCHEDULE_INPUTS.index, &self.schedule_bind_group, &[]);
             pass.dispatch_workgroups(1, 1, 1);
-            self.light_grid.record(&mut pass);
+            if !OcclusionOptions::from_environment().traces() {
+                self.light_grid.record(&mut pass);
+            }
             pass.set_pipeline(&self.trace_pipeline);
             pass.set_bind_group(RAY_SCENE.index, ray_scene.bind_group(), &[]);
             pass.set_bind_group(PROBE_TRACE_INPUTS.index, &self.trace_bind_group, &[]);
