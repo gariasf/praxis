@@ -167,6 +167,10 @@ _Avoid_: Light probe, irradiance volume, GI probe; a patch that measures is not 
 One camera-centred grid of Probes at one spacing. It follows the camera in whole spacings, and a Probe keeps its place in the Game world for as long as the Cascade holds it. Cascades nest, each coarser and wider than the one inside it: a point takes the finest that holds it, whose light gives way to the next one's near its edge and where its Cage has no usable Probe, and past the last the sky's.
 _Avoid_: Clipmap level, volume, shadow cascade
 
+**Filled Probe**:
+A Probe that has stood at its place in its Cascade through the Cascade's last 8 updates, which between them reach every Probe not disabled, all of them made since rays first traced the static Instances around it. The Probes that have are a box within the Cascade; one outside it is taken as empty and on its grid point, whatever its storage holds. A Cascade is filled once a Cage of its Probes is. Not the state `PROBE_FILLED`, which a Probe reaches by its own updates and a disabled one lacks.
+_Avoid_: Valid probe, converged probe
+
 **Cage**:
 The eight Probes of a Cascade around a shaded point or a ray's hit: the lit pass and the Probe update blend the light of those usable there, not disabled and of the point's own belonging or, near an Opening, of the one past it, by weights that sum to one, and the next Cascade gives the share of a belonging none of them is of. At a ray's hit each Probe's light is first carried to the hit along its normal by its translational gradient.
 _Avoid_: Cell, neighbourhood

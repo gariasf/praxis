@@ -147,8 +147,9 @@ fn trace_probe_rays(@builtin(global_invocation_id) invocation: vec3<u32>) {
     let cascade = index / PROBE_COUNT;
     let spacing_metres = probe_cascades[cascade].spacing_metres;
     let probe = probe_stored_at(probe_at(index), probe_cascades[cascade].scroll);
-    let filled = probe_filled(probe, probe_cascades[cascade].filled_first, probe_cascades[cascade].filled_end);
-    let moved = probe_moved_by(select(0u, probe_states[index], filled));
+    let filled_first = probe_cascades[cascade].filled_first;
+    let word = probe_word_if_filled(probe_states[index], probe, filled_first, probe_cascades[cascade].filled_end);
+    let moved = probe_moved_by(word);
     let origin = camera_relative_position(
         probe_cascades[cascade].anchor,
         probe_cascades[cascade].offset,

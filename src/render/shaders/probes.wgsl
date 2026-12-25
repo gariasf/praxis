@@ -218,6 +218,12 @@ fn probe_filled(probe: vec3<u32>, filled_first: vec3<u32>, filled_end: vec3<u32>
     return all(probe >= filled_first) && all(probe < filled_end);
 }
 
+// What `stored`, the word in `probe`'s storage, says of it: one that has not been updated since it entered the
+// Cascade is empty and unmoved, whatever the last one stored there.
+fn probe_word_if_filled(stored: u32, probe: vec3<u32>, filled_first: vec3<u32>, filled_end: vec3<u32>) -> u32 {
+    return select(0u, stored, probe_filled(probe, filled_first, filled_end));
+}
+
 // In maps: X then levels across, Z then levels down.
 fn probe_map_place(stored: vec3<u32>) -> vec2<u32> {
     return vec2<u32>(

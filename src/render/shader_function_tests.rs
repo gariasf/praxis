@@ -3199,6 +3199,37 @@ fn a_probes_state_follows_its_sampled_rays_and_their_share_on_back_faces() {
     }
 }
 
+/// A Probe outside its Cascade's filled box, one that has entered since, is
+/// empty, with no iteration and no offset, whatever its storage holds; one
+/// inside is as its word says.
+#[test]
+fn a_probe_outside_the_filled_box_is_empty_and_unmoved_whatever_its_word_says() {
+    let Some(context) = gpu_context() else {
+        return;
+    };
+    let cases = [
+        [4.0, 2.0, 5.0, 1.0],
+        [9.0, 8.0, 11.0, 1.0],
+        [3.0, 2.0, 5.0, 0.0],
+        [4.0, 1.0, 5.0, 0.0],
+        [4.0, 2.0, 4.0, 0.0],
+        [10.0, 8.0, 11.0, 0.0],
+        [9.0, 9.0, 11.0, 0.0],
+        [9.0, 8.0, 12.0, 0.0],
+    ];
+    // Disabled, after five iterations, moved along each axis.
+    let word = "0xfffffff7u";
+    let read = format!(
+        "probe_word_if_filled({word}, vec3<u32>(input.xyz), vec3<u32>(4u, 2u, 5u), vec3<u32>(10u, 9u, 12u))"
+    );
+    let matches = format!("vec4<f32>(f32({read} == select(0u, {word}, input.w == 1.0)))");
+    let results = evaluate(&context, &matches, &cases);
+    for (case, result) in cases.iter().zip(results) {
+        // WGSL floor 0: integer arithmetic.
+        assert_eq!(result[0], 1.0, "{case:?}");
+    }
+}
+
 /// One iteration of DDGI 2021's optimizer (Majercik et al. 2021, Listing 4
 /// [ref:majercik-2021-ddgi-probe-relocation-listing]), from an offset in spacings: past
 /// a quarter of its sampled rays on back faces a Probe crosses the closest, by
