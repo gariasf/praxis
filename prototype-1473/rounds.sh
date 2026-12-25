@@ -22,6 +22,7 @@ reach-4|default|reach=4
 a|default|spacings=2
 b|default|rays=2,window=8,ray_spacings=3,lamps=off
 ab|default|rays=2,window=8,ray_spacings=3,lamps=off,spacings=1.5
+ab-1|default|rays=2,window=8,ray_spacings=3,lamps=off,spacings=1
 c-wide|wide-finest-cascade|
 c-half|half-metre-cascade|spacings=1,cap=1
 '
