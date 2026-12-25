@@ -368,7 +368,7 @@ fn horizon_contact(@builtin(global_invocation_id) invocation: vec3<u32>) {
         } else {
             visibility = max(0.03, pow(sum / f32(CONTACT_SLICES), FINAL_VALUE_POWER));
         }
-        if NEAR_RAYS_TRACED {
+        if NEAR_RAYS_TRACED && NEAR_RAYS_JOINED {
             visibility = joined_with_near_rays(visibility, pixel, centre, normal, view_depth, axes, size);
         }
     }

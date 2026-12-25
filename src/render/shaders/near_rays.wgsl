@@ -112,7 +112,7 @@ fn shade_hit(colour: BounceColour, position: vec3<f32>, normal: vec3<f32>, direc
     var radiance = colour.emissive + colour.diffuse_colour / PI * hit_indirect_illuminance(from_camera, normal, direction);
     let cell = finest_light_grid_cell(from_camera);
     var entry_count = light.directional_light_count;
-    if cell != NO_LIGHT_GRID_CELL {
+    if NEAR_RAY_HIT_LAMPS && cell != NO_LIGHT_GRID_CELL {
         entry_count += light_grid[cell].light_count;
     }
     var reaching = 0u;
@@ -279,47 +279,73 @@ fn trace_near_rays(@builtin(global_invocation_id) invocation: vec3<u32>) {
     textureStore(near_rays_raw_written, tile, vec4<u32>(bitcast<u32>(depth), pack_term(share, normal), 0u, 0u));
 }
 
-// Each tile's share averaged with its neighbours' on its surface.
-@compute @workgroup_size(8, 8)
-fn filter_near_rays(@builtin(global_invocation_id) invocation: vec3<u32>) {
-    let tile = vec2<i32>(invocation.xy);
+const FILTER_GROUP: i32 = 8;
+// The farthest tile a window or a radius reaches to either side.
+const FILTER_EDGE: i32 = 4;
+const FILTER_SPAN: i32 = FILTER_GROUP + 2 * FILTER_EDGE;
+
+struct FilterTile {
+    position: vec3<f32>,
+    share: f32,
+    normal: vec3<f32>,
+    depth: f32,
+}
+
+var<workgroup> filter_tiles: array<FilterTile, FILTER_SPAN * FILTER_SPAN>;
+
+// The rays' result averaged over the tiles about each, by plane and normal.
+@compute @workgroup_size(FILTER_GROUP, FILTER_GROUP)
+fn filter_near_rays(
+    @builtin(workgroup_id) group: vec3<u32>,
+    @builtin(local_invocation_id) local: vec3<u32>,
+    @builtin(local_invocation_index) local_index: u32
+) {
     let tiles = vec2<i32>(textureDimensions(near_rays_raw));
+    let size = vec2<i32>(textureDimensions(depth_target));
+    let corner = vec2<i32>(group.xy) * FILTER_GROUP - FILTER_EDGE;
+    for (var index = i32(local_index); index < FILTER_SPAN * FILTER_SPAN; index += FILTER_GROUP * FILTER_GROUP) {
+        let tile = corner + vec2<i32>(index % FILTER_SPAN, index / FILTER_SPAN);
+        var held = FilterTile(vec3<f32>(0.0), 0.0, vec3<f32>(0.0), 0.0);
+        if all(tile >= vec2<i32>(0)) && all(tile < tiles) {
+            let raw = textureLoad(near_rays_raw, tile, 0).rg;
+            let depth = bitcast<f32>(raw.x);
+            if depth > NEAR_RAY_BACKGROUND_DEPTH {
+                let term = unpack_term(raw.y);
+                let point = vec2<f32>(near_ray_pixel(tile, size)) + 0.5;
+                held = FilterTile(position_at(camera.view_proj, point, depth, vec2<f32>(size)), term.visibility, term.normal, depth);
+            }
+        }
+        filter_tiles[index] = held;
+    }
+    workgroupBarrier();
+    let tile = vec2<i32>(group.xy) * FILTER_GROUP + vec2<i32>(local.xy);
     if any(tile >= tiles) {
         return;
     }
-    let raw = textureLoad(near_rays_raw, tile, 0).rg;
-    let depth = bitcast<f32>(raw.x);
-    if depth <= NEAR_RAY_BACKGROUND_DEPTH {
+    let place = vec2<i32>(local.xy) + FILTER_EDGE;
+    let centre = filter_tiles[place.y * FILTER_SPAN + place.x];
+    if centre.depth == 0.0 {
         textureStore(near_rays_written, tile, vec4<u32>(0u));
         return;
     }
-    let size = vec2<i32>(textureDimensions(depth_target));
-    let normal = unpack_term(raw.y).normal;
-    let position = position_at(camera.view_proj, vec2<f32>(near_ray_pixel(tile, size)) + 0.5, depth, vec2<f32>(size));
-    let tolerance = NEAR_RAY_PLANE_TOLERANCE * camera.view_proj[3].z / depth;
+    let tolerance = NEAR_RAY_PLANE_TOLERANCE * camera.view_proj[3].z / centre.depth;
     var sum = 0.0;
     var weight_sum = 0.0;
     let first = select(-NEAR_RAY_FILTER_RADIUS, -NEAR_RAY_FILTER_WINDOW / 2, NEAR_RAY_FILTER_WINDOW > 0);
     let end = select(NEAR_RAY_FILTER_RADIUS + 1, first + NEAR_RAY_FILTER_WINDOW, NEAR_RAY_FILTER_WINDOW > 0);
     for (var row = first; row < end; row++) {
         for (var column = first; column < end; column++) {
-            let neighbour = tile + vec2<i32>(column, row);
-            if any(neighbour < vec2<i32>(0)) || any(neighbour >= tiles) {
+            let index = (place.y + row) * FILTER_SPAN + place.x + column;
+            let neighbour_depth = filter_tiles[index].depth;
+            if neighbour_depth == 0.0 {
                 continue;
             }
-            let neighbour_raw = textureLoad(near_rays_raw, neighbour, 0).rg;
-            let neighbour_depth = bitcast<f32>(neighbour_raw.x);
-            if neighbour_depth <= NEAR_RAY_BACKGROUND_DEPTH {
-                continue;
-            }
-            let term = unpack_term(neighbour_raw.y);
-            let neighbour_point = vec2<f32>(near_ray_pixel(neighbour, size)) + 0.5;
-            let neighbour_position = position_at(camera.view_proj, neighbour_point, neighbour_depth, vec2<f32>(size));
-            let plane_distance = abs(dot(normal, neighbour_position - position));
-            let weight = contact_tap_weight(plane_distance, tolerance, dot(normal, term.normal));
-            sum += weight * term.visibility;
+            let plane_distance = abs(dot(centre.normal, filter_tiles[index].position - centre.position));
+            let weight = contact_tap_weight(plane_distance, tolerance, dot(centre.normal, filter_tiles[index].normal));
+            sum += weight * filter_tiles[index].share;
             weight_sum += weight;
         }
     }
-    textureStore(near_rays_written, tile, vec4<u32>(raw.x, pack_term(sum / max(weight_sum, 1e-6), normal), 0u, 0u));
+    let raw_depth = bitcast<u32>(centre.depth);
+    textureStore(near_rays_written, tile, vec4<u32>(raw_depth, pack_term(sum / max(weight_sum, 1e-6), centre.normal), 0u, 0u));
 }

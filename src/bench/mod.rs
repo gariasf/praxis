@@ -126,6 +126,15 @@ impl Configuration {
                 measured_frames: BENCH_SEGMENT_FRAMES - self.warm_up_frames,
                 ..self
             }
+        } else if let Some(measured_frames) = std::env::var("PRAXIS_BENCH_FRAMES")
+            .ok()
+            .filter(|_| reference)
+            .and_then(|frames| frames.parse().ok())
+        {
+            Self {
+                measured_frames,
+                ..self
+            }
         } else {
             self
         }

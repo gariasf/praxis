@@ -14,7 +14,9 @@
 //!   averaged over `blur=<number>` tiles each way;
 //!   `window=4` or `window=8` repeats the rays' directions every so many
 //!   tiles and averages over a window as wide, in place of `blur`;
-//!   `hit=dark` returns no light from a hit.
+//!   `hit=dark` returns no light from a hit, `lamps=off` none of a point
+//!   light's, and `join=off` leaves the rays' result unread, each to price a
+//!   part.
 
 use std::sync::OnceLock;
 
@@ -36,6 +38,8 @@ pub(crate) struct OcclusionOptions {
     pub(crate) filter_radius: u32,
     pub(crate) hits_lit: bool,
     pub(crate) filter_window: u32,
+    pub(crate) hit_lamps: bool,
+    pub(crate) joined: bool,
 }
 
 impl OcclusionOptions {
@@ -67,6 +71,8 @@ impl OcclusionOptions {
             filter_radius: 1,
             hits_lit: true,
             filter_window: 0,
+            hit_lamps: true,
+            joined: true,
         };
         for option in text.split(',').filter(|option| !option.is_empty()) {
             let (key, value) = option.split_once('=').unwrap_or((option, ""));
@@ -88,6 +94,8 @@ impl OcclusionOptions {
                 "ray_spacings" => options.ray_reach_spacings = number(),
                 "blur" => options.filter_radius = number() as u32,
                 "hit" => options.hits_lit = value != "dark",
+                "lamps" => options.hit_lamps = value != "off",
+                "join" => options.joined = value != "off",
                 "window" => options.filter_window = value.parse().expect("window"),
                 "miss" => options.miss_along_ray = value == "direction",
                 _ => panic!("PRAXIS_OCCLUSION has no option `{key}`"),
@@ -119,6 +127,8 @@ impl OcclusionOptions {
              const NEAR_RAY_FILTER_RADIUS: i32 = {};\n\
              const NEAR_RAY_HITS_LIT: bool = {};\n\
              const NEAR_RAY_FILTER_WINDOW: i32 = {};\n\
+             const NEAR_RAY_HIT_LAMPS: bool = {};\n\
+             const NEAR_RAYS_JOINED: bool = {};\n\
              const WIDE_FINEST_CASCADE: bool = {};\n",
             self.reach_metres,
             self.reach_spacings,
@@ -135,6 +145,8 @@ impl OcclusionOptions {
             self.filter_radius,
             self.hits_lit,
             self.filter_window,
+            self.hit_lamps,
+            self.joined,
             cfg!(feature = "wide-finest-cascade"),
         )
     }
