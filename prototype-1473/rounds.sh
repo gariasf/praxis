@@ -5,7 +5,7 @@
 # nothing else on the GPU. It works in Git Bash.
 # Usage: [ROUNDS=3] [BACKENDS="vulkan dx12"] [SCENES="town world house"] [PUBLISH=1] [QUIET_WAIT_SECONDS=300]
 #        prototype-1473/rounds.sh <results directory> [<variant>...]
-# BUILD_ONLY=1 stops after the builds. PUBLISH=1 publishes each run as the Experiment `1473-<variant>`.
+# It builds once for each commit; BUILD_ONLY=1 stops there. PUBLISH=1 publishes each run as the Experiment `1473-<variant>`.
 set -u
 
 results=${1:?results directory}
@@ -19,12 +19,10 @@ quiet_wait_seconds=${QUIET_WAIT_SECONDS:-300}
 all_variants='
 main|default|
 reach-4|default|reach=4
-a2|default|spacings=2
-b6-s2|default|rays=6
-b12-s2|default|rays=12
-b6-s2-a2|default|rays=6,spacings=2
-b6-s4-a2|default|rays=6,ray_spacings=4,spacings=2
-b3t4-s3-a2|default|rays=3,tile=4,ray_spacings=3,spacings=2
+a|default|spacings=2
+b|default|rays=6,window=8,ray_spacings=3
+b-4|default|rays=4,window=8,ray_spacings=3
+ab|default|rays=6,window=8,ray_spacings=3,spacings=1.5
 c-wide|wide-finest-cascade|
 c-half|half-metre-cascade|spacings=1,cap=1
 '
@@ -44,15 +42,18 @@ line_of() {
 
 mkdir -p "$results"
 for variant in "${variants[@]}"; do line_of "$variant" >/dev/null || exit 1; done
-git rev-parse HEAD > "$results/commit.txt"
+commit=$(git rev-parse HEAD)
 suffix=
-for feature in default wide-finest-cascade half-metre-cascade; do
-    features=()
-    [ "$feature" = default ] || features=(--features "$feature")
-    cargo build --release ${features[@]+"${features[@]}"} || exit 1
-    [ -f target/release/praxis.exe ] && suffix=.exe
-    cp "target/release/praxis$suffix" "$results/praxis-$feature$suffix"
-done
+[ "${OS:-}" = Windows_NT ] && suffix=.exe
+if [ "$(cat "$results/commit.txt" 2>/dev/null)" != "$commit" ]; then
+    for feature in default wide-finest-cascade half-metre-cascade; do
+        features=()
+        [ "$feature" = default ] || features=(--features "$feature")
+        cargo build --release ${features[@]+"${features[@]}"} || exit 1
+        cp "target/release/praxis$suffix" "$results/praxis-$feature$suffix"
+    done
+    echo "$commit" > "$results/commit.txt"
+fi
 [ "${BUILD_ONLY:-0}" = 1 ] && exit 0
 
 wait_for_quiet_machine() {
