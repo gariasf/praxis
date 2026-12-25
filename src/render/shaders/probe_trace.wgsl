@@ -45,12 +45,19 @@ fn hit_indirect_illuminance(from_camera: vec3<f32>, normal: vec3<f32>, direction
 // box.
 fn read_box_first(cascade: u32) -> vec3<f32> {
     let filled_first = vec3<f32>(probe_cascades[cascade].filled_first);
-    return max(camera_in_cascade(cascade) - LOOKUP_REACH_SPACINGS, filled_first);
+    return max(camera_in_cascade(cascade) - hit_reach_spacings(cascade), filled_first);
 }
 
 fn read_box_last(cascade: u32) -> vec3<f32> {
     let filled_last = vec3<f32>(probe_cascades[cascade].filled_end) - 1.0;
-    return min(camera_in_cascade(cascade) + LOOKUP_REACH_SPACINGS, filled_last);
+    return min(camera_in_cascade(cascade) + hit_reach_spacings(cascade), filled_last);
+}
+
+fn hit_reach_spacings(cascade: u32) -> vec3<f32> {
+    if WIDE_FINEST_CASCADE && cascade > 0u {
+        return vec3<f32>(14.0, LOOKUP_REACH_SPACINGS.y, 14.0);
+    }
+    return LOOKUP_REACH_SPACINGS;
 }
 
 fn read_reach_spacings() -> vec3<f32> {

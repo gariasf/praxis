@@ -2,23 +2,30 @@ use crate::render::instance::ANCHOR_CELL_SIZE;
 use crate::stats::{Counted, GpuMemory, GpuMemoryKind};
 
 /// Probes along X, Y and Z of a Cascade.
-pub(crate) const PROBE_COUNTS: [u32; 3] = [32, 16, 32];
+pub(crate) const PROBE_COUNTS: [u32; 3] = if cfg!(feature = "wide-finest-cascade") {
+    [56, 16, 56]
+} else {
+    [32, 16, 32]
+};
 
 pub(crate) const PROBE_COUNT: u32 = PROBE_COUNTS[0] * PROBE_COUNTS[1] * PROBE_COUNTS[2];
 
 /// Between the Probes of each Cascade, finest first. Along X and Z the lookup
 /// reads the last out to 14 of its spacings from the camera, and it alone out
 /// to 12, past `world`'s Load radius of 256 m.
+#[cfg(not(feature = "half-metre-cascade"))]
 pub(crate) const CASCADE_SPACINGS_METRES: [f32; 4] = [1.0, 3.0, 8.0, 24.0];
+#[cfg(feature = "half-metre-cascade")]
+pub(crate) const CASCADE_SPACINGS_METRES: [f32; 5] = [0.5, 1.0, 3.0, 8.0, 24.0];
 
 pub(crate) const CASCADE_COUNT: usize = CASCADE_SPACINGS_METRES.len();
 
-// Whole, so a Cascade's centre is an Anchor and an offset f32 holds exactly.
+// Whole halves, so a Cascade's centre is an Anchor and an offset f32 holds exactly.
 const _: () = {
     let mut cascade = 0;
     while cascade < CASCADE_COUNT {
         let spacing_metres = CASCADE_SPACINGS_METRES[cascade];
-        assert!(spacing_metres as u32 as f32 == spacing_metres);
+        assert!((2.0 * spacing_metres) as u32 as f32 == 2.0 * spacing_metres);
         cascade += 1;
     }
 };
@@ -39,8 +46,11 @@ const LOOKUP_MARGIN_SPACINGS: f32 = 1.5;
 /// volume moves once its anchor is a spacing off
 /// [ref:nvidia-rtxgi-f33e496-scroll-trigger]. None for the last, whose fade
 /// lies past `world`'s Load radius and whose reach must stay past it.
-pub(crate) const LOOKUP_LAGS_SPACINGS: [[f32; 3]; CASCADE_COUNT] =
-    [[2.0, 0.0, 2.0], [2.0, 0.0, 2.0], [2.0, 0.0, 2.0], [0.0; 3]];
+pub(crate) const LOOKUP_LAGS_SPACINGS: [[f32; 3]; CASCADE_COUNT] = {
+    let mut lags = [[2.0, 0.0, 2.0]; CASCADE_COUNT];
+    lags[CASCADE_COUNT - 1] = [0.0; 3];
+    lags
+};
 
 /// How many times the camera's speed a lookup box slides toward it at.
 const LOOKUP_SLIDE_SPEED: f64 = 2.0;
@@ -52,6 +62,17 @@ pub(crate) const LOOKUP_REACH_SPACINGS: [f32; 3] = [
     (PROBE_COUNTS[1] - 1) as f32 / 2.0 - LOOKUP_MARGIN_SPACINGS,
     (PROBE_COUNTS[2] - 1) as f32 / 2.0 - LOOKUP_MARGIN_SPACINGS,
 ];
+
+/// `LOOKUP_REACH_SPACINGS` of `cascade`: with the finest Cascade widened, the
+/// coarser ones keep the reach of 32 Probes across.
+pub(crate) const fn lookup_reach_spacings(cascade: usize) -> [f32; 3] {
+    let [across, up, deep] = LOOKUP_REACH_SPACINGS;
+    if cfg!(feature = "wide-finest-cascade") && cascade > 0 {
+        [14.0, up, 14.0]
+    } else {
+        [across, up, deep]
+    }
+}
 
 /// Texels along a side of a Probe's octahedral map of irradiance, and of its
 /// depth moments [ref:majercik-2019-ddgi-probe-encoding].
@@ -147,18 +168,19 @@ impl CascadePlace {
 
     /// The box the lookup reads of it, in Probe indices: about `centre`, a
     /// World position, short by `lag_spacings` of reaching
-    /// `LOOKUP_REACH_SPACINGS` from it, and within the Probes from
+    /// `reach_spacings` from it, and within the Probes from
     /// `filled_first` to short of `filled_end`.
     pub(crate) fn lookup_box(
         self,
+        reach_spacings: [f32; 3],
         centre: glam::DVec3,
         lag_spacings: [f32; 3],
         filled_first: [u32; 3],
         filled_end: [u32; 3],
     ) -> ([f32; 3], [f32; 3]) {
         let centre = (centre - self.first_probe()) / self.spacing_metres;
-        let reach = glam::Vec3::from(LOOKUP_REACH_SPACINGS).as_dvec3()
-            - glam::Vec3::from(lag_spacings).as_dvec3();
+        let reach =
+            glam::Vec3::from(reach_spacings).as_dvec3() - glam::Vec3::from(lag_spacings).as_dvec3();
         let filled_first = glam::UVec3::from(filled_first).as_dvec3();
         let filled_last = glam::UVec3::from(filled_end).as_dvec3() - 1.0;
         (
@@ -462,7 +484,9 @@ mod tests {
         for camera in [[3.5, 0.0, -3.5], [0.0; 3]] {
             let place = CascadePlace::about([0; 3], camera, spacing);
             let centre = anchored_position([0; 3], camera);
-            let boxed = |first, end| place.lookup_box(centre, [2.0, 0.0, 2.0], first, end);
+            let boxed = |first, end| {
+                place.lookup_box(LOOKUP_REACH_SPACINGS, centre, [2.0, 0.0, 2.0], first, end)
+            };
             let grid = camera.map(|metres| metres / spacing + 15.5);
             let [across, _, deep] = grid;
             assert_eq!(

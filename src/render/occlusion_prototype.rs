@@ -12,6 +12,8 @@
 //!   square, `ray_reach=<metres>` or `ray_spacings=<number>` long at most,
 //!   `miss=normal` or `miss=direction` reading the Probes at a miss,
 //!   averaged over `blur=<number>` tiles each way;
+//!   `window=4` or `window=8` repeats the rays' directions every so many
+//!   tiles and averages over a window as wide, in place of `blur`;
 //!   `hit=dark` returns no light from a hit.
 
 use std::sync::OnceLock;
@@ -33,6 +35,7 @@ pub(crate) struct OcclusionOptions {
     pub(crate) miss_along_ray: bool,
     pub(crate) filter_radius: u32,
     pub(crate) hits_lit: bool,
+    pub(crate) filter_window: u32,
 }
 
 impl OcclusionOptions {
@@ -63,6 +66,7 @@ impl OcclusionOptions {
             miss_along_ray: false,
             filter_radius: 1,
             hits_lit: true,
+            filter_window: 0,
         };
         for option in text.split(',').filter(|option| !option.is_empty()) {
             let (key, value) = option.split_once('=').unwrap_or((option, ""));
@@ -84,6 +88,7 @@ impl OcclusionOptions {
                 "ray_spacings" => options.ray_reach_spacings = number(),
                 "blur" => options.filter_radius = number() as u32,
                 "hit" => options.hits_lit = value != "dark",
+                "window" => options.filter_window = value.parse().expect("window"),
                 "miss" => options.miss_along_ray = value == "direction",
                 _ => panic!("PRAXIS_OCCLUSION has no option `{key}`"),
             }
@@ -112,7 +117,9 @@ impl OcclusionOptions {
              const NEAR_RAY_REACH_SPACINGS: f32 = {:?};\n\
              const NEAR_RAY_MISS_ALONG_RAY: bool = {};\n\
              const NEAR_RAY_FILTER_RADIUS: i32 = {};\n\
-             const NEAR_RAY_HITS_LIT: bool = {};\n",
+             const NEAR_RAY_HITS_LIT: bool = {};\n\
+             const NEAR_RAY_FILTER_WINDOW: i32 = {};\n\
+             const WIDE_FINEST_CASCADE: bool = {};\n",
             self.reach_metres,
             self.reach_spacings,
             self.reach_cap_metres,
@@ -127,6 +134,8 @@ impl OcclusionOptions {
             self.miss_along_ray,
             self.filter_radius,
             self.hits_lit,
+            self.filter_window,
+            cfg!(feature = "wide-finest-cascade"),
         )
     }
 }

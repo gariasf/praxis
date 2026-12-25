@@ -45,12 +45,19 @@ fn hit_indirect_illuminance(from_camera: vec3<f32>, normal: vec3<f32>, direction
 // box.
 fn read_box_first(cascade: u32) -> vec3<f32> {
     let filled_first = vec3<f32>(probe_cascades[cascade].filled_first);
-    return max(camera_in_cascade(cascade) - LOOKUP_REACH_SPACINGS, filled_first);
+    return max(camera_in_cascade(cascade) - hit_reach_spacings(cascade), filled_first);
 }
 
 fn read_box_last(cascade: u32) -> vec3<f32> {
     let filled_last = vec3<f32>(probe_cascades[cascade].filled_end) - 1.0;
-    return min(camera_in_cascade(cascade) + LOOKUP_REACH_SPACINGS, filled_last);
+    return min(camera_in_cascade(cascade) + hit_reach_spacings(cascade), filled_last);
+}
+
+fn hit_reach_spacings(cascade: u32) -> vec3<f32> {
+    if WIDE_FINEST_CASCADE && cascade > 0u {
+        return vec3<f32>(14.0, LOOKUP_REACH_SPACINGS.y, 14.0);
+    }
+    return LOOKUP_REACH_SPACINGS;
 }
 
 fn read_reach_spacings() -> vec3<f32> {
@@ -237,10 +244,17 @@ fn trace_near_rays(@builtin(global_invocation_id) invocation: vec3<u32>) {
     let offset = max(HIT_OFFSET_SCALE * max(max(extent.x, extent.y), max(extent.z, 1.0)), view_depth * camera.pixel_size_per_metre);
     let origin = tlas_position + triangle_normal * offset;
     let place = vec2<f32>(tile);
-    let noise = fract(vec2<f32>(
+    var noise = fract(vec2<f32>(
         dot(place, vec2<f32>(0.75487766624669276, 0.56984029099805327)),
         52.9829189 * fract(dot(place, vec2<f32>(0.06711056, 0.00583715)))
     ));
+    if NEAR_RAY_FILTER_WINDOW > 0 {
+        let window = u32(NEAR_RAY_FILTER_WINDOW);
+        let cell = vec2<u32>(tile) % window;
+        // An odd stride walks the window's cells once each, in an order that keeps neighbours apart.
+        let turn = 5u * (cell.x + window * cell.y) % (window * window);
+        noise = vec2<f32>((f32(turn) + 0.5) / f32(window * window), fract(f32(turn) * 0.75487766624669276));
+    }
     var found = 0.0;
     for (var ray = 0u; ray < NEAR_RAYS; ray++) {
         var direction = near_direction(ray, noise, normal);
@@ -285,8 +299,10 @@ fn filter_near_rays(@builtin(global_invocation_id) invocation: vec3<u32>) {
     let tolerance = NEAR_RAY_PLANE_TOLERANCE * camera.view_proj[3].z / depth;
     var sum = 0.0;
     var weight_sum = 0.0;
-    for (var row = -NEAR_RAY_FILTER_RADIUS; row <= NEAR_RAY_FILTER_RADIUS; row++) {
-        for (var column = -NEAR_RAY_FILTER_RADIUS; column <= NEAR_RAY_FILTER_RADIUS; column++) {
+    let first = select(-NEAR_RAY_FILTER_RADIUS, -NEAR_RAY_FILTER_WINDOW / 2, NEAR_RAY_FILTER_WINDOW > 0);
+    let end = select(NEAR_RAY_FILTER_RADIUS + 1, first + NEAR_RAY_FILTER_WINDOW, NEAR_RAY_FILTER_WINDOW > 0);
+    for (var row = first; row < end; row++) {
+        for (var column = first; column < end; column++) {
             let neighbour = tile + vec2<i32>(column, row);
             if any(neighbour < vec2<i32>(0)) || any(neighbour >= tiles) {
                 continue;
