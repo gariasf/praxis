@@ -2,7 +2,7 @@
 # HDR views of the frames that hold scripts/gallery.sh's occluded regions, for each variant, three captures at a
 # time, one frame a run as the gallery takes them.
 # Usage: [FRAMES="town:59 house:1320"] [BUFFER=hdr] [BINARY=target/release/praxis]
-#        prototype-1473/capture.sh <captures directory> <variant>=<PRAXIS_OCCLUSION options>...
+#        scripts/prototype-1473/capture.sh <captures directory> <variant>=<PRAXIS_OCCLUSION options>...
 set -eu
 captures=$1
 shift

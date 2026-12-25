@@ -1,7 +1,7 @@
 #!/bin/bash
 # As capture.sh, faster: each scene's frames in one run, which leaves `town` 500 0.06 EV off its reading alone, so a
 # sweep's variants are read against a sweep's own `off`. Two runs at a time.
-# Usage: prototype-1473/sweep.sh <captures directory> <variant>=<PRAXIS_OCCLUSION options>...
+# Usage: scripts/prototype-1473/sweep.sh <captures directory> <variant>=<PRAXIS_OCCLUSION options>...
 set -eu
 captures=$1
 shift

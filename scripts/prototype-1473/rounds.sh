@@ -4,7 +4,7 @@
 # cargo features. Run it in a checkout of this branch after `praxis fetch` and `praxis cook world`, on mains power, with
 # nothing else on the GPU. It works in Git Bash.
 # Usage: [ROUNDS=3] [BACKENDS="vulkan dx12"] [SCENES="town world house"] [PUBLISH=1] [QUIET_WAIT_SECONDS=300]
-#        prototype-1473/rounds.sh <results directory> [<variant> | <name>=<PRAXIS_OCCLUSION options>...]
+#        scripts/prototype-1473/rounds.sh <results directory> [<variant> | <name>=<PRAXIS_OCCLUSION options>...]
 # It builds once for each commit; BUILD_ONLY=1 stops there. DRY_RUN=1 lists the runs. PUBLISH=1 publishes each run as the Experiment `1473-<variant>`.
 set -u
 
@@ -105,5 +105,5 @@ for backend in $backends; do
         done
     done
 done
-python3 prototype-1473/costs.py "$results" || python prototype-1473/costs.py "$results"
+python3 scripts/prototype-1473/costs.py "$results" || python scripts/prototype-1473/costs.py "$results"
 echo "$(date +%T) done: paste the table above, and $results/commit.txt, on the ticket"

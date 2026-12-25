@@ -1,6 +1,6 @@
 """What each form adds over `main`, from the reports rounds.sh wrote: the median over the rounds of each row's median,
 and in brackets the least and most a round's own difference from `main` came to.
-Usage: python3 prototype-1473/costs.py <rounds.sh results directory>"""
+Usage: python3 scripts/prototype-1473/costs.py <rounds.sh results directory>"""
 
 import collections
 import pathlib

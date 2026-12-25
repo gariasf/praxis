@@ -16,7 +16,7 @@ PLACES = {
 }
 arguments = sys.argv[sys.argv.index("--") + 1:]
 kept, captures, output, variants = arguments[0], arguments[1], arguments[2], arguments[3:]
-root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+root = os.path.abspath(f"{os.path.dirname(os.path.abspath(__file__))}/../..")
 compare_path = f"{root}/scripts/cycles-reference/compare.py"
 compare = {"__name__": "compare", "__file__": compare_path}
 exec(compile(open(compare_path).read().split('if __name__ == "__main__"')[0], compare_path, "exec"), compare)
