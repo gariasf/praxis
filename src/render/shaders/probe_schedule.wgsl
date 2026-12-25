@@ -17,13 +17,12 @@ struct BlockCounts {
 
 var<workgroup> block_counts: array<BlockCounts, PROBE_SCHEDULE_BLOCKS>;
 
-// The word of a Probe of the Cascade the frame updates. One that has not been updated since it entered the
-// Cascade is empty and unmoved, whatever the last one stored there.
+// The word of a Probe of the Cascade the frame updates.
 fn probe_word_at(probe_index: u32) -> u32 {
     let cascade = probe_update.updated_cascade;
     let probe = probe_stored_at(probe_at(probe_index), probe_cascades[cascade].scroll);
-    let filled = probe_filled(probe, probe_cascades[cascade].filled_first, probe_cascades[cascade].filled_end);
-    return select(0u, probe_states[probe_index], filled);
+    let filled_first = probe_cascades[cascade].filled_first;
+    return probe_word_if_filled(probe_states[probe_index], probe, filled_first, probe_cascades[cascade].filled_end);
 }
 
 fn probe_state(probe_index: u32) -> u32 {
