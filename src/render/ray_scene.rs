@@ -70,7 +70,7 @@ impl RayScene {
         switches: RenderSwitches,
         capacities: &RenderCapacities,
     ) -> Self {
-        let static_tlas = StaticTlas::new(device, memory, queue, capacities.static_tlas_instances);
+        let static_tlas = StaticTlas::new(device, memory, queue, capacities);
         let dynamic_tlas = DynamicTlas::new(device, memory, queue, backend);
         let layout = RAY_SCENE.layout(device);
         let bind_groups = static_tlas.bindings().map(|static_binding| {

@@ -7,7 +7,7 @@ use crate::cooked::CHUNK_EDGE_METRES;
 use crate::render::bind_groups::{DYNAMIC_TLAS_MARKERS, compute_pipeline, pipeline_layout};
 use crate::render::instance::ANCHOR_CELL_SIZE;
 use crate::render::readback::PassQueries;
-use crate::render::{CameraUniform, FrameData, InstanceData, shaders};
+use crate::render::{CameraUniform, FrameData, InstanceData, RenderCapacities, shaders};
 use crate::stats::{Counted, GpuMemory, GpuMemoryKind};
 
 /// Moving Instances the dynamic TLAS holds: those in the lowest slots, so
@@ -490,20 +490,20 @@ pub struct StaticTlasUpdate {
 }
 
 impl StaticTlas {
-    /// An empty static TLAS of `capacity` entries, both TLASes counted in
+    /// An empty static TLAS of `capacities`' entries, both TLASes counted in
     /// `memory` and built at once through `queue`.
     pub fn new(
         device: &wgpu::Device,
         memory: &GpuMemory,
         queue: &wgpu::Queue,
-        capacity: u32,
+        capacities: &RenderCapacities,
     ) -> Self {
         let create = |label| AnchoredTlas {
             tlas: memory.create_tlas(
                 device,
                 &wgpu::CreateTlasDescriptor {
                     label: Some(label),
-                    max_instances: capacity,
+                    max_instances: capacities.static_tlas_instances,
                     // Rebuilt only when its Instances change or it re-anchors,
                     // traced every frame.
                     flags: wgpu::AccelerationStructureFlags::PREFER_FAST_TRACE,
@@ -520,21 +520,24 @@ impl StaticTlas {
         });
         encoder.build_acceleration_structures(std::iter::empty(), [&*bound.tlas, &*spare.tlas]);
         queue.submit(std::iter::once(encoder.finish()));
+        // Room for every Instance slot at once: grown as higher slots fill, a
+        // vector would copy itself on the main thread in the middle of a flight.
+        let slots = capacities.instances as usize;
         Self {
             bound,
             bound_index: 0,
             spare: Some(Spare::Idle(spare)),
             behind: [Vec::new(), Vec::new()],
             frame: 0,
-            capacity,
-            entry_by_slot: Vec::new(),
+            capacity: capacities.static_tlas_instances,
+            entry_by_slot: Vec::with_capacity(slots),
             free_entries: Vec::new(),
             end: 0,
             left_out: BTreeMap::new(),
             far_proxy_by_slot: Vec::new(),
             entry_upload_bytes: tlas_entry_upload_bytes(device.adapter_info().backend),
-            verdicts: Vec::new(),
-            judged_placements: Vec::new(),
+            verdicts: Vec::with_capacity(slots),
+            judged_placements: Vec::with_capacity(slots),
             judged_from: None,
             judging: None,
             small_left_out: 0,
@@ -1710,7 +1713,7 @@ pub(crate) mod tests {
     use crate::gpu::GpuContext;
     use crate::render::instance::padded_columns;
     use crate::render::prepare::{FramePreparer, InstanceWrite, MovingInstance};
-    use crate::render::{CameraUniform, LoadStaging, NO_MATERIAL, NO_MESH, RenderCapacities};
+    use crate::render::{LoadStaging, NO_MATERIAL, NO_MESH};
     use crate::stats::gpu_memory::tests::gpu_memory;
     use crate::streaming::chunks::ChunkPlacement;
     use crate::streaming::{LoadedChunk, LoadedChunks};
@@ -1881,6 +1884,17 @@ pub(crate) mod tests {
         }
     }
 
+    /// An empty static TLAS of `entries` entries, for the checked-in Budgets'
+    /// Instance slots.
+    fn static_tlas(context: &GpuContext, entries: u32) -> StaticTlas {
+        let capacities = RenderCapacities {
+            static_tlas_instances: entries,
+            ..RenderCapacities::checked_in()
+        };
+        let memory = gpu_memory(context);
+        StaticTlas::new(&context.device, &memory, &context.queue, &capacities)
+    }
+
     /// Each Instance the bound static TLAS holds, by the slot its entry is
     /// tagged with: that slot and its transform.
     fn entries(tlas: &StaticTlas) -> Vec<(u32, [f32; 12])> {
@@ -1948,13 +1962,7 @@ pub(crate) mod tests {
             return;
         };
         // Built empty at creation, it is not rebuilt for Moving Instances.
-        let memory = gpu_memory(&triangle.context);
-        let mut empty = StaticTlas::new(
-            &triangle.context.device,
-            &memory,
-            &triangle.context.queue,
-            8,
-        );
+        let mut empty = static_tlas(&triangle.context, 8);
         let moving = triangle.instance(LOAD_ANCHOR, [0.0; 3], glam::Mat3::IDENTITY);
         assert!(!triangle.update(&mut empty, LOAD_ANCHOR, vec![(0, moving, true)]));
         assert_eq!(
@@ -1963,12 +1971,7 @@ pub(crate) mod tests {
         );
         assert!(!triangle.update(&mut empty, LOAD_ANCHOR, vec![(0, moving, true)]));
 
-        let mut tlas = StaticTlas::new(
-            &triangle.context.device,
-            &memory,
-            &triangle.context.queue,
-            8,
-        );
+        let mut tlas = static_tlas(&triangle.context, 8);
         // A quarter turn about +Z, then a scale by 2: +X goes to +2Y.
         let turned_and_doubled = glam::Mat3::from_cols(
             glam::vec3(0.0, 2.0, 0.0),
@@ -2040,7 +2043,7 @@ pub(crate) mod tests {
             return;
         };
         let context = &triangle.context;
-        let mut tlas = StaticTlas::new(&context.device, &gpu_memory(context), &context.queue, 8);
+        let mut tlas = static_tlas(context, 8);
         // Large enough to be kept wherever the camera goes here.
         let scale = 16.0;
         let scaled = glam::Mat3::from_diagonal(glam::Vec3::splat(scale));
@@ -2390,7 +2393,7 @@ pub(crate) mod tests {
             return;
         };
         let context = &triangle.context;
-        let mut tlas = StaticTlas::new(&context.device, &gpu_memory(context), &context.queue, 8);
+        let mut tlas = static_tlas(context, 8);
         let at = |x| triangle.instance(LOAD_ANCHOR, [x, 0.0, 0.0], glam::Mat3::IDENTITY);
         let frame = |writes: Vec<(u32, InstanceData)>| {
             let mut frame = FrameData {
@@ -2466,7 +2469,7 @@ pub(crate) mod tests {
         staging.submit(&triangle.context.queue);
         triangle.mesh_pool.compact_blases(&triangle.context.queue);
         let context = &triangle.context;
-        let mut tlas = StaticTlas::new(&context.device, &gpu_memory(context), &context.queue, 8);
+        let mut tlas = static_tlas(context, 8);
         let ordinary = |x| triangle.instance(LOAD_ANCHOR, [x, 0.0, 0.0], glam::Mat3::IDENTITY);
         let far_proxy = |x| InstanceData {
             mesh: far_proxy_mesh.index,
@@ -2572,7 +2575,7 @@ pub(crate) mod tests {
         staging.submit(&triangle.context.queue);
         triangle.mesh_pool.compact_blases(&triangle.context.queue);
         let context = &triangle.context;
-        let mut tlas = StaticTlas::new(&context.device, &gpu_memory(context), &context.queue, 8);
+        let mut tlas = static_tlas(context, 8);
         let ordinary = triangle.instance([0; 3], [0.0; 3], glam::Mat3::IDENTITY);
         let far_proxy = InstanceData {
             mesh: far_proxy_mesh.index,
@@ -2630,12 +2633,7 @@ pub(crate) mod tests {
         let Some(triangle) = Triangle::new() else {
             return;
         };
-        let mut tlas = StaticTlas::new(
-            &triangle.context.device,
-            &gpu_memory(&triangle.context),
-            &triangle.context.queue,
-            2,
-        );
+        let mut tlas = static_tlas(&triangle.context, 2);
         let at = |x| triangle.instance(LOAD_ANCHOR, [x, 0.0, 0.0], glam::Mat3::IDENTITY);
         let writes = vec![(0, at(0.0), true), (5, at(5.0), false)];
         assert!(triangle.update(&mut tlas, LOAD_ANCHOR, writes));
@@ -2643,6 +2641,30 @@ pub(crate) mod tests {
         let traced = trace_down(&triangle.context, &tlas.bound.tlas, &points);
         assert_eq!(traced, [None, Some(5)]);
         assert_eq!(tlas.instances_left_out(), 0);
+    }
+
+    /// Growing one in the middle of a flight would copy every slot's element
+    /// on the main thread.
+    #[test]
+    fn the_entries_verdicts_and_placements_by_slot_never_grow() {
+        let Some(triangle) = Triangle::new() else {
+            return;
+        };
+        let mut tlas = static_tlas(&triangle.context, 8);
+        let slots_with_room = |tlas: &StaticTlas| {
+            [
+                tlas.entry_by_slot.capacity(),
+                tlas.verdicts.capacity(),
+                tlas.judged_placements.capacity(),
+            ]
+        };
+        let at_creation = slots_with_room(&tlas);
+        let instance = triangle.instance(LOAD_ANCHOR, [0.0; 3], glam::Mat3::IDENTITY);
+        let last_slot = RenderCapacities::checked_in().instances - 1;
+        let writes = vec![(0, instance, false), (last_slot, instance, false)];
+        assert!(triangle.update(&mut tlas, LOAD_ANCHOR, writes));
+        assert_eq!(slots_held(&tlas), [0, last_slot]);
+        assert_eq!(slots_with_room(&tlas), at_creation);
     }
 
     /// Prepare's Frame data gives it exactly the static Instances of the
@@ -2682,12 +2704,7 @@ pub(crate) mod tests {
         let mut propagation = Schedule::default();
         propagation.add_systems(propagate_world_transforms);
         let mut preparer = FramePreparer::new(&mut world, RenderCapacities::checked_in());
-        let mut tlas = StaticTlas::new(
-            &triangle.context.device,
-            &gpu_memory(&triangle.context),
-            &triangle.context.queue,
-            8,
-        );
+        let mut tlas = static_tlas(&triangle.context, 8);
         let mut update = |world: &mut World, tlas: &mut StaticTlas| {
             propagation.run(world);
             let meshes = triangle.mesh_pool.meshes();
@@ -2742,12 +2759,7 @@ pub(crate) mod tests {
         let Some(triangle) = Triangle::new() else {
             return;
         };
-        let mut tlas = StaticTlas::new(
-            &triangle.context.device,
-            &gpu_memory(&triangle.context),
-            &triangle.context.queue,
-            2,
-        );
+        let mut tlas = static_tlas(&triangle.context, 2);
         let instance = triangle.instance(LOAD_ANCHOR, [0.0; 3], glam::Mat3::IDENTITY);
         let ((), log) = logged(|| {
             let writes = (0..4).map(|slot| (slot, instance, false)).collect();
@@ -2788,7 +2800,7 @@ pub(crate) mod tests {
         staging.submit(&triangle.context.queue);
         triangle.mesh_pool.compact_blases(&triangle.context.queue);
         let context = &triangle.context;
-        let mut tlas = StaticTlas::new(&context.device, &gpu_memory(context), &context.queue, 8);
+        let mut tlas = static_tlas(context, 8);
         // The triangle's bounding sphere: about (0.8, 0, 0), of radius 0.2√2.
         let kept_within = |scale: f64| {
             scale * 0.2 * std::f64::consts::SQRT_2 / KEPT_RADIUS_PER_METRE + JUDGING_SLACK_METRES
@@ -2868,8 +2880,7 @@ pub(crate) mod tests {
         };
         let context = &triangle.context;
         let left_out_by_frame = |cameras_metres: &[f64], wait: bool| {
-            let mut tlas =
-                StaticTlas::new(&context.device, &gpu_memory(context), &context.queue, 8);
+            let mut tlas = static_tlas(context, 8);
             let behind = triangle.instance(LOAD_ANCHOR, [-100.0, 0.0, 0.0], glam::Mat3::IDENTITY);
             let writes = (0..3).map(|slot| (slot, behind)).collect();
             triangle.update_once(&mut tlas, seen_from(0.0, writes), wait);
@@ -2900,7 +2911,7 @@ pub(crate) mod tests {
             return;
         };
         let context = &triangle.context;
-        let mut tlas = StaticTlas::new(&context.device, &gpu_memory(context), &context.queue, 8);
+        let mut tlas = static_tlas(context, 8);
         let at = |x| triangle.instance(LOAD_ANCHOR, [x, 0.0, 0.0], glam::Mat3::IDENTITY);
         let writes = vec![(0, at(-100.0)), (1, at(150.0))];
         triangle.update_once(&mut tlas, seen_from(0.0, writes), true);
