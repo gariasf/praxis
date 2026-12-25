@@ -106,10 +106,20 @@ fn finest_light_grid_cell(from_camera: vec3<f32>) -> u32 {
 // emissive, and what it reflects of the Probes' light, of each directional
 // light and of the first HIT_POINT_LIGHTS point lights that reach it and that
 // it faces, whose shadow rays, leaving it by `offset`, meet nothing.
+// The tile's light from the Probes, which `NEAR_RAY_HITS_LIT_AS_TILE` gives its hits too.
+var<private> tile_illuminance: vec3<f32>;
+
+fn near_hit_indirect_illuminance(from_camera: vec3<f32>, normal: vec3<f32>, direction: vec3<f32>) -> vec3<f32> {
+    if NEAR_RAY_HITS_LIT_AS_TILE {
+        return tile_illuminance;
+    }
+    return hit_indirect_illuminance(from_camera, normal, direction);
+}
+
 fn shade_hit(colour: BounceColour, position: vec3<f32>, normal: vec3<f32>, direction: vec3<f32>, ray_length: f32, offset: f32) -> vec3<f32> {
     let origin = position + normal * offset;
     let from_camera = camera_relative_position(camera.tlas_anchor, vec3<f32>(0.0), camera.anchor, camera.offset, position);
-    var radiance = colour.emissive + colour.diffuse_colour / PI * hit_indirect_illuminance(from_camera, normal, direction);
+    var radiance = colour.emissive + colour.diffuse_colour / PI * near_hit_indirect_illuminance(from_camera, normal, direction);
     let cell = finest_light_grid_cell(from_camera);
     var entry_count = light.directional_light_count;
     if NEAR_RAY_HIT_LAMPS && cell != NO_LIGHT_GRID_CELL {
@@ -233,6 +243,7 @@ fn trace_near_rays(@builtin(global_invocation_id) invocation: vec3<u32>) {
     carries_light = false;
     let held = cascades_illuminance(position, normal, view_direction, light.ambient_illuminance.rgb);
     carries_light = true;
+    tile_illuminance = held;
     let held_luminance = dot(held, LUMINANCE_COEFFICIENTS);
 
     var reach = NEAR_RAY_REACH_METRES;
@@ -249,7 +260,7 @@ fn trace_near_rays(@builtin(global_invocation_id) invocation: vec3<u32>) {
         52.9829189 * fract(dot(place, vec2<f32>(0.06711056, 0.00583715)))
     ));
     if NEAR_RAY_FILTER_WINDOW > 0 {
-        let window = u32(NEAR_RAY_FILTER_WINDOW);
+        let window = u32(max(NEAR_RAY_FILTER_WINDOW, 1));
         let cell = vec2<u32>(tile) % window;
         // An odd stride walks the window's cells once each, in an order that keeps neighbours apart.
         let turn = 5u * (cell.x + window * cell.y) % (window * window);

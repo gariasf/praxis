@@ -20,9 +20,8 @@ all_variants='
 main|default|
 reach-4|default|reach=4
 a|default|spacings=2
-b|default|rays=6,window=8,ray_spacings=3
-b-4|default|rays=4,window=8,ray_spacings=3
-ab|default|rays=6,window=8,ray_spacings=3,spacings=1.5
+b|default|rays=2,window=8,ray_spacings=3,lamps=off
+ab|default|rays=2,window=8,ray_spacings=3,lamps=off,spacings=1.5
 c-wide|wide-finest-cascade|
 c-half|half-metre-cascade|spacings=1,cap=1
 '

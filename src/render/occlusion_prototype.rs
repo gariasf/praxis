@@ -14,6 +14,7 @@
 //!   averaged over `blur=<number>` tiles each way;
 //!   `window=4` or `window=8` repeats the rays' directions every so many
 //!   tiles and averages over a window as wide, in place of `blur`;
+//!   `hit=held` lights a hit, the sun aside, as the Probes light the tile;
 //!   `hit=dark` returns no light from a hit, `lamps=off` none of a point
 //!   light's, and `join=off` leaves the rays' result unread, each to price a
 //!   part.
@@ -40,6 +41,7 @@ pub(crate) struct OcclusionOptions {
     pub(crate) filter_window: u32,
     pub(crate) hit_lamps: bool,
     pub(crate) joined: bool,
+    pub(crate) hits_lit_as_tile: bool,
 }
 
 impl OcclusionOptions {
@@ -73,6 +75,7 @@ impl OcclusionOptions {
             filter_window: 0,
             hit_lamps: true,
             joined: true,
+            hits_lit_as_tile: false,
         };
         for option in text.split(',').filter(|option| !option.is_empty()) {
             let (key, value) = option.split_once('=').unwrap_or((option, ""));
@@ -93,7 +96,10 @@ impl OcclusionOptions {
                 "ray_reach" => options.ray_reach_metres = number(),
                 "ray_spacings" => options.ray_reach_spacings = number(),
                 "blur" => options.filter_radius = number() as u32,
-                "hit" => options.hits_lit = value != "dark",
+                "hit" => {
+                    options.hits_lit = value != "dark";
+                    options.hits_lit_as_tile = value == "held";
+                }
                 "lamps" => options.hit_lamps = value != "off",
                 "join" => options.joined = value != "off",
                 "window" => options.filter_window = value.parse().expect("window"),
@@ -129,6 +135,7 @@ impl OcclusionOptions {
              const NEAR_RAY_FILTER_WINDOW: i32 = {};\n\
              const NEAR_RAY_HIT_LAMPS: bool = {};\n\
              const NEAR_RAYS_JOINED: bool = {};\n\
+             const NEAR_RAY_HITS_LIT_AS_TILE: bool = {};\n\
              const WIDE_FINEST_CASCADE: bool = {};\n",
             self.reach_metres,
             self.reach_spacings,
@@ -147,6 +154,7 @@ impl OcclusionOptions {
             self.filter_window,
             self.hit_lamps,
             self.joined,
+            self.hits_lit_as_tile,
             cfg!(feature = "wide-finest-cascade"),
         )
     }
