@@ -321,7 +321,9 @@ pub(crate) mod tests {
     use super::*;
     use crate::assets::pools::tests::read_storage;
     use crate::gpu::GpuContext;
-    use crate::render::shader_function_tests::{gpu_context, optical_depth, sky_extinction};
+    use crate::render::shader_function_tests::{
+        gpu_context, optical_depth, sky_extinction, sphere_crossing,
+    };
     use crate::scenes::ReferenceScene;
 
     /// Under `town`'s sun, 33.3° up, the sky pass gives the sun's
@@ -516,6 +518,282 @@ pub(crate) mod tests {
             (0..3).all(|channel| far[channel] > near[channel]),
             "{near:?}, {far:?}"
         );
+    }
+
+    /// From 2 km up under a sun 37° high, the sky-view table holds Hillaire's
+    /// integrals in f64 [ref:hillaire-2020-scattering-equations] along rays
+    /// that leave the atmosphere, half a degree under level, and rays that meet
+    /// the ground 45 km off: with a black multiple-scattering table, the light
+    /// the air scatters once and the ground's; with a white one, what the air
+    /// scatters of it besides. Within 2%: by an f64 port of the stage's march,
+    /// its few steps miss by up to 1.4% on these rays, where on rays that look
+    /// up they read up to 15% over. WGSL floor about 1.6e-3, beside fp16's
+    /// step, 4.9e-4, and the sampler's filtering, which WGSL does not bound.
+    #[test]
+    fn the_sky_view_holds_the_light_the_air_and_the_ground_send_the_camera() {
+        let Some(context) = gpu_context() else {
+            return;
+        };
+        let uniform = SkyUniform {
+            toward_sun: [0.8, 0.6, 0.0],
+            camera_altitude_km: 2.0,
+            ..SkyUniform::default()
+        };
+        let pass = built_tables(&context, &uniform);
+        let [single, with_multiple] =
+            [[0; 4], [255; 4]].map(|multiple| sky_view_under(&context, &pass, multiple));
+        let camera = glam::dvec3(0.0, f64::from(PLANET_RADIUS_KM) + 2.0, 0.0);
+        let toward_sun = glam::dvec3(0.8, 0.6, 0.0);
+        let asymmetry = f64::from(MIE_ASYMMETRY);
+        for (row, column) in [(48, 30), (48, 150), (60, 30), (60, 60)] {
+            let direction = sky_view_direction(camera.y, [column, row]);
+            let cosine = direction.dot(toward_sun);
+            let rayleigh_phase = 3.0 / (16.0 * std::f64::consts::PI) * (1.0 + cosine * cosine);
+            let mie_phase = 3.0 / (8.0 * std::f64::consts::PI)
+                * (1.0 - asymmetry * asymmetry)
+                * (1.0 + cosine * cosine)
+                / ((2.0 + asymmetry * asymmetry)
+                    * (1.0 + asymmetry * asymmetry - 2.0 * asymmetry * cosine).powf(1.5));
+            let expected = scattered_light(
+                camera,
+                direction,
+                toward_sun,
+                [rayleigh_phase, mie_phase],
+                1000,
+            );
+            let texel = (row * SKY_VIEW_SIZE[0] + column) as usize;
+            for channel in 0..3 {
+                let once = expected.luminance[channel];
+                let in_all = once + expected.transfer[channel];
+                for (name, actual, expected) in [
+                    ("once", single[texel][channel], once),
+                    ("in all", with_multiple[texel][channel], in_all),
+                ] {
+                    assert!(
+                        (f64::from(actual) / expected - 1.0).abs() < 0.02,
+                        "texel {column}, {row}, channel {channel}: scattered {name} {actual}, \
+                         expected {expected}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// At the ground and 26 km up under a sun 43° high, the
+    /// multiple-scattering table holds Hillaire's series L₂ / (1 − f) in f64
+    /// [ref:hillaire-2020-scattering-equations], both terms averaged over 768
+    /// directions, 0.5% from finer ones. Within 10%: by an f64 port of the
+    /// stage's march, its 64 directions of 20 steps read up to 7.2% over. WGSL
+    /// floor about 6e-4, the sampler's filtering aside.
+    #[test]
+    fn the_multiple_scattering_table_sums_every_order_past_the_first() {
+        let Some(context) = gpu_context() else {
+            return;
+        };
+        let pass = built_tables(&context, &SkyUniform::default());
+        let [width, height] = MULTIPLE_SCATTERING_SIZE;
+        let view = (pass._multiple_scattering).create_view(&wgpu::TextureViewDescriptor::default());
+        let texels = table_texels(&context, &view, [width, height, 1]);
+        let isotropic = 1.0 / (4.0 * std::f64::consts::PI);
+        let (polar_steps, azimuth_steps) = (48, 16);
+        for (column, row) in [(26, 0), (26, 8)] {
+            let sun_cosine = 2.0 * f64::from(column) / f64::from(width - 1) - 1.0;
+            let toward_sun = glam::dvec3((1.0 - sun_cosine * sun_cosine).sqrt(), sun_cosine, 0.0);
+            let atmosphere_height = f64::from(TOP_RADIUS_KM - PLANET_RADIUS_KM);
+            let altitude_km = f64::from(row) / f64::from(height - 1) * atmosphere_height;
+            let radius = f64::from(PLANET_RADIUS_KM) + altitude_km.max(0.01);
+            let (mut second_order, mut transfer) = ([0.0; 3], [0.0; 3]);
+            for direction_index in 0..polar_steps * azimuth_steps {
+                let cosine = 1.0
+                    - 2.0 * (f64::from(direction_index / azimuth_steps) + 0.5)
+                        / f64::from(polar_steps);
+                let azimuth = std::f64::consts::TAU
+                    * (f64::from(direction_index % azimuth_steps) + 0.5)
+                    / f64::from(azimuth_steps);
+                let sine = (1.0 - cosine * cosine).sqrt();
+                let light = scattered_light(
+                    glam::dvec3(0.0, radius, 0.0),
+                    glam::dvec3(sine * azimuth.cos(), cosine, sine * azimuth.sin()),
+                    toward_sun,
+                    [isotropic; 2],
+                    300,
+                );
+                let share = 1.0 / f64::from(polar_steps * azimuth_steps);
+                for channel in 0..3 {
+                    second_order[channel] += share * light.luminance[channel];
+                    transfer[channel] += share * light.transfer[channel];
+                }
+            }
+            let actual = texels[(row * width + column) as usize];
+            for channel in 0..3 {
+                let expected = second_order[channel] / (1.0 - transfer[channel]);
+                assert!(
+                    (f64::from(actual[channel]) / expected - 1.0).abs() < 0.1,
+                    "texel {column}, {row}, channel {channel}: {actual:?}, expected {expected}"
+                );
+            }
+        }
+    }
+
+    /// What the air along a ray sends back along it, relative to the sun's
+    /// illuminance above the atmosphere.
+    struct ScatteredLight {
+        /// The light it scatters once, and the ground's where the ray meets it.
+        luminance: [f64; 3],
+        /// Of a unit light from all around, what it scatters.
+        transfer: [f64; 3],
+    }
+
+    /// Hillaire's eqs. (1) to (4) and (8)
+    /// [ref:hillaire-2020-scattering-equations] in f64 along the ray from
+    /// `position`, relative to the planet's centre, toward `direction`, by the
+    /// midpoint rule over `steps`, for the phase functions' values toward the
+    /// sun.
+    fn scattered_light(
+        position: glam::DVec3,
+        direction: glam::DVec3,
+        toward_sun: glam::DVec3,
+        [rayleigh_phase, mie_phase]: [f64; 2],
+        steps: u32,
+    ) -> ScatteredLight {
+        let planet = f64::from(PLANET_RADIUS_KM);
+        let radius_and_cosine = |point: glam::DVec3, toward: glam::DVec3| {
+            (point.length(), point.dot(toward) / point.length())
+        };
+        let meets_ground = |(radius, zenith_cosine): (f64, f64)| {
+            zenith_cosine < 0.0 && radius * (1.0 - zenith_cosine * zenith_cosine).sqrt() <= planet
+        };
+        let from_sun = |point: glam::DVec3| {
+            let ray = radius_and_cosine(point, toward_sun);
+            if meets_ground(ray) {
+                [0.0; 3]
+            } else {
+                optical_depth(ray.0, ray.1, 200).map(|depth| (-depth).exp())
+            }
+        };
+        let ray = radius_and_cosine(position, direction);
+        let ends_on_ground = meets_ground(ray);
+        let length = if ends_on_ground {
+            sphere_crossing(ray.0, ray.1, planet, false)
+        } else {
+            sphere_crossing(ray.0, ray.1, f64::from(TOP_RADIUS_KM), true)
+        };
+        let step_length = length / f64::from(steps);
+        let (mut luminance, mut transfer, mut depth) = ([0.0; 3], [0.0; 3], [0.0; 3]);
+        for step in 0..steps {
+            let point = position + direction * ((f64::from(step) + 0.5) * step_length);
+            let altitude_km = point.length() - planet;
+            let extinction = sky_extinction(altitude_km);
+            let sunlight = from_sun(point);
+            let mie = f64::from(MIE_SCATTERING_PER_KM)
+                * (-altitude_km / f64::from(MIE_SCALE_HEIGHT_KM)).exp();
+            for channel in 0..3 {
+                let rayleigh = f64::from(RAYLEIGH_SCATTERING_PER_KM[channel])
+                    * (-altitude_km / f64::from(RAYLEIGH_SCALE_HEIGHT_KM)).exp();
+                let step_depth = extinction[channel] * step_length;
+                let seen = (-depth[channel] - 0.5 * step_depth).exp() * step_length;
+                luminance[channel] +=
+                    seen * sunlight[channel] * (rayleigh * rayleigh_phase + mie * mie_phase);
+                transfer[channel] += seen * (rayleigh + mie);
+                depth[channel] += step_depth;
+            }
+        }
+        if ends_on_ground {
+            let ground = position + direction * length;
+            let sun_cosine = radius_and_cosine(ground, toward_sun).1.max(0.0);
+            let sunlight = from_sun(ground);
+            for channel in 0..3 {
+                luminance[channel] += (-depth[channel]).exp()
+                    * sunlight[channel]
+                    * sun_cosine
+                    * f64::from(GROUND_ALBEDO)
+                    / std::f64::consts::PI;
+            }
+        }
+        ScatteredLight {
+            luminance,
+            transfer,
+        }
+    }
+
+    /// The sky pass's tables, built for `uniform`.
+    fn built_tables(context: &GpuContext, uniform: &SkyUniform) -> SkyPass {
+        let (device, queue) = (&context.device, &context.queue);
+        let memory = GpuMemory::new(false, 0.25);
+        let pass = SkyPass::new(device, &memory);
+        queue.write_buffer(pass.uniform(), 0, bytemuck::bytes_of(uniform));
+        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        pass.record(&mut encoder, &mut None, &shared_buffers(device, &memory));
+        queue.submit([encoder.finish()]);
+        pass
+    }
+
+    /// The sky-view table `pass` builds where every point of the air takes
+    /// `multiple` from the multiple-scattering table, black or white.
+    fn sky_view_under(context: &GpuContext, pass: &SkyPass, multiple: [u8; 4]) -> Vec<[f32; 4]> {
+        let (device, queue) = (&context.device, &context.queue);
+        let texel = wgpu::Extent3d::default();
+        let uniform_table = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("Uniform Multiple Scattering"),
+            size: texel,
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+            texture_binding_view_dimension: None,
+        });
+        queue.write_texture(
+            uniform_table.as_image_copy(),
+            &multiple,
+            wgpu::TexelCopyBufferLayout::default(),
+            texel,
+        );
+        let uniform_view = uniform_table.create_view(&wgpu::TextureViewDescriptor::default());
+        let view = wgpu::BindingResource::TextureView;
+        let resources = vec![
+            ("sky", pass.uniform.as_entire_binding()),
+            ("sky_sampler", wgpu::BindingResource::Sampler(&pass.sampler)),
+            ("sky_transmittance", view(&pass.transmittance_view)),
+            ("multiple_scattering", view(&uniform_view)),
+            ("sky_view_out", view(&pass.sky_view_texture_view)),
+        ];
+        let names: Vec<&str> = resources.iter().map(|(name, _)| *name).collect();
+        let layout = SKY_TABLES.layout_of(device, &names);
+        let bind_group = SKY_TABLES.bind_group(device, &layout, resources);
+        let [_, _, (build_sky_view, _, [columns, rows, layers]), ..] = &pass.stages;
+        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        {
+            let mut compute = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor::default());
+            compute.set_pipeline(build_sky_view);
+            compute.set_bind_group(SKY_TABLES.index, &bind_group, &[]);
+            compute.dispatch_workgroups(*columns, *rows, *layers);
+        }
+        queue.submit([encoder.finish()]);
+        let [width, height] = SKY_VIEW_SIZE;
+        table_texels(context, pass.sky_view(), [width, height, 1])
+    }
+
+    /// The direction the sky-view table holds at `column` and `row` seen from
+    /// `radius`, the sun's azimuth toward +X.
+    fn sky_view_direction(radius: f64, [column, row]: [u32; 2]) -> glam::DVec3 {
+        let [unit_u, unit_v] = [(column, SKY_VIEW_SIZE[0]), (row, SKY_VIEW_SIZE[1])]
+            .map(|(index, size)| f64::from(index) / f64::from(size - 1));
+        let horizon_dip = (f64::from(PLANET_RADIUS_KM) / radius).acos();
+        let horizon_zenith = std::f64::consts::FRAC_PI_2 + horizon_dip;
+        let from_horizon = (2.0 * unit_v - 1.0).powi(2);
+        let zenith = if unit_v < 0.5 {
+            horizon_zenith * (1.0 - from_horizon)
+        } else {
+            horizon_zenith + (std::f64::consts::PI - horizon_zenith) * from_horizon
+        };
+        let azimuth = (1.0 - 2.0 * unit_u * unit_u).acos();
+        glam::dvec3(
+            zenith.sin() * azimuth.cos(),
+            zenith.cos(),
+            zenith.sin() * azimuth.sin(),
+        )
     }
 
     /// Every texel of `table`, of `[width, height, depth]`, row by row and

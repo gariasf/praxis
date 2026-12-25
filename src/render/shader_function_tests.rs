@@ -713,8 +713,8 @@ fn multi_bounce_follows_gtaos_fit_and_never_darkens_below_the_visibility() {
     }
 }
 
-/// Results land within 1e-6 of theirs on the M4 Pro: about 8 roundings of
-/// terms at most 4.8.
+/// Results land within 1e-6 of theirs on the M4 Pro. WGSL floor about 7.4e-7:
+/// about 8 roundings of terms at most 4.8, at the test's inputs.
 const MULTI_BOUNCE_TOLERANCE: f64 = 4e-6;
 
 /// A contact filter tap's weight, in f64: max(0, 1 − d / t) for a tap d from
@@ -749,6 +749,8 @@ fn contact_tap_weight_falls_with_plane_distance_and_normal_disagreement() {
         let expected = plane * f64::from(agreement).clamp(0.0, 1.0).powi(8);
         let case =
             format_args!("distance {distance}, tolerance {tolerance}, agreement {agreement}");
+        // WGSL floor about 3.7e-7: a 2.5 ULP division, the agreement's three
+        // squarings and two products, of values at most 1.
         assert_close(result[0], expected, TOLERANCE.into(), case);
     }
 }
@@ -2227,6 +2229,8 @@ fn the_rays_edges_give_a_discs_translational_gradient() {
         })
         .sum::<f64>()
         / towards.len() as f64;
+    // The rays' sampling leaves 2.4%, beside a WGSL floor of about 1e-6: a
+    // 2.5 ULP division and a product a term.
     assert!(
         (mean / expected - 1.0).abs() < 0.05,
         "mean {mean}, expected {expected}"
@@ -2268,6 +2272,8 @@ fn a_colour_packed_as_fp16_comes_back_clamped_to_its_range() {
     );
     assert_eq!(results[0], [0.25, -3.5, 1000.0, 0.0]);
     assert_eq!(&results[1][..2], &[65504.0, -65504.0]);
+    // WGSL floor 1.2e-4, half of fp16's step at 1/3, or 2.4e-4, the whole of
+    // it, where the pack rounds toward zero.
     assert!((results[1][2] - 1.0 / 3.0).abs() < 1e-3, "{:?}", results[1]);
 }
 
@@ -2288,6 +2294,9 @@ fn an_irradiance_texels_direction_is_the_same_on_the_cpu() {
         "vec4<f32>(probe_map_direction(vec2<u32>(input.xy), PROBE_IRRADIANCE_SIDE_TEXELS), 0.0)";
     for (texel, direction) in texels.zip(evaluate(&context, call, &inputs)) {
         let difference = probe_map_direction(texel) - glam::Vec3::from_slice(&direction);
+        // WGSL floor about 4.8e-7, the division by the side, 8, exact: 2.7e-7
+        // from the dot, `inverseSqrt`'s 2 ULP [ref:wgsl-2026-float-accuracy]
+        // and a product, and 2.1e-7 from glam's own.
         assert!(
             difference.abs().max_element() < 1e-6,
             "{texel:?}: {difference}"
@@ -2329,6 +2338,8 @@ fn a_hit_is_carried_from_each_corner_of_its_cage_along_its_normal() {
             (corner >> 2 & 1) as f32,
         );
         let expected = f64::from((from_first - bias - offset).dot(normal));
+        // WGSL floor about 9e-8: the differences are exact, and each side's dot
+        // product, the expected value's in f32 too, may be 4.5e-8 off.
         assert_close(result[0], expected, 1e-6, format_args!("corner {corner}"));
     }
 }
@@ -4575,7 +4586,12 @@ pub(super) fn sky_extinction(altitude_km: f64) -> [f64; 3] {
 
 /// From `radius` at `zenith_cosine`, the distance to the sphere of
 /// `sphere_radius` along the ray, the far crossing if `far`, in f64.
-fn sphere_crossing(radius: f64, zenith_cosine: f64, sphere_radius: f64, far: bool) -> f64 {
+pub(super) fn sphere_crossing(
+    radius: f64,
+    zenith_cosine: f64,
+    sphere_radius: f64,
+    far: bool,
+) -> f64 {
     let discriminant =
         radius * radius * (zenith_cosine * zenith_cosine - 1.0) + sphere_radius * sphere_radius;
     let sign = if far { 1.0 } else { -1.0 };
@@ -4603,8 +4619,10 @@ pub(super) fn optical_depth(radius: f64, zenith_cosine: f64, steps: u32) -> [f64
 }
 
 /// The medium's extinction at the ground, at the ozone layer's centre and
-/// 60 km up is its three components' as f64 sums them. WGSL floor: two
-/// exponentials of about 3 ULP each and a fused sum, about 1e-6 relative.
+/// 60 km up is its three components' as f64 sums them. WGSL floor about 4e-6
+/// relative, 60 km up: an exponential 3 + 2|x| ULP off
+/// [ref:wgsl-2026-float-accuracy], 18 ULP at Rayleigh's x = −7.5, and the
+/// division that gives x.
 #[test]
 fn sky_medium_sums_rayleigh_mie_and_ozone() {
     let Some(context) = gpu_context() else {
@@ -4633,8 +4651,9 @@ fn sky_medium_sums_rayleigh_mie_and_ozone() {
 /// Each phase function integrates to 1 over the sphere, 2π ∫ p(μ) dμ for μ
 /// from −1 to 1 by the midpoint rule over 4,096 steps, and peaks forward at
 /// its closed form: Rayleigh's 3/(8π), Cornette and Shanks's
-/// 3/(8π) (1 − g²)/(2 + g²) · 2/(1 − g)³. WGSL floor: about ten roundings
-/// and a square root, under 2e-6 relative.
+/// 3/(8π) (1 − g²)/(2 + g²) · 2/(1 − g)³. WGSL floor about 5e-6 relative at
+/// Mie's peak, where 1 + g² − 2g is 0.04, a difference of terms near 1.6 that
+/// carries their roundings.
 #[test]
 fn sky_phase_functions_integrate_to_one_and_peak_forward() {
     let Some(context) = gpu_context() else {
@@ -4682,9 +4701,9 @@ fn sky_phase_functions_integrate_to_one_and_peak_forward() {
 
 /// From inside the atmosphere a ray reaches its top, or the ground where it
 /// meets it, at the distances the spheres give in f64: straight up, along
-/// the horizon, straight down and grazing. WGSL floor: the discriminant
-/// sums squares near 4e7 km², each within half an ULP, about 8 km², so the
-/// distance along the horizon within about 4 m, elsewhere within 2 m.
+/// the horizon, straight down and grazing. WGSL floor about 12 m, to the
+/// ground from 1 km up at a cosine of −0.05: the discriminant sums squares near
+/// 4e7 km², where an f32 steps by 4 km², and its root there is 297 km.
 #[test]
 fn sky_rays_cross_the_atmosphere_and_meet_the_ground_where_the_spheres_do() {
     let Some(context) = gpu_context() else {
@@ -4719,11 +4738,11 @@ fn sky_rays_cross_the_atmosphere_and_meet_the_ground_where_the_spheres_do() {
         };
         let case = format!("radius {radius} km, zenith_cosine {zenith_cosine}: {result:?}");
         assert!(
-            (f64::from(result[0]) - to_top).abs() < 0.01,
+            (f64::from(result[0]) - to_top).abs() < 0.015,
             "{case}, to the top {to_top}"
         );
         assert!(
-            (f64::from(result[1]) - in_atmosphere).abs() < 0.01,
+            (f64::from(result[1]) - in_atmosphere).abs() < 0.015,
             "{case}, in it {in_atmosphere}"
         );
         assert_eq!(result[2], f32::from(u8::from(meets_ground)), "{case}");
@@ -4735,8 +4754,10 @@ fn sky_rays_cross_the_atmosphere_and_meet_the_ground_where_the_spheres_do() {
 /// straight up to the horizon; that rule is within 0.3% of 20,000 steps',
 /// 0.29% straight up from the ground, where a step spans a third of Mie's
 /// 1.2 km scale height.
-/// WGSL floor: 256 sums of products each within about 4 ULP, about 1.2e-4
-/// relative.
+/// WGSL floor under 3e-3 relative, from the ground: a root as far off as WGSL
+/// allows, 4.5 ULP [ref:wgsl-2026-float-accuracy], moves each sample 2 to
+/// 3 m against that scale height; 3.1e-4 where each operation only rounds
+/// toward zero [ref:msl-4.1-rounding].
 #[test]
 fn sky_optical_depth_is_the_midpoint_rules_through_the_medium() {
     let Some(context) = gpu_context() else {
@@ -4762,7 +4783,7 @@ fn sky_optical_depth_is_the_midpoint_rules_through_the_medium() {
         for channel in 0..3 {
             let error = (f64::from(result[channel]) / expected[channel] - 1.0).abs();
             assert!(
-                error < 2e-4,
+                error < 3e-3,
                 "radius {radius}, zenith_cosine {zenith_cosine}: {result:?}, expected {expected:?}"
             );
             assert!((expected[channel] / fine[channel] - 1.0).abs() < 3e-3);
@@ -4775,9 +4796,10 @@ fn sky_optical_depth_is_the_midpoint_rules_through_the_medium() {
 /// √(ρ² + R²) at ρ = H v, H the horizon's distance from the top, in f64.
 /// From the ground, straight up is the first column and the horizon the
 /// last, and the first row is the ground and the last the top.
-/// WGSL floor: the zenith cosine's subtraction of squares near 1.3e6 km²
-/// and its division, about 1e-4 in the coordinate; the radius within an
-/// ULP of 6,400 km, 5e-4 km.
+/// Both tolerances ask more of an adapter than WGSL does: a root 4.5 ULP off
+/// [ref:wgsl-2026-float-accuracy] moves the radius by 3 m, and that the
+/// coordinate by 5.2e-3 near the ground. The floor of a correctly rounded root
+/// is 0.7 m and 2.4e-5.
 #[test]
 fn sky_transmittance_coordinates_round_trip() {
     let Some(context) = gpu_context() else {
@@ -4844,7 +4866,7 @@ fn sky_transmittance_coordinates_round_trip() {
 
 /// The sky-view table's coordinates and the direction each holds
 /// round-trip at every sixth texel's centre a metre above the ground, and
-/// its middle row lies on the horizon, which dips 5.4e-4 rad below level
+/// its middle row lies on the horizon, which dips 5.6e-4 rad below level
 /// there and the rows crowd toward, so level reads v = 0.4907. WGSL floor:
 /// none this tight, as acos may be 4096 ULP off, 4.9e-4 rad
 /// [ref:wgsl-2026-float-accuracy]. At the horizon v moves by the root of the
@@ -4903,8 +4925,8 @@ fn sky_texture_middle(size: u32) -> f32 {
 }
 
 /// The azimuth's cosine about +Y ignores height, and falls back to 1 where
-/// either direction is vertical. WGSL floor: two normalizations and a dot
-/// product, under 1e-6.
+/// either direction is vertical. WGSL floor about 1.6e-6: two roots 4.5 ULP
+/// off [ref:wgsl-2026-float-accuracy] and a division 2.5 ULP off.
 #[test]
 fn sky_azimuth_cosine_measures_about_up_and_takes_one_when_vertical() {
     let Some(context) = gpu_context() else {
@@ -4932,7 +4954,7 @@ fn sky_azimuth_cosine_measures_about_up_and_takes_one_when_vertical() {
     );
     for ((direction, sun, expected), result) in cases.into_iter().zip(results) {
         assert!(
-            (result[0] - expected).abs() < 1e-6,
+            (result[0] - expected).abs() < 2e-6,
             "{direction:?} from {sun:?}: {}",
             result[0]
         );
@@ -4941,9 +4963,11 @@ fn sky_azimuth_cosine_measures_about_up_and_takes_one_when_vertical() {
 
 /// The sun disc above the atmosphere gives the luminous solar constant over
 /// its solid angle inside it, about 1.97e9 cd/m², and nothing outside or
-/// where the ground hides it: f64's figure to 1e-5, where WGSL's sine of the
-/// half angle and the division floor it. The camera stands a metre above
-/// the ground at any altitude below it, and at its altitude above.
+/// where the ground hides it: f64's figure to 1e-5. WGSL floor about 6e-7, two
+/// products and a 2.5 ULP division, as naga folds the constant half angle's
+/// sine; a sine at run time may be 2⁻¹¹ off, a fifth of this one
+/// [ref:wgsl-2026-float-accuracy]. The camera stands a metre above the ground
+/// at any altitude below it, and at its altitude above.
 #[test]
 fn sky_sun_disc_luminance_spreads_the_solar_constant_over_the_disc() {
     let Some(context) = gpu_context() else {
@@ -4990,8 +5014,9 @@ fn sky_sun_disc_luminance_spreads_the_solar_constant_over_the_disc() {
 /// with all of its air; a point nearer than the first slice's end reads the
 /// first texels with a share of their air in proportion to its distance, and
 /// one past the volume's range its last texels. f64's figures
-/// to 1e-6: WGSL's floor is a square root and two divisions, each within
-/// 3 ULP, about 2e-7 relative at a coordinate under 1.
+/// to 3e-6: WGSL's floor is about 2.7e-6 relative, at the first slice, where
+/// half a slice taken off doubles the error of a root 4.5 ULP off
+/// [ref:wgsl-2026-float-accuracy] of a 2.5 ULP division.
 #[test]
 fn the_aerial_perspective_lookup_finds_each_slice_at_its_texels_centre() {
     let Some(context) = gpu_context() else {
@@ -5016,7 +5041,7 @@ fn the_aerial_perspective_lookup_finds_each_slice_at_its_texels_centre() {
         ];
         for (actual, expected) in result.into_iter().zip(expected) {
             assert!(
-                (f64::from(actual) - expected).abs() <= 1e-6 * expected,
+                (f64::from(actual) - expected).abs() <= 3e-6 * expected,
                 "slice {slice}: {result:?}, expected {expected:?}"
             );
         }
@@ -5038,7 +5063,7 @@ fn the_aerial_perspective_lookup_finds_each_slice_at_its_texels_centre() {
     for ((distance, expected), result) in cases.into_iter().zip(results) {
         for channel in 0..2 {
             assert!(
-                (f64::from(result[channel]) - expected[channel]).abs() <= 1e-6,
+                (f64::from(result[channel]) - expected[channel]).abs() <= 3e-6,
                 "{distance} km: {result:?}, expected {expected:?}"
             );
         }
