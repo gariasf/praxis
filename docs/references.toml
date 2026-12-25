@@ -81,8 +81,8 @@ checked = 2026-10-26
 ["wgsl-2026-float-accuracy"]
 url = "https://www.w3.org/TR/2026/CRD-WGSL-20261026/#concrete-float-accuracy"
 section = "W3C, WebGPU Shading Language, Candidate Recommendation Draft 2026-10-26, §15.7.4.1 Accuracy of Concrete Floating Point Expressions, tables Accuracy of concrete floating point operations and built-in functions, f32"
-quote = '''x + y: Correctly rounded [...] x * y: Correctly rounded [...] x / y: 2.5 ULP for |y| in the range [2⁻¹²⁶, 2¹²⁶] [...] exp2(x): 3 + 2 * |x| ULP [...] inverseSqrt(x): 2 ULP [...] log2(x): Absolute error at most 2⁻²¹ when x is in the interval [0.5, 2.0]. 3 ULP when x is outside the interval [0.5, 2.0]. [...] pow(x, y): Inherited from exp2(y * log2(x)) [...] sqrt(x): Inherited from 1.0 / inverseSqrt(x) [...] acos(x): The worse of: Absolute error 6.77×10⁻⁵; Inherited from atan2(sqrt(1.0 - x * x), x) [...] atan2(y, x): 4096 ULP for |x| in the range [2⁻¹²⁶, 2¹²⁶], and y is finite and normal'''
-checked = 2026-12-23
+quote = '''x + y: Correctly rounded [...] x * y: Correctly rounded [...] x / y: 2.5 ULP for |y| in the range [2⁻¹²⁶, 2¹²⁶] [...] exp(x): 3 + 2 * |x| ULP [...] exp2(x): 3 + 2 * |x| ULP [...] inverseSqrt(x): 2 ULP [...] log2(x): Absolute error at most 2⁻²¹ when x is in the interval [0.5, 2.0]. 3 ULP when x is outside the interval [0.5, 2.0]. [...] pow(x, y): Inherited from exp2(y * log2(x)) [...] sin(x): Absolute error at most 2⁻¹¹ when x is in the interval [-π, π] [...] sqrt(x): Inherited from 1.0 / inverseSqrt(x) [...] acos(x): The worse of: Absolute error 6.77×10⁻⁵; Inherited from atan2(sqrt(1.0 - x * x), x) [...] atan2(y, x): 4096 ULP for |x| in the range [2⁻¹²⁶, 2¹²⁶], and y is finite and normal'''
+checked = 2026-12-25
 
 ["gltf-2.0-specular-brdf"]
 url = "https://github.com/KhronosGroup/glTF/blob/7cee0fcddd5730e90d488bfb5aa2e52171483dde/specification/2.0/Specification.adoc#L3675-L3730"
@@ -14612,6 +14612,13 @@ section = "Hillaire, A Scalable and Production Ready Sky and Atmosphere Renderin
 quote = '''For a given point of view, we propose to render the distant sky into a latitude/longitude texture, oriented with respect to the camera local up vector on the planet’s ground for the horizon to always be a horizontal line within it. [...] we apply a non-linear transformation to the latitude l when computing the texture coordinate [...] that will compress more texels near the [...] The sun disk is not rendered as part of that texture because of the low resolution and the non linear mapping. It is composited after applying the Sky-View LUT.'''
 checked = 2026-12-07
 cost = '''Table 2: Performance for each step of our method, as measured on a PC (NVIDIA 1080) and a mobile device (iPhone 6s). PC: Transmittance 256 × 64, step count 40, 0.01ms; Sky-View 200 × 100, 30, 0.05ms; Aerial perspective 32³, 30, 0.04ms; Multi-scattering 32², 20, 0.07ms. Mobile (iPhone 6s): Transmittance 256 × 64, 40, 0.53ms; Sky-View 96 × 50, 8, 0.27ms; Aerial perspective 32² × 16, 8, 0.11ms; Multi-scattering 32², 20, 0.12ms.'''
+
+["hillaire-2020-scattering-equations"]
+url = "https://sebh.github.io/publications/egsr2020.pdf#page=3"
+section = "Hillaire 2020 (doi 10.1111/cgf.14050), section 3 eqs. (1) to (4) and section 4's phase functions and pᵤ (p. 3), and section 5.5.3 eqs. (5) to (11) (p. 6)"
+quote = '''L(c, v) = T(c, p) Lₒ(p, v) + ∫ₜ₌₀^‖p−c‖ L_scat(c, c − tv, v) dt, (1) T(xₐ, x_b) = e^(−∫_{x=xₐ}^{x_b} σₜ(x)‖dx‖), (2) L_scat(c, x, v) = σₛ(x) Σᵢ₌₁^N_light T(c, x) S(x, lᵢ) p(v, lᵢ) Eᵢ, (3) S(x, lᵢ) = Vis(lᵢ) T(x, x + t_atmo lᵢ), (4) [...] p_r(θ) = 3(1 + cos(θ)²)/16π [...] p_m(θ, g) = 3/8π (1 − g²)(1 + cos(θ)²)/((2 + g²)(1 + g² − 2g cos(θ))^{3/2}) [...] We also represent an isotropic phase function as pᵤ = 1/4π. [...]
+L_2nd order = ∫_Ω4π L′(x_s, −ω) pᵤ dω, (5) L′(x, v) = T(x, p) Lₒ(p, v) + ∫ₜ₌₀^‖p−x‖ σₛ(x) T(x, x − tv) S(x, ω_s) pᵤ E_I dt. (6) [...] f_ms = ∫_Ω4π L_f(x_s, −ω) pᵤ dω, (7) L_f(x, v) = ∫ₜ₌₀^‖p−x‖ σₛ(x) T(x, x − tv) 1 dt. (8) [...] F_ms = 1 + f_ms + f²_ms + f³_ms + ... = 1/(1 − f_ms). (9) [...] Ψ_ms = L_2nd order F_ms, (10) [...] L_scat(c, x, v) = σₛ(x) Σᵢ₌₁^N_light (T(c, x) S(x, lᵢ) p(v, lᵢ) + Ψ_ms) Eᵢ. (11)'''
+checked = 2026-12-25
 
 ["hillaire-2020-multiple-scattering-lut"]
 url = "https://sebh.github.io/publications/egsr2020.pdf#page=5"
