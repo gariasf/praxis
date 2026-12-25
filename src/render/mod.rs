@@ -31,6 +31,8 @@ pub mod uniforms;
 #[cfg(test)]
 mod coverage_tests;
 #[cfg(test)]
+mod drawn_surfaces;
+#[cfg(test)]
 mod shader_function_tests;
 #[cfg(test)]
 mod shader_tests;
