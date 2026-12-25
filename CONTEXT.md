@@ -168,7 +168,7 @@ One camera-centred grid of Probes at one spacing. It follows the camera in whole
 _Avoid_: Clipmap level, volume, shadow cascade
 
 **Filled Probe**:
-A Probe that has stood at its place in its Cascade through the Cascade's last 8 updates, which between them reach every Probe not disabled, all of them made since rays first traced the static Instances around it. The Probes that have are a box within the Cascade; one outside it is taken as empty and on its grid point, whatever its storage holds. A Cascade is filled once a Cage of its Probes is. Not the state `PROBE_FILLED`, which a Probe reaches by its own updates and a disabled one lacks.
+A Probe that has stood at its place in its Cascade through the Cascade's last 8 updates, which between them reach every Probe not disabled. None of the 8 may come before rays trace the first static build or, after a Fast travel, the hold's last Chunk; a frozen Probe update's count, though they reach no Probe. The filled Probes are a box within the Cascade; one outside it is taken as empty and on its grid point, whatever its storage holds. A Cascade is filled once a Cage of its Probes is. Not the state `PROBE_FILLED`, which a Probe reaches by its own updates and a disabled one lacks.
 _Avoid_: Valid probe, converged probe
 
 **Cage**:

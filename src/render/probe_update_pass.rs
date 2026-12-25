@@ -1183,6 +1183,8 @@ mod tests {
         turns.begin_frame([0; 3], [0.0; 3]);
         assert!(!turns.unfilled());
         turns.reset(5);
+        turns.begin_frame([0; 3], [0.0; 3]);
+        assert!(turns.unfilled());
         for fills_nothing in [(4, false), (5, true)] {
             let updated = cascades_updated(&mut turns, [0; 3], fills_nothing, 12);
             assert_eq!(updated, [0; 12], "{fills_nothing:?}");
@@ -1274,8 +1276,8 @@ mod tests {
     }
 
     /// Any 8 consecutive updates of a Cascade give each Probe not disabled a
-    /// slot, no update gives a Probe two, and, once the Cascade is filled, a
-    /// disabled Probe gets one in one cycle of four.
+    /// slot, no update gives a Probe two, and, once the finest is filled, a
+    /// disabled Probe of it gets one in one cycle of four.
     #[test]
     fn eight_updates_of_a_cascade_reach_each_probe_not_disabled_and_one_cycle_of_four_the_others() {
         let Some(context) = gpu_context() else {

@@ -3199,9 +3199,8 @@ fn a_probes_state_follows_its_sampled_rays_and_their_share_on_back_faces() {
     }
 }
 
-/// A Probe outside its Cascade's filled box, one that has entered since, is
-/// empty, with no iteration and no offset, whatever its storage holds; one
-/// inside is as its word says.
+/// A Probe outside its Cascade's filled box is empty, with no iteration and no
+/// offset, whatever its storage holds; one inside is as its word says.
 #[test]
 fn a_probe_outside_the_filled_box_is_empty_and_unmoved_whatever_its_word_says() {
     let Some(context) = gpu_context() else {
