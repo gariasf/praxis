@@ -25,10 +25,10 @@
 #
 # Cycles renders each scene with light bouncing off its diffuse lobes, not
 # its glossy ones, as the Probes bounce it. With PRAXIS_BLENDER,
-# each of house_regions below prints a line with praxis's mean luminance
-# there against Cycles', in EV, read from the frame's HDR view; one past
-# compare.py's tolerance prints a FAIL line, and the gallery goes on,
-# exiting 1 at the end.
+# each of the regions below prints a line with praxis's mean luminance there
+# against Cycles', in EV, read from the frame's HDR view, beside the
+# region's bound; one past its bound, over or under, prints a FAIL line,
+# and the gallery goes on, exiting 1 at the end.
 #
 # PRAXIS_GALLERY_SCENES limits the run to the scenes it names, comma-separated,
 # each as <scene> or one of its checked frames as <scene>@<frame>.
@@ -49,11 +49,26 @@ logs="$gallery/logs"
 size=2560x1440
 failures=0
 regions_judged=0
-# <frame> <x> <y> <width> <height> <name>, in pixels at $size.
-house_regions="\
-1320 1520 40 800 360 room-b-sun-bounce
-300 1480 80 440 440 room-a-lamp-lit
-750 1619 966 104 39 yard-shaded"
+# <scene> <frame> <x> <y> <width> <height> <bound in EV> <name>, in pixels
+# at $size. A change that brings a region nearer Cycles lowers its bound.
+regions="\
+town 59 340 640 28 50 1.10 wall-by-tree
+town 59 116 520 50 220 0.60 inner-corner
+town 59 200 620 48 120 0.35 shaded-wall-open
+town 59 326 170 108 110 0.25 shaded-wall-ochre
+town 59 1514 238 33 60 0.10 sunlit-wall-pink
+town 59 878 240 28 70 0.10 sunlit-wall-cream
+town 300 1880 1132 240 20 3.75 ground-under-car
+town 500 1075 970 40 160 0.95 shaded-facade
+house 1320 350 60 250 250 0.85 left-wall-upper
+house 1320 560 440 120 130 1.75 left-wall-corner
+house 1320 2100 640 250 80 0.90 wall-above-box
+house 1320 2480 560 60 300 1.10 wall-right-of-box
+house 1320 250 1050 300 150 0.95 floor-left
+house 1320 1500 1050 350 200 1.10 floor-middle
+house 1320 1520 40 800 360 0.50 room-b-sun-bounce
+house 300 1480 80 440 440 0.50 room-a-lamp-lit
+house 750 1619 966 104 39 0.50 yard-shaded"
 
 [[ -z "$against" || "$against/" != "$(pwd)/$gallery/"* ]] ||
   { echo "copy the earlier gallery out of $gallery first" >&2; exit 1; }
@@ -140,23 +155,24 @@ reference() {
   printf 'ok    %-34s %s\n' "$name-cycles.png" "$(grep '^ok ' "$log" | tail -n 1 | sed 's/^ok *//')"
 }
 
-# regions <frame>: house's regions in that frame against its Cycles render.
-regions() {
-  local frame="$1" name="house-frame-$1"
+# judge_regions <scene> <frame>: the regions in that frame against its
+# Cycles render.
+judge_regions() {
+  local scene="$1" frame="$2" name="$1-frame-$2"
   local hdr="$gallery/cycles/$name/praxis-hdr.png"
-  local region_frame x y width height region_name log
-  while read -r region_frame x y width height region_name <&4; do
-    [[ "$region_frame" == "$frame" ]] || continue
+  local region_scene region_frame x y width height bound_ev region_name log
+  while read -r region_scene region_frame x y width height bound_ev region_name <&4; do
+    [[ "$region_scene" == "$scene" && "$region_frame" == "$frame" ]] || continue
     regions_judged=$((regions_judged + 1))
     log="$logs/$name-$region_name.log"
-    if [[ ! -f "$hdr" ]] && ! target/release/praxis capture house "$hdr" "$size" \
+    if [[ ! -f "$hdr" ]] && ! target/release/praxis capture "$scene" "$hdr" "$size" \
       --frame "$frame" --buffer hdr >>"$log" 2>&1; then
       printf 'FAIL  %s  full log: %s\n' "$hdr" "$log"
       tail -n 20 "$log"
       exit 1
     fi
     if run_blender "$log" compare.py region "$hdr" "$gallery/cycles/$name/cycles.exr" \
-      "$x" "$y" "$width" "$height"; then
+      "$x" "$y" "$width" "$height" "$bound_ev"; then
       printf 'ok    %-34s %s\n' "$name $region_name" "$(grep '^ok ' "$log" | tail -n 1 | sed 's/^ok *//')"
     elif grep -q '^FAIL ' "$log"; then
       printf 'FAIL  %-34s %s\n' "$name $region_name" "$(grep '^FAIL ' "$log" | tail -n 1 | sed 's/^FAIL *//')"
@@ -166,7 +182,7 @@ regions() {
       tail -n 20 "$log"
       exit 1
     fi
-  done 4<<<"$house_regions"
+  done 4<<<"$regions"
 }
 
 # capture <image name> <scene> <frame> [<capture flag>...]
@@ -195,7 +211,7 @@ capture() {
   # export-scene refuses crowd, whose figures the GPU bends.
   if [[ -n "${PRAXIS_BLENDER:-}" && "$scene" != crowd ]]; then
     reference "$name" "$scene" "$frame"
-    [[ "$scene" != house ]] || regions "$frame"
+    judge_regions "$scene" "$frame"
   fi
 }
 
@@ -214,11 +230,11 @@ while read -r scene frames <&3; do
   done
 done 3<<<"$scenes"
 region_count=0
-while read -r frame _; do
-  ! selected house "$frame" || region_count=$((region_count + 1))
-done <<<"$house_regions"
+while read -r scene frame _; do
+  ! selected "$scene" "$frame" || region_count=$((region_count + 1))
+done <<<"$regions"
 if [[ -n "${PRAXIS_BLENDER:-}" && "$regions_judged" -ne "$region_count" ]]; then
-  printf 'FAIL  house regions: judged %s of %s; a region names a frame the gallery did not capture\n' \
+  printf 'FAIL  regions: judged %s of %s; a region names a frame the gallery did not capture\n' \
     "$regions_judged" "$region_count"
   failures=$((failures + 1))
 fi
