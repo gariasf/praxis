@@ -343,7 +343,7 @@ pub(crate) mod tests {
         let (device, queue) = (&context.device, &context.queue);
         let memory = GpuMemory::new(false, 0.25);
         let pass = SkyPass::new(device, &memory);
-        let shared_buffers = light_buffers(device, &memory);
+        let shared_buffers = shared_buffers(device, &memory);
         let written_light = LightUniform {
             directional_light_count: 1,
             point_light_count: 1,
@@ -435,9 +435,9 @@ pub(crate) mod tests {
         }
     }
 
-    /// The shared buffers the sky pass writes its light into, with room for
-    /// two lights.
-    fn light_buffers(device: &wgpu::Device, memory: &GpuMemory) -> SharedBuffers {
+    /// The shared buffers, with room for two lights, for a pass that runs
+    /// without a Renderer.
+    pub(crate) fn shared_buffers(device: &wgpu::Device, memory: &GpuMemory) -> SharedBuffers {
         let buffer = |label, size| {
             memory.create_buffer(
                 device,
@@ -445,7 +445,9 @@ pub(crate) mod tests {
                 &wgpu::BufferDescriptor {
                     label: Some(label),
                     size,
-                    usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+                    usage: wgpu::BufferUsages::STORAGE
+                        | wgpu::BufferUsages::UNIFORM
+                        | wgpu::BufferUsages::COPY_DST,
                     mapped_at_creation: false,
                 },
             )
@@ -481,7 +483,7 @@ pub(crate) mod tests {
         };
         queue.write_buffer(pass.uniform(), 0, bytemuck::bytes_of(&uniform));
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        pass.record(&mut encoder, &mut None, &light_buffers(device, &memory));
+        pass.record(&mut encoder, &mut None, &shared_buffers(device, &memory));
         queue.submit([encoder.finish()]);
         let texels = table_texels(&context, pass.aerial_perspective(), AERIAL_PERSPECTIVE_SIZE);
 

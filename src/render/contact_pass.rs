@@ -160,6 +160,28 @@ impl ContactPass {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::assets::pools::tests::gpu_context;
+    use crate::camera::{FIELD_OF_VIEW, projection_matrix};
+    use crate::gpu::GpuContext;
+    use crate::render::depth_pyramid_pass::tests::read_texels;
+    use crate::render::drawn_surfaces::{DrawnTriangle, draw_surfaces};
+    use crate::render::sky_pass::tests::shared_buffers;
+    use crate::render::uniforms::CameraUniform;
+    use crate::stats::gpu_memory::tests::gpu_memory;
+
+    /// The targets' width and height, in pixels.
+    const SIDE: u32 = 256;
+
+    /// The floor's height and the wall's plane along z, in metres from the
+    /// camera.
+    const FLOOR_Y: f32 = -4.0;
+    const WALL_Z: f32 = -5.0;
+
+    const WALL_HEIGHT_METRES: f32 = 1.0;
+
+    /// How far from the wall the pass cannot see it: its reach, then what its
+    /// filter's taps span of this floor, under 0.2 m.
+    const OUT_OF_REACH_METRES: f32 = CONTACT_REACH_METRES * CONTACT_RADIUS_MULTIPLIER + 0.2;
 
     #[test]
     fn the_contact_term_reaches_the_finest_cascade_spacing_from_a_nominal_reach_of_0_686_metres() {
@@ -169,5 +191,156 @@ mod tests {
             (CONTACT_REACH_METRES * CONTACT_RADIUS_MULTIPLIER - CASCADE_SPACINGS_METRES[0]).abs()
                 < 1e-6
         );
+    }
+
+    /// The second assertion holds a defect at its size: near the target's
+    /// sides the pass darkens a floor that recedes past them.
+    #[test]
+    fn an_open_floor_seen_at_a_slant_is_unoccluded() {
+        let Some(context) = gpu_context() else {
+            return;
+        };
+        let open = visibilities(&context, &floor());
+        let darkest = |margin: u32| {
+            let inside = margin..SIDE - margin;
+            (0..SIDE * SIDE)
+                .filter(|pixel| {
+                    inside.contains(&(pixel % SIDE)) && inside.contains(&(pixel / SIDE))
+                })
+                .map(|pixel| open[pixel as usize])
+                .fold(f32::INFINITY, f32::min)
+        };
+        let (inside, whole) = (darkest(16), darkest(0));
+        assert!(inside >= 0.98, "{inside} away from the target's sides");
+        assert!((whole - 0.794).abs() <= 0.01, "{whole} over the target");
+    }
+
+    /// A wall `h` high and endless to both sides fills
+    /// (1 - d / sqrt(d² + h²)) / 2 of the cosine-weighted hemisphere at `d`
+    /// from its foot. The pass raises what is left to a power, and hides less
+    /// than the wall does, as occlusion fades over its reach.
+    #[test]
+    fn a_floor_darkens_toward_a_wall_by_no_more_than_the_wall_hides() {
+        let Some(context) = gpu_context() else {
+            return;
+        };
+        let visibilities = visibilities(&context, &[floor(), wall()].concat());
+        let mut bands = [(0.0, 0.0); 6];
+        for (visibility, distance) in visibilities.into_iter().zip(floor_distances_from_wall()) {
+            if !(0.0..1.0).contains(&distance) {
+                continue;
+            }
+            let hidden = (1.0 - distance / distance.hypot(WALL_HEIGHT_METRES)) / 2.0;
+            let least = (1.0 - hidden).powf(2.2);
+            assert!(
+                visibility >= least,
+                "{visibility} at {distance} m, under {least}"
+            );
+            if let Some((sum, pixels)) = bands.get_mut((distance * 10.0) as usize) {
+                *sum += visibility;
+                *pixels += 1.0;
+            }
+        }
+        // The mean over each tenth of a metre from the wall.
+        let means = bands.map(|(sum, pixels)| sum / pixels);
+        assert!(means[0] < 0.6, "{means:?}");
+        assert!(
+            means.windows(2).all(|pair| pair[1] - pair[0] > 0.02),
+            "{means:?}"
+        );
+    }
+
+    #[test]
+    fn a_wall_out_of_reach_leaves_the_floor_as_it_was() {
+        let Some(context) = gpu_context() else {
+            return;
+        };
+        let open = visibilities(&context, &floor());
+        let walled = visibilities(&context, &[floor(), wall()].concat());
+        let pixels = open.iter().zip(&walled).zip(floor_distances_from_wall());
+        let out_of_reach: Vec<_> = pixels
+            .filter(|(_, distance)| *distance > OUT_OF_REACH_METRES)
+            .collect();
+        assert!(!out_of_reach.is_empty());
+        for ((open, walled), distance) in out_of_reach {
+            assert_eq!(open, walled, "at {distance} m");
+        }
+    }
+
+    /// The camera's projection times its rotation: it looks along -z and 45°
+    /// down, at the floor alone where no wall stands, and leans 75° to one
+    /// side, so the wall lies on both sides of the pass's slices.
+    fn view_projection() -> glam::Mat4 {
+        projection_matrix(1.0)
+            * glam::Mat4::from_rotation_z(75_f32.to_radians())
+            * glam::Mat4::from_rotation_x(45_f32.to_radians())
+    }
+
+    /// The rectangle from `corner` along `edges`, which faces `normal`.
+    fn rectangle(
+        corner: glam::Vec3,
+        edges: [glam::Vec3; 2],
+        normal: glam::Vec3,
+    ) -> [DrawnTriangle; 2] {
+        let [near, far] = edges.map(|edge| corner + edge);
+        let opposite = near + edges[1];
+        [[corner, near, opposite], [corner, opposite, far]].map(|corners| DrawnTriangle {
+            corners: corners.map(|position| (view_projection() * position.extend(1.0)).to_array()),
+            normal: normal.extend(0.0).to_array(),
+        })
+    }
+
+    fn floor() -> [DrawnTriangle; 2] {
+        rectangle(
+            glam::vec3(-60.0, FLOOR_Y, -60.0),
+            [120.0 * glam::Vec3::X, 120.0 * glam::Vec3::Z],
+            glam::Vec3::Y,
+        )
+    }
+
+    fn wall() -> [DrawnTriangle; 2] {
+        rectangle(
+            glam::vec3(-60.0, FLOOR_Y, WALL_Z),
+            [120.0 * glam::Vec3::X, WALL_HEIGHT_METRES * glam::Vec3::Y],
+            glam::Vec3::Z,
+        )
+    }
+
+    /// The visibility the pass writes at each pixel of `surfaces`, rows top
+    /// first.
+    fn visibilities(context: &GpuContext, surfaces: &[DrawnTriangle]) -> Vec<f32> {
+        let device = &context.device;
+        let memory = gpu_memory(context);
+        let shared = shared_buffers(device, &memory);
+        let camera = CameraUniform {
+            view_proj: view_projection().to_cols_array_2d(),
+            pixel_size_per_metre: 2.0 * (0.5 * FIELD_OF_VIEW).tan() / SIDE as f32,
+            ..CameraUniform::default()
+        };
+        context
+            .queue
+            .write_buffer(&shared.camera, 0, bytemuck::bytes_of(&camera));
+        let render_targets = RenderTargets::new(device, &memory, SIDE, SIDE);
+        draw_surfaces(context, &render_targets, surfaces);
+        let pass = ContactPass::new(device, &shared);
+        let target_groups = pass.target_groups(device, &render_targets);
+        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        pass.record(&mut encoder, &target_groups, &mut None);
+        context.queue.submit([encoder.finish()]);
+        read_texels(context, render_targets.contact(), 0)
+    }
+
+    /// How far from the wall, in metres, the floor under each pixel's centre
+    /// lies, rows top first; negative past the wall.
+    fn floor_distances_from_wall() -> Vec<f32> {
+        let from_clip = view_projection().inverse();
+        let clip = |pixel: u32| (pixel as f32 + 0.5) / SIDE as f32 * 2.0 - 1.0;
+        (0..SIDE * SIDE)
+            .map(|pixel| {
+                let on_near_plane = glam::vec3(clip(pixel % SIDE), -clip(pixel / SIDE), 1.0);
+                let ray = from_clip.project_point3(on_near_plane);
+                ray.z * FLOOR_Y / ray.y - WALL_Z
+            })
+            .collect()
     }
 }

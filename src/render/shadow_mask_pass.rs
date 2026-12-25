@@ -393,7 +393,8 @@ impl ShadowMaskPass {
 mod tests {
     use super::*;
     use crate::assets::pools::tests::gpu_context;
-    use crate::render::depth_pyramid_pass::tests::{draw_depth, read_depth_samples};
+    use crate::render::depth_pyramid_pass::tests::read_depth_samples;
+    use crate::render::drawn_surfaces::{DrawnTriangle, draw_surfaces};
     use crate::stats::gpu_memory::tests::gpu_memory;
 
     /// One triangle over the whole target, its depth rising across it and
@@ -415,7 +416,11 @@ mod tests {
             [3.0, -1.0, 0.8, 1.0],
             [-1.0, 3.0, 0.5, 1.0],
         ];
-        draw_depth(&context, &render_targets, &[corners]);
+        let triangle = DrawnTriangle {
+            corners,
+            normal: [0.0, 0.0, 1.0, 0.0],
+        };
+        draw_surfaces(&context, &render_targets, &[triangle]);
         let samples = read_depth_samples(&context, render_targets.depth());
 
         // z = 0.2 + 0.15 (x + 1) + 0.075 (y + 1) through the corners, in

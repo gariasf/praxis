@@ -130,7 +130,7 @@ pub(crate) mod tests {
     use super::*;
     use crate::assets::pools::tests::{gpu_context, read_storage};
     use crate::gpu::GpuContext;
-    use crate::render::targets;
+    use crate::render::drawn_surfaces::{DrawnTriangle, draw_surfaces};
     use crate::stats::gpu_memory::tests::gpu_memory;
 
     /// The pass, bound to render targets created at an odd size, so
@@ -172,11 +172,12 @@ pub(crate) mod tests {
             ([0.5, 0.4], 0.3, 0.9),
             ([-0.6, -0.5], 0.3, 0.3),
         ]
-        .map(|([x, y], half_width, depth)| {
-            [[-1.0, -1.0], [1.0, -1.0], [0.0, 1.0]]
-                .map(|[across, up]| [x + across * half_width, y + up * half_width, depth, 1.0])
+        .map(|([x, y], half_width, depth)| DrawnTriangle {
+            corners: [[-1.0, -1.0], [1.0, -1.0], [0.0, 1.0]]
+                .map(|[across, up]| [x + across * half_width, y + up * half_width, depth, 1.0]),
+            normal: [0.0, 0.0, 1.0, 0.0],
         });
-        draw_depth(context, &render_targets, &triangles);
+        draw_surfaces(context, &render_targets, &triangles);
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
         pass.record(&mut encoder, &target_groups, &mut None);
         context.queue.submit([encoder.finish()]);
@@ -200,78 +201,6 @@ pub(crate) mod tests {
         }
         // Not all background: the large triangle covers whole texels.
         assert!(expected.iter().flatten().any(|&depth| depth > 0.0));
-    }
-
-    /// Draws `triangles`, each three clip-space corners, into the depth
-    /// target of `render_targets`, as the depth pre-pass draws: cleared to
-    /// 0, keeping the nearest.
-    pub(crate) fn draw_depth(
-        context: &GpuContext,
-        render_targets: &RenderTargets,
-        triangles: &[[[f32; 4]; 3]],
-    ) {
-        let device = &context.device;
-        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("Test Depth"),
-            source: wgpu::ShaderSource::Wgsl(
-                "@group(0) @binding(0) var<storage, read> corners: array<vec4<f32>>;
-                @vertex
-                fn corner(@builtin(vertex_index) index: u32) -> @builtin(position) vec4<f32> {
-                    return corners[index];
-                }"
-                .into(),
-            ),
-        });
-        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("Test Depth"),
-            layout: None,
-            vertex: wgpu::VertexState {
-                module: &module,
-                entry_point: Some("corner"),
-                buffers: &[],
-                compilation_options: wgpu::PipelineCompilationOptions::default(),
-            },
-            fragment: None,
-            primitive: wgpu::PrimitiveState::default(),
-            depth_stencil: Some(targets::depth_stencil_state()),
-            multisample: wgpu::MultisampleState {
-                count: targets::SAMPLE_COUNT,
-                ..wgpu::MultisampleState::default()
-            },
-            multiview_mask: None,
-            cache: None,
-        });
-        let corners = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("Test Depth Corners"),
-            size: size_of_val(triangles) as u64,
-            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-        context
-            .queue
-            .write_buffer(&corners, 0, bytemuck::cast_slice(triangles));
-        let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("Test Depth"),
-            layout: &pipeline.get_bind_group_layout(0),
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: corners.as_entire_binding(),
-            }],
-        });
-        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("Test Depth"),
-            color_attachments: &[],
-            depth_stencil_attachment: Some(render_targets.depth_attachment()),
-            occlusion_query_set: None,
-            timestamp_writes: None,
-            multiview_mask: None,
-        });
-        render_pass.set_pipeline(&pipeline);
-        render_pass.set_bind_group(0, &bind_group, &[]);
-        render_pass.draw(0..3 * triangles.len() as u32, 0..1);
-        drop(render_pass);
-        context.queue.submit([encoder.finish()]);
     }
 
     /// Each level of a pyramid of the minimum of `samples`, those of a
@@ -345,7 +274,11 @@ pub(crate) mod tests {
 
     /// The texels of `level`, a view of level `index` alone of an R32Float
     /// texture, rows top first.
-    fn read_texels(context: &GpuContext, level: &wgpu::TextureView, index: u32) -> Vec<f32> {
+    pub(crate) fn read_texels(
+        context: &GpuContext,
+        level: &wgpu::TextureView,
+        index: u32,
+    ) -> Vec<f32> {
         let size = level
             .texture()
             .size()
