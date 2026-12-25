@@ -14961,3 +14961,112 @@ url = "https://docs.godotengine.org/en/4.7/tutorials/3d/global_illumination/usin
 section = "Godot Engine documentation (4.7), Signed distance field global illumination (SDFGI), SDFGI caveats"
 quote = '''SDFGI has some downsides due to its cascaded nature. When the camera moves, cascade shifts may be visible in indirect lighting.'''
 checked = 2026-12-22
+
+["leblanc-conte-2025-acs-rays-to-the-probe-range"]
+url = "https://advances.realtimerendering.com/s2025/content/Advances%202025%20-%20Raytracing%20the%20world%20of%20Assassin's%20Creed%20Shadows.pdf#page=54"
+section = "Leblanc and Conte (Ubisoft), Ray Tracing the World of Assassin's Creed Shadows, SIGGRAPH 2025 Advances, slide on the diffuse rays' tracing (PDF p. 54), with speaker notes"
+quote = '''1 ray per pixel at quarter resolution [...] Trace cascade probe range * 2 [...] The farther the position is from the camera, the farther the ray will be cast.'''
+checked = 2026-12-25
+
+["leblanc-conte-2025-acs-finer-probes-too-expensive"]
+url = "https://advances.realtimerendering.com/s2025/content/Advances%202025%20-%20Raytracing%20the%20world%20of%20Assassin's%20Creed%20Shadows.pdf#page=133"
+section = "Leblanc and Conte (Ubisoft), Ray Tracing the World of Assassin's Creed Shadows, SIGGRAPH 2025 Advances, slide Limitations of the current algorithm (PDF p. 133), with speaker notes"
+quote = '''Need more probe resolution and smaller grid spacing, but too expensive with uniform probe distribution in the cascades'''
+checked = 2026-12-25
+
+["kuenlin-2024-snowdrop-rays-to-twice-the-spacing"]
+url = "https://media.gdcvault.com/gdc2024/Slides/GDC+slide+presentations/Kuenlib_Quentin_Raytracing_In_Snowdrop.pdf#page=25"
+section = "Kuenlin (Massive Entertainment), Raytracing in Snowdrop, GDC 2024 Advanced Graphics Summit, slides on the traced GI's rays (PDF p. 25), its misses (p. 28) and its cost (p. 61), with speaker notes"
+quote = '''we simply sample a random direction using a cosine weighted hemisphere distribution. [...] The ray range is based on the probe spacing in the highest cascade available where we start the ray. [...] if the ray starts in the finest cascade, the ray range will be 2x2m=4m. [...] we sample the probe cache using the ray direction as sampling direction.'''
+checked = 2026-12-25
+cost = '''Xbox Series X @1440p Xbox Series S @960p* [...] RTX 4080 @2160p [...] 1.554ms [47%] [...] 1.991ms [60%] [...] 1.283ms [50%] [...] 3.273ms [...] 3.330ms [...] 2.568ms [...] RTGI traced at ¼ resolution'''
+
+["mcguire-2012-scalable-ambient-obscurance"]
+url = "https://research.nvidia.com/sites/default/files/pubs/2012-06_Scalable-Ambient-Obscurance/McGuire12SAO.pdf#page=2"
+section = "McGuire, Mara and Luebke, Scalable Ambient Obscurance, HPG 2012, §1 (p. 2) and Table 2 (p. 5)"
+quote = '''AlchemyAO can only sample a 0.1 m radius in 2.3 ms [...] the new SAO algorithm can sample a large 1.5 m radius in the same execution time, capturing more global occlusion.'''
+checked = 2026-12-25
+
+["hoang-low-2012-multi-resolution-ao"]
+url = "https://www.comp.nus.edu.sg/~lowkl/publications/mssao_visual_computer_2012.pdf"
+section = "Hoang and Low, Efficient Screen-Space Approach to High-Quality Multi-Scale Ambient Occlusion, The Visual Computer 28(3), 2012, abstract (p. 1), §4 (p. 4) and §5 with Table 7 (p. 11)"
+quote = '''Temporal incoherence caused by using coarse resolutions is solved with an optional temporal filtering pass. [...] We combine occlusion values using the maximum value across all hemispheres. [...] with a large AO radius of influence, small, sharp details that can otherwise be captured using a smaller radius of influence, are gone.'''
+checked = 2026-12-25
+cost = '''Downsampling: 1.3 ms; Bilateral Filtering: 0.9 ms; Sampling: 4.0 ms; Temporal Filtering: 0.2 ms [...] at 512x512 pixels on a GeForce 460M GTX graphics card.'''
+
+["timonen-2013-far-field-ao"]
+url = "http://wili.cc/research/ffao/ffao.pdf"
+section = "Timonen, Screen-Space Far-Field Ambient Obscurance, HPG 2013, Fig. 1 and §1 (pp. 1-2), and Table 4 with the text on joining a near-field method (pp. 8-9)"
+quote = '''Constant time, unbounded radius (the effect may span the entire screen) [...] the nearfield method should be executed first and provide the maximum horizon angles from the near-field range'''
+checked = 2026-12-25
+cost = '''total (with blur) 4.28 (4.62) ms [...] 1280(+256) × 720(+144) [...] Radeon 7970'''
+
+["boisse-2023-gi-1.0-near-and-far"]
+url = "https://arxiv.org/pdf/2310.19855v1#page=11"
+section = "Boissé, Bordes, Dufay, Pannetier and others (AMD), GI-1.0: A Fast Scalable Two-Level Radiance Caching Scheme for Real-Time Global Illumination, arXiv 2310.19855v1 (2023), §3.1 Combining Near and Far Fields and §3.2 Horizon-Based Occlusion (p. 11)"
+quote = '''we only add global illumination from screen-space techniques where the high-frequency information is missing. [...] we create a mask using a bent cone, which is a cone centered on the bent normal with an aperture angle derived from the ambient occlusion. [...] we only compute one slice per frame using a few steps.'''
+checked = 2026-12-25
+
+["arikan-2005-near-and-far-fields"]
+url = "http://graphics.berkeley.edu/papers/Arikan-FAD-2005-07/Arikan-FAD-2005-07.pdf"
+section = "Arikan, Forsyth and O'Brien, Fast and Detailed Approximate Global Illumination by Irradiance Decomposition, SIGGRAPH 2005, §1 Introduction (p. 1)"
+quote = '''splits the irradiance integral into separate farand near-field components that can then be approximated individually. As the name suggests, the far-field term accounts for the power coming from distant surfaces, while the near-field term accounts for the reflections and occlusions due to nearby geometry.'''
+checked = 2026-12-25
+
+["jin-2026-occlusion-point-reuse"]
+url = "https://arxiv.org/pdf/2607.23122v1"
+section = "Jin, Su, Lin and others, Occlusion-Point Reuse for Ray-Traced Ambient Occlusion and Shadow, arXiv 2607.23122v1 (2026-07-25), §6 and Table 1 (pp. 5-6), §7 Limitations (p. 8), Fig. 7's text and Table 7 (appendix J.2)"
+quote = '''Equal-time RTAO comparison. Each value is the average RelMSE ratio to no-reuse RTAO [...] Average [...] 0.77x [...] 0.60x [...] 0.54x [...] 1.27x [...] with its temporal component disabled [...] the reuse pattern can introduce block-like artifacts when that assumption fails.'''
+checked = 2026-12-25
+cost = '''NVIDIA RTX 3080 GPU. [...] we render at 1080p [...] Per-scene estimated 1-spp RTAO pass time in milliseconds. [...] Bathroom [...] 0.180 [...] BistroExterior [...] 0.382 [...] about 4 ms, so the equal-time budget is about 6 ms in total'''
+
+["mehta-2013-axis-aligned-indirect"]
+url = "https://cseweb.ucsd.edu/~ravir/filtering_GI_final.pdf"
+section = "Mehta, Wang, Ramamoorthi and Durand, Axis-Aligned Filtering for Interactive Physically-Based Diffuse Indirect Lighting, SIGGRAPH 2013, Fig. 1's caption and abstract (p. 1)"
+quote = '''with an average of 63 Monte Carlo (adaptive) samples per pixel (spp) [...] Our method enables 5−8× reduced sampling rates and wall clock times, and converges to ground truth as more samples are added.'''
+checked = 2026-12-25
+
+["liu-2019-hit-distance-footprint"]
+url = "https://www.realtimerendering.com/raytracinggems/unofficial_RayTracingGems_v1.9.pdf#page=341"
+section = "Liu, Llamas, Cañada and Kelly, Cinematic Rendering in UE4 with Real-Time Ray Tracing and Denoising, Ray Tracing Gems (2019), ch. 19, §19.3.3.4, p. 314"
+quote = '''we apply a world-space spatial kernel with footprint derived from hit distance as proposed by Mehta et al. Adapting the filter size with hit distance avoids over blurring details in the indirect lighting and keeps features such as indirect shadows sharper.'''
+checked = 2026-12-25
+
+["gautron-2020-hashed-ray-traced-ao"]
+url = "https://doi.org/10.1145/3388767.3407375"
+section = "Gautron (NVIDIA), Real-Time Ray-Traced Ambient Occlusion of Complex Scenes using Spatial Hashing, SIGGRAPH 2020 Talks, §§1-6 and Table 1"
+quote = '''The hash map is reused across frames for temporal coherence. [...] For each point we allocate 4 cells: one at the target feature size, and 3 successive coarser sizes. [...] up to a maximum of 1000 samples per hash cell. [...] Being world-space by nature, it avoids the pitfalls of screen-space occlusion and denoising techniques.'''
+checked = 2026-12-25
+cost = '''rendering 3 CAD scenes at 1080p resolution on an NVIDIA Quadro RTX8000 [...] tracing 10 rays per pixel [...] HRTAO 0s (ms), nav. (ms): Vancouver Exterior: 8.3, 2.0; Endeavor Interior: 30.5, 2.5; Servers: 14.3, 1.6'''
+
+["mcguire-2017-light-field-probes-trace"]
+url = "https://research.nvidia.com/sites/default/files/pubs/2017-02_Real-Time-Global-Illumination/light-field-probes-final.pdf#page=6"
+section = "McGuire, Mara, Nowrouzezahrai and Luebke, Real-Time Global Illumination using Precomputed Light Field Probes, I3D 2017, §1's contributions (p. 1), §5 Results (p. 6) and Figure 11's caption"
+quote = '''a world-space ray tracing algorithm using light field probes that can be invoked directly from a shader [...] We render all results at 1920×1080 on a GeForce 1080 with 1024²'''
+checked = 2026-12-25
+cost = '''(a) Our ray-cast indirect illumination [13ms]'''
+
+["quilez-box-occlusion"]
+url = "https://iquilezles.org/articles/boxocclusion/"
+section = "Quilez, Box occlusion (article), Analytic occlusion for a box, with its listing, and Analytic occlusion for a clipped box; the site's index states its code snippets are under the MIT license"
+quote = '''In the same way you can compute analytic occlusion for spheres, you can also compute it for boxes. [...] So the above formula needs to be computed only 12 times, if the implementation is branchless. [...] If you expect your box to be only partially visible then the strategy has to change a little bit'''
+checked = 2026-12-25
+
+["reed-2012-infamous-2-ao-fields"]
+url = "https://www.reedbeta.com/talks/aofields/Ambient_Occlusion_Fields_and_Decals_in_Infamous_2.pdf"
+section = "Reed (Sucker Punch Productions), Ambient Occlusion Fields and Decals in Infamous 2, GDC 2012, speaker notes of slides 5, 9, 16, 19 and 56"
+quote = '''There’s a gap between baked AO and SSAO, where neither approach is very well-suited for occlusion on the medium scale [...] Each voxel in that texture stores an occlusion cone representing how the car looks from that point. [...] We don’t do anything special to work around doubleblending issues [...] The car was the largest one in our game, at 32x16x8.'''
+checked = 2026-12-25
+cost = '''in a typical frame of Infamous 2 there are anywhere from 20 to 100 fields and decals being drawn. These typically take 0.3 to 1 ms on PS3, although in occasional bad cases they can get up to 2.3 ms.'''
+
+["cryengine-height-map-ao"]
+url = "https://www.cryengine.com/docs/static/engines/cryengine-3/categories/1114113/pages/21890652"
+section = "Crytek, CRYENGINE 3 Manual, Height Map Based Ambient Occlusion: Overview and Usage (documentation only)"
+quote = '''an extremely efficient, yet highly approximate large scale ambient occlusion solution for outdoor environments. [...] By default the evaluation is performed at quarter display resolution [...] checkbox which will locally disable Height Map AO inside the volume.'''
+checked = 2026-12-25
+
+["wright-2022-lumen-contact-ao"]
+url = "https://advances.realtimerendering.com/s2022/SIGGRAPH2022-Advances-Lumen-Wright%20et%20al.pdf#page=154"
+section = "Wright, Narkowicz and Kelly (Epic Games), Lumen: Real-time Global Illumination in Unreal Engine 5, SIGGRAPH 2022 Advances, slides on the Final Gather (PDF pp. 154-160), with speaker notes"
+quote = '''Screen Space Radiance Cache which is operating at 1/16th resolution in each dimension. [...] They’re uniformly placed except where there’s detailed geometry, where we subdivide the grid and place more. [...] Finally here’s what it looks like with Contact AO, which is making up for some shadowing detail that we lost by downsampling the Screen Radiance Cache.'''
+checked = 2026-12-25
