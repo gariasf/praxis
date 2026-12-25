@@ -9,7 +9,6 @@ use crate::render::interior_volumes::{
     INTERIOR_BOX_CAPACITY, INTERIOR_OPENING_CAPACITY, InteriorBox, InteriorOpeningData,
 };
 use crate::render::light_grid::LightGrid;
-use crate::render::occlusion_prototype::OcclusionOptions;
 use crate::render::probes::{
     CASCADE_COUNT, CASCADE_SPACINGS_METRES, CascadePlace, Cascades, IRRADIANCE_SIDE_TEXELS,
     LOOKUP_LAGS_SPACINGS, LookupCentre, PROBE_COUNT, anchored_position, lookup_reach_spacings,
@@ -735,16 +734,21 @@ impl ProbeUpdatePass {
     /// has brought yet, or trace none of a reset's arrival, no Probe is
     /// filled. Frozen, with every Cascade filled, it records no update but
     /// counts it as one, so the Cascades follow the camera as they would.
+    /// With `light_grid_filled`, the frame's near rays have cleared the counts
+    /// and filled the Light grid.
     pub fn record(
         &mut self,
         encoder: &mut wgpu::CommandEncoder,
         ray_scene: &RayScene,
+        light_grid_filled: bool,
         timestamps: &mut Option<FrameTimestamps<'_>>,
         recorder: &mut FrameRecorder,
     ) {
-        encoder.clear_buffer(&self.counts, 0, None);
+        if !light_grid_filled {
+            encoder.clear_buffer(&self.counts, 0, None);
+        }
         if !self.frozen || first_unfilled(&self.cascade_uniforms).is_some() {
-            self.record_update(encoder, ray_scene, timestamps);
+            self.record_update(encoder, ray_scene, light_grid_filled, timestamps);
             recorder.counters.draw_calls += 3;
             recorder.counters.probes_updated[self.updated_cascade] = PROBES_PER_FRAME;
             recorder.counters.probe_rays_traced = PROBE_RAYS_PER_FRAME;
@@ -772,6 +776,7 @@ impl ProbeUpdatePass {
         &self,
         encoder: &mut wgpu::CommandEncoder,
         ray_scene: &RayScene,
+        light_grid_filled: bool,
         timestamps: &mut Option<FrameTimestamps<'_>>,
     ) {
         let (trace_writes, blend_writes) = timestamps
@@ -786,7 +791,7 @@ impl ProbeUpdatePass {
             pass.set_pipeline(&self.schedule_pipeline);
             pass.set_bind_group(PROBE_SCHEDULE_INPUTS.index, &self.schedule_bind_group, &[]);
             pass.dispatch_workgroups(1, 1, 1);
-            if !OcclusionOptions::from_environment().traces() {
+            if !light_grid_filled {
                 self.light_grid.record(&mut pass);
             }
             pass.set_pipeline(&self.trace_pipeline);

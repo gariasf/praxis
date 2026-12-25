@@ -46,6 +46,10 @@ commit=$(git rev-parse HEAD)
 suffix=
 [ "${OS:-}" = Windows_NT ] && suffix=.exe
 if [ "$(cat "$results/commit.txt" 2>/dev/null)" != "$commit" ]; then
+    if ls "$results"/*/*.md >/dev/null 2>&1; then
+        echo "$results holds another commit's reports: name a new directory" >&2
+        exit 1
+    fi
     for feature in default wide-finest-cascade half-metre-cascade; do
         features=()
         [ "$feature" = default ] || features=(--features "$feature")
@@ -90,9 +94,13 @@ for backend in $backends; do
             wait_for_quiet_machine
             echo "$(date +%T) $backend round $round $variant"
             # shellcheck disable=SC2086
-            env "${environment[@]}" "$results/praxis-$feature$suffix" bench "$output" "${publishing[@]}" \
-                --skip-aliasing $scenes > "$output.log" 2>&1 || echo "$(date +%T) failed: $output.log"
-            "$results/praxis-$feature$suffix" report "$output" > "$output.md" 2>&1
+            rm -rf "$output" "$output.md"
+            if env "${environment[@]}" "$results/praxis-$feature$suffix" bench "$output" "${publishing[@]}" \
+                --skip-aliasing $scenes > "$output.log" 2>&1; then
+                "$results/praxis-$feature$suffix" report "$output" > "$output.md" 2>&1
+            else
+                echo "$(date +%T) failed: $output.log"
+            fi
         done
     done
 done

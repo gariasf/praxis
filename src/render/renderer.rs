@@ -739,7 +739,11 @@ impl Renderer {
         );
         let contact_pass = ContactPass::new(&device, &shared_buffers, cascades_buffer);
         let near_ray_pass = (probe_update.as_ref())
-            .filter(|_| OcclusionOptions::from_environment().traces())
+            .filter(|_| {
+                switches.shadow_rays
+                    && switches.contact_term
+                    && OcclusionOptions::from_environment().traces()
+            })
             .map(|probe_update| NearRayPass::new(&device, ray_scene.layout(), probe_update));
         let depth_pyramid_pass = DepthPyramidPass::new(&device);
         let tonemapping_pass =
@@ -1099,6 +1103,11 @@ impl Renderer {
                 &mut timestamps,
             );
             if self.contact_term {
+                if let Some(probe_update) = &self.probe_update
+                    && self.near_ray_pass.is_some()
+                {
+                    encoder.clear_buffer(probe_update.counts(), 0, None);
+                }
                 self.contact_pass.record(
                     &mut encoder,
                     &self.bound_targets.contact,
@@ -1147,7 +1156,13 @@ impl Renderer {
             if self.uploads_lost_this_frame {
                 encoder.clear_buffer(probe_update.counts(), 0, None);
             } else {
-                probe_update.record(&mut encoder, &self.ray_scene, &mut timestamps, recorder);
+                probe_update.record(
+                    &mut encoder,
+                    &self.ray_scene,
+                    self.near_ray_pass.is_some(),
+                    &mut timestamps,
+                    recorder,
+                );
             }
         }
         // Untimed, after the passes the frame's GPU time spans.
