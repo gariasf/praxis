@@ -13,6 +13,10 @@ const MULTIPLE_SCATTERING_SAMPLES: f32 = 20.0;
 // Hillaire's sample counts for the sky view, by the ray's length.
 const SKY_VIEW_SAMPLES_MIN: f32 = 4.0;
 const SKY_VIEW_SAMPLES_MAX: f32 = 14.0;
+// Where in its step a sample stands, as a share of the step: Hillaire's
+// [ref:hillaire-2020-sample-in-step], and the sky view's few long steps' own.
+const SKY_SAMPLE_OFFSET: f32 = 0.3;
+const SKY_VIEW_SAMPLE_OFFSET: f32 = 0.45;
 // Longer than any ray through the atmosphere.
 const SKY_WHOLE_RAY_KM: f32 = 2.0 * SKY_TOP_RADIUS_KM;
 
@@ -77,6 +81,7 @@ fn integrate_scattered_luminance(
         floored_samples = floor(samples);
         floored_length = march_length * floored_samples / samples;
     }
+    let sample_offset = select(SKY_SAMPLE_OFFSET, SKY_VIEW_SAMPLE_OFFSET, variable_samples);
     let view_sun_cosine = dot(direction, sun);
     let rayleigh_phase = select(sky_rayleigh_phase(view_sun_cosine), 1.0 / (4.0 * PI), isotropic);
     let mie_phase = select(sky_mie_phase(view_sun_cosine), 1.0 / (4.0 * PI), isotropic);
@@ -91,7 +96,7 @@ fn integrate_scattered_luminance(
             end *= march_length;
         }
         let step_length = end - start;
-        let point = position + direction * (start + 0.3 * step_length);
+        let point = position + direction * (start + sample_offset * step_length);
         let point_radius = length(point);
         let medium = sky_medium(point_radius);
         let sun_zenith_cosine = dot(sun, point) / point_radius;

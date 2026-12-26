@@ -7483,6 +7483,12 @@ section = "sebh/UnrealEngineSkyAtmosphere, LICENSE at commit 183ead5bdacc701b3b6
 quote = '''MIT License Copyright (c) 2020 Epic Games, Inc. Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction'''
 checked = 2026-12-22
 
+["hillaire-2020-sample-in-step"]
+url = "https://github.com/sebh/UnrealEngineSkyAtmosphere/blob/183ead5bdacc701b3b626347a680a2f3cd3d4fbd/Resources/RenderSkyRayMarching.hlsl#L112-L135"
+section = "sebh/UnrealEngineSkyAtmosphere at commit 183ead5bdacc701b3b626347a680a2f3cd3d4fbd, Resources/RenderSkyRayMarching.hlsl, IntegrateScatteredLuminance, lines 112 and 135; no comment or section of the paper gives the reason for 0.3"
+quote = '''const float SampleSegmentT = 0.3f; [...] t = t0 + (t1 - t0)*SampleSegmentT;'''
+checked = 2026-12-26
+
 ["hillaire-2020-earth-atmosphere"]
 url = "https://github.com/sebh/UnrealEngineSkyAtmosphere/blob/183ead5bdacc701b3b626347a680a2f3cd3d4fbd/Application/SkyAtmosphereCommon.cpp#L16-L47"
 section = "sebh/UnrealEngineSkyAtmosphere at commit 183ead5bdacc701b3b626347a680a2f3cd3d4fbd, Application/SkyAtmosphereCommon.cpp, SetupEarthAtmosphere, lines 16-20, 34-35, 39-42 and 45-47: the ozone layers are a tent rising from 0 at 10 km to 1 at 25 km and falling to 0 at 40 km"

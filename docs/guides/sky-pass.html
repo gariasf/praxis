@@ -299,7 +299,7 @@ result.transmittance *= step_transmittance;</code></pre>
   <p>Within a step the scattered light is itself dimmed on its way out. The division by the extinction is that integral in closed form, for air that is even over the step, so a long step through dense air does not overshoot.</p>
   <p>The stages call it in three ways:</p>
   <ul>
-    <li><b>Steps by length.</b> With <code>variable_samples</code>, a ray takes from 4 to 14 steps, 14 from 100 km on, that end at distances growing by the square of their index, so the dense air near the camera gets short ones. The sky view and the light at the ground use it.</li>
+    <li><b>Steps by length.</b> With <code>variable_samples</code>, a ray takes from 4 to 14 steps, 14 from 100 km on, that end at distances growing by the square of their index, so the dense air near the camera gets short ones. Each is sampled at 0.45 of its length, <code>SKY_VIEW_SAMPLE_OFFSET</code>: on a ray that climbs the air thins along every step, and a sample nearer its start takes it too dense. The sky view and the light at the ground use it.</li>
     <li><b>The ground's light.</b> With <code>ground</code>, a ray that ends on the planet adds the sunlight the planet sends back, as a matt surface of albedo <code>GROUND_ALBEDO</code>, 0.3.</li>
     <li><b>Even scattering.</b> With <code>isotropic</code>, light scatters evenly in all directions and the multiple-scattering table is left out, which is what building that table needs.</li>
   </ul>
