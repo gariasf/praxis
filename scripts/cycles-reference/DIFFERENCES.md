@@ -203,6 +203,14 @@ construction:
   does the same from the planet, but the scene's own ground lies over it
   near the camera, with its own albedo.
 
+Until 2026-12-26 the reference's own sky was wrong: Cycles gave Rayleigh's
+and Mie's phase functions one colour, which left the light its air scatters
+once 23% too dark in red and 29% too bright in blue 1.5° above the sun, and
+the open sky of `town` 59, which looks away from the sun, 30% too bright in red
+and 6% too dark in blue. This page's figures read under the atmosphere were
+taken before. The correction moves no region the gallery judges by more than
+0.05 EV.
+
 ## Highlights widened by specular antialiasing and Toksvig
 
 Tag: `deliberate until shading takes more than one sample per pixel`.
