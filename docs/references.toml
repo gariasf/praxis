@@ -14450,6 +14450,14 @@ section = "Intel, XeGTAO at commit a5b1686 (MIT), Source/Rendering/Shaders/XeGTA
 quote = '''#define XE_GTAO_DEFAULT_RADIUS_MULTIPLIER               (1.457f  )  // allows us to use different value as compared to ground truth radius to counter inherent screen space biases [...] const lpfloat effectRadius              = (lpfloat)consts.EffectRadius * (lpfloat)XE_GTAO_DEFAULT_RADIUS_MULTIPLIER;'''
 checked = 2026-12-09
 
+["xegtao-a5b1686-sample-positions"]
+url = "https://github.com/GameTechDev/XeGTAO/blob/a5b1686c7ea37788eeb3576b5be47f7c03db532c/Source/Rendering/Shaders/XeGTAO.hlsli#L458-L464"
+section = "Intel, XeGTAO at commit a5b1686 (MIT), Source/Rendering/Shaders/XeGTAO.hlsli, XeGTAO_MainPass, lines 458 to 464"
+quote = '''float2 sampleScreenPos0 = normalizedScreenPos + sampleOffset;
+                float  SZ0 = sourceViewspaceDepth.SampleLevel( depthSampler, sampleScreenPos0, mipLevel ).x;
+                float3 samplePos0 = XeGTAO_ComputeViewspacePosition( sampleScreenPos0, SZ0, consts );'''
+checked = 2026-12-26
+
 ["xegtao-a5b1686-noise"]
 url = "https://github.com/GameTechDev/XeGTAO/blob/a5b1686c7ea37788eeb3576b5be47f7c03db532c/README.md"
 section = "Intel, XeGTAO README at commit a5b1686 (MIT), Sampling noise"
