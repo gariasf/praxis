@@ -63,7 +63,7 @@ town 500 1075 970 40 160 0.95 shaded-facade
 house 1320 350 60 250 250 0.85 left-wall-upper
 house 1320 560 440 120 130 1.75 left-wall-corner
 house 1320 2100 640 250 80 0.90 wall-above-box
-house 1320 2480 560 60 300 1.10 wall-right-of-box
+house 1320 2480 560 60 300 1.15 wall-right-of-box
 house 1320 250 1050 300 150 0.95 floor-left
 house 1320 1500 1050 350 200 1.10 floor-middle
 house 1320 1520 40 800 360 0.50 room-b-sun-bounce

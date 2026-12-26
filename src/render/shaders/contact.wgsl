@@ -219,15 +219,17 @@ fn fast_acos(input: f32) -> f32 {
 }
 
 // The depth chain's view depth at `point`, in pixels, at `level`, its
-// nearest texel, clamped to the target's edge.
+// nearest texel; past the level's edge the background's, too far to occlude.
 fn chain_depth(point: vec2<f32>, level: u32, size: vec2<i32>) -> f32 {
-    let texel = clamp(vec2<i32>(floor(point / f32(1u << level))), vec2<i32>(0), level_size(size, level) - 1);
-    return textureLoad(contact_depths, texel, i32(level)).r;
+    // A negative texel wraps past every size.
+    let texel = vec2<u32>(vec2<i32>(floor(point / f32(1u << level))));
+    let depth = textureLoad(contact_depths, texel, i32(level)).r;
+    return select(BACKGROUND_VIEW_DEPTH, depth, all(texel < vec2<u32>(level_size(size, level))));
 }
 
-// XeGTAO's main pass (`XeGTAO_MainPass`) in camera-relative world space, at
-// the pixel of each lattice texel, at its nearest sample's interpolated
-// normal.
+// XeGTAO's main pass (`XeGTAO_MainPass`)
+// [ref:xegtao-a5b1686-sample-positions] in camera-relative world space, at the
+// pixel of each lattice texel, at its nearest sample's interpolated normal.
 @compute @workgroup_size(8, 8)
 fn horizon_contact(@builtin(global_invocation_id) invocation: vec3<u32>) {
     let size = vec2<i32>(textureDimensions(depth_target));

@@ -193,14 +193,12 @@ mod tests {
         );
     }
 
-    /// The second assertion holds a defect at its size: near the target's
-    /// sides the pass darkens a floor that recedes past them.
     #[test]
     fn an_open_floor_seen_at_a_slant_is_unoccluded() {
         let Some(context) = gpu_context() else {
             return;
         };
-        let open = visibilities(&context, &floor());
+        let open = visibilities(&context, &floor(), 1);
         let darkest = |margin: u32| {
             let inside = margin..SIDE - margin;
             (0..SIDE * SIDE)
@@ -212,7 +210,26 @@ mod tests {
         };
         let (inside, whole) = (darkest(16), darkest(0));
         assert!(inside >= 0.98, "{inside} away from the target's sides");
-        assert!((whole - 0.794).abs() <= 0.01, "{whole} over the target");
+        assert!(whole >= 0.97, "{whole} over the target");
+    }
+
+    /// What lies past the target's sides is out of the pass's sight, so the
+    /// sides only take occlusion away, but for the filter taps they cut off.
+    #[test]
+    fn a_floor_beside_a_wall_is_no_darker_than_on_a_wider_target() {
+        let Some(context) = gpu_context() else {
+            return;
+        };
+        let surfaces = [floor(), wall()].concat();
+        let own = visibilities(&context, &surfaces, 1);
+        let wider = visibilities(&context, &surfaces, 2);
+        for (pixel, (own, wider)) in (0..).zip(own.iter().zip(&wider)) {
+            let (column, row) = (pixel % SIDE, pixel / SIDE);
+            assert!(
+                own - wider >= -0.01,
+                "{own} at column {column} of row {row}, {wider} on the wider target"
+            );
+        }
     }
 
     /// A wall `h` high and endless to both sides fills
@@ -224,7 +241,7 @@ mod tests {
         let Some(context) = gpu_context() else {
             return;
         };
-        let visibilities = visibilities(&context, &[floor(), wall()].concat());
+        let visibilities = visibilities(&context, &[floor(), wall()].concat(), 1);
         let mut bands = [(0.0, 0.0); 6];
         for (visibility, distance) in visibilities.into_iter().zip(floor_distances_from_wall()) {
             if !(0.0..1.0).contains(&distance) {
@@ -255,8 +272,8 @@ mod tests {
         let Some(context) = gpu_context() else {
             return;
         };
-        let open = visibilities(&context, &floor());
-        let walled = visibilities(&context, &[floor(), wall()].concat());
+        let open = visibilities(&context, &floor(), 1);
+        let walled = visibilities(&context, &[floor(), wall()].concat(), 1);
         let pixels = open.iter().zip(&walled).zip(floor_distances_from_wall());
         let out_of_reach: Vec<_> = pixels
             .filter(|(_, distance)| *distance > OUT_OF_REACH_METRES)
@@ -307,27 +324,47 @@ mod tests {
     }
 
     /// The visibility the pass writes at each pixel of `surfaces`, rows top
-    /// first.
-    fn visibilities(context: &GpuContext, surfaces: &[DrawnTriangle]) -> Vec<f32> {
+    /// first, on a target `widening` times as wide and as high, cut to the
+    /// view's own pixels in its middle.
+    fn visibilities(context: &GpuContext, surfaces: &[DrawnTriangle], widening: u32) -> Vec<f32> {
         let device = &context.device;
         let memory = gpu_memory(context);
         let shared = shared_buffers(device, &memory);
+        let share = 1.0 / widening as f32;
+        let widened = glam::Mat4::from_scale(glam::vec3(share, share, 1.0));
+        let surfaces: Vec<_> = surfaces
+            .iter()
+            .map(|triangle| DrawnTriangle {
+                corners: triangle
+                    .corners
+                    .map(|corner| (widened * glam::Vec4::from_array(corner)).to_array()),
+                ..*triangle
+            })
+            .collect();
         let camera = CameraUniform {
-            view_proj: view_projection().to_cols_array_2d(),
+            view_proj: (widened * view_projection()).to_cols_array_2d(),
             pixel_size_per_metre: 2.0 * (0.5 * FIELD_OF_VIEW).tan() / SIDE as f32,
             ..CameraUniform::default()
         };
         context
             .queue
             .write_buffer(&shared.camera, 0, bytemuck::bytes_of(&camera));
-        let render_targets = RenderTargets::new(device, &memory, SIDE, SIDE);
-        draw_surfaces(context, &render_targets, surfaces);
+        let side = SIDE * widening;
+        let render_targets = RenderTargets::new(device, &memory, side, side);
+        draw_surfaces(context, &render_targets, &surfaces);
         let pass = ContactPass::new(device, &shared);
         let target_groups = pass.target_groups(device, &render_targets);
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
         pass.record(&mut encoder, &target_groups, &mut None);
         context.queue.submit([encoder.finish()]);
-        read_texels(context, render_targets.contact(), 0)
+        let texels = read_texels(context, render_targets.contact(), 0);
+        let margin = (side - SIDE) / 2;
+        (margin..margin + SIDE)
+            .flat_map(|row| {
+                let start = (row * side + margin) as usize;
+                texels[start..start + SIDE as usize].to_vec()
+            })
+            .collect()
     }
 
     /// How far from the wall, in metres, the floor under each pixel's centre
