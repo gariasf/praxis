@@ -248,7 +248,8 @@ scripts/gallery.sh             # the visual audit's capture gallery: each
                                  and with PRAXIS_BLENDER each scene's Cycles
                                  render beside it
 scripts/cycles-reference/      # the Cycles reference, Blender 5.2's Python:
-                                 calibrate.py checks its light units,
+                                 calibrate.py checks its light units and
+                                 its sky,
                                  render.py builds and renders what
                                  `praxis export-scene` writes, compare.py
                                  ports the display transform and compares;

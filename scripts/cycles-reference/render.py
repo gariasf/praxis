@@ -252,10 +252,26 @@ def atmosphere_material(atmosphere, centre):
 
     zero = (0.0, 0.0, 0.0)
     mie_absorption = atmosphere["mie_extinction"] - atmosphere["mie_scattering"]
-    rayleigh = coefficients("RAYLEIGH", scaled_vector(atmosphere["rayleigh_scattering"], rayleigh_density), zero)
+    # Cycles gives all the phase functions at a point the colour of their sum
+    # [ref:blender-5.2.3-volume-phase-weight], which would turn Mie's forward
+    # peak blue. So each point holds one of the two phase functions, drawn by
+    # its share of the scattering, for the whole of it.
+    rayleigh_mean = sum(atmosphere["rayleigh_scattering"]) / 3.0
+    rayleigh_scattered = math_node("MULTIPLY", rayleigh_density, rayleigh_mean)
+    scattered = math_node("MULTIPLY_ADD", mie_density, atmosphere["mie_scattering"], rayleigh_scattered)
+    draw = nodes.new("ShaderNodeTexWhiteNoise")
+    draw.noise_dimensions = "4D"
+    draw.inputs["W"].default_value = 1.0
+    links.new(geometry.outputs["Position"], draw.inputs["Vector"])
+    drawn_rayleigh = math_node("LESS_THAN", math_node("MULTIPLY", draw.outputs["Value"], scattered), rayleigh_scattered)
+    drawn_mie = math_node("SUBTRACT", 1.0, drawn_rayleigh)
+    rayleigh_colour = [value / rayleigh_mean for value in atmosphere["rayleigh_scattering"]]
+    rayleigh = coefficients(
+        "RAYLEIGH", scaled_vector(rayleigh_colour, math_node("MULTIPLY", scattered, drawn_rayleigh)), zero
+    )
     mie = coefficients(
         "DRAINE",
-        scaled_vector((atmosphere["mie_scattering"],) * 3, mie_density),
+        scaled_vector((1.0,) * 3, math_node("MULTIPLY", scattered, drawn_mie)),
         scaled_vector((mie_absorption,) * 3, mie_density),
     )
     mie.inputs["Anisotropy"].default_value = atmosphere["mie_asymmetry"]
@@ -263,9 +279,9 @@ def atmosphere_material(atmosphere, centre):
     ozone = coefficients("HENYEY_GREENSTEIN", zero, scaled_vector(atmosphere["ozone_absorption"], ozone_density))
 
     # Each density is at most 1, so no extinction anywhere passes this.
-    densest = atmosphere["mie_extinction"] + max(
-        rayleigh_scattering + ozone_absorption
-        for rayleigh_scattering, ozone_absorption in zip(atmosphere["rayleigh_scattering"], atmosphere["ozone_absorption"])
+    densest = mie_absorption + max(
+        (rayleigh_mean + atmosphere["mie_scattering"]) * colour + ozone_absorption
+        for colour, ozone_absorption in zip(rayleigh_colour, atmosphere["ozone_absorption"])
     )
     # Only the octree's bake shades with a zero ray direction.
     incoming_length = nodes.new("ShaderNodeVectorMath")

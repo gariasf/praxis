@@ -9,7 +9,7 @@
 # capture prints the tail of its log, under target/tmp/gallery/logs/.
 #
 # With PRAXIS_BLENDER naming a Blender 5.2 executable, it first checks the
-# Cycles reference's light units and display transform, then writes
+# Cycles reference's light units, sky and display transform, then writes
 # <scene>-frame-<n>-cycles.png beside each image of a scene that
 # `praxis export-scene` exports, rendered by scripts/cycles-reference/, and
 # <scene>-frame-<n>-cycles-difference.png: the capture dimmed, red where
@@ -117,7 +117,7 @@ if [[ -n "${PRAXIS_BLENDER:-}" ]]; then
     exit 1
   fi
   blender "$logs/calibrate.log" compare.py ramp
-  printf 'ok    %-34s light units and display transform\n' cycles-reference
+  printf 'ok    %-34s light units, sky and display transform\n' cycles-reference
 fi
 
 # reference <image name> <scene> <frame>: the Cycles render of a capture,
