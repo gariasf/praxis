@@ -27,8 +27,8 @@ import render  # noqa: E402
 
 TOLERANCE = 0.01
 WHITE = (1.0, 1.0, 1.0)
-# The scenes' atmosphere at the time of writing, in metres. Any whose Rayleigh
-# scattering is coloured and whose Mie scattering is grey serves the check.
+# In metres. Rayleigh's scattering has a colour here and Mie's has none, so a
+# sky that mixes the two fails the check.
 ATMOSPHERE = {
     "planet_radius": 6.36e6,
     "top_radius": 6.46e6,
@@ -142,9 +142,10 @@ def measured(scene, directory, name):
 
 def lands(name, luminance, expected):
     error = abs(luminance / expected - 1.0)
-    verdict = "FAIL" if error > TOLERANCE else "ok"
-    print(f"{verdict:<5} {name:<30} {luminance:.6f}, expected {expected:.6f} ({error:.2%} off)")
-    return error <= TOLERANCE
+    # Not `>`: a NaN must fail.
+    within = error <= TOLERANCE
+    print(f"{'ok' if within else 'FAIL':<5} {name:<30} {luminance:.6f}, expected {expected:.6f} ({error:.2%} off)")
+    return within
 
 
 def main():

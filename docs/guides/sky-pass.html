@@ -500,7 +500,7 @@ probe_rays[result_index] = vec4&lt;f32&gt;(sky_radiance, PROBE_MISS);</code></pr
   <h2>Limits</h2>
   <p><b>Three bands, so twilight is purple.</b> The atmosphere is held in red, green and blue. With the sun 4&deg; below the horizon, the prototype's sky lit the ground with about as much red as blue, where two spectral models give a third as much or less. By day it agreed with a spectral sky within 0.12 EV. No Reference scene has a sun that low.</p>
   <p><b>The scene casts no shadow in the air.</b> The march knows the planet's shadow and nothing of hills, buildings or roofs. The air in a closed room scatters sunlight as the air outside does, and there are no shafts of light.</p>
-  <p><b>A sun on the horizon is lit from its centre.</b> The march takes the sun as a point, so half a sun still lights the air in full. On the prototype the sky toward a sun at 0&deg; read 0.43 EV brighter than Cycles'.</p>
+  <p><b>A sun on the horizon is lit from its centre.</b> The march takes the sun as a point, so half a sun still lights the air in full. On the prototype the sky toward a sun at 0&deg; read 0.43 EV brighter than Cycles', about 0.32 EV of it an error in the Cycles reference, corrected since.</p>
   <p><b>One transmittance for three colours.</b> The haze dims red, green and blue alike, by their mean, where air takes more blue.</p>
   <p><b>One light for the whole ground.</b> The sun's and the sky's light at the ground are used at every height, so a surface high above it takes the ground's.</p>
   <p><b>A planet past the scene's edge.</b> A scene's ground is flat and ends; the tables' planet goes on to the horizon. Between the two the sky view shows that planet, matt ground of one grey, seen through the air.</p>
