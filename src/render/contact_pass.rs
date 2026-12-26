@@ -214,7 +214,7 @@ mod tests {
     }
 
     /// What lies past the target's sides is out of the pass's sight, so the
-    /// sides can only take occlusion away.
+    /// sides only take occlusion away, but for the filter taps they cut off.
     #[test]
     fn a_floor_beside_a_wall_is_no_darker_than_on_a_wider_target() {
         let Some(context) = gpu_context() else {
