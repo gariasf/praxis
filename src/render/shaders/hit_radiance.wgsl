@@ -32,7 +32,7 @@ fn hit_material(override_material: u32, mesh: u32, triangle: u32) -> u32 {
 
 // The surface a ray met: its position in the TLAS's frame, and its normal on the side the ray met.
 struct HitSurface {
-    // False for a hit on an Instance without a Mesh, whose other fields are zero.
+    // False, and every other field zero, for a hit on an Instance without a Mesh.
     has_mesh: bool,
     back_face: bool,
     position: vec3<f32>,

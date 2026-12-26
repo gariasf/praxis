@@ -139,8 +139,7 @@ const LIGHT_GRID: Part = part!("light_grid.wgsl");
 /// back that read no binding.
 const HIT_SHADING: Part = part!("hit_shading.wgsl");
 
-/// A ray's hit on the scene, and the light it sends back, for every pass
-/// that lights a hit.
+/// A ray's hit on the scene, and the light it sends back.
 const HIT_RADIANCE: Part = part!("hit_radiance.wgsl");
 
 /// GT7's tone mapping, under Polyphony's MIT notice.
@@ -288,8 +287,8 @@ pub const PROBE_TRACE: ShaderModule = ShaderModule {
         SHADING,
         LIGHT_GRID,
         HIT_SHADING,
-        ATMOSPHERE,
         HIT_RADIANCE,
+        ATMOSPHERE,
         SKY_VIEW,
         part!("probe_trace.wgsl"),
     ],
