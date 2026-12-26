@@ -85,7 +85,8 @@ run 51564962350). The RTX 2070 SUPER's are recorded at the same source hash
 by #1460, reported there, not gated. `town`'s Cycles Baseline is recorded
 again, 6.102 steps against 6.047: 25d6e890 (2026-12-22, #1437) moved it.
 Cycles' sky was corrected on 2026-12-26 (#1484), and against it `town` reads
-6.453 steps and `world` 14.358, where it read 13.692.
+6.453 steps and `world` 14.358, where it read 13.692. The sky's own march was
+corrected the same day (#1494): `town` reads 5.890 steps and `world` 14.136.
 
 ### Measurements
 

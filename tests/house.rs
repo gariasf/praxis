@@ -155,15 +155,15 @@ const HOUSE_CENTRE: DVec3 = DVec3::new(32.0, 0.0, 32.0);
 /// sky in its direction, which the Probe's 128 rays, weighed by their cosines
 /// to these texels 8.1° off the zenith, and the sky pass's 256 directions
 /// sample differently, most in red, where the haze about the sun is the
-/// largest share of the sky; on the M4 Pro they hold 6.8%, 5.0% and 2.4% over. In those that face down it
+/// largest share of the sky; on the M4 Pro they hold 6.9%, 5.0% and 2.3% over. In those that face down it
 /// holds what the sunlit yard sends back: in each channel its grass's base
 /// colour times the sky's light and the sun's at the ground, the luminous
 /// solar constant through the atmosphere, times the cosine of its angle from
 /// the zenith, 0.6/√1.01, within 7% in red, 6% in green and 12% in blue: on
-/// the M4 Pro they hold 5.5%, 4.4% and 9.8% over, and the misses within 8.6°
+/// the M4 Pro they hold 6.3%, 4.6% and 8.2% over, and the misses within 8.6°
 /// of the horizon or below it, where the sky and the atmosphere's ground past
-/// the yard's edge read brighter than the sky's mean, give 88%, 73% and 66%
-/// of that excess, as their reading the sky's mean shows. One 0.65 m above the roof,
+/// the yard's edge read brighter than the sky's mean, give most of that
+/// excess, as their reading the sky's mean shows. One 0.65 m above the roof,
 /// a Placement that draws the box Mesh, which names no Material, with
 /// plaster, holds from below the plaster's, within 6%, as the roof covers
 /// all but a twentieth.
@@ -204,7 +204,7 @@ fn a_probe_holds_the_sky_from_above_in_the_open_and_less_under_the_roof() {
     let mean_of = |texels, probe| colour_of(texels, probe)[1];
     let (up, down) = ([8 * 7 + 3, 8 * 7 + 4], [3, 4]);
     let (east, west) = ([8 * 3 + 7, 8 * 4 + 7], [8 * 3, 8 * 4]);
-    let sky_lux = [15_237.0, 17_616.0, 24_019.0];
+    let sky_lux = [13_470.0, 15_960.0, 22_580.0];
     let sun_lux = [103_159.0, 90_224.0, 72_649.0];
     let sunlit_ground_lux =
         [0, 1, 2].map(|channel| sky_lux[channel] + sun_lux[channel] * 0.6 / 1.01f32.sqrt());

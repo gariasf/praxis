@@ -201,14 +201,16 @@ construction:
 - **The ground beneath the sky.** praxis's tables bounce light into the sky
   off a planet of the atmosphere's ground albedo, 0.3, everywhere. Cycles'
   does the same from the planet, but the scene's own ground lies over it
-  near the camera, with its own albedo.
+  near the camera, with its own albedo. Over `world`'s green ground Cycles'
+  sky at frame 59 loses 31 to 40% of its red, 28 to 35% of its blue and 8 to
+  10% of its green to that, so it reads teal where praxis's stays blue.
 
 Until 2026-12-26 the reference's own sky was wrong: Cycles gave Rayleigh's
 and Mie's phase functions one colour, which left the light its air scatters
 once 23% too dark in red and 29% too bright in blue 1.5° above the sun, and
 the open sky of `town` 59, which looks away from the sun, 30% too bright in red
-and 6% too dark in blue. This page's figures read under the atmosphere were
-taken before. The correction moves no region the gallery judges by more than
+and 6% too dark in blue. This page's other figures read under the atmosphere
+were taken before. The correction moves no region the gallery judges by more than
 0.05 EV.
 
 ## Highlights widened by specular antialiasing and Toksvig
