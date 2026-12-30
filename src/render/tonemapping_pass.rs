@@ -223,7 +223,7 @@ mod tests {
             depth_or_array_layers: 1,
         };
         let memory = gpu_memory(&context);
-        let render_targets = RenderTargets::new(device, &memory, size.width, size.height);
+        let render_targets = RenderTargets::new(device, &memory, size.width, size.height, false);
         let mut staging = LoadStaging::new(device.clone());
         let pass = TonemappingPass::new(device, &memory, format, &mut staging);
         let target_groups = pass.target_groups(device, &render_targets);
@@ -302,7 +302,7 @@ mod tests {
             depth_or_array_layers: 1,
         };
         let memory = gpu_memory(&context);
-        let render_targets = RenderTargets::new(device, &memory, size.width, size.height);
+        let render_targets = RenderTargets::new(device, &memory, size.width, size.height, false);
         let mut staging = LoadStaging::new(device.clone());
         let pass = TonemappingPass::new(device, &memory, TARGET_FORMAT, &mut staging);
         staging.submit(&context.queue);

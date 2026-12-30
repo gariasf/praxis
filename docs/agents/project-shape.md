@@ -151,6 +151,10 @@ src/
                                  pass that finds, from the depth target
                                  and surface normals, the contact term
                                  the lit pass scales indirect light by;
+                                 near_ray_pass: with the near_rays Render
+                                 switch, the short rays the contact pass
+                                 traces first, from a pixel of each tile,
+                                 and their filter;
                                  depth_pyramid_pass: the compute pass
                                  that reduces the pre-pass's depth into
                                  the depth pyramid, ADR 0019's Hi-Z

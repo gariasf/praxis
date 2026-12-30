@@ -7,6 +7,7 @@
 //! display space (`resolve_weighted`, hdr.wgsl).
 
 use crate::render::contact_pass::CONTACT_STRIDE;
+use crate::render::near_ray_pass::NEAR_RAY_TILE;
 use crate::stats::{Counted, GpuMemory, GpuMemoryKind};
 
 /// The depth target's format.
@@ -54,7 +55,7 @@ pub const CONTACT_DEPTH_LEVELS: u32 = 4;
 
 /// The contact term's format before it is filtered down columns: the depth
 /// of the pixel it was found at, then its visibility and normal packed
-/// (`pack_term`, contact_term.wgsl).
+/// (`pack_term`, contact_term.wgsl). What the near rays find is held alike.
 pub const CONTACT_RAW_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rg32Uint;
 
 /// The filtered contact term's format: a visibility per pixel.
@@ -128,15 +129,25 @@ pub struct RenderTargets {
     /// The contact term filtered down columns, at every pixel, which the lit
     /// pass reads.
     contact: Counted<wgpu::TextureView>,
+    near_rays: Option<NearRayTargets>,
+}
+
+/// The share of the Probes' light the near rays of each tile found, a texel
+/// each, before and after its filter.
+pub struct NearRayTargets {
+    pub raw: Counted<wgpu::TextureView>,
+    pub filtered: Counted<wgpu::TextureView>,
 }
 
 impl RenderTargets {
-    /// Targets `width` × `height`, both non-zero, counted in `memory`.
+    /// Targets `width` × `height`, both non-zero, counted in `memory`, the near
+    /// rays' among them with `near_rays`.
     pub fn new(
         device: &wgpu::Device,
         memory: &GpuMemory,
         width: u32,
         height: u32,
+        near_rays: bool,
     ) -> RenderTargets {
         // The second surfaces' list holds a pixel's row in 14 bits
         // (`shadow_mask.wgsl`).
@@ -266,6 +277,10 @@ impl RenderTargets {
         };
         let lattice_width = width.div_ceil(CONTACT_STRIDE);
         let lattice_height = height.div_ceil(CONTACT_STRIDE);
+        let near_ray_target = |label| {
+            let [columns, rows] = [width, height].map(|side| side.div_ceil(NEAR_RAY_TILE));
+            contact_target(label, CONTACT_RAW_FORMAT, columns, rows)
+        };
         RenderTargets {
             contact_depth_levels: (0..CONTACT_DEPTH_LEVELS)
                 .map(|level| {
@@ -291,6 +306,10 @@ impl RenderTargets {
                 lattice_height,
             ),
             contact: contact_target("Contact", CONTACT_FORMAT, width, height),
+            near_rays: near_rays.then(|| NearRayTargets {
+                raw: near_ray_target("Near Rays Raw"),
+                filtered: near_ray_target("Near Rays"),
+            }),
             // Bound by the depth pyramid, shadow mask, contact, light count
             // and buffer view passes.
             depth: target(
@@ -379,6 +398,11 @@ impl RenderTargets {
     /// The contact term filtered across rows.
     pub fn contact_across(&self) -> &wgpu::TextureView {
         &self.contact_across
+    }
+
+    /// With the near rays on.
+    pub fn near_rays(&self) -> Option<&NearRayTargets> {
+        self.near_rays.as_ref()
     }
 
     /// The filtered contact term, which the lit pass reads.

@@ -409,7 +409,7 @@ mod tests {
         };
         let (width, height) = (37, 23);
         let render_targets =
-            RenderTargets::new(&context.device, &gpu_memory(&context), width, height);
+            RenderTargets::new(&context.device, &gpu_memory(&context), width, height, false);
         // Clip-space corners, w 1, so depth is z: a triangle past each side.
         let corners = [
             [-1.0, -1.0, 0.2, 1.0],

@@ -151,6 +151,10 @@ _Avoid_: G-buffer, normal buffer
 The share of indirect light that reaches a pixel's nearest surface past geometry within the finest Cascade's spacing, found each frame from the depth target and the Surface normals (Temporal class a), by which the lit pass scales indirect light; direct light keeps its traced shadows. It darkens what the Probes, spaced wider, cannot: under a ball, at a wall's foot.
 _Avoid_: SSAO, ambient occlusion buffer
 
+**Near rays**:
+Two rays from one pixel of each 8 × 8, a tile, 3 spacings long of the Cascades that light the pixel, which find each frame (Temporal class a) what light the pixel has once nearby surfaces hide some of the Probes' and send some back: a share of the Probes' light there, from 0 to 2, averaged over the 8 × 8 tiles about each that lie on its surface. What a ray hits is lit by the directional lights and the Probes, not by point lights. The `near_rays` Render switch turns them on; Praxis ships with it off, and no pass reads the share.
+_Avoid_: RTAO, RTGI, near field
+
 **Meshlet**:
 A small group of one Primitive's triangles in one LOD, bounded in vertex and triangle count, that the GPU draws as a unit; culling tests the Instance's Mesh bounds, not the Meshlet's (ADR 0019).
 _Avoid_: Cluster, chunk
@@ -172,7 +176,7 @@ A Probe that has stood at its place in its Cascade through the Cascade's last 8 
 _Avoid_: Valid probe, converged probe
 
 **Cage**:
-The eight Probes of a Cascade around a shaded point or a ray's hit: the lit pass and the Probe update blend the light of those usable there, not disabled and of the point's own belonging or, near an Opening, of the one past it, by weights that sum to one, and the next Cascade gives the share of a belonging none of them is of. At a ray's hit each Probe's light is first carried to the hit along its normal by its translational gradient.
+The eight Probes of a Cascade around a shaded point or a ray's hit: the lit pass, the Near rays and the Probe update blend the light of those usable there, not disabled and of the point's own belonging or, near an Opening, of the one past it, by weights that sum to one, and the next Cascade gives the share of a belonging none of them is of. At a ray's hit each Probe's light is first carried to the hit along its normal by its translational gradient.
 _Avoid_: Cell, neighbourhood
 
 **Probe update**:
@@ -291,7 +295,7 @@ A frame rendered only after every load it requested is Resident and placed, so s
 _Avoid_: Blocking load, sync mode
 
 **Render switches**:
-The variants a Renderer is created with and keeps: whether Instances are culled, whether lights are culled into Froxels or all reach every pixel, whether shadow rays are traced, whether the contact pass finds the Contact term with them (`contact_term`, what a bench prices the term against), whether a pass counts each lit pixel's point lights, the form the `crowd` scene's deforming meshes take in the TLAS, whether Textures hold back the mips finer than their Resident tails (residency), whether a frame waits for the static TLAS's worker, as captures do, the LOD every Instance draws where one is forced, rather than the one selected for it, whether the Cascades of Probes are created and updated and light the lit pass (`probes`), whether their update goes on once every Cascade is filled or stops there, frozen, the Probes keeping what they hold while their Cascades follow the camera (`probe_update`, what a bench prices the update against), whether the lit pass draws a sphere at each Probe of the finest lit by what the Probe holds, a disabled one's magenta (the probe view, `probe_view`), and which Buffer view, if any, a pass draws over the target, the indirect view having the lit pass write the Probes' light alone. Their defaults are what ships; scene content such as ambient and background is not a switch.
+The variants a Renderer is created with and keeps: whether Instances are culled, whether lights are culled into Froxels or all reach every pixel, whether shadow rays are traced, whether the contact pass finds the Contact term with them (`contact_term`, what a bench prices the term against), whether that pass first traces the Near rays (`near_rays`), whether a pass counts each lit pixel's point lights, the form the `crowd` scene's deforming meshes take in the TLAS, whether Textures hold back the mips finer than their Resident tails (residency), whether a frame waits for the static TLAS's worker, as captures do, the LOD every Instance draws where one is forced, rather than the one selected for it, whether the Cascades of Probes are created and updated and light the lit pass (`probes`), whether their update goes on once every Cascade is filled or stops there, frozen, the Probes keeping what they hold while their Cascades follow the camera (`probe_update`, what a bench prices the update against), whether the lit pass draws a sphere at each Probe of the finest lit by what the Probe holds, a disabled one's magenta (the probe view, `probe_view`), and which Buffer view, if any, a pass draws over the target, the indirect view having the lit pass write the Probes' light alone. Their defaults are what ships; scene content such as ambient and background is not a switch.
 _Avoid_: Render settings, config, options, debug flags
 
 **Buffer view**:

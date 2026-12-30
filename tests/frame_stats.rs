@@ -402,6 +402,35 @@ fn the_contact_term_switch_leaves_out_the_contact_pass_alone() {
     }
 }
 
+/// On, the near rays hold two targets of 8 bytes for each 8 × 8 pixels of a
+/// frame, and no pass reads what they find, so its image stays as it is.
+#[test]
+fn the_near_rays_switch_adds_their_two_targets_and_moves_no_pixel() {
+    let context = match pollster::block_on(GpuContext::headless()) {
+        Ok(context) => context,
+        Err(error) if error.is::<wgpu::RequestAdapterError>() => {
+            writeln!(std::io::stderr(), "skipped: no GPU adapter: {error}").ok();
+            return;
+        }
+        Err(error) => panic!("headless GPU context failed: {error:#}"),
+    };
+    let captured = |near_rays| {
+        let switches = praxis::RenderSwitches {
+            near_rays,
+            ..praxis::RenderSwitches::default()
+        };
+        let scene = ReferenceScene::PbrSweep;
+        let (pixels, frames) =
+            praxis::capture(&context, scene, glam::DVec3::ZERO, 160, 90, switches)
+                .expect("capture failed");
+        let bytes = frames.last().expect("a frame").gpu_memory_bytes_by_kind;
+        (pixels, bytes[GpuMemoryKind::RenderTargets as usize])
+    };
+    let ((pixels_off, bytes_off), (pixels_on, bytes_on)) = (captured(false), captured(true));
+    assert_eq!(bytes_on - bytes_off, 2 * 20 * 12 * 8);
+    assert!(pixels_on == pixels_off);
+}
+
 /// Four Cascades of 32 × 16 × 32 Probes, under their own kind, within its
 /// Budget: a Probe's irradiance, 8 × 8 texels of RGBA16F, its depth moments,
 /// 16 × 16 of RG16F, each inside a gutter a texel wide, and its u32 of state,
