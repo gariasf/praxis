@@ -44,29 +44,6 @@ const PIXEL_TOO_CLOSE_THRESHOLD: f32 = 1.3;
 // (`XeGTAO_CalculateEdges`), not its form.
 const FILTER_PLANE_TOLERANCE: f32 = 0.011;
 
-const R2_STEP: vec2<f32> = vec2<f32>(0.75487766624669276005, 0.5698402909980532659114);
-
-struct NearestSample {
-    depth: f32,
-    sample: u32,
-}
-
-fn nearest_sample(pixel: vec2<i32>) -> NearestSample {
-    let depths = vec4<f32>(
-        textureLoad(depth_target, pixel, 0),
-        textureLoad(depth_target, pixel, 1),
-        textureLoad(depth_target, pixel, 2),
-        textureLoad(depth_target, pixel, 3)
-    );
-    let depth = max(max(depths.x, depths.y), max(depths.z, depths.w));
-    let sample = select(
-        select(select(3u, 2u, depths.z == depth), 1u, depths.y == depth),
-        0u,
-        depths.x == depth
-    );
-    return NearestSample(depth, sample);
-}
-
 fn interpolated_normal(pixel: vec2<i32>, sample: u32) -> vec3<f32> {
     return octahedral_decode((textureLoad(surface_normals, pixel, sample) * 2.0 - 1.0).zw);
 }

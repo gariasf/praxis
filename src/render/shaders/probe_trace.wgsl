@@ -33,7 +33,7 @@ fn trace_probe_rays(@builtin(global_invocation_id) invocation: vec3<u32>) {
     if distance(surface.position, origin + direction * hit.t) > surface.offset {
         atomicAdd(&probe_update_counts.hits_off_their_triangle, 1u);
     }
-    let radiance = shade_hit(surface, direction, hit.t);
+    let radiance = shade_hit(surface, direction, hit.t, true);
     let signed_distance = select(hit.t, -hit.t, surface.back_face) / spacing_metres;
     let marked = (bitcast<u32>(signed_distance) & ~1u) | u32(scene_hit.dynamic);
     probe_rays[result_index] = vec4<f32>(radiance, bitcast<f32>(marked));

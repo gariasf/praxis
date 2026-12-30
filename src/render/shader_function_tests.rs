@@ -12,6 +12,7 @@ use crate::cooked::CookedVertex;
 use crate::gpu::GpuContext;
 use crate::render::BounceColour;
 use crate::render::instance::{ANCHOR_CELL_SIZE, anchor_and_offset};
+use crate::render::near_ray_pass::{NEAR_RAY_WINDOW, NEAR_RAYS};
 use crate::render::probe_update_pass::{
     PROBE_RAYS, ProbeRayEdge, probe_edge_weight, probe_map_direction, probe_ray_directions,
     probe_ray_edges,
@@ -752,6 +753,227 @@ fn contact_tap_weight_falls_with_plane_distance_and_normal_disagreement() {
         // WGSL floor about 3.7e-7: a 2.5 ULP division, the agreement's three
         // squarings and two products, of values at most 1.
         assert_close(result[0], expected, TOLERANCE.into(), case);
+    }
+}
+
+/// The directions of a window's near rays about `normal`, tile by tile, and of
+/// the window `windows` past it along each axis.
+fn near_ray_window(context: &GpuContext, normal: Vec3, windows: u32) -> Vec<glam::DVec3> {
+    let cases: Vec<[[f32; 4]; 2]> = (0..NEAR_RAY_WINDOW * NEAR_RAY_WINDOW)
+        .flat_map(|cell| {
+            let tile = [cell % NEAR_RAY_WINDOW, cell / NEAR_RAY_WINDOW]
+                .map(|place| (place + windows * NEAR_RAY_WINDOW) as f32);
+            (0..NEAR_RAYS).map(move |ray| {
+                [
+                    [tile[0], tile[1], ray as f32, 0.0],
+                    normal.extend(0.0).into(),
+                ]
+            })
+        })
+        .collect();
+    let noise = "near_ray_noise(vec2<i32>(inputs[0].xy))";
+    let direction = format!("near_ray_direction(u32(inputs[0].z), {noise}, inputs[1].xyz)");
+    evaluate_cases(
+        context,
+        &format!("vec4<f32>({direction}, 0.0)"),
+        &cases,
+        &[],
+    )
+    .iter()
+    .map(|direction| Vec3::from_slice(direction).as_dvec3())
+    .collect()
+}
+
+/// Normals along each axis, whose components a tangent basis divides or
+/// branches by, and between them.
+const NEAR_RAY_NORMALS: [Vec3; 8] = [
+    Vec3::X,
+    Vec3::NEG_X,
+    Vec3::Y,
+    Vec3::Z,
+    Vec3::NEG_Z,
+    glam::vec3(0.6, 0.0, 0.8),
+    glam::vec3(-0.36, 0.48, -0.8),
+    glam::vec3(0.48, -0.6, 0.64),
+];
+
+/// A direction's sin² from the normal is uniform under a cosine-weighted
+/// density, so a window's `n` rays take the middles of `n`
+/// equal strata of it, once each. No two are alike, and the next window
+/// repeats them.
+#[test]
+fn a_windows_near_rays_share_the_cosine_weighted_hemisphere_evenly() {
+    let Some(context) = gpu_context() else {
+        return;
+    };
+    for normal in NEAR_RAY_NORMALS {
+        let directions = near_ray_window(&context, normal, 0);
+        assert_eq!(directions.len(), 128);
+        assert_eq!(directions, near_ray_window(&context, normal, 3));
+        let mut squared_sines: Vec<f64> = directions
+            .iter()
+            .map(|direction| 1.0 - direction.dot(normal.as_dvec3()).powi(2))
+            .collect();
+        squared_sines.sort_by(f64::total_cmp);
+        for (stratum, squared_sine) in (0..).zip(squared_sines) {
+            // WGSL floor 3.5e-4: a sine and a cosine within 2^-11 each leave
+            // their squares' sum within √2 · 2^-10 of 1, and sin² within a
+            // quarter of that.
+            let middle = (f64::from(stratum) + 0.5) / 128.0;
+            let error = (squared_sine - middle).abs();
+            assert!(error <= 1e-3, "{normal}: {squared_sine}, not {middle}");
+        }
+        for (index, direction) in directions.iter().enumerate() {
+            assert!((direction.length() - 1.0).abs() <= f64::from(TOLERANCE));
+            assert!(direction.dot(normal.as_dvec3()) > 0.0);
+            let nearest = directions[..index]
+                .iter()
+                .map(|other| other.distance(*direction))
+                .fold(f64::INFINITY, f64::min);
+            assert!(nearest > 0.05, "{normal}: two rays {nearest} apart");
+        }
+    }
+}
+
+/// An occluder over all on one side of a plane through the normal hides half
+/// the cosine-weighted light, and so does one over all within 45° of the
+/// normal, as sin² is 1/2 there.
+#[test]
+fn an_occluder_over_half_a_floors_light_hides_half_a_windows_near_rays() {
+    let Some(context) = gpu_context() else {
+        return;
+    };
+    // A window's azimuths, in turns: the n-th tile's rays at n steps of the R2
+    // sequence's first axis and a golden ratio past it. Their extreme
+    // discrepancy is the most an arc's share of them can differ from its
+    // length.
+    let mut azimuths: Vec<f64> = (0..64)
+        .flat_map(|turn| [0.0, 0.618_033_988_75].map(|ray| (ray, turn)))
+        .map(|(ray, turn)| (ray + (f64::from(turn) * 0.754_877_666_246_692_8).fract()).fract())
+        .collect();
+    azimuths.sort_by(f64::total_cmp);
+    let over = |rank: usize| (rank + 1) as f64 / 128.0 - azimuths[rank];
+    let under = |rank: usize| azimuths[rank] - rank as f64 / 128.0;
+    let most = |excess: &dyn Fn(usize) -> f64| (0..128).map(excess).fold(0.0, f64::max);
+    let tolerance = most(&over) + most(&under);
+    assert!(tolerance < 0.035, "{tolerance}");
+
+    for normal in NEAR_RAY_NORMALS {
+        let directions = near_ray_window(&context, normal, 0);
+        let hidden_by = |occludes: &dyn Fn(glam::DVec3) -> bool| {
+            directions.iter().filter(|&&ray| occludes(ray)).count() as f64 / 128.0
+        };
+        let normal = normal.as_dvec3();
+        let within = hidden_by(&|ray| ray.dot(normal) > 0.5_f64.sqrt());
+        assert_eq!(within, 0.5, "{normal}: within 45° of it");
+        for degrees in 0..360 {
+            let turn = glam::DQuat::from_axis_angle(normal, f64::from(degrees).to_radians());
+            let side = turn * normal.any_orthonormal_vector();
+            let hidden = hidden_by(&|ray| ray.dot(side) > 0.0);
+            assert!(
+                (hidden - 0.5).abs() <= tolerance,
+                "{normal}: {hidden} of the light, turned {degrees}°"
+            );
+        }
+    }
+}
+
+/// Each Cascade gives its share of what the finer ones leave, and the coarsest
+/// what is left, so a near ray's reach follows the Probes that light its pixel.
+#[test]
+fn a_near_rays_spacing_blends_the_cascades_as_their_light_is_blended() {
+    let Some(context) = gpu_context() else {
+        return;
+    };
+    let cases = [
+        ([1.0, 1.0, 1.0, 1.0], 1.0),
+        ([0.0, 1.0, 1.0, 1.0], 3.0),
+        ([0.0, 0.0, 0.0, 1.0], 24.0),
+        ([0.0, 0.0, 0.0, 0.0], 24.0),
+        ([0.5, 1.0, 1.0, 1.0], 2.0),
+        ([0.25, 0.5, 0.75, 0.0], 5.875),
+    ];
+    let results = evaluate(
+        &context,
+        "vec4<f32>(blended_spacing(
+            array<f32, CASCADE_COUNT>(input.x, input.y, input.z, input.w),
+            array<f32, CASCADE_COUNT>(1.0, 3.0, 8.0, 24.0)
+        ))",
+        &cases.map(|case| case.0),
+    );
+    // WGSL floor 0: every product and sum is a dyadic value of few bits.
+    assert_eq!(results, cases.map(|case| [case.1; 4]));
+}
+
+/// A tile's rays leave a pixel of the tile, on the target where the target
+/// ends within it.
+#[test]
+fn a_tiles_near_rays_leave_a_pixel_of_the_tile_and_of_the_target() {
+    let Some(context) = gpu_context() else {
+        return;
+    };
+    let tiles: Vec<[f32; 4]> = (0..100_u32)
+        .map(|index| [(index % 10) as f32, (index / 10) as f32, 0.0, 0.0])
+        .collect();
+    let pixel = "near_ray_pixel(vec2<i32>(input.xy), vec2<i32>(75, 73))";
+    let results = evaluate(
+        &context,
+        &format!("vec4<f32>(vec2<f32>({pixel}), 0.0, 0.0)"),
+        &tiles,
+    );
+    for (tile, pixel) in tiles.iter().zip(&results) {
+        for (axis, size) in [75.0, 73.0].into_iter().enumerate() {
+            let first = 8.0 * tile[axis];
+            let end = (first + 8.0).min(size);
+            assert!((first..end).contains(&pixel[axis]), "{tile:?}: {pixel:?}");
+        }
+    }
+}
+
+/// The near rays' filter weighs a tile by how far it stands off the centre's
+/// plane, none from 4.4% of the view depth, and by the 8th power of the cosine
+/// between their normals: in f64.
+#[test]
+fn a_near_ray_tap_weighs_less_off_the_centres_plane_and_turned_from_it() {
+    let Some(context) = gpu_context() else {
+        return;
+    };
+    let normal = glam::vec3(0.36, 0.48, 0.8);
+    let along = glam::vec3(0.8, -0.6, 0.0);
+    let turned = |degrees: f32| glam::Quat::from_axis_angle(along, degrees.to_radians()) * normal;
+    let cases = [
+        (3.0 * along, normal, 10.0),
+        (3.0 * along + 0.11 * normal, normal, 10.0),
+        (-0.11 * normal, normal, 10.0),
+        (0.11 * normal, normal, 2.5),
+        (0.5 * normal, normal, 10.0),
+        (Vec3::ZERO, turned(20.0), 10.0),
+        (0.2 * normal, turned(35.0), 10.0),
+        (Vec3::ZERO, turned(100.0), 10.0),
+    ];
+    let inputs = cases.map(|(to_tap, tap_normal, view_depth)| {
+        [
+            normal.extend(view_depth),
+            to_tap.extend(0.0),
+            tap_normal.extend(0.0),
+        ]
+        .map(Into::into)
+    });
+    let results = evaluate_cases::<3>(
+        &context,
+        "vec4<f32>(near_ray_tap_weight(inputs[1].xyz, inputs[0].xyz, inputs[2].xyz, inputs[0].w))",
+        &inputs,
+        &[],
+    );
+    for ((to_tap, tap_normal, view_depth), result) in cases.into_iter().zip(results) {
+        let normal = normal.as_dvec3();
+        let off_plane = normal.dot(to_tap.as_dvec3()).abs() / (0.044 * f64::from(view_depth));
+        let agreement = normal.dot(tap_normal.as_dvec3()).clamp(0.0, 1.0);
+        let expected = (1.0 - off_plane).max(0.0) * agreement.powi(8);
+        // WGSL floor about 1.6e-6: a dot product of terms at most 2.4, over
+        // 0.44, then a division and four products of values at most 1.
+        let case = format_args!("{to_tap} off, {tap_normal}, {view_depth} m away");
+        assert_close(result[0], expected, 4e-6, case);
     }
 }
 

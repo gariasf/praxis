@@ -1,3 +1,6 @@
+// The step of an R2 sequence along each axis.
+const R2_STEP: vec2<f32> = vec2<f32>(0.75487766624669276005, 0.5698402909980532659114);
+
 struct ContactSample {
     visibility: f32,
     normal: vec3<f32>,

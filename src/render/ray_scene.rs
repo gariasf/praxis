@@ -359,6 +359,37 @@ pub(crate) mod tests {
             .collect()
     }
 
+    /// Runs `frame` through `ray_scene`, which waits for its static TLAS, then
+    /// the frame again without its Instance writes, which binds the build its
+    /// changes started; returns the bound static TLAS's Anchor.
+    pub(crate) fn bind_build_of(
+        frame: &mut FrameData,
+        ray_scene: &mut RayScene,
+        mesh_pool: &MeshPool,
+        context: &GpuContext,
+    ) -> [i32; 3] {
+        let (device, queue) = (&context.device, &context.queue);
+        let mut anchor = [0; 3];
+        for _ in 0..2 {
+            let mut recorder = FrameRecorder::new();
+            let (mut encoder, ray_scene_frame, _) =
+                ray_scene.begin_frame(frame, mesh_pool, device, queue, &mut recorder);
+            ray_scene.record_builds(
+                &mut encoder,
+                false,
+                mesh_pool,
+                device,
+                queue,
+                &mut None,
+                &mut recorder,
+            );
+            ray_scene.submit_build(queue, &mut recorder);
+            anchor = ray_scene_frame.anchor;
+            frame.instance_writes.clear();
+        }
+        anchor
+    }
+
     /// A static Instance and a Moving Instance, each in another Anchor cell
     /// than the camera's, are hit by rays composed from the corner of the
     /// Anchor `begin_frame` returns and traced through `bind_group()`. A
@@ -414,34 +445,10 @@ pub(crate) mod tests {
             }],
             ..FrameData::default()
         };
-        // The frame, then the frame again without its Instance writes, which
-        // binds the build its changes started.
         let mut trace_after = |ray_scene: &mut RayScene, camera_anchor, writes| {
             frame.camera.anchor = camera_anchor;
             frame.instance_writes = writes;
-            let mut anchor = [0; 3];
-            for _ in 0..2 {
-                let mut recorder = FrameRecorder::new();
-                let (mut encoder, ray_scene_frame, _) = ray_scene.begin_frame(
-                    &frame,
-                    &triangle.mesh_pool,
-                    &context.device,
-                    &context.queue,
-                    &mut recorder,
-                );
-                ray_scene.record_builds(
-                    &mut encoder,
-                    false,
-                    &triangle.mesh_pool,
-                    &context.device,
-                    &context.queue,
-                    &mut None,
-                    &mut recorder,
-                );
-                ray_scene.submit_build(&context.queue, &mut recorder);
-                anchor = ray_scene_frame.anchor;
-                frame.instance_writes.clear();
-            }
+            let anchor = bind_build_of(&mut frame, ray_scene, &triangle.mesh_pool, context);
             let points: Vec<[f32; 3]> = instances
                 .iter()
                 .map(|instance: &InstanceData| {
