@@ -350,6 +350,7 @@ pub struct ProbeUpdatePass {
     irradiance_pipeline: wgpu::RenderPipeline,
     belonging_pipeline: wgpu::RenderPipeline,
     depth_moments_pipeline: wgpu::RenderPipeline,
+    trace_layout: wgpu::BindGroupLayout,
     trace_bind_group: wgpu::BindGroup,
     gradient_bind_group: wgpu::BindGroup,
     blend_bind_group: wgpu::BindGroup,
@@ -689,6 +690,7 @@ impl ProbeUpdatePass {
             irradiance_pipeline,
             belonging_pipeline,
             depth_moments_pipeline,
+            trace_layout,
             trace_bind_group,
             gradient_bind_group,
             blend_bind_group,
@@ -724,6 +726,15 @@ impl ProbeUpdatePass {
     /// `SETTLED_UPDATES` updates in it, ends it. Returns whether it holds.
     pub(crate) fn hold_next_frame(&mut self) -> bool {
         self.schedule.turns.hold_next_frame()
+    }
+
+    /// The layout of `trace_bind_group`, which is of `PROBE_TRACE_INPUTS`.
+    pub(crate) fn trace_layout(&self) -> &wgpu::BindGroupLayout {
+        &self.trace_layout
+    }
+
+    pub(crate) fn trace_bind_group(&self) -> &wgpu::BindGroup {
+        &self.trace_bind_group
     }
 
     pub(crate) fn cascades(&self) -> &Cascades {

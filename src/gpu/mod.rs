@@ -1068,6 +1068,7 @@ mod tests {
             &crate::stats::gpu_memory::tests::gpu_memory(&context),
             reference.width,
             reference.height,
+            false,
         );
         let Some(report) = context.device.generate_allocator_report() else {
             writeln!(

@@ -24,7 +24,7 @@ use crate::render::bind_groups::{
 use crate::render::interior_volumes::{InteriorBox, InteriorOpeningData};
 use crate::render::probe_update_pass::{ProbeCascade, ProbeRayEdge, ProbeUpdateUniform};
 use crate::render::shaders::{
-    LOOPS_UNBOUNDED, Part, QUERIES_UNTRACKED, SHADOW_MASK, ShaderModule, modules,
+    LOOPS_UNBOUNDED, NEAR_RAY, Part, QUERIES_UNTRACKED, SHADOW_MASK, ShaderModule, modules,
 };
 use crate::render::sky_pass::SkyUniform;
 use crate::render::{CameraUniform, InstanceData, LightData, LightUniform};
@@ -69,7 +69,12 @@ fn only_the_passes_that_trace_and_the_dynamic_tlas_markers_declare_a_tlas() {
         .collect();
     assert_eq!(
         declaring,
-        ["shadow_mask", "probe_trace", "dynamic_tlas_marker"]
+        [
+            "shadow_mask",
+            "near_rays",
+            "probe_trace",
+            "dynamic_tlas_marker"
+        ]
     );
 }
 
@@ -263,6 +268,12 @@ const PINNED_GUARDS: [&str; 5] = [
     "if other_distance > 0.0 &&",
 ];
 
+/// What keeps a near ray's origin finite and its end not before its start.
+const PINNED_NEAR_RAY_GUARDS: [&str; 2] = [
+    "if nearest.depth <= FARTHEST_TRACED_DEPTH {",
+    "direction, min(hit.t + offset, reach), reach)",
+];
+
 #[test]
 fn every_ray_query_wgpu_leaves_untracked_is_pinned_with_its_guards() {
     let query_lines = |source: &str| {
@@ -283,6 +294,10 @@ fn every_ray_query_wgpu_leaves_untracked_is_pinned_with_its_guards() {
     let shadow_mask = SHADOW_MASK.source();
     for guard in PINNED_GUARDS {
         assert_eq!(shadow_mask.matches(guard).count(), 1, "{guard}");
+    }
+    let near_rays = NEAR_RAY.source();
+    for guard in PINNED_NEAR_RAY_GUARDS {
+        assert_eq!(near_rays.matches(guard).count(), 1, "{guard}");
     }
 }
 

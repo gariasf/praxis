@@ -19,9 +19,9 @@ use crate::render::bind_groups::BLAS_REFIT_MARKERS;
 use crate::render::bind_groups::{
     BENDS, BUFFER_VIEW_INPUT, BindGroupDefinition, CONTACT_BUILD, DEPTH_PYRAMID_LEVEL,
     DYNAMIC_TLAS_MARKERS, FRAME, FRAME_DRAW, FROXEL_LISTS, LIGHT_COUNT_INPUT, LIGHT_GRID_INPUTS,
-    MAIN_PASS_INPUTS, MATERIALS, PROBE_BLEND_INPUTS, PROBE_GRADIENT_INPUTS, PROBE_SCHEDULE_INPUTS,
-    PROBE_TRACE_INPUTS, PROBE_VIEW_INPUTS, RAY_SCENE, SCENE_GEOMETRY, SHADOW_MASK_BUILD,
-    SKY_TABLES, TONEMAPPING_INPUT,
+    MAIN_PASS_INPUTS, MATERIALS, NEAR_RAY_TARGETS, PROBE_BLEND_INPUTS, PROBE_GRADIENT_INPUTS,
+    PROBE_SCHEDULE_INPUTS, PROBE_TRACE_INPUTS, PROBE_VIEW_INPUTS, RAY_SCENE, SCENE_GEOMETRY,
+    SHADOW_MASK_BUILD, SKY_TABLES, TONEMAPPING_INPUT,
 };
 use crate::render::contact_pass::{
     CONTACT_RADIUS_MULTIPLIER, CONTACT_REACH_METRES, CONTACT_STRIDE,
@@ -38,7 +38,9 @@ use crate::render::light_count_pass::LIGHT_COUNT_TILE_SIZE;
 use crate::render::light_grid::{
     HIT_POINT_LIGHTS, LIGHT_GRID_BLOCK_SIDE, LIGHT_GRID_CELL_LIGHTS, LIGHT_GRID_CELL_SPACINGS,
 };
-use crate::render::near_ray_pass::{NEAR_RAY_TILE, NEAR_RAY_WINDOW, NEAR_RAYS};
+use crate::render::near_ray_pass::{
+    NEAR_RAY_REACH_SPACINGS, NEAR_RAY_TILE, NEAR_RAY_WINDOW, NEAR_RAYS,
+};
 use crate::render::probe_update_pass::{
     PROBE_HYSTERESIS_PER_UPDATE, PROBE_RAY_EDGES, PROBE_RAYS, PROBE_TEXEL_EDGES,
     PROBE_TRACE_WORKGROUP_SIZE, PROBES_PER_FRAME,
@@ -113,7 +115,6 @@ const CONTACT_TERM: Part = part!("contact_term.wgsl");
 const NEAREST_SAMPLE: Part = part!("nearest_sample.wgsl");
 
 /// The near rays' terms that read no binding.
-#[cfg(test)]
 const NEAR_RAY_TERMS: Part = part!("near_ray_terms.wgsl");
 
 /// The Froxel grid: its slices, and where a Froxel's list starts.
@@ -137,7 +138,7 @@ const INTERIOR_VOLUMES: Part = part!("interior_volumes.wgsl");
 const INTERIOR_BELONGING: Part = part!("interior_belonging.wgsl");
 
 /// What the Cascades' Probes about a point light a surface there with, which
-/// the lit pass and the Probe update's trace read.
+/// the lit pass, the near rays and the Probe update's trace read.
 const PROBE_LOOKUP: Part = part!("probe_lookup.wgsl");
 
 /// The Light grid's cells, and the one that holds a point.
@@ -258,6 +259,31 @@ pub const CONTACT: ShaderModule = ShaderModule {
     enables: &[],
     bind_groups: &[&CONTACT_BUILD],
     parts: &[COMMON, CONTACT_TERM, NEAREST_SAMPLE, part!("contact.wgsl")],
+    instance_capacity: None,
+};
+
+/// The near rays and their filter.
+pub const NEAR_RAY: ShaderModule = ShaderModule {
+    name: "near_rays",
+    // It traces rays against both TLAS.
+    enables: &["wgpu_ray_query"],
+    bind_groups: &[&NEAR_RAY_TARGETS, &RAY_SCENE, &PROBE_TRACE_INPUTS],
+    parts: &[
+        COMMON,
+        CONTACT_TERM,
+        NEAREST_SAMPLE,
+        PROBES,
+        INTERIOR_VOLUMES,
+        INTERIOR_BELONGING,
+        PROBE_LOOKUP,
+        RAY_SCENE_TRACING,
+        SHADING,
+        LIGHT_GRID,
+        HIT_SHADING,
+        HIT_RADIANCE,
+        NEAR_RAY_TERMS,
+        part!("near_rays.wgsl"),
+    ],
     instance_capacity: None,
 };
 
@@ -457,18 +483,19 @@ pub const LOOPS_UNBOUNDED: [ShaderModule; 3] = [MAIN, MAIN_WITH_PROBES, CULLING]
 
 /// The modules wgpu compiles without tracking their ray queries, whose
 /// queries and whose rays' guards `shader_tests` pins.
-pub const QUERIES_UNTRACKED: [ShaderModule; 2] = [SHADOW_MASK, PROBE_TRACE];
+pub const QUERIES_UNTRACKED: [ShaderModule; 3] = [SHADOW_MASK, NEAR_RAY, PROBE_TRACE];
 
 /// Every module, the culling pass's with the checked-in Instance capacity,
 /// which `shader_tests` validates.
 #[cfg(test)]
-pub fn modules() -> [ShaderModule; 21] {
+pub fn modules() -> [ShaderModule; 22] {
     [
         SHARED,
         MAIN,
         MAIN_WITH_PROBES,
         SHADOW_MASK,
         CONTACT,
+        NEAR_RAY,
         PROBE_SCHEDULE,
         LIGHT_GRID_FILL,
         PROBE_TRACE,
@@ -562,12 +589,13 @@ impl ShaderModule {
         // modules' one tracing function, proceeds each query it initializes
         // once, which ends a traversal of opaque triangles, and reads it only
         // then, which `shader_tests` pins. A ray's direction is a Probe
-        // ray's constant or leads to a light, whose direction or place
+        // ray's constant, a near ray's about a normal the depth passes wrote,
+        // or leads to a light, whose direction or place
         // `prepare_lights` draws only if it is finite, and never from the
         // light's own place. Its origin is a Probe's, about a centre of whole
         // spacings, a drawn surface's, nearer than FARTHEST_TRACED_DEPTH
         // puts it, or a hit's, off a finite triangle. Its start is 0 or past
-        // a hit, and its end is finite and past its start.
+        // a hit, and its end is finite and not before its start.
         unsafe { device.create_shader_module_trusted(self.labelled_descriptor(), runtime_checks) }
     }
 
@@ -642,6 +670,7 @@ impl ShaderModule {
              const NEAR_RAYS: u32 = {NEAR_RAYS}u;\n\
              const NEAR_RAY_TILE: u32 = {NEAR_RAY_TILE}u;\n\
              const NEAR_RAY_WINDOW: u32 = {NEAR_RAY_WINDOW}u;\n\
+             const NEAR_RAY_REACH_SPACINGS: f32 = {NEAR_RAY_REACH_SPACINGS:?};\n\
              const ALL_SAMPLES: u32 = {ALL_SAMPLES}u;\n\
              const SLICES_PER_CLASS: u32 = {SLICES_PER_CLASS}u;\n\
              const NARROWEST_SHADOW_CLASS_BOUNDS_PER_METRE: f32 = {NARROWEST_SHADOW_CLASS_BOUNDS_PER_METRE:?};\n\

@@ -162,7 +162,7 @@ pub(crate) mod tests {
         height: u32,
     ) {
         let device = &context.device;
-        let render_targets = RenderTargets::new(device, &gpu_memory(context), width, height);
+        let render_targets = RenderTargets::new(device, &gpu_memory(context), width, height, false);
         let target_groups = pass.target_groups(device, &render_targets);
         // Each triangle's centre, half its width and its depth, in clip space.
         let triangles = [

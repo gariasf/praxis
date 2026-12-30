@@ -122,11 +122,13 @@ impl ContactPass {
         }
     }
 
-    /// Records the pass into `encoder`, timed into `timestamps`.
+    /// Records the pass into `encoder`, timed into `timestamps`, with what
+    /// `record_first` records ahead of its own dispatches.
     pub fn record(
         &self,
         encoder: &mut wgpu::CommandEncoder,
         target_groups: &ContactTargetGroups,
+        record_first: impl FnOnce(&mut wgpu::ComputePass<'_>),
         timestamps: &mut Option<FrameTimestamps<'_>>,
     ) {
         let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
@@ -135,6 +137,7 @@ impl ContactPass {
                 .as_mut()
                 .map(|timestamps| timestamps.pass(CONTACT_PASS).compute()),
         });
+        record_first(&mut pass);
         let (width, height) = target_groups.size;
         let lattice_width = width.div_ceil(CONTACT_STRIDE);
         let lattice_height = height.div_ceil(CONTACT_STRIDE);
@@ -350,12 +353,12 @@ mod tests {
             .queue
             .write_buffer(&shared.camera, 0, bytemuck::bytes_of(&camera));
         let side = SIDE * widening;
-        let render_targets = RenderTargets::new(device, &memory, side, side);
+        let render_targets = RenderTargets::new(device, &memory, side, side, false);
         draw_surfaces(context, &render_targets, &surfaces);
         let pass = ContactPass::new(device, &shared);
         let target_groups = pass.target_groups(device, &render_targets);
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        pass.record(&mut encoder, &target_groups, &mut None);
+        pass.record(&mut encoder, &target_groups, |_| (), &mut None);
         context.queue.submit([encoder.finish()]);
         let texels = read_texels(context, render_targets.contact(), 0);
         let margin = (side - SIDE) / 2;

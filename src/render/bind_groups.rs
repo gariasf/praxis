@@ -4,8 +4,8 @@
 //! and declares its bindings in every shader module assembled with it, so no
 //! shader part declares one. Groups are packed by how often they change,
 //! within the Capability floor's four (ADR 0021): 0 the frame's, 1 the
-//! Materials', 2 the scene geometry's, or the TLAS in the passes that trace
-//! rays, 3 a pass's own.
+//! Materials', or the targets of the near rays, 2 the scene geometry's, or the
+//! TLAS in the passes that trace rays, 3 a pass's own.
 
 use std::num::NonZeroU32;
 
@@ -104,8 +104,8 @@ pub const SCENE_GEOMETRY: BindGroupDefinition = BindGroupDefinition {
 
 /// Group 2 of a pass that traces, the Ray scene, built once per static TLAS
 /// since each TLAS is rebuilt in place: a static TLAS and the dynamic TLAS,
-/// which its rays are traced against (ADR 0020). The shadow mask pass and the
-/// Probe update's trace set it, and the dynamic TLAS's markers bind the
+/// which its rays are traced against (ADR 0020). Each such pass sets it,
+/// and the dynamic TLAS's markers bind the
 /// dynamic one: at submit, wgpu-core walks a TLAS's dependencies, one per
 /// distinct BLAS it holds [ref:wgpu-pr-9835], for each flush of a group
 /// holding it, at least once per pass that binds one
@@ -380,6 +380,45 @@ pub const CONTACT_DISPATCH_BINDINGS: [&[&str]; 4] = [
     ],
 ];
 
+/// Group 1 of the near rays and of their filter: the depth target and the
+/// surface normals they leave, and the share each tile's rays found before
+/// and after the filter.
+pub const NEAR_RAY_TARGETS: BindGroupDefinition = BindGroupDefinition {
+    index: 1,
+    label: "Near Ray Targets Bind Group",
+    bindings: &[
+        loaded_texture(
+            "depth_target",
+            "texture_depth_multisampled_2d",
+            wgpu::TextureSampleType::Depth,
+            true,
+            wgpu::ShaderStages::COMPUTE,
+        ),
+        loaded_texture(
+            "surface_normals",
+            "texture_multisampled_2d<f32>",
+            wgpu::TextureSampleType::Float { filterable: false },
+            true,
+            wgpu::ShaderStages::COMPUTE,
+        ),
+        written_texture("near_rays_raw_written", CONTACT_RAW_FORMAT),
+        loaded_texture(
+            "near_rays_raw",
+            "texture_2d<u32>",
+            wgpu::TextureSampleType::Uint,
+            false,
+            wgpu::ShaderStages::COMPUTE,
+        ),
+        written_texture("near_rays_written", CONTACT_RAW_FORMAT),
+    ],
+};
+
+/// The bindings of `NEAR_RAY_TARGETS` the near rays use, then their filter's.
+pub const NEAR_RAY_DISPATCH_BINDINGS: [&[&str]; 2] = [
+    &["depth_target", "surface_normals", "near_rays_raw_written"],
+    &["depth_target", "near_rays_raw", "near_rays_written"],
+];
+
 /// Group 3 of the Probe update's schedule, which gives its slots to Probes,
 /// and of the classification of those Probes after their trace: the Cascade
 /// the frame updates and its cycle, the Cascades, the rays' directions, what
@@ -450,7 +489,7 @@ pub const LIGHT_GRID_INPUTS: BindGroupDefinition = BindGroupDefinition {
 /// Probes as the frame before left them, with their states and sampler, the
 /// boxes and Openings of the frame's Interior volumes, and the sky's uniform,
 /// which the CPU writes, and its sky-view table, which the sky pass writes,
-/// with its sampler.
+/// with its sampler. The near rays set it too.
 pub const PROBE_TRACE_INPUTS: BindGroupDefinition = BindGroupDefinition {
     index: 3,
     label: "Probe Trace Bind Group",
