@@ -86,14 +86,23 @@ fn hit_indirect_illuminance(from_camera: vec3<f32>, normal: vec3<f32>, direction
     return cascades_illuminance(from_camera, facing, -direction, outside);
 }
 
+// Whether lookups are at a ray's hit, and not at a drawn surface, which reads the Probes as the lit pass does.
+var<private> looks_up_a_hit: bool = true;
+
 // A hit reads each Cascade's filled Probes out to `LOOKUP_REACH_SPACINGS` from the camera itself, not from its lookup
 // box.
 fn read_box_first(cascade: u32) -> vec3<f32> {
+    if !looks_up_a_hit {
+        return probe_cascades[cascade].lookup_first;
+    }
     let filled_first = vec3<f32>(probe_cascades[cascade].filled_first);
     return max(camera_in_cascade(cascade) - LOOKUP_REACH_SPACINGS, filled_first);
 }
 
 fn read_box_last(cascade: u32) -> vec3<f32> {
+    if !looks_up_a_hit {
+        return probe_cascades[cascade].lookup_last;
+    }
     let filled_last = vec3<f32>(probe_cascades[cascade].filled_end) - 1.0;
     return min(camera_in_cascade(cascade) + LOOKUP_REACH_SPACINGS, filled_last);
 }
@@ -110,12 +119,15 @@ fn camera_in_cascade(cascade: u32) -> vec3<f32> {
 // The bias `cascades_illuminance` adds to the hit, in spacings; set before each lookup at a hit.
 var<private> hit_lookup_bias: vec3<f32>;
 
-// A Probe's light along `normal`, carried to the hit along `normal` from where the optimizer moved the Probe by its
+// A Probe's light along `normal`, at a hit carried there along `normal` from where the optimizer moved the Probe by its
 // translational gradient [ref:ward-heckbert-1992-gradient-interpolation].
 fn probe_irradiance_along(cascade: u32, cage: ProbeCage, corner: u32, normal: vec3<f32>, moved: vec3<f32>) -> vec4<f32> {
     let stored = stored_probe(cage.first + probe_cage_corner(corner), probe_cascades[cascade].scroll);
     let coordinates = probe_map_coordinates(stored, normal, PROBE_IRRADIANCE_SIDE_TEXELS);
     let held = textureSampleLevel(probe_irradiance, probe_sampler, coordinates, cascade, 0.0);
+    if !looks_up_a_hit {
+        return held;
+    }
     let gradient = textureSampleLevel(probe_irradiance_gradient, probe_sampler, coordinates, cascade, 0.0).rgb;
     let steps = probe_carry_steps(cage.from_first - moved, hit_lookup_bias, corner, normal);
     return vec4<f32>(probe_light_carried(held.rgb, gradient, steps), held.a);
@@ -135,14 +147,17 @@ fn finest_light_grid_cell(from_camera: vec3<f32>) -> u32 {
 
 // What a Lambertian `surface`, met `ray_length` along `direction`, sends
 // back: its emissive, and what it reflects of the Probes' light, of each
-// directional light and of the first HIT_POINT_LIGHTS point lights that reach
-// it and that it faces, whose shadow rays meet nothing.
-fn shade_hit(surface: HitSurface, direction: vec3<f32>, ray_length: f32) -> vec3<f32> {
+// directional light and, with `point_lit`, of the first HIT_POINT_LIGHTS point
+// lights that reach it and that it faces, whose shadow rays meet nothing.
+fn shade_hit(surface: HitSurface, direction: vec3<f32>, ray_length: f32, point_lit: bool) -> vec3<f32> {
     let normal = surface.normal;
     let origin = surface.position + normal * surface.offset;
     let from_camera = camera_relative_position(camera.tlas_anchor, vec3<f32>(0.0), camera.anchor, camera.offset, surface.position);
     var radiance = surface.colour.emissive + surface.colour.diffuse_colour / PI * hit_indirect_illuminance(from_camera, normal, direction);
-    let cell = finest_light_grid_cell(from_camera);
+    var cell = NO_LIGHT_GRID_CELL;
+    if point_lit {
+        cell = finest_light_grid_cell(from_camera);
+    }
     var entry_count = light.directional_light_count;
     if cell != NO_LIGHT_GRID_CELL {
         entry_count += light_grid[cell].light_count;

@@ -38,6 +38,7 @@ use crate::render::light_count_pass::LIGHT_COUNT_TILE_SIZE;
 use crate::render::light_grid::{
     HIT_POINT_LIGHTS, LIGHT_GRID_BLOCK_SIDE, LIGHT_GRID_CELL_LIGHTS, LIGHT_GRID_CELL_SPACINGS,
 };
+use crate::render::near_ray_pass::{NEAR_RAY_TILE, NEAR_RAY_WINDOW, NEAR_RAYS};
 use crate::render::probe_update_pass::{
     PROBE_HYSTERESIS_PER_UPDATE, PROBE_RAY_EDGES, PROBE_RAYS, PROBE_TEXEL_EDGES,
     PROBE_TRACE_WORKGROUP_SIZE, PROBES_PER_FRAME,
@@ -105,8 +106,15 @@ const COMMON: Part = part!("common.wgsl");
 /// The shading terms.
 const SHADING: Part = part!("shading.wgsl");
 
-/// The contact term's packing and its filter's tap weight.
+/// The contact term's packing, its filter's tap weight and its noise's step.
 const CONTACT_TERM: Part = part!("contact_term.wgsl");
+
+/// The sample of a pixel that shows its nearest surface.
+const NEAREST_SAMPLE: Part = part!("nearest_sample.wgsl");
+
+/// The near rays' terms that read no binding.
+#[cfg(test)]
+const NEAR_RAY_TERMS: Part = part!("near_ray_terms.wgsl");
 
 /// The Froxel grid: its slices, and where a Froxel's list starts.
 const FROXEL_GRID: Part = part!("froxel_grid.wgsl");
@@ -249,7 +257,7 @@ pub const CONTACT: ShaderModule = ShaderModule {
     name: "contact",
     enables: &[],
     bind_groups: &[&CONTACT_BUILD],
-    parts: &[COMMON, CONTACT_TERM, part!("contact.wgsl")],
+    parts: &[COMMON, CONTACT_TERM, NEAREST_SAMPLE, part!("contact.wgsl")],
     instance_capacity: None,
 };
 
@@ -438,6 +446,7 @@ pub const SHARED: ShaderModule = ShaderModule {
         LIGHT_GRID,
         HIT_SHADING,
         ATMOSPHERE,
+        NEAR_RAY_TERMS,
     ],
     instance_capacity: None,
 };
@@ -630,6 +639,9 @@ impl ShaderModule {
              const CONTACT_RADIUS_MULTIPLIER: f32 = {CONTACT_RADIUS_MULTIPLIER:?};\n\
              const CONTACT_STRIDE: u32 = {CONTACT_STRIDE}u;\n\
              const CONTACT_DEPTH_LEVELS: u32 = {CONTACT_DEPTH_LEVELS}u;\n\
+             const NEAR_RAYS: u32 = {NEAR_RAYS}u;\n\
+             const NEAR_RAY_TILE: u32 = {NEAR_RAY_TILE}u;\n\
+             const NEAR_RAY_WINDOW: u32 = {NEAR_RAY_WINDOW}u;\n\
              const ALL_SAMPLES: u32 = {ALL_SAMPLES}u;\n\
              const SLICES_PER_CLASS: u32 = {SLICES_PER_CLASS}u;\n\
              const NARROWEST_SHADOW_CLASS_BOUNDS_PER_METRE: f32 = {NARROWEST_SHADOW_CLASS_BOUNDS_PER_METRE:?};\n\
