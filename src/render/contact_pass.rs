@@ -166,7 +166,7 @@ mod tests {
     use crate::assets::pools::tests::gpu_context;
     use crate::camera::{FIELD_OF_VIEW, projection_matrix};
     use crate::gpu::GpuContext;
-    use crate::render::depth_pyramid_pass::tests::read_texels;
+    use crate::render::depth_pyramid_pass::tests::{read_texels, read_texture};
     use crate::render::drawn_surfaces::{DrawnTriangle, draw_surfaces};
     use crate::render::sky_pass::tests::shared_buffers;
     use crate::render::uniforms::CameraUniform;
@@ -287,6 +287,79 @@ mod tests {
         }
     }
 
+    /// An upright bar a pixel wide that steps a pixel aside in every seventh
+    /// row, between a nearer plate that hides half of its hemisphere and a
+    /// facet turned 80° from it, whose samples weigh next to nothing on it.
+    /// The filter reaches a sample along a row that holds both it and the
+    /// pixel's column on the bar; the pixels with one in reach lie between
+    /// the least and the most of theirs, and the others stay near 1.
+    #[test]
+    fn a_bar_a_pixel_wide_reads_as_its_samples_do() {
+        let Some(context) = gpu_context() else {
+            return;
+        };
+        let bar = |row: u32| {
+            let start = 101 + row / 7;
+            start..start + 1 + u32::from(row % 7 == 6)
+        };
+        let axis = |row: usize| view_projection().row(row).truncate().normalize();
+        let turn = 80_f32.to_radians();
+        let facet_normal = turn.sin() * axis(0) - turn.cos() * axis(3);
+        let surfaces: Vec<_> = (0..SIDE)
+            .flat_map(|row| {
+                let mut facet = facing_rectangle(bar(row).end..SIDE, row..row + 1, 5.0);
+                for triangle in &mut facet {
+                    triangle.normal = facet_normal.extend(0.0).to_array();
+                }
+                [
+                    facing_rectangle(0..bar(row).start, row..row + 1, 4.6),
+                    facing_rectangle(bar(row), row..row + 1, 5.0),
+                    facet,
+                ]
+            })
+            .flatten()
+            .collect();
+        let render_targets = pass_targets(&context, &surfaces, 1);
+        let filtered = read_texels(&context, render_targets.contact(), 0);
+        let samples = lattice_visibilities(&context, &render_targets);
+        // The pixels of a row or column with a sample, 2 beyond the nearest to
+        // each side of `pixel`.
+        let sampled_near = |pixel: u32| {
+            let reach = 2 * CONTACT_STRIDE + pixel % CONTACT_STRIDE;
+            (pixel.saturating_sub(reach)..(pixel + reach + 1).min(SIDE))
+                .filter(|sampled| sampled % CONTACT_STRIDE == 0)
+        };
+        for (row, column) in (0..SIDE).flat_map(|row| bar(row).map(move |column| (row, column))) {
+            let found: Vec<_> = sampled_near(row)
+                .filter(|&sampled_row| bar(sampled_row).contains(&column))
+                .flat_map(|sampled_row| {
+                    sampled_near(column)
+                        .filter(move |sampled_column| bar(sampled_row).contains(sampled_column))
+                        .map(move |sampled_column| [sampled_row, sampled_column])
+                })
+                .map(|pixel| {
+                    let [row, column] = pixel.map(|sampled| (sampled / CONTACT_STRIDE) as usize);
+                    samples[row * (SIDE / CONTACT_STRIDE) as usize + column]
+                })
+                .collect();
+            let visibility = filtered[(row * SIDE + column) as usize];
+            if found.is_empty() {
+                assert!(
+                    visibility > 0.9,
+                    "{visibility} at column {column} of row {row}, with no sample in reach"
+                );
+                continue;
+            }
+            let least = found.iter().copied().fold(f32::INFINITY, f32::min);
+            let most = found.iter().copied().fold(0.0, f32::max);
+            assert!(most < 0.7, "a sample of {most} beside the plate");
+            assert!(
+                (least - 1e-3..=most + 1e-3).contains(&visibility),
+                "{visibility} at column {column} of row {row}, from samples of {least} to {most}"
+            );
+        }
+    }
+
     /// The camera's projection times its rotation: it looks along -z and 45°
     /// down, at the floor alone where no wall stands, and leans 75° to one
     /// side, so the wall lies on both sides of the pass's slices.
@@ -326,10 +399,76 @@ mod tests {
         )
     }
 
+    /// The `columns` and `rows` of pixels, facing the camera `view_depth`
+    /// metres before it.
+    fn facing_rectangle(
+        columns: std::ops::Range<u32>,
+        rows: std::ops::Range<u32>,
+        view_depth: f32,
+    ) -> [DrawnTriangle; 2] {
+        let near_plane = view_projection().w_axis.z;
+        let corner = |column: u32, row: u32| {
+            let clip = |pixel: u32| pixel as f32 / SIDE as f32 * 2.0 - 1.0;
+            [
+                clip(column) * view_depth,
+                -clip(row) * view_depth,
+                near_plane,
+                view_depth,
+            ]
+        };
+        let forward = view_projection().row(3).truncate();
+        let near = corner(columns.start, rows.start);
+        let opposite = corner(columns.end, rows.end);
+        [
+            corner(columns.end, rows.start),
+            corner(columns.start, rows.end),
+        ]
+        .map(|side| DrawnTriangle {
+            corners: [near, side, opposite],
+            normal: (-forward).extend(0.0).to_array(),
+        })
+    }
+
     /// The visibility the pass writes at each pixel of `surfaces`, rows top
     /// first, on a target `widening` times as wide and as high, cut to the
     /// view's own pixels in its middle.
     fn visibilities(context: &GpuContext, surfaces: &[DrawnTriangle], widening: u32) -> Vec<f32> {
+        let side = SIDE * widening;
+        let render_targets = pass_targets(context, surfaces, widening);
+        let texels = read_texels(context, render_targets.contact(), 0);
+        let margin = (side - SIDE) / 2;
+        (margin..margin + SIDE)
+            .flat_map(|row| {
+                let start = (row * side + margin) as usize;
+                texels[start..start + SIDE as usize].to_vec()
+            })
+            .collect()
+    }
+
+    /// The visibility the pass finds at each lattice texel, before its filter.
+    fn lattice_visibilities(context: &GpuContext, render_targets: &RenderTargets) -> Vec<f32> {
+        read_texture(
+            context,
+            "@group(0) @binding(0) var source: texture_2d<u32>;
+            @group(0) @binding(1) var<storage, read_write> values: array<f32>;
+            @compute @workgroup_size(1)
+            fn copy(@builtin(global_invocation_id) texel: vec3<u32>) {
+                values[texel.y * textureDimensions(source).x + texel.x] =
+                    unpack2x16unorm(textureLoad(source, texel.xy, 0).g).x * 2.0;
+            }",
+            render_targets.contact_raw(),
+            [SIDE / CONTACT_STRIDE; 2],
+            1,
+        )
+    }
+
+    /// The targets once the pass has run on `surfaces`, `widening` times as
+    /// wide and as high as the view, which stays in their middle.
+    fn pass_targets(
+        context: &GpuContext,
+        surfaces: &[DrawnTriangle],
+        widening: u32,
+    ) -> RenderTargets {
         let device = &context.device;
         let memory = gpu_memory(context);
         let shared = shared_buffers(device, &memory);
@@ -360,14 +499,7 @@ mod tests {
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
         pass.record(&mut encoder, &target_groups, |_| (), &mut None);
         context.queue.submit([encoder.finish()]);
-        let texels = read_texels(context, render_targets.contact(), 0);
-        let margin = (side - SIDE) / 2;
-        (margin..margin + SIDE)
-            .flat_map(|row| {
-                let start = (row * side + margin) as usize;
-                texels[start..start + SIDE as usize].to_vec()
-            })
-            .collect()
+        render_targets
     }
 
     /// How far from the wall, in metres, the floor under each pixel's centre

@@ -44,6 +44,15 @@ const PIXEL_TOO_CLOSE_THRESHOLD: f32 = 1.3;
 // (`XeGTAO_CalculateEdges`), not its form.
 const FILTER_PLANE_TOLERANCE: f32 = 0.011;
 
+// The weight of the visibility of 1 each filter sum starts from.
+const FILTER_SEED_WEIGHT: f32 = 1e-4;
+
+// Whether a texel of this pass holds a term: where it found none it stores a
+// visibility of 0, which no surface has.
+fn holds_term(packed: u32) -> bool {
+    return (packed & 0xffffu) != 0u;
+}
+
 fn interpolated_normal(pixel: vec2<i32>, sample: u32) -> vec3<f32> {
     return octahedral_decode((textureLoad(surface_normals, pixel, sample) * 2.0 - 1.0).zw);
 }
@@ -216,7 +225,7 @@ fn horizon_contact(@builtin(global_invocation_id) invocation: vec3<u32>) {
         return;
     }
     let nearest = nearest_sample(pixel);
-    var visibility = 1.0;
+    var visibility = 0.0;
     var normal = vec3<f32>(0.0, 0.0, 1.0);
     if nearest.depth > FARTHEST_CONTACT_DEPTH {
         let target_size = vec2<f32>(size);
@@ -311,10 +320,10 @@ fn filter_centre(pixel: vec2<i32>, raw: vec2<u32>, held: bool, axes: ViewAxes, t
 // One tap's weighted visibility and weight, from the term `raw` found at
 // `neighbour`, a pixel.
 fn filter_tap(centre: FilterCentre, axes: ViewAxes, target_size: vec2<f32>, neighbour: vec2<i32>, raw: vec2<u32>) -> vec2<f32> {
-    let neighbour_depth = bitcast<f32>(raw.x);
-    if neighbour_depth <= FARTHEST_CONTACT_DEPTH {
+    if !holds_term(raw.y) {
         return vec2<f32>(0.0);
     }
+    let neighbour_depth = bitcast<f32>(raw.x);
     let term = unpack_term(raw.y);
     let position = view_position(axes, vec2<f32>(neighbour) + 0.5, view_depth_of(neighbour_depth), target_size);
     let plane_distance = abs(dot(centre.normal, position - centre.position));
@@ -326,7 +335,7 @@ fn filter_tap(centre: FilterCentre, axes: ViewAxes, target_size: vec2<f32>, neig
 // CONTACT_FILTER_RADIUS of the pixel's own, or its left neighbour's and the
 // one past it where the pixel is between two, so the taps sit symmetrically
 // about it; at every pixel of the rows that hold one, a texel per pixel and
-// lattice row.
+// lattice row, 0 where the taps weigh no more than the sum's seed.
 @compute @workgroup_size(8, 8)
 fn filter_across(@builtin(global_invocation_id) invocation: vec3<u32>) {
     let size = vec2<i32>(textureDimensions(depth_target));
@@ -341,8 +350,7 @@ fn filter_across(@builtin(global_invocation_id) invocation: vec3<u32>) {
     let held = pixel.x % stride == 0;
     let centre_raw = textureLoad(contact_raw, vec2<i32>(pixel.x / stride, texel.y), 0).rg;
     let centre = filter_centre(pixel, centre_raw, held, axes, target_size);
-    // Unoccluded where no lattice texel shares the centre's surface.
-    var sum = vec2<f32>(1e-4);
+    var sum = vec2<f32>(FILTER_SEED_WEIGHT);
     if centre.depth > FARTHEST_CONTACT_DEPTH {
         let base = pixel.x / stride;
         let last = CONTACT_FILTER_RADIUS + select(1, 0, held);
@@ -355,11 +363,13 @@ fn filter_across(@builtin(global_invocation_id) invocation: vec3<u32>) {
             sum += filter_tap(centre, axes, target_size, neighbour, raw);
         }
     }
-    textureStore(contact_across_written, texel, vec4<u32>(bitcast<u32>(centre.depth), pack_term(sum.x / sum.y, centre.normal), 0u, 0u));
+    let visibility = select(0.0, sum.x / sum.y, sum.y > 2.0 * FILTER_SEED_WEIGHT);
+    textureStore(contact_across_written, texel, vec4<u32>(bitcast<u32>(centre.depth), pack_term(visibility, centre.normal), 0u, 0u));
 }
 
 // The row-filtered term over the lattice rows down its column, as
-// `filter_across` takes texels along a row, at every pixel.
+// `filter_across` takes texels along a row, at every pixel; 1 where no row
+// holds a term of the pixel's surface.
 @compute @workgroup_size(8, 8)
 fn filter_down(@builtin(global_invocation_id) invocation: vec3<u32>) {
     let size = vec2<i32>(textureDimensions(depth_target));
@@ -377,7 +387,7 @@ fn filter_down(@builtin(global_invocation_id) invocation: vec3<u32>) {
         textureStore(contact_written, pixel, vec4<f32>(1.0, 0.0, 0.0, 0.0));
         return;
     }
-    var sum = vec2<f32>(1e-4);
+    var sum = vec2<f32>(FILTER_SEED_WEIGHT);
     let last = CONTACT_FILTER_RADIUS + select(1, 0, held);
     for (var row = -CONTACT_FILTER_RADIUS; row <= last; row++) {
         let neighbour = vec2<i32>(pixel.x, (base + row) * stride);
