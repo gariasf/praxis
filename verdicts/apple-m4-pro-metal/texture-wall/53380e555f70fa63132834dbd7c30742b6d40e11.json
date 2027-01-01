@@ -1,0 +1,17 @@
+{
+  "scene": "texture-wall",
+  "metric": "gpu_frame_microseconds",
+  "shift": 0.43801506762777864,
+  "suspect": {
+    "commit": "cd27f936bd47d1ceb988f33f19d35e4b87be740c",
+    "source_hash": "53380e555f70fa63132834dbd7c30742b6d40e11"
+  },
+  "predecessor": {
+    "commit": "e33fcf7464896f35424937f34775637290b90f03",
+    "source_hash": "c5e4f9818f9abad7c140b0995302935c105c548d"
+  },
+  "state": "held",
+  "good": "e33fcf7464896f35424937f34775637290b90f03",
+  "bad": "cd27f936bd47d1ceb988f33f19d35e4b87be740c",
+  "pinned": null
+}
