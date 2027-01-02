@@ -771,6 +771,30 @@ impl ShaderModule {
             source.push_str(part.source);
             source.push('\n');
         }
+        for entry_point in early_tested_entry_points() {
+            source = source.replace(
+                &format!("fn {entry_point}("),
+                &format!("@early_depth_test(force) fn {entry_point}("),
+            );
+        }
         (source, starts)
     }
+}
+
+/// The lit pass's fragment stages whose depth test the environment variable
+/// `PRAXIS_EARLY_DEPTH` forces ahead of them: `thin` for thin fragments',
+/// `both` for every Material's, none without it.
+fn early_tested_entry_points() -> &'static [&'static str] {
+    static ENTRY_POINTS: std::sync::OnceLock<&[&str]> = std::sync::OnceLock::new();
+    ENTRY_POINTS.get_or_init(|| {
+        let variant = std::env::var("PRAXIS_EARLY_DEPTH").unwrap_or_default();
+        let entry_points: &[&str] = match variant.as_str() {
+            "" => &[],
+            "thin" => &["fs_thin_main"],
+            "both" => &["fs_thin_main", "fs_main"],
+            other => panic!("PRAXIS_EARLY_DEPTH is thin or both, not {other}"),
+        };
+        tracing::info!(?entry_points, "depth test forced ahead of the shading");
+        entry_points
+    })
 }

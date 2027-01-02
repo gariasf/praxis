@@ -256,6 +256,11 @@ fn adapter_report(adapter: &wgpu::Adapter) -> String {
             ),
         ),
         (
+            "early depth test",
+            wgpu::Features::SHADER_EARLY_DEPTH_TEST,
+            String::new(),
+        ),
+        (
             "immediates",
             wgpu::Features::IMMEDIATES,
             format!("max {} bytes", limits.max_immediate_size),
@@ -321,6 +326,8 @@ pub(crate) fn floor_features() -> wgpu::Features {
         | wgpu::Features::EXPERIMENTAL_RAY_QUERY
         // ADR 0013's Budgets are GPU milliseconds.
         | wgpu::Features::TIMESTAMP_QUERY
+        // Priced on this branch alone: `PRAXIS_EARLY_DEPTH`.
+        | wgpu::Features::SHADER_EARLY_DEPTH_TEST
 }
 
 /// The Capability floor's downlevel flags (ADR 0021), which an adapter has
